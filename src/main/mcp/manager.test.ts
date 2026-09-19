@@ -83,3 +83,63 @@ describe('MCPManager stale-onclose guard', () => {
     expect(mgr.getStatuses()[0]!.state).toBe('error');
   });
 });
+
+describe('who a failed MCP call is blamed on', () => {
+  /**
+   * `callTool` has three ways to fail and used to return the same
+   * `isError: true` for all of them: the server is not connected, the server
+   * RAN the tool and answered no, and the transport threw. Only the middle one
+   * is the tool working, and `ToolMetricsStore` puts a >=30% fault rate into
+   * the system prompt — so a `get_issue` for an issue that does not exist, a
+   * search with no hits, a lint tool reporting findings, each pushed its own
+   * server toward "this tool is unreliable here".
+   *
+   * Same rule the declared skill tools follow: an exit code is a verdict, and
+   * `design_contrast` measured 35% faults in this machine's archive from six
+   * calls that all worked. MCP is the one place the tool list still grows,
+   * so it compounds there.
+   */
+  const withServer = (callTool: () => Promise<unknown>): MCPManager => {
+    const m = new MCPManager(mockWindow());
+    (m as unknown as { servers: Map<string, unknown> }).servers.set('github', {
+      client: { callTool } as never,
+      config: { name: 'github', command: 'x', enabled: true },
+      status: { name: 'github', state: 'connected' },
+      tools: [{ serverName: 'github', toolName: 'get_issue', originalToolName: 'get_issue' }],
+    });
+    return m;
+  };
+
+  it('blames the server when the server ran the tool and answered no', async () => {
+    const m = withServer(async () => ({
+      isError: true,
+      content: [{ type: 'text', text: 'issue not found' }],
+    }));
+    const r = await m.callTool('github', 'get_issue', {});
+    expect(r.isError).toBe(true);
+    expect(r.errorKind).toBe('exit');
+  });
+
+  it('claims nothing about kind when the call succeeded', async () => {
+    const m = withServer(async () => ({ content: [{ type: 'text', text: 'ok' }] }));
+    const r = await m.callTool('github', 'get_issue', {});
+    expect(r.isError).toBe(false);
+    expect(r.errorKind).toBeUndefined();
+  });
+
+  it('keeps a transport failure a fault — nothing ran to answer', async () => {
+    const m = withServer(async () => {
+      throw new Error('socket hang up');
+    });
+    const r = await m.callTool('github', 'get_issue', {});
+    expect(r.isError).toBe(true);
+    expect(r.errorKind).toBeUndefined();
+  });
+
+  it('keeps a disconnected server a fault — there is no tool to blame', async () => {
+    const m = new MCPManager(mockWindow());
+    const r = await m.callTool('nowhere', 'get_issue', {});
+    expect(r.isError).toBe(true);
+    expect(r.errorKind).toBeUndefined();
+  });
+});

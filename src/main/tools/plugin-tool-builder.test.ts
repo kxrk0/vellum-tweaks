@@ -192,3 +192,63 @@ describe('buildPluginTool', () => {
     expect(result.content).toMatch(/timed out/i);
   });
 });
+
+describe('a non-zero exit is the world answering, not the tool failing', () => {
+  /**
+   * `ToolResult.errorKind` already carries this distinction for
+   * `execute_command`: `exit` means the command ran and returned non-zero, and
+   * `ToolMetricsStore` counts only the harness's OWN failures toward the rate
+   * that reaches the system prompt. A declared skill or plugin tool IS a
+   * command, and it never set the field.
+   *
+   * Measured on this machine's archive: `design_contrast` ran 17 times and 6
+   * were recorded as faults — 35%, over `ERROR_RATE_FOR_HINT` (0.3). Every one
+   * of the six was the tool working:
+   *
+   *   #86827E on #E9E4DB   3.01:1  FAILS 4.5:1
+   *                        nearest ink that passes: #696662 (4.51:1)
+   *
+   * That is a measurement with a negative verdict, and the script exits 1 to
+   * say so — `design_audit` states it outright, "Exit code is the MUST FIX
+   * count". So the hint put in the prompt was that the one tool enforcing the
+   * contrast rule is unreliable here, computed entirely from it succeeding.
+   *
+   * `isError` stays: the call did not succeed and the model must see that.
+   * What changes is who is blamed for it.
+   */
+  const ran = (code: number, output: string) =>
+    mockCtx({ terminal: { run: async () => ({ code, output, timedOut: false }) } as any });
+
+  it('blames the world for an exit code, not the harness', async () => {
+    const t = buildPluginTool(basicContribution({ command: 'check' }));
+    const r = await t.execute({}, ran(1, '3.01:1 FAILS 4.5:1'));
+    expect(r.isError).toBe(true);
+    expect(r.errorKind).toBe('exit');
+  });
+
+  it('says nothing about kind when the command succeeded', async () => {
+    const t = buildPluginTool(basicContribution({ command: 'check' }));
+    const r = await t.execute({}, ran(0, 'all pairs pass'));
+    expect(r.isError).toBeUndefined();
+    expect(r.errorKind).toBeUndefined();
+  });
+
+  it('calls a timeout the world too, the way execute_command does', async () => {
+    const t = buildPluginTool(basicContribution({ command: 'sleep' }));
+    const ctx = mockCtx({
+      terminal: { run: async () => ({ code: null, output: '', timedOut: true }) } as any,
+    });
+    const r = await t.execute({}, ctx);
+    expect(r.isError).toBe(true);
+    expect(r.errorKind).toBe('exit');
+  });
+
+  it('keeps blaming the harness for what the harness did', async () => {
+    // An unsafe substitution never reaches a shell: nothing ran, so there is
+    // no exit code to attribute it to.
+    const t = buildPluginTool(basicContribution({ command: 'echo {{message}}' }));
+    const r = await t.execute({ message: 'a; rm -rf /' }, mockCtx());
+    expect(r.isError).toBe(true);
+    expect(r.errorKind).not.toBe('exit');
+  });
+});

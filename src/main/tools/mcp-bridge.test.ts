@@ -64,3 +64,50 @@ describe('mcpToolsAsVellumTools', () => {
     expect(mgr.callTool).toHaveBeenCalledWith('db', 'list_tables', { q: 1 });
   });
 });
+
+describe('what an MCP failure is blamed on', () => {
+  /**
+   * `MCPManager.callTool` folds three different things into one
+   * `isError: true` — the server is not connected, the server ran the tool and
+   * answered no, and the transport threw. The first and third are the harness's
+   * problem; the middle one is the tool working.
+   *
+   * It matters because `ToolMetricsStore` puts a ≥30% FAULT rate into the
+   * system prompt, and MCP is the one place the tool list still grows. A
+   * GitHub MCP `get_issue` for an issue that does not exist answers with
+   * `isError`, and a handful of those was enough to tell the model its GitHub
+   * tools are unreliable. Same rule the declared skill tools now follow: a
+   * command that ran and returned non-zero is `exit`, not a fault.
+   *
+   * The signal exists at the source and was being thrown away one layer up.
+   */
+  const bridged = (result: { content: string; isError?: boolean; errorKind?: string }) => {
+    const manager = {
+      listTools: () => [
+        { serverName: 'github', toolName: 'get_issue', description: 'd', inputSchema: {} },
+      ],
+      callTool: async () => result,
+    } as any;
+    return mcpToolsAsVellumTools(manager)[0]!;
+  };
+
+  it('blames the server for a tool that ran and answered no', async () => {
+    const t = bridged({ content: 'issue not found', isError: true, errorKind: 'exit' });
+    const r = await t.execute({}, {} as any);
+    expect(r.isError).toBe(true);
+    expect(r.errorKind).toBe('exit');
+  });
+
+  it('keeps a disconnected server a fault — there is no tool to blame', async () => {
+    const t = bridged({ content: 'MCP server "github" is not connected.', isError: true });
+    const r = await t.execute({}, {} as any);
+    expect(r.isError).toBe(true);
+    expect(r.errorKind).not.toBe('exit');
+  });
+
+  it('says nothing about kind on success', async () => {
+    const t = bridged({ content: 'ok' });
+    const r = await t.execute({}, {} as any);
+    expect(r.errorKind).toBeUndefined();
+  });
+});

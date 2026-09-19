@@ -109,7 +109,11 @@ export function mcpToolsAsVellumTools(manager: MCPManager): Tool[] {
       input: Record<string, unknown>
     ): ReturnType<Tool['execute']> {
       const result = await manager.callTool(meta.serverName, meta.toolName, input);
-      return { content: result.content, isError: result.isError };
+      return {
+        content: result.content,
+        isError: result.isError,
+        ...(result.errorKind ? { errorKind: result.errorKind } : {}),
+      };
     }
   }));
 }

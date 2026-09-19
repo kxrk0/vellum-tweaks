@@ -314,7 +314,15 @@ export class MCPManager {
     serverName: string,
     toolName: string,
     args: Record<string, unknown>
-  ): Promise<{ content: string; isError?: boolean }> {
+    /**
+     * `errorKind: 'exit'` means the SERVER ran the tool and answered no, which
+     * is the tool working. The other two failures here — not connected, and a
+     * transport that threw — are the harness's own, and carry no kind so the
+     * metrics count them. Without the distinction all three were faults, and a
+     * `get_issue` for an issue that does not exist was enough to put "this
+     * tool fails 35% of the time here" in the system prompt.
+     */
+  ): Promise<{ content: string; isError?: boolean; errorKind?: 'exit' }> {
     const entry = this.findEntryBySanitized(serverName);
     if (!entry || entry.status.state !== 'connected') {
       return {
@@ -342,7 +350,11 @@ export class MCPManager {
           textParts.push(JSON.stringify(block));
         }
       }
-      return { content: textParts.join('\n'), isError };
+      return {
+        content: textParts.join('\n'),
+        isError,
+        ...(isError ? { errorKind: 'exit' as const } : {}),
+      };
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       return { content: msg, isError: true };

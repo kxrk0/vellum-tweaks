@@ -111,6 +111,7 @@ export function buildPluginTool(contribution: PluginToolContribution): Tool {
             cap(result.output, OUTPUT_CHAR_CAP) || '(no output)'
           }`,
           isError: true,
+          errorKind: 'exit',
         };
       }
 
@@ -125,7 +126,20 @@ export function buildPluginTool(contribution: PluginToolContribution): Tool {
       // conversation, all recorded as `<value> — exit <n>`.
       const head = result.code === 0 ? '' : firstMeaningfulLine(result.output);
       const text = `\`${cmd}\` — ${status}${head ? `: ${head}` : ''}\n\n${body}`;
-      return result.code === 0 ? { content: text } : { content: text, isError: true };
+      // `exit`, not a fault. The distinction already exists for
+      // `execute_command` and `ToolMetricsStore` counts only the harness's own
+      // failures toward the rate that reaches the system prompt — a command
+      // that ran and answered no is the world, not a broken tool. A declared
+      // skill tool IS a command, and it never said so: measured on this
+      // machine's archive, `design_contrast` read 6 faults in 17 calls, 35%,
+      // over ERROR_RATE_FOR_HINT. All six were the tool working — a real ratio,
+      // a FAILS verdict, and the nearest ink that would pass. The exit code is
+      // the verdict by design; `design_audit` says it outright, "Exit code is
+      // the MUST FIX count". So the prompt learned that the one tool enforcing
+      // the contrast rule is unreliable, from it succeeding six times.
+      return result.code === 0
+        ? { content: text }
+        : { content: text, isError: true, errorKind: 'exit' as const };
     },
   };
 }
