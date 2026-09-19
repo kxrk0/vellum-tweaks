@@ -431,7 +431,7 @@ describe('executeCommandTool background', () => {
 
   it('stop kills the session and returns its final output', async () => {
     const { ctx, term } = makeBgCtx();
-    term.stopBackground!.mockReturnValue({ stopped: true, output: 'shutting down' });
+    term.stopBackground!.mockReturnValue({ stopped: true, output: 'shutting down', closed: Promise.resolve() });
 
     const result = await executeCommandTool.execute(
       { command: 'x', background: 'stop', session_id: 'sess-1' },
@@ -440,6 +440,32 @@ describe('executeCommandTool background', () => {
     expect(result.isError).toBeUndefined();
     expect(result.content).toContain('shutting down');
     expect(term.stopBackground).toHaveBeenCalledWith('sess-1');
+  });
+
+  /**
+   * The answer has to be true when the model reads it. `stopBackground`
+   * returns once the kill has been REQUESTED \u2014 on Windows a spawned
+   * `taskkill` \u2014 and the tree is measurably still up at that point: a real
+   * dev server held its port for another 130ms after `stopped: true`. The
+   * model's next move after stopping a server is usually to start it again,
+   * and the batching rule now puts that in the same assistant message.
+   */
+  it('says Stopped only once the tree is actually gone', async () => {
+    const { ctx, term } = makeBgCtx();
+    let gone = false;
+    term.stopBackground!.mockReturnValue({
+      stopped: true,
+      output: 'bye',
+      closed: new Promise<void>((r) => setTimeout(() => { gone = true; r(); }, 60)),
+    });
+
+    const result = await executeCommandTool.execute(
+      { background: 'stop', session_id: 'sess-1' },
+      ctx
+    );
+
+    expect(gone, 'execute_command answered before the process was gone').toBe(true);
+    expect(result.content).toContain('bye');
   });
 
   it('list reports what is still running', async () => {
@@ -529,7 +555,7 @@ describe('execute_command — when a command is actually required', () => {
 
   it('stops a background session with no command at all', async () => {
     const { ctx, term } = makeBgCtx();
-    term.stopBackground!.mockReturnValue({ stopped: true, output: 'bye' });
+    term.stopBackground!.mockReturnValue({ stopped: true, output: 'bye', closed: Promise.resolve() });
 
     const result = await executeCommandTool.execute(
       { background: 'stop', session_id: 'sess-1' },

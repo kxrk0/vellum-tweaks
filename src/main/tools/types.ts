@@ -68,7 +68,14 @@ export interface TerminalRunner {
   ): Promise<{ id: string; output: string; newUrls: string[]; running: boolean }>;
   /** Current output of a background session; null when it is gone. */
   backgroundTail?(id: string, maxLines?: number): string | null;
-  stopBackground?(id: string): { stopped: boolean; output: string };
+  /** `closed` settles when the process TREE is actually gone. The call itself
+   *  returns once the kill has been REQUESTED — on Windows that request is a
+   *  spawned `taskkill /T /F` — so `stopped: true` is a statement about the
+   *  request and not about the process: measured, a real dev server held its
+   *  port for another 130ms after it. A caller that must not race the kill
+   *  (reporting to the model, a test tearing down, anything about to rebind
+   *  the port) awaits this. */
+  stopBackground?(id: string): { stopped: boolean; output: string; closed: Promise<void> };
   listBackground?(): Array<{ id: string; command: string; startedAt: number; running: boolean }>;
   /** Local dev-server URLs sniffed from terminal output, newest first.
    *  Optional for test stubs; both real runners track them. */

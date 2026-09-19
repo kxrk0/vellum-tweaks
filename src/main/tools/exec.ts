@@ -132,7 +132,13 @@ ${tail || '(no output)'}`,
       }
       return { content: tail || '(no output yet)' };
     }
-    const { stopped, output } = term.stopBackground(id.trim());
+    const { stopped, output, closed } = term.stopBackground(id.trim());
+    // The answer has to be true when the model reads it. The call returns
+    // once the kill has been REQUESTED — on Windows a spawned taskkill — and
+    // measured, a real dev server held its port for another 130ms after
+    // `stopped: true`. The move after stopping a server is usually to start
+    // it again, which the batching rule puts in the same assistant message.
+    await closed;
     return {
       content: stopped
         ? `Stopped ${id.trim()}.\n\n${output || '(no output)'}`

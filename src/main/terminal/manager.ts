@@ -131,6 +131,12 @@ const KILL_ESCALATE_MS = 2000; // SIGTERM grace before escalating to SIGKILL (PO
 /** How long a command that printed a local URL must stay alive before the
  *  run lets go of it and it becomes a background session. */
 export const SERVE_GRACE_MS = 2000;
+/** The longest `stopBackground().closed` will wait for an exit that may never
+ *  arrive — `run()`'s own number for the same event, on the same PTY: a
+ *  tree-killed process can leave the conpty alive and never emit one. It is a
+ *  fallback and not the mechanism; measured, a real dev server settles in
+ *  about 440ms, which is what the test asserts against this. */
+export const CLOSED_TIMEOUT_MS = KILL_ESCALATE_MS + 1500;
 
 const PROFILES_FILENAME = 'terminal-profiles.json';
 
@@ -793,14 +799,61 @@ export class TerminalManager {
     return lines.slice(-maxLines).join('\n');
   }
 
-  /** Kill a background session, returning its final output. */
-  stopBackground(id: string): { stopped: boolean; output: string } {
+  /**
+   * Kill a background session, returning its final output and a promise for
+   * when the tree is really gone.
+   *
+   * The kill is a REQUEST. On Windows it is a spawned `taskkill /T /F`, so
+   * returning here says the request went out, not that the process did:
+   * measured 2026-09-19 against a real dev server, `stopped: true` came back
+   * with the port still EADDRINUSE and it freed 130ms later. That was told to
+   * the model as `Stopped <id>.`, and the move after stopping a dev server is
+   * usually to start it again — which the batching rule now puts in the same
+   * assistant message, with no provider round trip to absorb the gap.
+   */
+  stopBackground(id: string): { stopped: boolean; output: string; closed: Promise<void> } {
     const known = this.background.has(id);
     const output = this.backgroundTail(id) ?? '';
     const wasRunning = this.sessions.has(id);
+    // Registered BEFORE the kill: `dispose` fires taskkill and returns, and
+    // the exit can land before a listener added afterwards would exist.
+    const closed = wasRunning ? this.whenExited(id) : Promise.resolve();
     if (wasRunning) this.dispose(id);
     this.background.delete(id);
-    return { stopped: known && wasRunning, output };
+    return { stopped: known && wasRunning, output, closed };
+  }
+
+  /**
+   * A promise for "this session's tree is gone".
+   *
+   * Bounded by the number `run()` already uses for this exact event, and for
+   * its reason: a tree-killed process can leave the PTY without ever emitting
+   * an exit, and a wait that never settles is a hung tool call rather than a
+   * careful one. The bound only decides the pathological case; the ordinary
+   * one settles in about a tenth of a second.
+   */
+  private whenExited(id: string): Promise<void> {
+    return new Promise<void>((resolve) => {
+      this.exitWaiters.set(id, resolve);
+      const bound = setTimeout(() => this.settleExit(id), CLOSED_TIMEOUT_MS);
+      bound.unref?.();
+    });
+  }
+
+  /**
+   * Settle anyone waiting on `id`.
+   *
+   * Called from `onSessionExit` BEFORE it looks the session up, and held in a
+   * map of its own rather than on the session, because `dispose` deletes the
+   * session synchronously and the real exit arrives after that — the handler
+   * then returns at its first line, which is exactly where this signal was
+   * being lost.
+   */
+  private settleExit(id: string): void {
+    const done = this.exitWaiters.get(id);
+    if (!done) return;
+    this.exitWaiters.delete(id);
+    done();
   }
 
   listBackground(): Array<{ id: string; command: string; startedAt: number; running: boolean }> {
@@ -817,6 +870,10 @@ export class TerminalManager {
   /** Dev-server sniffing — every terminal chunk (user terminal + agent
    *  execute_command) is scanned for local URLs so the agent knows where
    *  the running app lives without asking. Vite/Next/CRA all print one. */
+  /** Resolvers for callers waiting on a session's process tree to be gone.
+   *  See `settleExit` for why it is not a field on the session. */
+  private exitWaiters = new Map<string, () => void>();
+
   private devServers = new DevServerRegistry();
 
   private sniffDevServers(chunk: string, sessionId: string): void {
@@ -924,6 +981,11 @@ export class TerminalManager {
     code: number | null,
     signal?: string
   ): void {
+    // First, and outside the session lookup: this is the one moment the
+    // process is known to be gone, and it arrives AFTER `dispose` has already
+    // taken the session out of the map.
+    this.settleExit(id);
+
     const session = this.sessions.get(id);
     if (!session) return;
 

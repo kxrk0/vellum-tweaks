@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
+import net from 'node:net';
 
 /**
  * TerminalManager.run() — integration-style regression tests using REAL
@@ -40,7 +41,7 @@ vi.mock('../setup/portable-git', () => ({
 }));
 
 // Late import so mocks apply.
-const { TerminalManager } = await import('./manager');
+const { TerminalManager, CLOSED_TIMEOUT_MS } = await import('./manager');
 
 // Every manager here spawns real OS processes. Track them so each test hands
 // back what it opened instead of trusting the run to end tidily.
@@ -375,7 +376,7 @@ describe('TerminalManager dev-server liveness', () => {
     // the map synchronously — the PTY's exit callback lands afterwards and
     // finds nothing. Forgetting only in the exit handler missed this, which is
     // the one path a user actually takes to stop a dev server.
-    mgr.stopBackground(started.id);
+    await mgr.stopBackground(started.id).closed;
     expect(mgr.getDevServers()).not.toContain('http://localhost:5199');
   }, 20_000);
 
@@ -447,7 +448,7 @@ describe('TerminalManager.startBackground() settles on an event, not a clock', (
     expect(started.newUrls.join(' ')).toContain('4319');
     expect(started.running).toBe(true);
     expect(elapsed, `waited ${elapsed}ms of a 20000ms window`).toBeLessThan(10_000);
-    mgr.stopBackground(started.id);
+    await mgr.stopBackground(started.id).closed;
   }, 30_000);
 
   /**
@@ -490,6 +491,81 @@ describe('TerminalManager.startBackground() settles on an event, not a clock', (
     const elapsed = Date.now() - began;
     expect(started.running).toBe(true);
     expect(elapsed, `returned after ${elapsed}ms of a 1200ms window`).toBeGreaterThanOrEqual(1100);
-    mgr.stopBackground(started.id);
+    await mgr.stopBackground(started.id).closed;
   }, 30_000);
+});
+
+/**
+ * What `stopBackground` promises, and what it used to promise.
+ *
+ * It returned `{stopped: true}` the moment it had REQUESTED the kill. On
+ * Windows that request is a spawned `taskkill /T /F`, so the tree is still
+ * up when the caller reads the answer. Measured 2026-09-19 against a real
+ * dev server: `stopped: true` came back with the port still EADDRINUSE, and
+ * the port freed 130ms later.
+ *
+ * Two things paid for it. `execute_command` told the model `Stopped <id>.`
+ * about a server that was still listening — and the model's next move after
+ * stopping a dev server is to start it again, which the batching rule now
+ * puts in the SAME assistant message, with no provider round trip in
+ * between to absorb the gap. And the tests in this file fired the kill and
+ * returned, which the guardrail sweep caught: a node holding port 4319
+ * outlived the whole run.
+ *
+ * The CLI's twin has answered this from the start — `ShellRunner.stopBackground`
+ * returns `closed`, and says in its own doc that `stopped: true` is a
+ * statement about the request and not about the process. This is the same
+ * statement, made by the other half of the product.
+ */
+describe('stopBackground says when the tree is actually gone', () => {
+  /** Can this process bind the port right now? */
+  function bindable(port: number): Promise<string | null> {
+    return new Promise((resolve) => {
+      const probe = net.createServer();
+      probe.once('error', (err: NodeJS.ErrnoException) => resolve(err.code ?? 'ERROR'));
+      probe.listen(port, '127.0.0.1', () => probe.close(() => resolve(null)));
+    });
+  }
+
+  it('holds the port until `closed` settles', async () => {
+    const PORT = 4712;
+    const mgr = makeManager();
+    const started = await mgr.startBackground(
+      nodeEval(
+        `require("http").createServer((q,s)=>s.end("hi")).listen(${PORT},"127.0.0.1",()=>console.log("Local: http://localhost:${PORT}/"))`
+      ),
+      undefined,
+      8000
+    );
+    expect(started.running).toBe(true);
+    expect(await bindable(PORT), 'the fixture never took the port').toBe('EADDRINUSE');
+
+    const began = Date.now();
+    const res = mgr.stopBackground(started.id);
+    expect(res.stopped).toBe(true);
+
+    await res.closed;
+    const waited = Date.now() - began;
+    // The whole claim: once this settles, the port is free. Before the
+    // promise existed the same line read EADDRINUSE.
+    expect(await bindable(PORT)).toBeNull();
+    // And it settled because the process EXITED, not because the fallback
+    // ran out. Without this the same test passes on a promise that only ever
+    // resolves on the timer, which is a three-and-a-half second `stop` for
+    // every server the agent ever shuts down. Measured at ~440ms against a
+    // 3500ms bound, so the margin is 8x and this is not a sleep in disguise.
+    expect(waited, `waited ${waited}ms of a ${CLOSED_TIMEOUT_MS}ms fallback`)
+      .toBeLessThan(CLOSED_TIMEOUT_MS - 1000);
+  }, 40_000);
+
+  it('answers an id it never had without making the caller wait', async () => {
+    const mgr = makeManager();
+    const res = mgr.stopBackground('no-such-session');
+    expect(res.stopped).toBe(false);
+    // Nothing was killed, so there is nothing to wait for. A promise that
+    // never settles here would hang `execute_command` on a typo.
+    await expect(
+      Promise.race([res.closed, new Promise((_, no) => setTimeout(() => no(new Error('hung')), 2000))])
+    ).resolves.toBeUndefined();
+  }, 10_000);
 });
