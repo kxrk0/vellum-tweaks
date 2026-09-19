@@ -25,6 +25,8 @@ import { portableGitBashPath } from '../setup/portable-git';
 import { parseDevServerUrls } from './dev-server-parse';
 import { DevServerRegistry } from './dev-server-registry';
 import { guardPipes } from '../core/watch-guard';
+import { stripAnsi } from './ansi';
+import { BuildWatcher } from '../watcher/build-watcher';
 
 /* ------------------------------------------------------------------ */
 /* PTY import with fallback                                             */
@@ -129,17 +131,6 @@ const KILL_ESCALATE_MS = 2000; // SIGTERM grace before escalating to SIGKILL (PO
 /** How long a command that printed a local URL must stay alive before the
  *  run lets go of it and it becomes a background session. */
 export const SERVE_GRACE_MS = 2000;
-
-/** Strip CSI sequences, OSC titles and bare CRs — terminal bytes are for a
- *  terminal; a model reading them pays tokens for cursor moves. */
-function stripAnsi(s: string): string {
-  return s
-    // eslint-disable-next-line no-control-regex
-    .replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, '')
-    // eslint-disable-next-line no-control-regex
-    .replace(/\x1b\][^\x07]*(\x07|\x1b\\)/g, '')
-    .replace(/\r/g, '');
-}
 
 const PROFILES_FILENAME = 'terminal-profiles.json';
 
@@ -453,6 +444,8 @@ function withCarriageReturns(text: string): string {
 
 export class TerminalManager {
   private sessions = new Map<string, Session>();
+  /** One watcher per USER session — see `watchOutput`. */
+  private buildWatchers = new Map<string, BuildWatcher>();
   private userProfiles: TerminalProfile[] = [];
   private builtinProfiles: TerminalProfile[] = [];
   private profilesLoaded = false;
@@ -659,6 +652,24 @@ export class TerminalManager {
     this.pendingOutput.clear();
   }
 
+  /**
+   * Read a user session's output for compiler errors, for the toast that
+   * offers to hand one to the agent.
+   *
+   * The agent's own sessions are skipped: it reads its command output and
+   * acts on what it finds, so a toast per error during an agent build is a
+   * wall in front of the work being done about it.
+   */
+  private watchOutput(session: Session, data: string): void {
+    if (session.meta.agent) return;
+    let watcher = this.buildWatchers.get(session.id);
+    if (!watcher) {
+      watcher = new BuildWatcher(session.id, this.mainWindow);
+      this.buildWatchers.set(session.id, watcher);
+    }
+    watcher.processChunk(data);
+  }
+
   /** Broadcast exit to the renderer. */
   private sendExit(id: string, code: number | null, signal?: string): void {
     // Flush any queued output first so the exit line never races ahead of the
@@ -677,6 +688,7 @@ export class TerminalManager {
     }
     this.lastOutputAt.set(session.id, Date.now());
     this.sniffDevServers(data, session.id);
+    this.watchOutput(session, data);
   }
 
   /** Session id → last output timestamp; picks the freshest terminal for
@@ -832,6 +844,7 @@ export class TerminalManager {
     // exited must stop being advertised to the model in the system prompt,
     // or it goes and screenshots an address nobody answers.
     this.devServers.forgetSession(id);
+    this.buildWatchers.delete(id);
 
     this.sendExit(id, code, signal);
 
@@ -1129,6 +1142,7 @@ export class TerminalManager {
     // arrives later and returns at that handler's first line. Stopping a
     // background dev server goes down this path and nothing else.
     this.devServers.forgetSession(id);
+    this.buildWatchers.delete(id);
     this.killProcessTree(session);
     // Escalate on POSIX if the tree ignored SIGTERM. Windows taskkill /F is
     // already a hard kill. Unref'd so it cannot hold the process open.

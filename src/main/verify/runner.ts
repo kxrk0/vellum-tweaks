@@ -17,6 +17,7 @@ import type { VerifyConfig, VerifyResult, VerifyStage, VerifyStageConfig } from 
 import type { WorkspaceService } from '../workspace/service';
 import type { TerminalManager } from '../terminal/manager';
 import { logger } from '../core/logger';
+import { stripAnsi } from '../terminal/ansi';
 
 const CONFIG_FILENAME = 'verify-config.json';
 
@@ -42,12 +43,6 @@ const DEFAULT_CONFIG: VerifyConfig = {
   blockOnFail: true,
   autoStages: ['typecheck']
 };
-
-/** Strip ANSI escape codes from terminal output. */
-function stripAnsi(str: string): string {
-  // eslint-disable-next-line no-control-regex
-  return str.replace(/\x1b\[[0-9;]*[a-zA-Z]/g, '');
-}
 
 /**
  * Try to parse an error count from stage output.

@@ -462,6 +462,32 @@ answered in the prompt. The gain is larger on weaker models, which is the point
 ### Terminal + agent browser
 - `terminal/manager.ts` — `TerminalManager`. Owns PTY sessions (xterm.js in renderer). `create`, `list`, `write`, `resize`, `dispose`, `run(command, cwd, opts)` for one-shot agent commands. `startBackground` / `backgroundTail` / `stopBackground` / `listBackground` back `execute_command`'s background mode — ordinary sessions driven through `create` + `write`, so they inherit the PTY, the rolling buffer and the URL sniffer unchanged. A background session's output SURVIVES its exit (`finalOutput`, captured in `onSessionExit` before the agent session is disposed): the output of a process that died is the reason it died, and it used to go with the buffer, so `background: "output"` answered "it exited" and nothing else — the one case where the account is the whole value. `execute_command` now labels that read EXITED, because output read without knowing the process is gone sends the model to screenshot a URL nobody serves. The command is written as `<cmd>; exit` so the shell's life is the command's: without that the shell outlived a command that died and `running` reported true for a dev server that never bound its port. The sniffer reads `localhost`, `127.0.0.1`, `0.0.0.0` and — since 2026-09-19 — the IPv6 wildcard `[::]` and loopback `[::1]`, because Python prints `Serving HTTP on :: port 8000 (http://[::]:8000/)` on a dual-stack machine and `0.0.0.0` on an IPv4-only one, which made the whole thing host-dependent. Traced in the archive: the model started a server correctly in background mode, the banner was in the very first output block, the registry never learned the port, and `take_screenshot` refused both spellings the model tried with "no dev server was started on port 8000 from this session" — advice to do the thing it had just done. It gave up on the served app and screenshotted `file://`. The refusal (`loopbackRefusal`) now names what IS running: the known dev servers, else a live background session and its command with `background: "output"` as the next move. Also sniffs dev-server URLs from every output chunk (`getDevServers()`, 30-min TTL) — injected into the system prompt as "Running dev servers".
 - `terminal/ai-helper.ts` — NL-to-shell + error-explain helpers; backs `IPC.TerminalAI.*` handlers.
+- `terminal/ansi.ts` — one `stripAnsi` for main. There were three and they
+  disagreed: the manager's took CSI (private `?` parameters included), OSC
+  titles and bare CRs; `verify/runner`'s took `\x1b[0-9;]*[a-zA-Z]` only, so a
+  spinner's `\x1b[?25l` and a pty's `\x1b]0;title\x07` survived it; the build
+  watcher had none at all.
+- `watcher/build-watcher.ts` — reads a user terminal's output for compiler and
+  linter errors and sends `IPC.Watcher.ErrorDetected`, which `WatcherToast`
+  renders bottom-left with a Fix action that fills the composer. **It is the
+  only producer on that channel and nothing in main ever constructed one**, so
+  four layers (channel, preload bridge, `host.ts` mirror, a toast mounted in
+  `App.tsx`) sat behind a surface that could not fire. Fed from
+  `TerminalManager.appendBuffer`, the one place every output path goes
+  through, and only for sessions where `meta.agent` is false — the agent reads
+  its own command output and acts on it, so a toast per error during an agent
+  build is a wall in front of the work. Connecting it exposed the second half:
+  the input is TERMINAL output, and a program writing to a TTY picks its pretty
+  format and colours it, while the patterns knew only the piped shapes and
+  nothing stripped the escapes. Measured here — `tsc --pretty false` prints
+  `file(10,5): error TS2304:`, `--pretty true` (the TTY default) prints a
+  coloured `file:10:5 - error TS2304:`, and eslint's default stylish formatter
+  puts the path alone on a line and then `  12:7  error  msg  rule`. Of the
+  three patterns, two matched nothing a terminal delivers. Errors only: this
+  repo ships lint WARNINGS deliberately, so matching them would spam a toast
+  per warning on the first `npm run lint`. The per-session watcher is forgotten
+  in BOTH `onSessionExit` and `dispose`, for the reason the dev-server registry
+  is.
 - `browser/agent-browser.ts` — `AgentBrowser`. Hidden offscreen BrowserWindow. `navigate/click/type/getHtml/screenshot/waitForSelector`. ERR_ABORTED on redirect treated as benign.
 
 ### Seeing agent (design loop)
@@ -633,7 +659,7 @@ green assertions that guarded nothing. The nine i18n keys behind them
 - `listeners/` — `HooksFiredListener`, agent-event coalescer
 - `preview/` — image/file attachment preview chips
 - `precommit/` — pre-commit checklist UI
-- `watcher/` — `WatcherToast` for build-error detection
+- `watcher/` — `WatcherToast`: the bottom-LEFT stack (the general `ToastOverlay` owns bottom-right) of amber chips from `watcher/build-watcher.ts`, each with a Fix action that FILLS the composer rather than sending it. Had no producer until 2026-09-19
 - `updater/` — `UpdateAvailableModal`
 - `spend/` — `SpendBlockedModal`, spend limits config
 - `license/` — license activation modal
