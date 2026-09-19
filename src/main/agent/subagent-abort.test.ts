@@ -89,7 +89,8 @@ describe('a subagent and the turn that dispatched it', () => {
 
     parent.abort();
 
-    await expect(dispatched).resolves.toMatch(/stopped|aborted/i);
+    await expect(dispatched).resolves.toMatchObject({ ok: false, reason: 'aborted' });
+    expect((await dispatched).message).toMatch(/stopped|aborted/i);
     expect(FakeAgent.last!.aborted).toBe(true);
     expect(mgr.list()[0]?.status).toBe('aborted');
   });
@@ -101,7 +102,8 @@ describe('a subagent and the turn that dispatched it', () => {
 
     const result = await mgr.dispatch('explore', 'survey', undefined, 'tu1', parent.signal);
 
-    expect(result).toMatch(/stopped|aborted/i);
+    expect(result).toMatchObject({ ok: false, reason: 'aborted' });
+    expect(result.message).toMatch(/stopped|aborted/i);
     expect(FakeAgent.last?.sendMessageCalls ?? 0).toBe(0);
   });
 
@@ -112,7 +114,8 @@ describe('a subagent and the turn that dispatched it', () => {
     await vi.waitFor(() => expect(FakeAgent.last?.sendMessageCalls).toBe(1));
     FakeAgent.last!.finish();
 
-    await expect(dispatched).resolves.toMatch(/no explicit result/i);
+    await expect(dispatched).resolves.toMatchObject({ ok: true });
+    expect((await dispatched).message).toMatch(/no explicit result/i);
     expect(FakeAgent.last!.aborted).toBe(false);
   });
 });

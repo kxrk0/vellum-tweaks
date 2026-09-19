@@ -1,4 +1,5 @@
 import type { Tool, ToolContext, ToolResult } from './types';
+import type { SubagentDispatchResult } from '../agent/subagent-manager';
 
 /**
  * Pull every top-level `{...}` JSON object out of a string. Used to recover
@@ -120,8 +121,21 @@ export const newTaskTool: Tool = {
         const results = await Promise.all(
           tasks.map((t) => mgr.dispatch(t.type, t.prompt, t.model, ctx.currentToolUseId, ctx.signal))
         );
+        const failed = results.filter((r) => !r.ok);
         return {
-          content: results.map((r, i) => `### Subagent ${i + 1} — ${tasks[i]!.type}\n${r}`).join('\n\n'),
+          content: results
+            .map((r, i) => `### Subagent ${i + 1} — ${tasks[i]!.type}\n${r.message}`)
+            .join('\n\n'),
+          // One failure in a batch is still a failure: the parent otherwise
+          // reads a wall of sections and cannot tell which of them happened.
+          ...(failed.length > 0
+            ? {
+                isError: true as const,
+                errorKind: failed.every((r) => r.reason === 'aborted')
+                  ? ('exit' as const)
+                  : ('fault' as const),
+              }
+            : {}),
         };
       }
       return {
@@ -146,6 +160,26 @@ export const newTaskTool: Tool = {
     // with it, instead of streaming and writing files behind a turn that is
     // already over.
     const result = await mgr.dispatch(rawType.trim(), prompt.trim(), model, ctx.currentToolUseId, ctx.signal);
-    return { content: result };
+    return toToolResult(result);
   },
 };
+
+/**
+ * A child that timed out, crashed, or was never a real agent type is not a
+ * result, and the loop's guards all read `isError` — the stuck detector's
+ * same-shape tier, the turn recap, the tool-reliability metric. The salvaged
+ * partial still travels in `message`: it is the most useful thing the parent
+ * gets out of a timeout, it just no longer arrives labelled a success.
+ *
+ * A parent Stop is the exception. The tool worked and the user moved; counting
+ * it as a fault would push the reliability hint over its threshold for doing
+ * exactly what it was told.
+ */
+function toToolResult(r: SubagentDispatchResult): ToolResult {
+  if (r.ok) return { content: r.message };
+  return {
+    content: r.message,
+    isError: true,
+    errorKind: r.reason === 'aborted' ? 'exit' : 'fault',
+  };
+}

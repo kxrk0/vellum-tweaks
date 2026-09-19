@@ -29,7 +29,9 @@ export class SkillExecutor {
     const prompt = await this.loader.resolve(skillId, args);
 
     if (skill.frontmatter.context === 'fork') {
-      return this.subagentManager.dispatch('general-purpose', prompt);
+      // `message` is the report on success and the reason on failure — either
+      // way it is what the caller of the skill reads.
+      return (await this.subagentManager.dispatch('general-purpose', prompt)).message;
     }
 
     // Inline execution — send as a rich user message to the live agent.

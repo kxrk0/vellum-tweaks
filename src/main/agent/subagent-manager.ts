@@ -120,6 +120,28 @@ export function lastAssistantText(history: readonly Message[]): string | undefin
 }
 
 /**
+ * What a dispatch amounted to.
+ *
+ * It used to be a bare string, failures included, and `new_task` wrapped
+ * whatever came back in `{ content }` — so a five-minute timeout, a crashed
+ * child and a misspelled agent type all reached the parent as SUCCESSFUL tool
+ * results. Every guard in the loop reads `isError`: the stuck detector's
+ * same-shape tier, the turn recap, the tool-reliability metric. A parent could
+ * reword and re-dispatch a timing-out child three times without one of them
+ * firing.
+ *
+ * `message` is what the parent reads either way — the report, or the failure
+ * with whatever partial work was salvaged from it.
+ */
+export interface SubagentDispatchResult {
+  ok: boolean;
+  message: string;
+  /** Why it failed, for the caller deciding how to count it. `aborted` is the
+   *  user stopping the turn, which is not the tool failing. */
+  reason?: 'timeout' | 'error' | 'unknown-type' | 'unavailable' | 'aborted';
+}
+
+/**
  * SubagentManager — Claude-Code-style child-agent dispatch.
  *
  * `dispatch(subagentType, prompt)` resolves the named agent definition (a
@@ -153,22 +175,34 @@ export class SubagentManager {
     modelOverride?: string,
     parentToolId?: string,
     parentSignal?: AbortSignal
-  ): Promise<string> {
+  ): Promise<SubagentDispatchResult> {
     if (parentSignal?.aborted) {
-      return `Subagent "${subagentType}" was not started: the turn that asked for it was stopped.`;
+      return {
+        ok: false,
+        reason: 'aborted',
+        message: `Subagent "${subagentType}" was not started: the turn that asked for it was stopped.`,
+      };
     }
     let parentDeps: AgentDeps;
     try {
       parentDeps = this.parentAgentDepsFactory();
     } catch (e) {
-      return `Subagent dispatch unavailable: ${e instanceof Error ? e.message : String(e)}`;
+      return {
+        ok: false,
+        reason: 'unavailable',
+        message: `Subagent dispatch unavailable: ${e instanceof Error ? e.message : String(e)}`,
+      };
     }
 
     const workspaceRoot = parentDeps.workspace?.getRoot?.() ?? null;
     const defs = await loadAgentDefs(workspaceRoot);
     const def = resolveAgent(subagentType, defs);
     if (!def) {
-      return `Unknown subagent_type "${subagentType}". Available: ${defs.map((d) => d.name).join(', ')}.`;
+      return {
+        ok: false,
+        reason: 'unknown-type',
+        message: `Unknown subagent_type "${subagentType}". Available: ${defs.map((d) => d.name).join(', ')}.`,
+      };
     }
 
     const id = randomUUID();
@@ -289,10 +323,14 @@ export class SubagentManager {
         // salvage the timeout path does, for the same reason.
         const partial = completionResult ?? lastAssistantText(agent.getHistory());
         session.result = partial;
-        return partial
-          ? `Subagent "${def.name}" was stopped with the turn that dispatched it. ` +
+        return {
+          ok: false,
+          reason: 'aborted',
+          message: partial
+            ? `Subagent "${def.name}" was stopped with the turn that dispatched it. ` +
               `Partial result before the stop:\n\n${partial}`
-          : `Subagent "${def.name}" was stopped with the turn that dispatched it.`;
+            : `Subagent "${def.name}" was stopped with the turn that dispatched it.`,
+        };
       }
 
       if (timeoutController.signal.aborted) {
@@ -306,17 +344,24 @@ export class SubagentManager {
         this.broadcast();
         if (partial) {
           session.result = partial;
-          return (
-            `Subagent "${def.name}" timed out after 5 minutes. ` +
-            `Partial result before the cut-off:\n\n${partial}`
-          );
+          return {
+            ok: false,
+            reason: 'timeout',
+            message:
+              `Subagent "${def.name}" timed out after 5 minutes. ` +
+              `Partial result before the cut-off:\n\n${partial}`,
+          };
         }
-        return `Subagent "${def.name}" timed out after 5 minutes.`;
+        return {
+          ok: false,
+          reason: 'timeout',
+          message: `Subagent "${def.name}" timed out after 5 minutes.`,
+        };
       }
       if ((session.status as string) === 'aborted') {
         session.endedAt = Date.now();
         this.broadcast();
-        return `Subagent "${def.name}" was aborted.`;
+        return { ok: false, reason: 'aborted', message: `Subagent "${def.name}" was aborted.` };
       }
 
       const outcome = subagentOutcome({
@@ -330,13 +375,17 @@ export class SubagentManager {
       session.error = outcome.error;
       session.endedAt = Date.now();
       this.broadcast();
-      return outcome.message;
+      return { ok: outcome.status === 'completed', reason: outcome.status === 'completed' ? undefined : 'error', message: outcome.message };
     } catch (err) {
       session.status = 'error';
       session.error = err instanceof Error ? err.message : String(err);
       session.endedAt = Date.now();
       this.broadcast();
-      return `Subagent "${def.name}" error: ${session.error}`;
+      return {
+        ok: false,
+        reason: 'error',
+        message: `Subagent "${def.name}" error: ${session.error}`,
+      };
     } finally {
       clearTimeout(timer);
       parentSignal?.removeEventListener('abort', onParentAbort);
