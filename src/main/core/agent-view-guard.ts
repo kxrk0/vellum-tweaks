@@ -61,6 +61,42 @@ function portOf(url: URL): string {
  * compared: the sniffer normalises 0.0.0.0 to localhost, and a server bound on
  * one loopback alias answers on the others.
  */
+/**
+ * What to say when a loopback URL is not a server the harness knows about.
+ *
+ * The old sentence was "Start it with execute_command (background: "start"),
+ * then screenshot the URL it reports" — which is exactly what the model had
+ * just done when this fired in the archive. The sniffer had missed Python's
+ * `http://[::]:8000/` banner, so the registry was empty and the advice sent
+ * the model in a circle; it tried the other spelling of the same address, got
+ * the same sentence, and abandoned the served app for `file://`.
+ *
+ * Three different situations, three different next moves. A port the harness
+ * does not know while a session is alive is not the same problem as no server
+ * at all, and saying so is the difference between a next step and a dead end.
+ */
+export function loopbackRefusal(
+  port: string | number,
+  servers: readonly string[],
+  sessions: ReadonlyArray<{ id: string; command: string; running: boolean }>
+): string {
+  const head = `no dev server was started on port ${port} from this session.`;
+
+  if (servers.length > 0) {
+    return `${head} These are running: ${servers.join(', ')} — screenshot one of those, or start the one you meant.`;
+  }
+
+  const live = sessions.find((s) => s.running);
+  if (live) {
+    return (
+      `${head} Session ${live.id.slice(0, 8)} is running \`${live.command}\` and has not printed a ` +
+      `URL the harness recognised — read it with background: "output" and screenshot the address it shows.`
+    );
+  }
+
+  return `${head} Start it with execute_command (background: "start"), then screenshot the URL it reports.`;
+}
+
 function portWasStartedHere(url: URL, terminal?: TerminalRunner): boolean {
   const servers = terminal?.getDevServers?.() ?? [];
   const want = portOf(url);
@@ -154,8 +190,11 @@ export async function assertAgentViewable(
   if (isLoopbackHost(url.hostname)) {
     if (portWasStartedHere(url, ctx.terminal)) return url;
     throw new BlockedUrlError(
-      `no dev server was started on port ${portOf(url)} from this session. ` +
-        `Start it with execute_command (background: "start"), then screenshot the URL it reports.`
+      loopbackRefusal(
+        portOf(url),
+        ctx.terminal?.getDevServers?.() ?? [],
+        ctx.terminal?.listBackground?.() ?? []
+      )
     );
   }
 

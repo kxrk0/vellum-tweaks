@@ -114,3 +114,71 @@ describe('agent-view-guard / assertAgentViewable', () => {
     ).resolves.toBeInstanceOf(URL);
   });
 });
+
+import { loopbackRefusal } from './agent-view-guard';
+
+/**
+ * A refusal that sends the model back where it came from.
+ *
+ * Read out of this machine's archive, six seconds apart:
+ *
+ *   execute_command [start] python -m http.server 8000  → started, session a8c1…
+ *   take_screenshot http://localhost:8000
+ *     → "no dev server was started on port 8000 from this session.
+ *        Start it with execute_command (background: "start"), then screenshot
+ *        the URL it reports."
+ *
+ * It had. The sniffer missed Python's `http://[::]:8000/` banner (fixed in
+ * `dev-server-parse.ts`), so the registry was empty — and the message then
+ * told the model to do the one thing it had already done. It tried the other
+ * spelling of the same address, got the same sentence, and abandoned the
+ * served app for `file://`.
+ *
+ * So the refusal says what IS running. A port the harness does not know about
+ * while a session is alive is a different problem from no server at all, and
+ * the two have different next moves.
+ */
+describe('loopbackRefusal', () => {
+  const session = (over = {}) => ({
+    id: 'a8c1a88d-e30e-4a05-af8e-d8e413de3dbe',
+    command: 'python -m http.server 8000',
+    startedAt: 0,
+    running: true,
+    ...over,
+  });
+
+  it('names the servers it does know, so the model can pick one', () => {
+    const msg = loopbackRefusal(8000, ['http://localhost:5173', 'http://localhost:4000'], []);
+    expect(msg).toContain('5173');
+    expect(msg).toContain('4000');
+    expect(msg).toContain('8000');
+  });
+
+  it('points at a live session that has not printed a URL yet', () => {
+    const msg = loopbackRefusal(8000, [], [session()]);
+    expect(msg).toContain('a8c1a88d');
+    expect(msg).toMatch(/background: "output"|background: 'output'/);
+    // Not the sentence that sent it in a circle.
+    expect(msg).not.toMatch(/Start it with execute_command/);
+  });
+
+  it('quotes the command that session is running, because that is the identifier a model recognises', () => {
+    expect(loopbackRefusal(8000, [], [session()])).toContain('python -m http.server 8000');
+  });
+
+  it('ignores a session that has already exited', () => {
+    const msg = loopbackRefusal(8000, [], [session({ running: false })]);
+    expect(msg).toMatch(/Start it with execute_command/);
+  });
+
+  it('falls back to the original advice when nothing at all is running', () => {
+    const msg = loopbackRefusal(8000, [], []);
+    expect(msg).toContain('8000');
+    expect(msg).toMatch(/Start it with execute_command/);
+  });
+
+  it('is one line of prose, not a table', () => {
+    const msg = loopbackRefusal(8000, ['http://localhost:5173'], [session()]);
+    expect(msg.split('\n').length).toBeLessThanOrEqual(2);
+  });
+});
