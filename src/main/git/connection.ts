@@ -1,7 +1,6 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import type { GitConnection, GitRemote } from '@shared/types';
-import { logger } from '../core/logger';
 
 const execFileAsync = promisify(execFile);
 
@@ -301,13 +300,6 @@ export function connectionGap(c: GitConnection): string | null {
     return 'not signed in to GitHub — push and pull-request actions will fail.';
   }
   return null;
-}
-
-export function logConnection(c: GitConnection): void {
-  logger.debug(
-    `git connection: git=${c.gitVersion ?? 'missing'} repo=${c.isRepo} ` +
-      `branch=${c.branch ?? '-'} remotes=${c.remotes.length} gh=${c.github.login ?? 'anonymous'}`
-  );
 }
 
 

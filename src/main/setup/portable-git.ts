@@ -97,10 +97,6 @@ function emit(): void {
   }
 }
 
-export function getPortableGitStatus(): PortableGitStatus {
-  return snapshot();
-}
-
 export function subscribePortableGitStatus(cb: (s: PortableGitStatus) => void): () => void {
   statusListeners.add(cb);
   return () => statusListeners.delete(cb);

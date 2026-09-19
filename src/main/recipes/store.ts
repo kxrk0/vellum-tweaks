@@ -9,7 +9,6 @@
  */
 
 import * as fs from 'node:fs/promises';
-import * as nodefs from 'node:fs';
 import * as path from 'node:path';
 import { app } from 'electron';
 
@@ -135,9 +134,3 @@ export class RecipeStore {
 
 // Singleton — wired in main/index.ts.
 export const recipeStore = new RecipeStore();
-
-// Helper: verify a file exists (used by watcher setup).
-export function recipeUserDirExists(): boolean {
-  const dir = path.join(app.getPath('userData'), 'recipes');
-  return nodefs.existsSync(dir);
-}

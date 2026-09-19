@@ -23,12 +23,6 @@ import type { SecretStore } from '../../secrets';
  * is not.
  */
 
-/** Ollama's managed endpoint — OpenAI-compatible, bearer-authenticated. */
-export const OLLAMA_CLOUD_URL = 'https://ollama.com/v1';
-
-/** Small, current, and Matryoshka-capable; Ollama's own default suggestion. */
-export const OLLAMA_EMBED_MODEL = 'embeddinggemma';
-
 /** A provider's key from the store, or null — never a throw. */
 async function keyFor(
   secrets: SecretStore,

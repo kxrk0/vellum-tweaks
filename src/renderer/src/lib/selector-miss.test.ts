@@ -126,6 +126,34 @@ describe('the expression injected for a selector action', () => {
     expect(() => run(pickExpression('.submit-btn'))).toThrow(/read the page/);
   });
 
+  /**
+   * The empty page, which is the common real case and the one the injected
+   * template never had a branch for.
+   *
+   * `selectorMissMessage` says "it may not have rendered yet. Use wait_for"
+   * and its test has asserted that since it was written. The renderer never
+   * called it: `pickExpression` composed the same sentence a second time, as
+   * a string, without the empty branch — so on a page that had not rendered
+   * the model read "What this page offers: " and "Use one of those selectors"
+   * with none to use. The advice existed, was tested, and never shipped.
+   */
+  it('tells the model to wait when the page offers nothing at all', () => {
+    page('<div>loading…</div>');
+    expect(() => run(pickExpression('.submit-btn'))).toThrow(/no buttons, links or inputs at all/);
+    expect(() => run(pickExpression('.submit-btn'))).toThrow(/wait_for/);
+  });
+
+  it('is the same sentence the tested builder produces', () => {
+    page('<button id="save">Save</button>');
+    let thrown = '';
+    try {
+      run(pickExpression('.submit-btn'));
+    } catch (e) {
+      thrown = e instanceof Error ? e.message : String(e);
+    }
+    expect(thrown).toBe(selectorMissMessage('.submit-btn', candidateSelectors(document, CANDIDATE_CAP)));
+  });
+
   it('survives a selector with quotes in it', () => {
     page('<button id="x">X</button>');
     expect(() => run(pickExpression('[data-label="it\'s here"]'))).toThrow(/no element matches/);

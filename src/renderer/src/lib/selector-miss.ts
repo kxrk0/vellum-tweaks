@@ -85,6 +85,19 @@ export function selectorMissMessage(selector: string, candidates: string[]): str
 /** `candidateSelectors` as source, for injection into the guest. */
 export const CANDIDATES_FN_SOURCE = String(candidateSelectors);
 
+/**
+ * `selectorMissMessage` as source, for the same reason.
+ *
+ * It used to be composed a SECOND time inside `pickExpression`, as a string
+ * template, and the two drifted: the template has no empty-candidates branch,
+ * so on a page that had not rendered — the common real case — the model read
+ * "What this page offers: " with nothing after it and "Use one of those
+ * selectors" with none to use. The advice that names `wait_for` existed here,
+ * was asserted by a test, and never reached the model. Sending the function
+ * itself means there is one wording and the test is testing what ships.
+ */
+export const MISS_FN_SOURCE = String(selectorMissMessage);
+
 /** JSON-encode a value into a snippet — never interpolate raw. */
 const q = (v: string): string => JSON.stringify(v);
 
@@ -103,9 +116,7 @@ export const CANDIDATES_EXPR = `(${CANDIDATES_FN_SOURCE})(document, ${CANDIDATE_
 export function pickExpression(selector: string): string {
   return (
     `(() => { const el = document.querySelector(${q(selector)});\n` +
-    `    if (!el) throw new Error(${q('no element matches ')} + ${q(selector)} + ` +
-    `${q('. What this page offers: ')} + ${CANDIDATES_EXPR}.join(' | ') + ` +
-    `${q('. Use one of those selectors, or read the page if none of them is what you meant.')});\n` +
+    `    if (!el) throw new Error((${MISS_FN_SOURCE})(${q(selector)}, ${CANDIDATES_EXPR}));\n` +
     `    return el; })()`
   );
 }

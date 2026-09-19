@@ -35,7 +35,3 @@ const ALL: Provider[] = [
 export function getProvider(id: ProviderId): Provider | undefined {
   return ALL.find((p) => p.id === id);
 }
-
-export function listProviders(): Provider[] {
-  return ALL.slice();
-}

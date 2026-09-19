@@ -235,12 +235,6 @@ export async function getCatalog(): Promise<Map<string, CatalogEntry>> {
   }
 }
 
-/** Drop every cached copy. Tests call this; nothing in the app does. */
-export function resetCatalogCache(): void {
-  memo = null;
-  inFlight = null;
-}
-
 /* ------------------------------------------------------------------ */
 /* Enrichment                                                          */
 /* ------------------------------------------------------------------ */

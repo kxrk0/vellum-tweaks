@@ -1,5 +1,4 @@
 import type { ModeConfig } from '../modes';
-import type { ToolDefinition } from '../../providers/types';
 import type { ClaudeMdLoaded, RuleEntry } from '@shared/types';
 import type { ProjectDNA } from '../../dna/scanner';
 import type { PromptFamilyId } from '../../providers/model-profile';
@@ -522,11 +521,4 @@ export function buildVolatileContext(args: VolatileContextArgs): string {
     ...parts,
     '</workspace-context>',
   ].join('\n').trimEnd();
-}
-
-/** Dump the active tool list (with definitions) for debug purposes. */
-export function describeTools(tools: ToolDefinition[]): string {
-  return tools
-    .map((t) => `- ${t.name}: ${t.description.split('\n')[0]}`)
-    .join('\n');
 }

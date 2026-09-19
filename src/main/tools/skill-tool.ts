@@ -16,20 +16,6 @@ import type { Tool, ToolContext, ToolResult } from './types';
  * the procedure and carries it out with the tools it already has.
  */
 
-interface SkillSummary {
-  id: string;
-  name: string;
-  description: string;
-}
-
-/** The skills the model may name, rendered into the tool description. */
-export function describeAvailableSkills(skills: readonly SkillSummary[]): string {
-  if (skills.length === 0) {
-    return 'No skills are installed in this workspace — this tool has nothing to load.';
-  }
-  return skills.map((s) => `- \`${s.id}\`: ${s.description || s.name}`).join('\n');
-}
-
 /**
  * Wrap the resolved body so the model can tell instructions from its own
  * reasoning — and lead with the procedure as a LIST.
