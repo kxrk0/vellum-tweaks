@@ -558,6 +558,52 @@ describe('stopBackground says when the tree is actually gone', () => {
       .toBeLessThan(CLOSED_TIMEOUT_MS - 1000);
   }, 40_000);
 
+  /**
+   * The shutdown path, which has no `await` to give.
+   *
+   * `window-all-closed` runs `terminalManager?.disposeAll()` and calls
+   * `app.quit()` four lines later. `dispose` spawns `taskkill /T /F` and
+   * returns — right while the app is running, since blocking the main
+   * process on every background stop would jank the window — but a spawn
+   * that has been REQUESTED and not yet made does not survive the teardown.
+   *
+   * Measured 2026-09-20, the shutdown shape exactly: a parent that fired the
+   * async kill and exited at once left the server running, still up three
+   * seconds later; the same parent using `spawnSync` left nothing. So closing
+   * Vellum left every dev server the agent had started holding its port,
+   * until a reboot or Task Manager. Windows only — POSIX signals the group
+   * with `process.kill`, which is issued before the call returns and is not
+   * cancelled by the sender exiting.
+   *
+   * The assertion is that the tree is gone when `disposeAll` RETURNS, because
+   * the caller has nothing else to offer it. `spawnSync` takes about 86ms and
+   * the port is free the moment it comes back; the async path needs a few
+   * hundred, which is why one probe of the port separates them.
+   */
+  it.skipIf(process.platform !== 'win32')(
+    'disposeAll has already killed the tree when it returns',
+    async () => {
+      const PORT = 4715;
+      const mgr = makeManager();
+      const started = await mgr.startBackground(
+        nodeEval(
+          `require("http").createServer((q,s)=>s.end("hi")).listen(${PORT},"127.0.0.1",()=>console.log("Local: http://localhost:${PORT}/"))`
+        ),
+        undefined,
+        8000
+      );
+      expect(started.running).toBe(true);
+      expect(await bindable(PORT), 'the fixture never took the port').toBe('EADDRINUSE');
+
+      mgr.disposeAll();
+
+      // No await and no sleep on purpose: `app.quit()` is the next thing the
+      // real caller does.
+      expect(await bindable(PORT)).toBeNull();
+    },
+    40_000
+  );
+
   it('answers an id it never had without making the caller wait', async () => {
     const mgr = makeManager();
     const res = mgr.stopBackground('no-such-session');

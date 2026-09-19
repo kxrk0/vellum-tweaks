@@ -1252,17 +1252,28 @@ export class TerminalManager {
    * Windows needs `taskkill /T`. POSIX needs the NEGATIVE pid, so the signal
    * reaches the process group rather than only the leader.
    */
-  private killProcessTree(session: Session, signal: 'SIGTERM' | 'SIGKILL' = 'SIGTERM'): void {
+  private killProcessTree(
+    session: Session,
+    signal: 'SIGTERM' | 'SIGKILL' = 'SIGTERM',
+    /** Wait for the kill before returning. Windows only, and only for the
+     *  shutdown path — see `disposeAll`. Everywhere else the spawn is left
+     *  async on purpose: blocking the main process for the ~86ms taskkill
+     *  takes, on every background stop, would jank the window. */
+    sync = false
+  ): void {
     if (process.platform === 'win32') {
       const pid = session.pty?.pid ?? session.shimProc?.pid;
       if (pid && pid > 0) {
+        const args = ['/T', '/F', '/PID', String(pid)];
+        const opts = { windowsHide: true, stdio: 'ignore' } as const;
         try {
-          const killer = cp.spawn('taskkill', ['/T', '/F', '/PID', String(pid)], {
-            windowsHide: true,
-            stdio: 'ignore',
-          });
-          killer.on('error', () => { /* taskkill missing — best effort */ });
-          killer.unref();
+          if (sync) {
+            cp.spawnSync('taskkill', args, opts);
+          } else {
+            const killer = cp.spawn('taskkill', args, opts);
+            killer.on('error', () => { /* taskkill missing — best effort */ });
+            killer.unref();
+          }
         } catch { /* spawn failed */ }
       }
       try { session.pty?.kill(); } catch { /* already dead */ }
@@ -1283,7 +1294,7 @@ export class TerminalManager {
     }
   }
 
-  dispose(id: string): void {
+  dispose(id: string, opts: { sync?: boolean } = {}): void {
     const session = this.sessions.get(id);
     if (!session) return;
     // Forgotten HERE and not only in `onSessionExit`: this deletes the
@@ -1292,7 +1303,7 @@ export class TerminalManager {
     // background dev server goes down this path and nothing else.
     this.devServers.forgetSession(id);
     this.buildWatchers.delete(id);
-    this.killProcessTree(session);
+    this.killProcessTree(session, 'SIGTERM', opts.sync);
     // Escalate on POSIX if the tree ignored SIGTERM. Windows taskkill /F is
     // already a hard kill. Unref'd so it cannot hold the process open.
     if (process.platform !== 'win32') {
@@ -1523,10 +1534,26 @@ export class TerminalManager {
     });
   }
 
-  /** Kill every live session — called on app quit. */
+  /**
+   * Every session, at shutdown — and the kill is SYNCHRONOUS here, which is
+   * the whole reason this method is not a loop over `dispose`.
+   *
+   * Its one caller is `window-all-closed`, which calls `app.quit()` four
+   * lines later. `dispose` spawns `taskkill /T /F` and returns, and a spawn
+   * that has been REQUESTED but not yet made does not survive that teardown.
+   * Measured 2026-09-20 on the shutdown shape exactly: a parent that fired
+   * the async kill and exited at once left the server running, still up
+   * three seconds later; the same parent using `spawnSync` left nothing. So
+   * closing Vellum left every dev server the agent had started holding its
+   * port until a reboot or Task Manager.
+   *
+   * The cost is about 86ms per live session on the way out, once. POSIX is
+   * unaffected: `process.kill` issues the signal before it returns and the
+   * sender exiting does not cancel it.
+   */
   disposeAll(): void {
-    for (const id of this.sessions.keys()) {
-      this.dispose(id);
+    for (const id of [...this.sessions.keys()]) {
+      this.dispose(id, { sync: true });
     }
   }
 }
