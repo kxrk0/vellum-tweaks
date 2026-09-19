@@ -118,7 +118,7 @@ export const newTaskTool: Tool = {
         .filter((t) => t.prompt);
       if (tasks.length > 0) {
         const results = await Promise.all(
-          tasks.map((t) => mgr.dispatch(t.type, t.prompt, t.model, ctx.currentToolUseId))
+          tasks.map((t) => mgr.dispatch(t.type, t.prompt, t.model, ctx.currentToolUseId, ctx.signal))
         );
         return {
           content: results.map((r, i) => `### Subagent ${i + 1} — ${tasks[i]!.type}\n${r}`).join('\n\n'),
@@ -142,7 +142,10 @@ export const newTaskTool: Tool = {
     const rawModel = input['model'];
     const model = typeof rawModel === 'string' && rawModel.trim() ? rawModel.trim() : undefined;
 
-    const result = await mgr.dispatch(rawType.trim(), prompt.trim(), model, ctx.currentToolUseId);
+    // ctx.signal is the TURN's abort signal: press Stop and the child stops
+    // with it, instead of streaming and writing files behind a turn that is
+    // already over.
+    const result = await mgr.dispatch(rawType.trim(), prompt.trim(), model, ctx.currentToolUseId, ctx.signal);
     return { content: result };
   },
 };

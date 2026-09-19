@@ -139,12 +139,24 @@ export class SubagentManager {
     private mainWindow: BrowserWindow
   ) {}
 
+  /**
+   * @param parentSignal the dispatching TURN's abort signal. A child is
+   * awaited inside the parent's tool loop, so without this Stop reached the
+   * parent and nothing else: the child kept streaming, kept writing files —
+   * auto-applied, since bypass-permissions is the default mode — and kept
+   * spending until its own five-minute timeout, with the parent's turn parked
+   * behind it the whole time.
+   */
   async dispatch(
     subagentType: string,
     prompt: string,
     modelOverride?: string,
-    parentToolId?: string
+    parentToolId?: string,
+    parentSignal?: AbortSignal
   ): Promise<string> {
+    if (parentSignal?.aborted) {
+      return `Subagent "${subagentType}" was not started: the turn that asked for it was stopped.`;
+    }
     let parentDeps: AgentDeps;
     try {
       parentDeps = this.parentAgentDepsFactory();
@@ -257,8 +269,31 @@ export class SubagentManager {
       agent.abort();
     }, this.timeoutMs);
 
+    // The parent's Stop is the child's Stop. Same shape as the timeout above,
+    // and distinguished from it so the parent is told which one happened.
+    let stoppedWithParent = false;
+    const onParentAbort = (): void => {
+      stoppedWithParent = true;
+      session.status = 'aborted';
+      agent.abort();
+    };
+    parentSignal?.addEventListener('abort', onParentAbort, { once: true });
+
     try {
       await agent.sendMessage(prompt);
+
+      if (stoppedWithParent) {
+        session.endedAt = Date.now();
+        this.broadcast();
+        // Whatever it managed to say still belongs to the parent — the same
+        // salvage the timeout path does, for the same reason.
+        const partial = completionResult ?? lastAssistantText(agent.getHistory());
+        session.result = partial;
+        return partial
+          ? `Subagent "${def.name}" was stopped with the turn that dispatched it. ` +
+              `Partial result before the stop:\n\n${partial}`
+          : `Subagent "${def.name}" was stopped with the turn that dispatched it.`;
+      }
 
       if (timeoutController.signal.aborted) {
         session.status = 'aborted';
@@ -304,6 +339,7 @@ export class SubagentManager {
       return `Subagent "${def.name}" error: ${session.error}`;
     } finally {
       clearTimeout(timer);
+      parentSignal?.removeEventListener('abort', onParentAbort);
     }
   }
 
