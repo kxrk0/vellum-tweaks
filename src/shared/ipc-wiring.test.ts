@@ -450,7 +450,6 @@ const KNOWN_DOORLESS = [
   'llmAudit.onRecorded',
   'pr.checks',
   'pr.currentUser',
-  'pr.ship',
   'snippets.delete',
   'snippets.onChanged',
   'snippets.save',

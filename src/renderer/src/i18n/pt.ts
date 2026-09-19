@@ -1651,6 +1651,8 @@ export const pt: Record<TranslationKey, string> = {
   'changes.commit': 'Commitar {count} em stage',
   'changes.commitAll': 'Commitar {count} alterações',
   'changes.commitAndPush': 'Commitar e enviar',
+  'changes.ship': 'Fazer commit, push e abrir um PR rascunho',
+  'changes.shipped': 'PR rascunho #{number} aberto a partir de {branch}',
   'changes.moreCommitActions': 'Mais ações de commit',
   'changes.committed': '{hash} commitado',
   'changes.outgoing': 'Pendentes · {count}',

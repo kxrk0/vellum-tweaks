@@ -1647,6 +1647,8 @@ export const ja: Record<TranslationKey, string> = {
   'changes.commit': 'ステージ済み {count} 件をコミット',
   'changes.commitAll': '{count} 件の変更をコミット',
   'changes.commitAndPush': 'コミットしてプッシュ',
+  'changes.ship': 'コミット・プッシュしてドラフト PR を作成',
+  'changes.shipped': '{branch} からドラフト PR #{number} を作成しました',
   'changes.moreCommitActions': 'その他のコミット操作',
   'changes.committed': '{hash} をコミットしました',
   'changes.outgoing': '送信待ち · {count}',

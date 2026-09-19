@@ -1659,6 +1659,8 @@ export const en = {
   'changes.commit': 'Commit {count} staged',
   'changes.commitAll': 'Commit {count} changes',
   'changes.commitAndPush': 'Commit and push',
+  'changes.ship': 'Commit, push and open a draft PR',
+  'changes.shipped': 'Draft PR #{number} opened from {branch}',
   'changes.moreCommitActions': 'More commit actions',
   'changes.committed': 'Committed {hash}',
   'changes.outgoing': 'Outgoing · {count}',

@@ -1651,6 +1651,8 @@ export const es: Record<TranslationKey, string> = {
   'changes.commit': 'Confirmar {count} preparados',
   'changes.commitAll': 'Confirmar {count} cambios',
   'changes.commitAndPush': 'Confirmar y enviar',
+  'changes.ship': 'Confirmar, subir y abrir un PR en borrador',
+  'changes.shipped': 'PR en borrador #{number} abierto desde {branch}',
   'changes.moreCommitActions': 'Más acciones de confirmación',
   'changes.committed': '{hash} confirmado',
   'changes.outgoing': 'Salientes · {count}',

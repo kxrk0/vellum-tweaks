@@ -543,7 +543,7 @@ function CommitComposer({
 }) {
   const tt = useT();
   const [message, setMessage] = useState('');
-  const [busy, setBusy] = useState<'commit' | 'push' | 'write' | null>(null);
+  const [busy, setBusy] = useState<'commit' | 'push' | 'write' | 'ship' | null>(null);
   const [menu, setMenu] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
 
@@ -599,6 +599,41 @@ function CommitComposer({
     }
   };
 
+  /**
+   * Ship — commit, push and open a draft PR in one action.
+   *
+   * The whole thing existed in main and nothing could reach it. It is offered
+   * only when the connection can actually carry it out: a `gh` that is
+   * installed and signed in, and a remote to push to. A menu item that fails
+   * on click teaches nothing.
+   */
+  const conn = useGitConnection((st) => st.connection);
+  const canShip = Boolean(
+    conn?.github.cliInstalled && conn.github.login && conn.remotes.length > 0
+  );
+
+  const ship = async (): Promise<void> => {
+    const text = message.trim();
+    if (!text) return;
+    setMenu(false);
+    setBusy('ship');
+    try {
+      const res = await window.api.pr.ship({ message: text });
+      setMessage('');
+      toast.success(tt('changes.shipped', { number: String(res.number), branch: res.branch }));
+      // The main window routes http(s) to the OS browser.
+      window.open(res.url, '_blank');
+      void useGitConnection.getState().refresh(true);
+    } catch (err) {
+      toast.error(unwrapIpcError(err));
+    } finally {
+      setBusy(null);
+      // A ship that failed at the PR step still committed and pushed, so the
+      // panel has to catch up either way.
+      onCommitted();
+    }
+  };
+
   if (changeCount === 0) return null;
 
   return (
@@ -640,7 +675,7 @@ function CommitComposer({
           onClick={() => void commit(false)}
           disabled={busy !== null || message.trim().length === 0}
         >
-          {busy === 'commit' || busy === 'push' ? (
+          {busy === 'commit' || busy === 'push' || busy === 'ship' ? (
             <Loader2 size={12} className="animate-spin" aria-hidden />
           ) : (
             <GitCommitHorizontal size={12} strokeWidth={1.9} aria-hidden />
@@ -663,6 +698,11 @@ function CommitComposer({
             <button type="button" role="menuitem" onClick={() => void commit(true)}>
               {tt('changes.commitAndPush')}
             </button>
+            {canShip && (
+              <button type="button" role="menuitem" onClick={() => void ship()}>
+                {tt('changes.ship')}
+              </button>
+            )}
           </div>
         )}
       </div>

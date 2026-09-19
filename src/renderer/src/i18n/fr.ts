@@ -1651,6 +1651,8 @@ export const fr: Record<TranslationKey, string> = {
   'changes.commit': 'Valider {count} indexés',
   'changes.commitAll': 'Valider {count} modifications',
   'changes.commitAndPush': 'Valider et pousser',
+  'changes.ship': 'Valider, pousser et ouvrir une PR brouillon',
+  'changes.shipped': 'PR brouillon #{number} ouverte depuis {branch}',
   'changes.moreCommitActions': 'Autres actions de validation',
   'changes.committed': '{hash} validé',
   'changes.outgoing': 'Sortants · {count}',

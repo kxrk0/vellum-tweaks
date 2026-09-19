@@ -1643,6 +1643,8 @@ export const zh: Record<TranslationKey, string> = {
   'changes.commit': '提交已暂存的 {count} 项',
   'changes.commitAll': '提交 {count} 项更改',
   'changes.commitAndPush': '提交并推送',
+  'changes.ship': '提交、推送并创建草稿 PR',
+  'changes.shipped': '已从 {branch} 创建草稿 PR #{number}',
   'changes.moreCommitActions': '更多提交操作',
   'changes.committed': '已提交 {hash}',
   'changes.outgoing': '待推送 · {count}',

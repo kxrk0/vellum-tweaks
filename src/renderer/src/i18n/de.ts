@@ -1651,6 +1651,8 @@ export const de: Record<TranslationKey, string> = {
   'changes.commit': '{count} vorgemerkte committen',
   'changes.commitAll': '{count} Änderungen committen',
   'changes.commitAndPush': 'Committen und pushen',
+  'changes.ship': 'Committen, pushen und Entwurf-PR öffnen',
+  'changes.shipped': 'Entwurf-PR #{number} aus {branch} geöffnet',
   'changes.moreCommitActions': 'Weitere Commit-Aktionen',
   'changes.committed': '{hash} committet',
   'changes.outgoing': 'Ausgehend · {count}',

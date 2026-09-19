@@ -1651,6 +1651,8 @@ export const tr: Record<TranslationKey, string> = {
   'changes.commit': '{count} hazır dosyayı commit et',
   'changes.commitAll': '{count} değişikliği commit et',
   'changes.commitAndPush': 'Commit et ve gönder',
+  'changes.ship': "Commit'le, push'la ve taslak PR aç",
+  'changes.shipped': '{branch} dalından taslak PR #{number} açıldı',
   'changes.moreCommitActions': 'Diğer commit eylemleri',
   'changes.committed': '{hash} commit edildi',
   'changes.outgoing': 'Gönderilecek · {count}',

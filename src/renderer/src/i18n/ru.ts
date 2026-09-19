@@ -1651,6 +1651,8 @@ export const ru: Record<TranslationKey, string> = {
   'changes.commit': 'Закоммитить {count} в индексе',
   'changes.commitAll': 'Закоммитить {count} изменений',
   'changes.commitAndPush': 'Закоммитить и отправить',
+  'changes.ship': 'Закоммитить, запушить и открыть черновой PR',
+  'changes.shipped': 'Черновой PR #{number} открыт из {branch}',
   'changes.moreCommitActions': 'Другие действия коммита',
   'changes.committed': '{hash} закоммичен',
   'changes.outgoing': 'К отправке · {count}',

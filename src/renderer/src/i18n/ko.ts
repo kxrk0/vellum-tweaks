@@ -1647,6 +1647,8 @@ export const ko: Record<TranslationKey, string> = {
   'changes.commit': '스테이지된 {count}개 커밋',
   'changes.commitAll': '{count}개 변경 커밋',
   'changes.commitAndPush': '커밋 후 푸시',
+  'changes.ship': '커밋·푸시하고 초안 PR 열기',
+  'changes.shipped': '{branch}에서 초안 PR #{number}을(를) 열었습니다',
   'changes.moreCommitActions': '다른 커밋 작업',
   'changes.committed': '{hash} 커밋됨',
   'changes.outgoing': '보낼 커밋 · {count}',
