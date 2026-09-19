@@ -192,6 +192,40 @@ export async function runTask(opts: TaskOptions): Promise<void> {
   const rules = new rulesMod.RulesLoader(stubWindow);
   rules.setWorkspace(workspace.getRoot());
 
+  // The brake, and the thing it reads.
+  //
+  // `agent.ts` guards the check with `if (this.deps.spendManager)`, so an
+  // absent manager is not "no limit configured" — it is no limit ENFORCED,
+  // the same shape the file-state tracker and the privacy manager had here.
+  // `vellum chat` has built one all along; this path, the one a user scripts
+  // and `npm run eval` drives in a loop, had none. A daily budget held in the
+  // session someone was sitting in front of and nowhere else.
+  //
+  // Both or neither: `SpendManager` reads the audit log for its usage
+  // rollups, so a manager wired without one sees no spend and never blocks,
+  // which looks like a limit and is not. Best-effort on both counts — a
+  // missing log is a run with no ceiling, which is what shipped, not a run
+  // that refuses to start.
+  let auditLog: { record: (r: unknown) => Promise<unknown> } | null = null;
+  try {
+    const auditMod = await import(srcUrl('privacy/llm-audit-log.ts'));
+    auditLog = new auditMod.LLMAuditLog();
+  } catch {
+    auditLog = null;
+  }
+
+  let spendManager: { assertNotBlocked: () => Promise<void>; load?: () => Promise<void> } | null =
+    null;
+  if (auditLog) {
+    try {
+      const spendMod = await import(srcUrl('spend/spend-manager.ts'));
+      spendManager = new spendMod.SpendManager(auditLog);
+      await spendManager?.load?.();
+    } catch {
+      spendManager = null;
+    }
+  }
+
   const agentDeps = {
     fileStateTracker,
     privacy,
@@ -206,6 +240,15 @@ export async function runTask(opts: TaskOptions): Promise<void> {
     mainWindow: stubWindow,
     diffQueue,
     terminal,
+    // The turn that starts a dev server is not the turn that screenshots it.
+    // `createShellRunner` already sniffs the URLs — the REPL passes exactly
+    // this — and without it a one-shot run read its own address once, in the
+    // `background: "start"` result, with no "Running dev servers" in the
+    // prompt afterwards and nothing for `take_screenshot`'s loopback refusal
+    // to name as the way back to it.
+    devServers: () => terminal.getDevServers(),
+    ...(auditLog ? { auditLog } : {}),
+    ...(spendManager ? { spendManager } : {}),
   };
 
   const agent = new Agent(agentDeps);

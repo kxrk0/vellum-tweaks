@@ -340,6 +340,47 @@ describe('every Agent the CLI builds', () => {
     expect(bare, `CLI subagent deps with no compactor: ${bare.join(', ')}`).toEqual([]);
   });
 
+  /**
+   * The brake is on the attended path and not on the scripted one.
+   *
+   * `agent.ts` reads `if (this.deps.spendManager) { await
+   * assertNotBlocked(); }` — so an absent manager is not "no limit
+   * configured", it is no limit ENFORCED, the same asymmetry as the
+   * file-state tracker and the privacy manager above. `vellum chat` builds
+   * one; `vellum task` did not, and that is the path a user scripts, a cron
+   * drives and `npm run eval` runs in a loop. A daily budget the user set
+   * held in the session they were sitting in front of and nowhere else.
+   *
+   * It is paired with the audit log on purpose: `SpendManager` reads that log
+   * for its usage rollups, so a manager wired without one sees no spend and
+   * would never block — a brake with nothing connected to it, which is worse
+   * than an absent brake because it looks like a limit.
+   */
+  it('is given a spend manager, or a scripted run has no ceiling', () => {
+    const bare = missing(/new Agent\(/g, 'spendManager');
+    expect(bare, `CLI agents with no spend limit: ${bare.join(', ')}`).toEqual([]);
+  });
+
+  it('is given the audit log the spend manager reads, or the brake sees nothing', () => {
+    const bare = missing(/new Agent\(/g, 'auditLog');
+    expect(bare, `CLI agents that record no outbound request: ${bare.join(', ')}`).toEqual([]);
+  });
+
+  /**
+   * The turn that starts a dev server is not the turn that screenshots it.
+   *
+   * `createShellRunner` already tracks the URLs — `getDevServers()`, the same
+   * sniffer the desktop has — and the REPL passes it. `vellum task` built the
+   * identical runner and kept the answer to itself, so a one-shot run read
+   * its own URL once, in the `background: "start"` result, and had no way
+   * back to it: no "Running dev servers" in the prompt, and nothing for
+   * `take_screenshot`'s loopback refusal to name as the way out.
+   */
+  it('is given the dev-server registry its own terminal already keeps', () => {
+    const bare = missing(/new Agent\(/g, 'devServers');
+    expect(bare, `CLI agents blind to their own dev servers: ${bare.join(', ')}`).toEqual([]);
+  });
+
   it('is given a compactor, or a long run fills the window and stops', () => {
     const bare = missing(/new Agent\(/g, 'compactor');
     expect(bare, `CLI agents that cannot compact: ${bare.join(', ')}`).toEqual([]);
@@ -418,6 +459,93 @@ describe('what the CLI sends a provider', () => {
     expect(out).not.toContain(SECRET);
     // Redacted, not dropped: the model still sees that something was there.
     expect(out).toMatch(/REDACTED|redacted/);
+  });
+});
+
+/**
+ * What a spend limit is worth, with and without.
+ *
+ * The gate above proves a manager is wired. This proves what one DOES, and it
+ * is the first test of that guard anywhere: `agent.ts` reads
+ * `if (this.deps.spendManager) { await assertNotBlocked(); }` and nothing in
+ * the suite had ever exercised either branch. An absent manager is not "no
+ * limit configured" — it is no limit enforced, and the turn goes to the
+ * provider.
+ */
+describe('a spend limit on the scripted path', () => {
+  const calls: string[] = [];
+
+  const countingProvider = () =>
+    ({
+      id: 'anthropic',
+      displayName: 'Stub',
+      models: [],
+      stream() {
+        calls.push('stream');
+        return {
+          async *[Symbol.asyncIterator]() {
+            yield {
+              type: 'message-stop',
+              stopReason: 'end_turn',
+              usage: { inputTokens: 0, outputTokens: 0 },
+            };
+          },
+        };
+      },
+    }) as never;
+
+  const runWith = async (spendManager?: unknown): Promise<{ reached: number; errors: string[] }> => {
+    calls.length = 0;
+    const { Agent } = await import('../../main/agent/agent');
+    const { MODES } = await import('../../main/agent/modes');
+    const errors: string[] = [];
+    const agent = new Agent({
+      provider: countingProvider(),
+      apiKey: 'test',
+      model: 'stub-model',
+      mode: MODES.agent,
+      tools: [],
+      workspace: { getRoot: () => null, resolvePath: (p: string) => p } as never,
+      mainWindow: null,
+      diffQueue: { request: async () => ({ decision: 'apply', content: '' }) } as never,
+      terminal: { run: async () => ({ id: 't', code: 0, output: '' }) } as never,
+      ...(spendManager ? { spendManager } : {}),
+    } as never);
+    agent.on((e: { type: string; message?: string }) => {
+      if (e.type === 'error') errors.push(e.message ?? '');
+    });
+    await agent.sendMessage('hi');
+    return { reached: calls.length, errors };
+  };
+
+  it('spends with no manager — what `vellum task` shipped', async () => {
+    const { reached, errors } = await runWith(undefined);
+    // Requests went OUT. How many iterations an empty stub turn takes, and
+    // that it ends with the empty-response error, is the harness — the
+    // property is that nothing stopped the turn on SPEND.
+    expect(reached).toBeGreaterThan(0);
+    expect(errors.join(" ")).not.toMatch(/spend limit/i);
+  });
+
+  it('stops the turn before the provider when one says blocked', async () => {
+    const { SpendLimitError } = await import('../../main/spend/spend-manager');
+    const blocked = {
+      assertNotBlocked: async () => {
+        throw new SpendLimitError('daily');
+      },
+    };
+    const { reached, errors } = await runWith(blocked);
+    // Not one request went out, and the run said why rather than stopping
+    // silently.
+    expect(reached).toBe(0);
+    expect(errors.join(' ')).toMatch(/daily/i);
+  });
+
+  it('lets an unblocked manager through, so the brake is not always on', async () => {
+    const open = { assertNotBlocked: async () => {} };
+    const { reached, errors } = await runWith(open);
+    expect(reached).toBeGreaterThan(0);
+    expect(errors.join(" ")).not.toMatch(/spend limit/i);
   });
 });
 
