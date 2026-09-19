@@ -726,6 +726,8 @@ green assertions that guarded nothing. The nine i18n keys behind them
 ## Important conventions
 
 ### Agent loop discipline
+**Compaction is a property of the AGENT, not of the desktop app, and it is reached through optional chaining** — `deps.compactor?.maybePrunePass?.()` and `deps.compactor?.shouldAutoCompact()`, twice an iteration — so an absent compactor is silence, not an error: no tier-1 prune of stale tool bodies, no auto-compact, and a long run fills the window until the provider refuses it. `vellum task` had none until 2026-09-19, which is the single-shot path a user scripts AND the one `npm run eval` drives, so every number in `evals/BASELINE.md` was measured on a harness that could not compact. It is assigned into the deps object as well as onto the agent, because `SubagentManager` closes over that object and a `new_task` child is dispatched precisely when the work is large.
+
 - No iteration cap per `sendMessage` (the 50-step ceiling went 2026-09-06 — it stopped a Todo app one verification short, and a task is as many steps as it takes). Wall-clock budget 60 minutes (hung-tool defence), stuck-detector, spend limits.
 - Streaming events are coalesced into a `requestAnimationFrame` flush in App.tsx so fast providers (50–200 chunks/s) don't melt the renderer.
 - Auto-compact fires between iterations when context ≥ 75% full.

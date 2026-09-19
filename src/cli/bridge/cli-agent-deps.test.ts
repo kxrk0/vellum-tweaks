@@ -78,6 +78,54 @@ describe('the gate without a tracker', () => {
   });
 });
 
+/**
+ * The shape `task.ts` hands the Compactor, constructed for real.
+ *
+ * The source gate below can see that the key is passed; it cannot see whether
+ * the object satisfies `CompactDeps`. `task.ts` reaches the module through
+ * `await import(srcUrl(...))`, which is untyped, so a wrong shape would throw
+ * at construction, land in that path's catch, and leave the run uncompacted
+ * with the gate still green. This builds the same object against the real
+ * class instead.
+ */
+describe('the compactor the CLI hands its agent', () => {
+  it('constructs from the deps task.ts passes, and answers', async () => {
+    const { Compactor } = await import('../../main/agent/compactor');
+    const { Agent } = await import('../../main/agent/agent');
+    const { MODES } = await import('../../main/agent/modes');
+    const { WorkspaceService } = await import('../../main/workspace/service');
+
+    const workspace = new WorkspaceService();
+    const provider = { id: 'anthropic', displayName: 'Stub', models: [], stream: () => ({}) };
+    const mode = MODES.agent;
+
+    const agent = new Agent({
+      provider: provider as never,
+      apiKey: 'k',
+      model: 'm',
+      mode,
+      tools: [],
+      workspace,
+      mainWindow: null,
+    } as never);
+
+    const compactor = new Compactor({
+      agent,
+      summariser: async () => ({ provider: provider as never, model: 'm', apiKey: 'k' }),
+      mainWindow: null as never,
+      mode: () => mode,
+      workspace,
+      fileStateTracker: new FileStateTracker(),
+    });
+
+    // An empty history is nowhere near the threshold; what matters is that the
+    // call the agent loop makes every iteration answers instead of throwing.
+    expect(compactor.shouldAutoCompact()).toBe(false);
+    // The other call the loop makes every iteration.
+    expect(compactor.maybePrunePass()).toBe(false);
+  });
+});
+
 describe('every Agent the CLI builds', () => {
   const files: string[] = [];
   (function walk(dir: string): void {
@@ -151,7 +199,12 @@ describe('every Agent the CLI builds', () => {
 
   const missing = (ctor: RegExp, key = 'fileStateTracker'): string[] => {
     const bare: string[] = [];
-    const wanted = new RegExp('\\b' + key + '\\s*[,:]');
+    // `[,:}]`, not `[,:]`: a shorthand key can END the object, as in
+    // `agent.updateDeps({ compactor })`. Requiring a comma or a colon
+    // after it reports a dependency as missing that is passed right
+    // there — the second time in one session that a key sitting before
+    // a closing brace has slipped past a pattern.
+    const wanted = new RegExp('\\b' + key + '\\s*[,:}]');
     for (const f of files) {
       const src = readFileSync(f, 'utf-8').replace(/\r\n/g, '\n');
       // A dep can arrive after construction: `task.ts` attaches its skill
@@ -236,6 +289,61 @@ describe('every Agent the CLI builds', () => {
    * disk by `agent.ts` from `workspaceRoot` and needs no dep. That promise was
    * already kept.)
    */
+  /**
+   * Compaction is not a feature of the desktop app; it is how a run survives
+   * its own transcript.
+   *
+   * `agent.ts` reaches for it twice per iteration through optional chaining —
+   * `this.deps.compactor?.maybePrunePass?.()` and
+   * `this.deps.compactor?.shouldAutoCompact()` — so an absent one is not an
+   * error, it is silence: no tier-1 prune of stale tool bodies at 60% or 20k,
+   * and no auto-compact at 75%. A task long enough to need it instead fills
+   * the window and the provider refuses the request.
+   *
+   * The REPL wires one. `vellum task` did not — the single-shot path, the one
+   * a user scripts and the one `npm run eval` drives, so every number in
+   * `evals/BASELINE.md` was measured on a harness that could not compact.
+   */
+  /**
+   * And so is the child it dispatches.
+   *
+   * `SubagentManager` is handed `() => agentDeps` — a closure over the SAME
+   * object, read when a `new_task` child is born. Putting the compactor only
+   * on the parent (`agent.updateDeps`) leaves every child unable to compact,
+   * which is the half that matters most: a child is dispatched precisely
+   * because the work is large.
+   *
+   * This covers the shape that CLOSES OVER a deps object. The REPL's manager
+   * takes a factory that REBUILDS the deps from scratch on every dispatch, so
+   * its children carry only what that literal names — no tracker, no privacy
+   * manager, no CLAUDE.md, no compactor. The desktop's factory is the same
+   * shape and is missing the tracker and the compactor too. That is a finding
+   * of its own and not this gate's subject.
+   */
+  it('puts it on the object the subagent manager closes over', () => {
+    const bare: string[] = [];
+    for (const f of files) {
+      const src = stripComments(readFileSync(f, 'utf-8').replace(/\r\n/g, '\n'));
+      const closure = /new\s+[\w.]*SubagentManager\(\s*\(\)\s*=>\s*([A-Za-z_$][\w$]*)/.exec(src);
+      if (!closure) continue;
+      const deps = closure[1]!;
+      const assigned = new RegExp(
+        `${deps}(?:\\s+as[^)]*\\))?\\s*\\[\\s*'compactor'\\s*\\]\\s*=`
+      );
+      const inLiteral = new RegExp(`\\bcompactor\\s*[,:}]`);
+      const literal = argumentObjects(src, /new Agent\(/g).join('\n');
+      if (!assigned.test(src) && !inLiteral.test(literal)) {
+        bare.push(f.split(/[\\\\/]/).slice(-2).join('/'));
+      }
+    }
+    expect(bare, `CLI subagent deps with no compactor: ${bare.join(', ')}`).toEqual([]);
+  });
+
+  it('is given a compactor, or a long run fills the window and stops', () => {
+    const bare = missing(/new Agent\(/g, 'compactor');
+    expect(bare, `CLI agents that cannot compact: ${bare.join(', ')}`).toEqual([]);
+  });
+
   it('is given the path-scoped rules loader, or `vellum init` writes into a void', () => {
     const bare = missing(/new Agent\(/g, 'rules');
     expect(bare, `CLI agents with no rules loader: ${bare.join(', ')}`).toEqual([]);

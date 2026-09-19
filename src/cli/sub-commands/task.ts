@@ -217,6 +217,37 @@ export async function runTask(opts: TaskOptions): Promise<void> {
   const subagentManager = new subMod.SubagentManager(() => agentDeps, stubWindow);
   agent.updateDeps({ subagentManager });
 
+  // Compaction is not a nicety; it is how a run survives its own transcript.
+  // `agent.ts` reaches for it twice an iteration through optional chaining —
+  // `compactor?.maybePrunePass?.()` and `compactor?.shouldAutoCompact()` — so
+  // an absent one is silence rather than an error: no tier-1 prune of stale
+  // tool bodies, no auto-compact at 75%, and a long task fills the window
+  // until the provider refuses the request. The REPL wires one; this path,
+  // which is what a user scripts and what `npm run eval` drives, did not.
+  //
+  // Assigned into `agentDeps` as well as onto the agent, because the subagent
+  // manager closes over that object: a child dispatched by `new_task` reads
+  // the same deps and would otherwise be the one that cannot compact.
+  try {
+    const compactorMod = await import(srcUrl('agent/compactor.ts'));
+    const compactor = new compactorMod.Compactor({
+      agent,
+      // One shot: the provider, model and key are fixed for the whole run.
+      summariser: async () => ({ provider: providerInstance, model: opts.model, apiKey }),
+      mainWindow: stubWindow,
+      mode: () => mode,
+      workspace,
+      // Without it `forgetPrunedReads` returns early, so compaction clips the
+      // file content the read-before-edit invariant stands on while the
+      // tracker goes on saying the file was read.
+      fileStateTracker,
+    });
+    (agentDeps as Record<string, unknown>)['compactor'] = compactor;
+    agent.updateDeps({ compactor });
+  } catch {
+    /* unreachable compactor — the run proceeds without one, as it always did */
+  }
+
   // Skills, for the same reason. The REPL loads them; this path did not, so a
   // single-shot run — which is also what the evals drive — had no
   // "## Available skills" in its prompt and a `run_skill` call that could not

@@ -680,7 +680,10 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
       durationMs: number;
       summary: string;
     }>;
-    isCompacting: () => boolean;
+    // `isCompacting` was declared here and the class has never had it — a
+    // local type that promises a method is a TypeError waiting for whoever
+    // reaches for it. The field it would read (`private compacting`) is real;
+    // the accessor is not, and nothing needs one.
   };
   let compactor: CompactorLike | null = null;
   try {
