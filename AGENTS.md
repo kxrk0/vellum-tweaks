@@ -37,6 +37,8 @@ before it touches anything.
 | `npm run release` | changelog → build → installer → `publish-release.mjs` (feed + archive + site deploy). |
 | `npm run check:i18n` | Fails on a hardcoded UI string in a component with no dictionary import. |
 | `npm run check:contract` | The shared API contract. |
+| `npm run check:bundle` | Renderer bundle budget. |
+| `npm run check:deps` | Dependency hygiene: every main/preload import is a clean production dependency. |
 
 Single test file: `npx vitest run <path>` (add `--config vitest.web.config.ts`
 for anything under `src/renderer`).
@@ -83,8 +85,13 @@ hand-mirrored from the registry; a name missing from it silently wears the
 dictionaries, and `i18n.test.ts` requires each to carry exactly the keys `en.ts`
 has. A missing key renders itself; it never throws.
 
-**`ModeId` is mirrored in three places** — `agent/modes.ts`,
-`shared/types.ts`, `renderer/src/lib/types.ts`.
+**`ModeId` is mirrored in four places** — `agent/modes.ts`,
+`shared/types.ts`, `renderer/src/lib/types.ts`, and `cli/types.ts`. The
+fourth is not a mirror: it NARROWS to `ask | agent`, the two the CLI can
+run, because `design` needs the browser tools that host strips. It declared
+`plan`, `agent-yolo` and `multitask` until 2026-09-19 — none of which exist,
+and `getMode` answers an unknown id with the DEFAULT, so `/plan` said plan
+and ran the agent in agent mode.
 
 **Read before edit.** Both write tools refuse a file the model has not read this
 session. That refusal is the invariant working, not a bug.
@@ -121,8 +128,9 @@ or a status the harness is not sure of does not get invented.
   cmd.exe syntax there does not fail cleanly — `2>nul` writes a file called
   `nul` into the repository.
 - A heredoc in this shell eats backslashes. Write patch scripts with the Write
-  tool; `
-` inside one becomes a real newline and breaks the file you patch.
+  tool: a `\n` inside one arrives as a real newline and breaks the file you
+  are patching. This very bullet was written with a heredoc and lost its own
+  `\n` for weeks — the warning was the bug.
 
 ## Don'ts
 

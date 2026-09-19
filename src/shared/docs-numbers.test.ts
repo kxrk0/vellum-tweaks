@@ -28,6 +28,9 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const read = (rel: string): string =>
   fs.readFileSync(path.join(ROOT, rel), 'utf8').replace(/\r\n/g, '\n');
 const DOC = read('CLAUDE.md');
+/** Loaded into the same system prompt, on the same terms, and checked on
+ *  the same terms. */
+const SHORT = read('AGENTS.md');
 
 /** The number the guide states for `label`, read out of its own sentence. */
 function claimed(pattern: RegExp): number {
@@ -104,6 +107,45 @@ describe('the numbers the guide reasons from', () => {
       .match(/role="dialog"/g)?.length ?? 0;
     expect(dialogs).toBeGreaterThan(10);
     expect(claimed(/(\d+) panels carry `role="dialog"`/)).toBe(dialogs);
+  });
+
+  /**
+   * The count that cost a tick.
+   *
+   * Both guides said `ModeId` is "mirrored in three places". There are
+   * FOUR declarations, and the fourth — `src/cli/types.ts` — is not a
+   * mirror at all: it is a deliberate NARROWING to the two modes the CLI
+   * can run, because `design` needs the browser tools that host strips. It
+   * spent a long time declaring `plan`, `agent-yolo` and `multitask`
+   * instead, none of which exist, and `getMode` answers an unknown id with
+   * the default — so `/plan` reported plan and ran the agent in agent mode.
+   *
+   * A guide that says three sends the next reader to update three.
+   */
+  it('counts the ModeId declarations, in both guides', () => {
+    const walk = (dir: string, out: string[] = []): string[] => {
+      for (const e of fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true })) {
+        const rel = dir + '/' + e.name;
+        if (e.isDirectory()) walk(rel, out);
+        else if (/\.tsx?$/.test(rel) && !/\.test\.tsx?$/.test(rel)) out.push(rel);
+      }
+      return out;
+    };
+    const declarations = walk('src').filter((f) =>
+      /^export type ModeId =/m.test(read(f))
+    );
+    expect(declarations.length).toBeGreaterThan(2);
+
+    for (const [name, doc] of [['CLAUDE.md', DOC], ['AGENTS.md', SHORT]] as const) {
+      const m = /`?ModeId`? is (?:hand-)?mirrored in (\w+) places/.exec(doc);
+      expect(m, `${name} no longer states how many ModeId declarations there are`).toBeTruthy();
+      const words: Record<string, number> = { two: 2, three: 3, four: 4, five: 5 };
+      const claim = words[m![1]!.toLowerCase()] ?? Number.parseInt(m![1]!, 10);
+      expect(
+        claim,
+        `${name} says ${m![1]!} but there are ${declarations.length}: ${declarations.join(', ')}`
+      ).toBe(declarations.length);
+    }
   });
 
   it('counts the locales', () => {
