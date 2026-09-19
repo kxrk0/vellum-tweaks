@@ -128,6 +128,64 @@ describe('isDevReloadTransient', () => {
     ).toBe(true);
   });
 
+  /**
+   * The timestamp says the MODULE was replaced. It does not say the error was
+   * unreproducible, and a rule that reads it that way dismisses every renderer
+   * error in a file the developer is currently editing — which is where new
+   * bugs live.
+   *
+   * Measured on this machine's log: 23 rows carry an HMR timestamp. 22 are the
+   * `X is not defined` class this rule was written for. The 23rd is
+   * `TypeError: Cannot read properties of undefined (reading 'toLowerCase')`
+   * in `SettingsLayout`, which was a real bug — it survived unacted-on until
+   * an unrelated commit (7aa8ee99, the settings Find field going) deleted the
+   * line by accident.
+   *
+   * The doc's own argument is what draws the line: "every import they name is
+   * present in the file today". That is a property of a missing BINDING. A
+   * TypeError on undefined data is reproducible by doing the same thing again.
+   */
+  it('keeps a missing binding in a module that was NOT replaced', () => {
+    // Both halves have to hold. A `X is not defined` with no timestamp is an
+    // import that is genuinely absent from a module still being served —
+    // reproducible by loading the page again, and the one case where this
+    // message is a bug rather than a race.
+    expect(
+      isDevReloadTransient({
+        ts: 1,
+        message: 'Sparkline is not defined',
+        stack:
+          'ReferenceError: Sparkline is not defined\n' +
+          '    at PulsePane (http://localhost:5173/src/components/pulse/PulsePane.tsx:41:9)',
+      })
+    ).toBe(false);
+  });
+
+  it('does not dismiss a real TypeError just because the module was replaced', () => {
+    expect(
+      isDevReloadTransient({
+        ts: 1,
+        message: "Cannot read properties of undefined (reading 'toLowerCase')",
+        stack:
+          "TypeError: Cannot read properties of undefined (reading 'toLowerCase')\n" +
+          '    at SettingsLayout (http://localhost:5173/src/components/settings/SettingsLayout.tsx?t=1789465330349:61:25)',
+      })
+    ).toBe(false);
+  });
+
+  it('still knows the shape it was written for, however the message is spelled', () => {
+    for (const message of ['ChevronRight is not defined', 'useCallback is not defined']) {
+      expect(
+        isDevReloadTransient({
+          ts: 1,
+          message,
+          stack: `ReferenceError: ${message}\n    at X (http://localhost:5173/src/App.tsx?t=1789405908653:175:5)`,
+        }),
+        message
+      ).toBe(true);
+    }
+  });
+
   it('does not mark a dev-server stack with no HMR version', () => {
     // Served by Vite but not a replaced module — this one is reproducible.
     expect(

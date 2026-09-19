@@ -103,9 +103,27 @@ export function collapseTeardown<T extends CrashRow>(rows: readonly T[]): T[] {
  * report, and a health check whose leading item is unreproducible is one
  * nobody reads. A dev-server stack WITHOUT the timestamp is a different
  * matter: that module is still there, and the error can be reproduced.
+ *
+ * The timestamp alone is not enough to say so, and reading it that way
+ * dismissed every renderer error in a file the developer was editing — which
+ * is exactly where a new bug lives. Of the 23 timestamped rows in this
+ * machine's log, 22 are the class above and the 23rd is
+ * `TypeError: Cannot read properties of undefined (reading 'toLowerCase')` in
+ * `SettingsLayout`: a real bug, swallowed, which survived unacted-on until an
+ * unrelated commit deleted the line by accident. So the SHAPE decides with the
+ * timestamp, and the shape is the argument's own: "every import they name is
+ * present in the file today" is a property of a missing BINDING, not of
+ * undefined data.
  */
 const HMR_MODULE = /https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/[^\s)]*\?t=\d{6,}/;
 
+/** A binding that is missing at runtime and present in the file. */
+const MISSING_BINDING = /\bis not defined\b/;
+
 export function isDevReloadTransient(row: CrashRow): boolean {
-  return typeof row.stack === 'string' && HMR_MODULE.test(row.stack);
+  if (typeof row.stack !== 'string' || !HMR_MODULE.test(row.stack)) return false;
+  // The message is the renderer's; the stack's first line carries the same
+  // text when the reporter recorded only a stack.
+  const said = `${row.message ?? ''} ${row.stack.split('\n')[0] ?? ''}`;
+  return MISSING_BINDING.test(said);
 }
