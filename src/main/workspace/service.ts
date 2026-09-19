@@ -5,7 +5,7 @@ import * as path from 'node:path';
 import * as os from 'node:os';
 import { spawn } from 'node:child_process';
 import type { SearchOpts, SearchMatch, SearchOutcome } from '@shared/types';
-import { classifyWriteTarget, type WriteTarget } from './write-scope';
+import { classifyWriteTarget, fromShellPath, isUnder, type WriteTarget } from './write-scope';
 
 function safeRealpath(p: string): string | null {
   try {
@@ -185,7 +185,7 @@ export class WorkspaceService {
       const root = this.attachedRoots.find((r) => path.basename(r) === name);
       if (!root) throw new Error(`No attached folder named "${name}".`);
       const resolved = path.resolve(root, rel);
-      if (resolved !== root && !resolved.startsWith(root + path.sep)) {
+      if (!isUnder(resolved, root)) {
         throw new Error('Path escapes the attached folder.');
       }
       return resolved;
@@ -195,16 +195,25 @@ export class WorkspaceService {
 
   resolvePath(relOrAbs: string): string {
     if (!this.currentRoot) throw new Error('No workspace folder open.');
+    // The agent's shell is Git Bash, so the paths it SEES are `/c/Users/…`,
+    // and read_file's schema invites an absolute one. Handed to path.resolve
+    // that becomes `C:\c\Users\…` — outside every root, for a file in the
+    // middle of the project. The write path has translated this since
+    // 2026-09-14; the read path is the same machine and the same spelling.
+    // Off win32 it is a no-op, so a POSIX `/c/...` stays what it is.
+    const spelled = fromShellPath(relOrAbs);
     // Normalise + resolve so `..` segments collapse and we end up with a
-    // single absolute canonical path. Then require it starts with
+    // single absolute canonical path. Then require it to sit under
     // currentRoot (with a separator boundary so /work and /workspace
     // don't both pass).
-    const resolved = path.isAbsolute(relOrAbs)
-      ? path.resolve(relOrAbs)
-      : path.resolve(this.currentRoot, relOrAbs);
+    const resolved = path.isAbsolute(spelled)
+      ? path.resolve(spelled)
+      : path.resolve(this.currentRoot, spelled);
     const rootCanon = path.resolve(this.currentRoot);
-    const sep = path.sep;
-    if (resolved !== rootCanon && !resolved.startsWith(rootCanon + sep)) {
+    // Case-folded on Windows only: `c:\work` and `C:\Work` are one directory
+    // there and two on Linux. A bare `startsWith` refused the first spelling
+    // of a path the model had every right to ask for.
+    if (!isUnder(resolved, rootCanon)) {
       throw new Error(
         `Path "${relOrAbs}" escapes the workspace root.`
       );
@@ -216,7 +225,7 @@ export class WorkspaceService {
     // (macOS /tmp, junctioned project dirs) working.
     const rootReal = canonicalize(rootCanon);
     const canonical = canonicalize(resolved);
-    if (canonical !== rootReal && !canonical.startsWith(rootReal + sep)) {
+    if (!isUnder(canonical, rootReal)) {
       throw new Error(
         `Path "${relOrAbs}" escapes the workspace root through a symlink.`
       );

@@ -68,7 +68,11 @@ function systemPrefixes(): string[] {
   return ['/etc', '/usr', '/bin', '/sbin', '/boot', '/dev', '/proc', '/sys', '/System', '/Library'];
 }
 
-function isUnder(child: string, parent: string): boolean {
+/** Is `child` the same path as `parent`, or inside it? Case-folded on
+ *  Windows, where two spellings are one directory, and not on Linux, where
+ *  they are two. The workspace guard in service.ts compares through here too,
+ *  so read and write cannot disagree about what "inside the root" means. */
+export function isUnder(child: string, parent: string): boolean {
   const c = path.resolve(child);
   const p = path.resolve(parent);
   if (process.platform === 'win32') {

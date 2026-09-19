@@ -93,6 +93,59 @@ describe('WorkspaceService.resolvePath', () => {
     expect(() => s.resolvePath(path.resolve('/some/other/dir'))).toThrow(/escapes the workspace/i);
   });
 
+  /**
+   * Two spellings Windows produces every day, both rejected for a file at the
+   * centre of the project.
+   *
+   * The agent's shell is Git Bash, so `pwd` answers `/c/Users/oguz/…`, and
+   * `read_file`'s own schema invites an absolute path. `path.resolve` turns
+   * that into `C:\c\Users\oguz\…` — outside every root. The write path next
+   * door has translated it since 2026-09-14 (`fromShellPath`, whose comment
+   * describes this exact bug being fixed for writes); the read path never did.
+   * The case fold is the same story: `startsWith` is case-sensitive, and
+   * Windows paths are not.
+   */
+  const onWindows = process.platform === 'win32' ? it : it.skip;
+
+  onWindows('accepts the MSYS spelling of a path inside the root', async () => {
+    const root = await mkRealRoot('msys');
+    try {
+      const s = new WorkspaceService();
+      s.setRoot(root);
+      const msys = '/' + root.replace(/^([A-Za-z]):/, (_m, d: string) => d.toLowerCase()).replace(/\\/g, '/') + '/pkg.json';
+      expect(s.resolvePath(msys)).toBe(path.join(root, 'pkg.json'));
+    } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+
+  onWindows('accepts a differently-cased drive letter', async () => {
+    const root = await mkRealRoot('case');
+    try {
+      const s = new WorkspaceService();
+      s.setRoot(root);
+      const swapped = path.join(root, 'pkg.json').replace(/^([A-Za-z]):/, (_m, d: string) =>
+        `${d === d.toUpperCase() ? d.toLowerCase() : d.toUpperCase()}:`
+      );
+      expect(s.resolvePath(swapped)).toBeTruthy();
+    } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+
+  onWindows('still refuses an MSYS spelling that points outside the root', async () => {
+    const root = await mkRealRoot('msys-escape');
+    try {
+      const s = new WorkspaceService();
+      s.setRoot(root);
+      expect(() => s.resolvePath('/c/Windows/System32/drivers/etc/hosts')).toThrow(
+        /escapes the workspace/i
+      );
+    } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+
   it('rejects a sibling prefix that lacks the path-separator boundary', async () => {
     // `work-extra` starts with `work` but is NOT a child; must be rejected.
     const base = await fs.mkdtemp(path.join(os.tmpdir(), 'vlm-sibling-'));
