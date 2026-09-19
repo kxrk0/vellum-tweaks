@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { BrowserWindow } from 'electron';
 import { Agent } from './agent';
+import { FileStateTracker } from './file-state-tracker';
 import type { AgentDeps } from './agent';
 import type { Message } from '../providers/types';
 import { getMode, type ModeConfig, type ModeId } from './modes';
@@ -48,6 +49,61 @@ export interface SubagentSession {
  *
  * An empty allowlist means "everything the mode allows", unchanged.
  */
+/**
+ * The deps a CHILD runs on.
+ *
+ * `dispatch` used to build this inline as `{ ...parentDeps, … }`, and the
+ * spread is right for nearly everything: the workspace, the terminal, the diff
+ * queue, CLAUDE.md, the rules and the secrets all belong to the machine and
+ * the folder, not to the agent. Two do not.
+ *
+ *   fileStateTracker  is the read-before-edit invariant's memory, and a child
+ *                     is a fresh agent that has read nothing. Sharing the
+ *                     parent's would let it edit a file on the strength of a
+ *                     read that happened in someone else's context, which is
+ *                     the guess the invariant exists to prevent. Sharing none
+ *                     is worse: the gate reads `ctx.fileStateTracker &&
+ *                     !hasBeenRead(…)`, so an absent tracker is not a refusal,
+ *                     it is no gate — and `general-purpose` declares
+ *                     `tools: []`, which means every write tool the mode
+ *                     permits. Neither the desktop factory nor the REPL's
+ *                     passed one, so that is what every child had.
+ *
+ *   compactor         is BOUND to an agent: `compact()` rewrites
+ *                     `deps.agent`'s history. A child that inherited the
+ *                     parent's and hit 75% would compact the PARENT from
+ *                     inside its own loop. `dispatch` gives it one of its own
+ *                     after the agent exists.
+ */
+export function childDeps(
+  parentDeps: AgentDeps,
+  over: {
+    provider: AgentDeps['provider'];
+    apiKey: string;
+    model: string;
+    mode: ModeConfig;
+    tools: AgentDeps['tools'];
+    id: string;
+  }
+): AgentDeps {
+  return {
+    ...parentDeps,
+    provider: over.provider,
+    apiKey: over.apiKey,
+    model: over.model,
+    mode: over.mode,
+    tools: over.tools,
+    // A fresh agent has read nothing.
+    fileStateTracker: new FileStateTracker(),
+    // Bound to the parent; `dispatch` builds the child its own.
+    compactor: undefined,
+    // Fresh, isolated history — no persistence, no nested dispatch.
+    chatPersistence: undefined,
+    currentChatId: `subagent-${over.id}`,
+    subagentManager: undefined,
+  };
+}
+
 export function narrowToolsForAgent<T extends { capability: string; definition: { name: string } }>(
   tools: readonly T[],
   allowlist: readonly string[]
@@ -259,19 +315,26 @@ export class SubagentManager {
     this.sessions.set(id, session);
     this.broadcast();
 
-    const deps: AgentDeps = {
-      ...parentDeps,
-      provider,
-      apiKey,
-      model,
-      mode,
-      tools,
-      // Fresh, isolated history — no persistence, no nested dispatch.
-      chatPersistence: undefined,
-      currentChatId: `subagent-${id}`,
-      subagentManager: undefined,
-    };
+    const deps = childDeps(parentDeps, { provider, apiKey, model, mode, tools, id });
     const agent = new Agent(deps);
+    // Its own compactor, bound to ITSELF. A child is dispatched because the
+    // work is large, which is exactly when a transcript needs pruning; the
+    // parent's would rewrite the parent.
+    try {
+      const { Compactor } = await import('./compactor');
+      agent.updateDeps({
+        compactor: new Compactor({
+          agent,
+          summariser: async () => ({ provider, model, apiKey }),
+          mainWindow: this.mainWindow,
+          mode: () => mode,
+          workspace: parentDeps.workspace,
+          fileStateTracker: deps.fileStateTracker,
+        }),
+      });
+    } catch {
+      /* unreachable compactor — the child runs without one, as it always did */
+    }
     session.agent = agent;
     session.status = 'running';
     this.broadcast();

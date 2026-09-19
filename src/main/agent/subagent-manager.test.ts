@@ -2,7 +2,8 @@ import { describe, it, expect, vi } from 'vitest';
 
 vi.mock('electron', () => ({ app: { getPath: () => '/tmp/vellum-subagent-test' } }));
 
-import { lastAssistantText, subagentOutcome, narrowToolsForAgent, joinReport } from './subagent-manager';
+import { FileStateTracker } from './file-state-tracker';
+import { lastAssistantText, subagentOutcome, narrowToolsForAgent, joinReport, childDeps } from './subagent-manager';
 import { loadAgentDefs } from './agent-defs';
 import type { Message } from '../providers/types';
 
@@ -46,6 +47,113 @@ describe('lastAssistantText', () => {
   it('returns undefined when there is no assistant text at all', () => {
     const history: Message[] = [{ role: 'user', content: 'only a user message' }];
     expect(lastAssistantText(history)).toBeUndefined();
+  });
+});
+
+describe('childDeps', () => {
+  /**
+   * A child is a fresh agent, and two of the parent's deps are the parent's
+   * own rather than the workspace's.
+   *
+   * `dispatch` builds the child from `{ ...parentDeps }`, so anything the
+   * factory returns rides along. That is right for the workspace, the
+   * terminal, the diff queue, CLAUDE.md, the rules. It is wrong for two:
+   *
+   *   fileStateTracker  records WHICH FILES HAVE BEEN READ, and read-before-
+   *                     edit exists so the model does not guess at content it
+   *                     has never seen. A child has its own history and has
+   *                     seen nothing, so sharing the parent's tracker would
+   *                     let it edit a file on the strength of a read that
+   *                     happened in someone else's context. Sharing NOTHING is
+   *                     worse still: the gate reads
+   *                     `ctx.fileStateTracker && !hasBeenRead(…)`, so an
+   *                     absent tracker is not a failure, it is no gate at all
+   *                     — and `general-purpose` carries `tools: []`, which
+   *                     means every write tool the mode permits.
+   *
+   *   compactor         is BOUND to an agent: `compact()` works on
+   *                     `deps.agent`. Inherited, a child auto-compacting at
+   *                     75% would rewrite the PARENT's transcript from inside
+   *                     its own loop.
+   */
+  const parent = (over: Record<string, unknown> = {}): never =>
+    ({
+      provider: { id: 'anthropic' },
+      apiKey: 'k',
+      model: 'm',
+      mode: { id: 'agent' },
+      tools: [],
+      workspace: { getRoot: () => '/w' },
+      mainWindow: null,
+      terminal: { run: async () => ({}) },
+      claudemd: { marker: 'parent' },
+      ...over,
+    }) as never;
+
+  it('gives the child a tracker of its own, not the parent\'s', () => {
+    const parentTracker = new FileStateTracker();
+    const child = childDeps(parent({ fileStateTracker: parentTracker }), {
+      provider: {} as never,
+      apiKey: 'k',
+      model: 'm',
+      mode: {} as never,
+      tools: [],
+      id: 'x',
+    });
+    expect(child.fileStateTracker).toBeDefined();
+    expect(child.fileStateTracker).not.toBe(parentTracker);
+  });
+
+  it('gives it one even when the parent had none', () => {
+    const child = childDeps(parent(), {
+      provider: {} as never,
+      apiKey: 'k',
+      model: 'm',
+      mode: {} as never,
+      tools: [],
+      id: 'x',
+    });
+    expect(child.fileStateTracker).toBeDefined();
+  });
+
+  it('does not hand it the compactor bound to the parent', () => {
+    const child = childDeps(parent({ compactor: { marker: 'parent' } }), {
+      provider: {} as never,
+      apiKey: 'k',
+      model: 'm',
+      mode: {} as never,
+      tools: [],
+      id: 'x',
+    });
+    expect(child.compactor).toBeUndefined();
+  });
+
+  it('keeps what belongs to the workspace rather than to the parent', () => {
+    const child = childDeps(parent(), {
+      provider: {} as never,
+      apiKey: 'k',
+      model: 'm',
+      mode: {} as never,
+      tools: [],
+      id: 'x',
+    });
+    expect((child.claudemd as unknown as { marker: string }).marker).toBe('parent');
+    expect(child.workspace).toBeDefined();
+    expect(child.terminal).toBeDefined();
+  });
+
+  it('still isolates history and refuses to nest', () => {
+    const child = childDeps(parent({ chatPersistence: {}, subagentManager: {} }), {
+      provider: {} as never,
+      apiKey: 'k',
+      model: 'm',
+      mode: {} as never,
+      tools: [],
+      id: 'abc',
+    });
+    expect(child.chatPersistence).toBeUndefined();
+    expect(child.subagentManager).toBeUndefined();
+    expect(child.currentChatId).toBe('subagent-abc');
   });
 });
 
