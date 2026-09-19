@@ -1189,6 +1189,123 @@ describe('Agent.runLoop', () => {
     expect(calls[3]![1]).toBe('assistant');
   });
 
+  /**
+   * Whose error it was, recorded where it is known.
+   *
+   * A persisted `tool_result` carries `type`, `tool_use_id`, `content` and
+   * `is_error` and nothing else, so reading the archive back could only count
+   * errors. Measured on this machine's archive, all thirty-six had no kind —
+   * and at least eleven were the harness working: five writes refused for an
+   * unloaded skill, six `design_contrast` exits reporting the count its own
+   * description calls the finding. `ToolMetricsStore` has always drawn that
+   * line; the transcript never could.
+   */
+  it('records WHOSE error a failed tool call answered with', async () => {
+    const saveToolOutcome = vi.fn();
+    const fakePersistence = {
+      appendMessage: vi.fn(),
+      saveToolOutcome,
+    } as unknown as import('../persistence/chat-store').ChatPersistence;
+
+    const refuses: Tool = {
+      capability: 'read',
+      destructive: false,
+      definition: { name: 'read_file', description: 'stub', input_schema: { type: 'object', properties: {} } },
+      async execute() {
+        return { content: 'Not written — read it first.', isError: true, errorKind: 'refusal' };
+      },
+    };
+
+    const { agent } = makeAgent(
+      [
+        [
+          { type: 'message-start' },
+          { type: 'tool-use-start', id: 't', name: 'read_file' },
+          { type: 'tool-use-stop', id: 't', finalInput: { path: 'a' } },
+          { type: 'message-stop', stopReason: 'tool_use', usage: { inputTokens: 1, outputTokens: 1 } },
+        ],
+        [
+          { type: 'message-start' },
+          { type: 'text-delta', text: 'ok' },
+          { type: 'message-stop', stopReason: 'end_turn', usage: { inputTokens: 1, outputTokens: 1 } },
+        ],
+      ],
+      { tools: [refuses], chatPersistence: fakePersistence, currentChatId: 'chat-1' },
+    );
+
+    await agent.sendMessage('hi');
+
+    expect(saveToolOutcome).toHaveBeenCalledWith('chat-1', 't', 'refusal');
+  });
+
+  it('defaults a failure that names no kind to a fault, the way the type reads', async () => {
+    const saveToolOutcome = vi.fn();
+    const fakePersistence = {
+      appendMessage: vi.fn(),
+      saveToolOutcome,
+    } as unknown as import('../persistence/chat-store').ChatPersistence;
+
+    const breaks: Tool = {
+      capability: 'read',
+      destructive: false,
+      definition: { name: 'read_file', description: 'stub', input_schema: { type: 'object', properties: {} } },
+      async execute() {
+        return { content: 'boom', isError: true };
+      },
+    };
+
+    const { agent } = makeAgent(
+      [
+        [
+          { type: 'message-start' },
+          { type: 'tool-use-start', id: 't', name: 'read_file' },
+          { type: 'tool-use-stop', id: 't', finalInput: { path: 'a' } },
+          { type: 'message-stop', stopReason: 'tool_use', usage: { inputTokens: 1, outputTokens: 1 } },
+        ],
+        [
+          { type: 'message-start' },
+          { type: 'text-delta', text: 'ok' },
+          { type: 'message-stop', stopReason: 'end_turn', usage: { inputTokens: 1, outputTokens: 1 } },
+        ],
+      ],
+      { tools: [breaks], chatPersistence: fakePersistence, currentChatId: 'chat-1' },
+    );
+
+    await agent.sendMessage('hi');
+
+    expect(saveToolOutcome).toHaveBeenCalledWith('chat-1', 't', 'fault');
+  });
+
+  it('records nothing for a call that succeeded — there is no kind to record', async () => {
+    const saveToolOutcome = vi.fn();
+    const fakePersistence = {
+      appendMessage: vi.fn(),
+      saveToolOutcome,
+    } as unknown as import('../persistence/chat-store').ChatPersistence;
+
+    const tool = makeStubTool('read_file', 'body');
+    const { agent } = makeAgent(
+      [
+        [
+          { type: 'message-start' },
+          { type: 'tool-use-start', id: 't', name: 'read_file' },
+          { type: 'tool-use-stop', id: 't', finalInput: { path: 'a' } },
+          { type: 'message-stop', stopReason: 'tool_use', usage: { inputTokens: 1, outputTokens: 1 } },
+        ],
+        [
+          { type: 'message-start' },
+          { type: 'text-delta', text: 'ok' },
+          { type: 'message-stop', stopReason: 'end_turn', usage: { inputTokens: 1, outputTokens: 1 } },
+        ],
+      ],
+      { tools: [tool], chatPersistence: fakePersistence, currentChatId: 'chat-1' },
+    );
+
+    await agent.sendMessage('hi');
+
+    expect(saveToolOutcome).not.toHaveBeenCalled();
+  });
+
   it('abort() during a stream resolves the turn as aborted', async () => {
     // Provider that hangs until aborted.
     const provider: Provider = {

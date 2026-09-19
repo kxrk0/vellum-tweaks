@@ -2918,6 +2918,20 @@ export class Agent {
         this.deps.chatPersistence.saveUiMeta(this.deps.currentChatId, 'tool', tu.id, r.display);
       }
 
+      // WHOSE error it was, for anything that reads the archive back. The
+      // persisted `tool_result` carries `is_error` and nothing else, so a
+      // reader could only ever count errors — and this codebase has twice
+      // decided that is the wrong number, in `toolFaultRate` and in
+      // `ToolMetricsStore`. An absent field defaults to `fault`, the same
+      // reading `ToolResult.errorKind` documents.
+      if (r.isError && this.deps.chatPersistence && this.deps.currentChatId) {
+        this.deps.chatPersistence.saveToolOutcome(
+          this.deps.currentChatId,
+          tu.id,
+          r.errorKind ?? 'fault'
+        );
+      }
+
       // PostToolUse — fire after successful execution.
       void this.deps.hooks?.fire('PostToolUse', {
         name: tu.name,

@@ -5,6 +5,7 @@ import {
   faultRuns,
   retriesAfterFailure,
   summarise,
+  errorKindSplit,
 } from './transcript-mining.mjs';
 
 /**
@@ -149,10 +150,10 @@ describe('summarise', () => {
     ];
     const s = summarise(calls);
     expect(s.calls).toBe(4);
-    expect(s.failed).toBe(3);
+    expect(s.errored).toBe(3);
     expect(s.runsOfThreePlus).toBe(1);
     expect(s.longestRun).toBe(3);
-    expect(s.byTool[0]).toMatchObject({ name: 'e', calls: 3, failed: 3 });
+    expect(s.byTool[0]).toMatchObject({ name: 'e', calls: 3, errored: 3 });
   });
 
   it('separates an immediate retry that worked from one that did not', () => {
@@ -176,5 +177,77 @@ describe('summarise', () => {
       { name: 'w', target: 'b', isError: true, shape: 'small', answered: true },
     ]);
     expect(s.topShapes[0]).toMatchObject({ tool: 'e', shape: 'BIG', count: 2 });
+  });
+});
+
+/**
+ * Whose error it was.
+ *
+ * `is_error` says a call answered with an error. It does not say whether the
+ * TOOL failed, and the difference is the one this codebase has already drawn
+ * twice with tests — `toolFaultRate` against `toolErrorRate` in the eval
+ * runner, and `ToolMetricsStore` counting only faults, because a rate that
+ * includes the world answering teaches a model to hesitate about a tool that
+ * works.
+ *
+ * The archive could not tell them apart. Measured 2026-09-20, the persisted
+ * `tool_result` block carries four keys — `type`, `tool_use_id`, `content`,
+ * `is_error` — and of 36 failures in this machine's archive, ZERO carried a
+ * kind. So the miner reported `8% failed`, of which at least eleven were not
+ * failures: five `write_to_file` refusals from the skill write-gate working
+ * exactly as designed, and six `design_contrast` exits — a tool whose own
+ * description says the exit code IS the finding.
+ *
+ * `tool_outcomes` records the kind at execute time, where it is known. Rows
+ * written before it existed have none, and the split says `unrecorded`
+ * rather than guessing: the same rule `cacheReadTokens` follows, where "no
+ * hit" and "no answer" are kept apart because only the second explains a
+ * bill.
+ */
+describe('errorKindSplit', () => {
+  const kinds = new Map([['a', 'fault'], ['b', 'exit'], ['c', 'refusal']]);
+  const messages = [
+    turn(use('a', 'replace_in_file', { path: 'x.ts' })),
+    answer(result('a', 'SEARCH not found', true)),
+    turn(use('b', 'execute_command', { command: 'npm test' })),
+    answer(result('b', 'Command exited with code 1.', true)),
+    turn(use('c', 'write_to_file', { path: 'y.ts' })),
+    answer(result('c', 'Not written. y.ts is covered by a skill', true)),
+    turn(use('d', 'read_file', { path: 'z.ts' })),
+    answer(result('d', 'ok')),
+  ];
+
+  it('carries the kind onto the call it belongs to', () => {
+    const calls = callsFrom(messages, kinds);
+    expect(calls.map((c) => c.kind)).toEqual(['fault', 'exit', 'refusal', null]);
+  });
+
+  it('splits the errors by whose they were', () => {
+    expect(errorKindSplit(callsFrom(messages, kinds))).toEqual({
+      fault: 1,
+      exit: 1,
+      refusal: 1,
+      unrecorded: 0,
+    });
+  });
+
+  it('counts an error with no recorded kind as unrecorded, not as a fault', () => {
+    // Every row in an archive written before `tool_outcomes` existed.
+    expect(errorKindSplit(callsFrom(messages))).toEqual({
+      fault: 0,
+      exit: 0,
+      refusal: 0,
+      unrecorded: 3,
+    });
+  });
+
+  it('ignores calls that answered without an error', () => {
+    const only = callsFrom([messages[6], messages[7]], kinds);
+    expect(errorKindSplit(only)).toEqual({ fault: 0, exit: 0, refusal: 0, unrecorded: 0 });
+  });
+
+  it('reads a kind it does not know as unrecorded rather than inventing a column', () => {
+    const odd = new Map([['a', 'something-new']]);
+    expect(errorKindSplit(callsFrom(messages, odd)).unrecorded).toBe(3);
   });
 });

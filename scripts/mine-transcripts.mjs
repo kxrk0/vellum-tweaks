@@ -74,8 +74,27 @@ function main() {
 
   const { dst, dir } = snapshotDb(source);
   let rows;
+  // Out here because the report needs it after the database is closed and
+  // the snapshot swept.
+  let kinds = new Map();
   try {
     const db = new DatabaseSync(dst);
+    // Whose error each failed call answered with. The transcript cannot say:
+    // a persisted tool_result carries `type`, `tool_use_id`, `content` and
+    // `is_error` and nothing else. Rows written before `tool_outcomes`
+    // existed simply have none, and the report says `unrecorded` rather than
+    // counting them as the tool's fault.
+    try {
+      kinds = new Map(
+        db
+          .prepare('SELECT tool_use_id, kind FROM tool_outcomes')
+          .all()
+          .map((r) => [r.tool_use_id, r.kind])
+      );
+    } catch {
+      // An archive from before the table existed. Every kind is unrecorded,
+      // which is exactly what the empty map reports.
+    }
     const where = opts.chat ? `WHERE chat_id LIKE '${opts.chat.replace(/'/g, '')}%'` : '';
     rows = db
       .prepare(`SELECT chat_id, role, content_blocks FROM messages ${where} ORDER BY chat_id, ts`)
@@ -102,7 +121,7 @@ function main() {
   // Everything goes through the one walk that keeps conversation boundaries.
   // A flat walk reads a file opened in two chats as a re-read and joins a
   // failure run across a boundary no history spans.
-  const { summary: s, census, reads, fill } = analyseArchive(byChat);
+  const { summary: s, census, reads, fill } = analyseArchive(byChat, kinds);
 
   if (opts.json) {
     process.stdout.write(
@@ -113,16 +132,34 @@ function main() {
 
   process.stdout.write(
     `\n${path.basename(path.dirname(source))} — ${chats.size} conversations, ` +
-      `${s.calls} tool calls, ${s.failed} failed (${pct(s.failed, s.calls)})` +
+      `${s.calls} tool calls, ${s.errored} answered with an error (${pct(s.errored, s.calls)})` +
       (s.unanswered ? `, ${s.unanswered} never answered` : '') +
-      '\n\n'
+      '\n'
   );
 
-  process.stdout.write('  tool                    calls   failed\n');
+  // Errored is not failed. `execute_command` returning a non-zero exit is the
+  // world answering, and a write refused because its skill was never loaded
+  // is the harness working — counting either as a failure is how a report
+  // called `design_contrast` 35% unreliable when all six of those were it
+  // measuring something and reporting the count its description calls the
+  // finding. An archive written before `tool_outcomes` existed says so
+  // instead of guessing.
+  const k = s.errorKinds;
+  if (s.errored > 0) {
+    const parts = [];
+    if (k.fault) parts.push(`${k.fault} the tool's own fault`);
+    if (k.exit) parts.push(`${k.exit} a non-zero exit — the world answering`);
+    if (k.refusal) parts.push(`${k.refusal} refused by the harness`);
+    if (k.unrecorded) parts.push(`${k.unrecorded} kind not recorded`);
+    process.stdout.write(`  of those: ${parts.join(', ')}\n`);
+  }
+  process.stdout.write('\n');
+
+  process.stdout.write('  tool                    calls  errored\n');
   for (const t of s.byTool.slice(0, 14)) {
     process.stdout.write(
-      `  ${t.name.padEnd(22)} ${String(t.calls).padStart(6)}   ${String(t.failed).padStart(6)}` +
-        ` ${pct(t.failed, t.calls).padStart(5)}\n`
+      `  ${t.name.padEnd(22)} ${String(t.calls).padStart(6)}   ${String(t.errored).padStart(6)}` +
+        ` ${pct(t.errored, t.calls).padStart(5)}\n`
     );
   }
 

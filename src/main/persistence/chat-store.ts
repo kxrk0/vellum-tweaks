@@ -169,6 +169,8 @@ export class ChatPersistence {
   private readonly stmtUiMetaUpsert: Database.Statement;
   private readonly stmtUiMetaLoad: Database.Statement;
   private readonly stmtUiMetaDelete: Database.Statement;
+  private readonly stmtToolOutcomeUpsert: Database.Statement;
+  private readonly stmtToolOutcomeDelete: Database.Statement;
   private readonly stmtCountAssistantRows: Database.Statement;
 
   constructor(private db: Database.Database) {
@@ -275,6 +277,11 @@ export class ChatPersistence {
       SELECT scope, key, payload FROM ui_meta WHERE chat_id = ?
     `);
     this.stmtUiMetaDelete = db.prepare(`DELETE FROM ui_meta WHERE chat_id = ?`);
+    this.stmtToolOutcomeUpsert = db.prepare(`
+      INSERT OR REPLACE INTO tool_outcomes (chat_id, tool_use_id, kind)
+      VALUES (?, ?, ?)
+    `);
+    this.stmtToolOutcomeDelete = db.prepare(`DELETE FROM tool_outcomes WHERE chat_id = ?`);
     this.stmtCountAssistantRows = db.prepare(`
       SELECT COUNT(*) AS n FROM messages WHERE chat_id = ? AND role = 'assistant'
     `);
@@ -330,8 +337,30 @@ export class ChatPersistence {
     // its rows alongside the chat explicitly.
     try {
       this.stmtUiMetaDelete.run(id);
+      this.stmtToolOutcomeDelete.run(id);
     } catch {
       // Never let replay-metadata cleanup break chat deletion.
+    }
+  }
+
+  /**
+   * Record WHOSE error a tool call answered with, keyed by its `tool_use_id`.
+   *
+   * The transcript cannot say. A persisted `tool_result` carries `type`,
+   * `tool_use_id`, `content` and `is_error` and nothing else, so reading the
+   * archive back could only ever count errors, not failures — and of the
+   * thirty-six in this machine's archive at least eleven were the harness
+   * working: five writes refused because their skill was never loaded, six
+   * `design_contrast` exits reporting the count its own description calls
+   * the finding. Only errored calls get a row; a successful one has no kind
+   * to record and nothing asks.
+   */
+  saveToolOutcome(chatId: string, toolUseId: string, kind: string): void {
+    try {
+      this.stmtToolOutcomeUpsert.run(chatId, toolUseId, kind);
+    } catch {
+      // Best-effort, the same promise `saveUiMeta` makes: analysis metadata
+      // must never break the agent loop.
     }
   }
 

@@ -49,8 +49,14 @@ export function targetOf(name, input) {
  * Results are matched by `tool_use_id` across the WHOLE transcript rather than
  * only the next message: a turn can interleave, and a call whose result never
  * arrived is a real thing to count, not a row to drop silently.
+ *
+ * `kinds` maps a `tool_use_id` to what KIND of error it answered with, out of
+ * the `tool_outcomes` table. The transcript itself cannot say: a persisted
+ * `tool_result` block carries `type`, `tool_use_id`, `content` and `is_error`
+ * and nothing else. A call with no entry gets `kind: null`, which is a real
+ * answer for an archive written before that table existed — not a fault.
  */
-export function callsFrom(messages) {
+export function callsFrom(messages, kinds = new Map()) {
   const results = new Map();
   for (const m of messages) {
     if (!Array.isArray(m.content)) continue;
@@ -74,6 +80,7 @@ export function callsFrom(messages) {
         target: targetOf(b.name, b.input),
         answered: answer !== undefined,
         isError: answer?.isError === true,
+        kind: kinds.get(b.id) ?? null,
         shape: answer?.isError ? faultShapeOf(answer.text) : '',
         // What the call asked for and what came back, so the cost of a call
         // and a repeat of one can be measured without walking the rows twice.
@@ -83,6 +90,36 @@ export function callsFrom(messages) {
     }
   });
   return calls;
+}
+
+/** The three kinds a tool result can carry, and the fourth thing a reader
+ *  has to be able to say. `ToolResult.errorKind` defines the first three. */
+const ERROR_KINDS = ['fault', 'exit', 'refusal'];
+
+/**
+ * Of the calls that answered with an error, whose error was it.
+ *
+ * `is_error` says a call did not succeed. It does not say the TOOL failed:
+ * `execute_command` returning a non-zero exit is the world answering, and a
+ * write refused because its skill was never loaded is the harness working.
+ * Counting those as failures is how a report says `design_contrast` is 35%
+ * unreliable here when every one of those six was it measuring something and
+ * reporting the count its own description calls the finding.
+ *
+ * An error whose kind was never recorded is `unrecorded`, never a fault —
+ * the same rule `cacheReadTokens` follows, where "no hit" and "no answer" are
+ * kept apart because only the second explains a bill. A kind this reader does
+ * not know reads as unrecorded too: inventing a column for it would put a
+ * number under a heading nobody can act on.
+ */
+export function errorKindSplit(calls) {
+  const out = { fault: 0, exit: 0, refusal: 0, unrecorded: 0 };
+  for (const c of calls) {
+    if (!c.isError) continue;
+    if (ERROR_KINDS.includes(c.kind)) out[c.kind]++;
+    else out.unrecorded++;
+  }
+  return out;
 }
 
 /**
@@ -138,9 +175,9 @@ export function retriesAfterFailure(calls) {
 export function summarise(calls) {
   const byTool = new Map();
   for (const c of calls) {
-    const row = byTool.get(c.name) ?? { name: c.name, calls: 0, failed: 0, unanswered: 0 };
+    const row = byTool.get(c.name) ?? { name: c.name, calls: 0, errored: 0, unanswered: 0 };
     row.calls++;
-    if (c.isError) row.failed++;
+    if (c.isError) row.errored++;
     if (!c.answered) row.unanswered++;
     byTool.set(c.name, row);
   }
@@ -151,7 +188,11 @@ export function summarise(calls) {
 
   return {
     calls: calls.length,
-    failed: calls.filter((c) => c.isError).length,
+    // ERRORED, not failed. A non-zero exit is the world answering and a
+    // refused write is the harness working; neither is the tool failing, and
+    // `errorKinds` is the only place that can say which is which.
+    errored: calls.filter((c) => c.isError).length,
+    errorKinds: errorKindSplit(calls),
     unanswered: calls.filter((c) => !c.answered).length,
     byTool: [...byTool.values()].sort((a, b) => b.calls - a.calls),
     // The guard fires at three. Anything shorter never reached it.
@@ -315,7 +356,7 @@ export function fillEstimate(messages, opts = {}) {
  * `fill` stays per conversation on purpose: a context window belongs to one
  * history, and an average across fourteen of them describes nothing.
  */
-export function analyseArchive(byChat) {
+export function analyseArchive(byChat, kinds = new Map()) {
   const allCalls = [];
   const census = {
     thinkingChars: 0,
@@ -332,7 +373,7 @@ export function analyseArchive(byChat) {
   const fill = [];
 
   for (const [chat, messages] of byChat) {
-    const calls = callsFrom(messages);
+    const calls = callsFrom(messages, kinds);
     allCalls.push(...calls);
     runs.push(...faultRuns(calls));
 

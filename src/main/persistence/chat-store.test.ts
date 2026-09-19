@@ -476,33 +476,39 @@ describeIfSqlite('workspaceIdFromPath', () => {
   });
 });
 
-describeIfSqlite('ui_meta (replay metadata)', () => {
+describeIfSqlite('ui_meta (replay metadata) and tool_outcomes', () => {
   let store: ChatPersistence;
+  // The outcome rows have no loader on the store — nothing in the app reads
+  // them, the archive miner does — so the assertions query the table.
+  let db: Database.Database;
 
   beforeEach(() => {
-    ({ store } = makeStore());
+    ({ db, store } = makeStore());
   });
 
-  it('round-trips tool displays and turn verify payloads', () => {
+  // These two used to write a `'turn'` scope holding a VerifyResult[], which
+  // nothing in main has ever written and the single reader has never handled.
+  // `npm run typecheck` EXCLUDES test files, so narrowing the union to
+  // `'tool'` did not tell them — the only thing that would have is a test
+  // that ran, which is what these are now.
+  it('round-trips a tool display by its tool_use_id', () => {
     const chat = store.createChat('ws-1');
     const display = { kind: 'image', mediaType: 'image/png', base64: 'aGk=', caption: 'shot' };
-    const verify = [{ stage: 'typecheck', status: 'pass' }];
     store.saveUiMeta(chat.id, 'tool', 'toolu_1', display);
-    store.saveUiMeta(chat.id, 'turn', '0', verify);
 
-    const rows = store.loadUiMeta(chat.id);
-    expect(rows).toHaveLength(2);
-    expect(rows.find((r) => r.scope === 'tool')?.payload).toEqual(display);
-    expect(rows.find((r) => r.scope === 'turn')?.payload).toEqual(verify);
-  });
-
-  it('replaces on the same key — later verify rounds win', () => {
-    const chat = store.createChat('ws-1');
-    store.saveUiMeta(chat.id, 'turn', '0', [{ stage: 'typecheck', status: 'fail' }]);
-    store.saveUiMeta(chat.id, 'turn', '0', [{ stage: 'typecheck', status: 'pass' }]);
     const rows = store.loadUiMeta(chat.id);
     expect(rows).toHaveLength(1);
-    expect((rows[0]!.payload as Array<{ status: string }>)[0]!.status).toBe('pass');
+    expect(rows[0]!.scope).toBe('tool');
+    expect(rows[0]!.payload).toEqual(display);
+  });
+
+  it('replaces on the same key — a later write for one call wins', () => {
+    const chat = store.createChat('ws-1');
+    store.saveUiMeta(chat.id, 'tool', 'toolu_1', { kind: 'image', caption: 'first' });
+    store.saveUiMeta(chat.id, 'tool', 'toolu_1', { kind: 'image', caption: 'second' });
+    const rows = store.loadUiMeta(chat.id);
+    expect(rows).toHaveLength(1);
+    expect((rows[0]!.payload as { caption: string }).caption).toBe('second');
   });
 
   it('deleteChat sweeps its ui_meta rows', () => {
@@ -510,6 +516,51 @@ describeIfSqlite('ui_meta (replay metadata)', () => {
     store.saveUiMeta(chat.id, 'tool', 'toolu_1', { kind: 'image' });
     store.deleteChat(chat.id);
     expect(store.loadUiMeta(chat.id)).toHaveLength(0);
+  });
+
+  /**
+   * Whose error a call answered with.
+   *
+   * The transcript cannot say — a persisted `tool_result` carries `type`,
+   * `tool_use_id`, `content` and `is_error` and nothing else, and measured on
+   * this machine's archive, every one of thirty-six failures had no kind. So
+   * the miner reported `8% failed` when at least eleven were the harness
+   * working: five writes refused for an unloaded skill, six `design_contrast`
+   * exits reporting the count its own description calls the finding.
+   */
+  it('records the kind of error a call answered with', () => {
+    const chat = store.createChat('ws-1');
+    store.saveToolOutcome(chat.id, 'toolu_1', 'refusal');
+    store.saveToolOutcome(chat.id, 'toolu_2', 'exit');
+
+    const rows = db
+      .prepare('SELECT tool_use_id, kind FROM tool_outcomes WHERE chat_id = ? ORDER BY tool_use_id')
+      .all(chat.id) as Array<{ tool_use_id: string; kind: string }>;
+    expect(rows).toEqual([
+      { tool_use_id: 'toolu_1', kind: 'refusal' },
+      { tool_use_id: 'toolu_2', kind: 'exit' },
+    ]);
+  });
+
+  it('keeps one row per call, so a re-run of the same id corrects it', () => {
+    const chat = store.createChat('ws-1');
+    store.saveToolOutcome(chat.id, 'toolu_1', 'fault');
+    store.saveToolOutcome(chat.id, 'toolu_1', 'exit');
+    const rows = db
+      .prepare('SELECT kind FROM tool_outcomes WHERE chat_id = ?')
+      .all(chat.id) as Array<{ kind: string }>;
+    expect(rows).toEqual([{ kind: 'exit' }]);
+  });
+
+  it('deleteChat sweeps its tool_outcomes rows too', () => {
+    // No FK, the same reason ui_meta has none: it must survive schema drift
+    // on an old database. So the sweep is explicit, and untested it is the
+    // kind of thing that quietly leaves rows behind for every deleted chat.
+    const chat = store.createChat('ws-1');
+    store.saveToolOutcome(chat.id, 'toolu_1', 'fault');
+    store.deleteChat(chat.id);
+    const rows = db.prepare('SELECT * FROM tool_outcomes WHERE chat_id = ?').all(chat.id);
+    expect(rows).toHaveLength(0);
   });
 
   it('countAssistantRows counts only assistant messages', () => {

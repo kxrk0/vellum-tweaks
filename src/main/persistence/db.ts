@@ -104,18 +104,36 @@ export function migrate(db: Database.Database): void {
     );
     CREATE INDEX IF NOT EXISTS background_tasks_created ON background_tasks(created_at DESC);
 
-    -- Renderer-only replay metadata (proof chips, rich tool displays).
-    -- Deliberately OUTSIDE messages.content_blocks: that JSON is the
-    -- canonical provider history and gets resent to the model verbatim —
-    -- UI payloads must never leak into a prompt. scope: 'tool' keys by
-    -- tool_use_id (payload: ToolDisplay), 'turn' keys by the assistant
-    -- row ordinal (payload: VerifyResult[]).
+    -- Renderer-only replay metadata: a tool's rich display, keyed by its
+    -- tool_use_id under scope 'tool'. Deliberately OUTSIDE
+    -- messages.content_blocks: that JSON is the canonical provider history
+    -- and gets resent to the model verbatim — UI payloads must never leak
+    -- into a prompt. (This comment also described a 'turn' scope holding
+    -- VerifyResult[]; nothing ever wrote one and the single reader handles
+    -- 'tool' alone, so the store's own union was narrowed to match.)
     CREATE TABLE IF NOT EXISTS ui_meta (
       chat_id TEXT NOT NULL,
       scope TEXT NOT NULL,
       key TEXT NOT NULL,
       payload TEXT NOT NULL,
       PRIMARY KEY (chat_id, scope, key)
+    );
+
+    -- WHOSE error a tool call answered with: 'fault' (the tool's own, or a
+    -- call the model got wrong), 'exit' (the world answering), 'refusal'
+    -- (the harness declining). Only errored calls get a row.
+    --
+    -- Its own table rather than a field on the tool_result block, which is
+    -- canonical provider history and is resent verbatim, or a ui_meta scope,
+    -- which is for the renderer. The reader is the archive miner: is_error
+    -- alone made it report "8% failed" when at least eleven of thirty-six
+    -- were the skill write-gate refusing and design_contrast reporting a
+    -- count its own description calls the finding.
+    CREATE TABLE IF NOT EXISTS tool_outcomes (
+      chat_id TEXT NOT NULL,
+      tool_use_id TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      PRIMARY KEY (chat_id, tool_use_id)
     );
   `);
 
