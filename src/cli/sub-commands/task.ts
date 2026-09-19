@@ -174,9 +174,17 @@ export async function runTask(opts: TaskOptions): Promise<void> {
     },
   };
 
+  // The eval path runs skills too — `vellum task` is what `npm run eval`
+  // drives, and a skill that gates writes has to be reachable there or the
+  // gate refuses a write the model can never satisfy.
+  const skillMod = await import(srcUrl('skills/loader.ts'));
+  const skillLoader = new skillMod.SkillLoader(stubWindow);
+  await skillLoader.loadAll().catch(() => {});
+
   const agentDeps = {
     fileStateTracker,
     privacy,
+    skillLoader: () => skillLoader,
     provider: providerInstance,
     apiKey,
     model: opts.model,

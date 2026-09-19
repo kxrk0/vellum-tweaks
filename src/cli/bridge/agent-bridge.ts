@@ -516,6 +516,12 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
   const agentDeps: Record<string, unknown> = {
     fileStateTracker,
     privacy,
+    // Built forty lines above, loaded, and until now handed only to `/skills`.
+    // `AgentDeps.skillLoader` is the one place it reaches the model: without
+    // it `run_skill` answers "Skills are not available in this session", the
+    // write gate matches an empty list, a skill's declared tools never appear
+    // and its turn-end checks never run — while `/skills` listed them.
+    skillLoader: () => skillLoader ?? undefined,
     provider,
     apiKey,
     model,

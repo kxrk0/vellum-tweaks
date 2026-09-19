@@ -136,7 +136,12 @@ describe('every Agent the CLI builds', () => {
 
   const missing = (ctor: RegExp, key = 'fileStateTracker'): string[] => {
     const bare: string[] = [];
-    const wanted = new RegExp('\\b' + key + '\\b');
+    // In PROPERTY POSITION, not merely present. Searching the object's
+    // text let a COMMENT inside it stand in for the property: mutation
+    // deleted the deps line, the comment above it still said the word, and
+    // the gate stayed green. Second time a version of this test measured
+    // its own prose rather than the code.
+    const wanted = new RegExp('^\\s*' + key + '\\s*[,:]', 'm');
     for (const f of files) {
       const src = readFileSync(f, 'utf-8').replace(/\r\n/g, '\n');
       for (const obj of argumentObjects(src, ctor)) {
@@ -165,6 +170,26 @@ describe('every Agent the CLI builds', () => {
   it('is given a privacy manager, or nothing redacts what leaves the machine', () => {
     const bare = missing(/new Agent\(/g, 'privacy');
     expect(bare, `CLI agents with no redaction: ${bare.join(', ')}`).toEqual([]);
+  });
+
+  /**
+   * `bridge/agent-bridge.ts` builds a `SkillLoader`, calls `loadAll()` on it,
+   * and hands it to `/skills` — and never to the Agent. So the one place it
+   * reaches, `AgentDeps.skillLoader`, was undefined: `run_skill` answered
+   * "Skills are not available in this session", the write gate matched against
+   * an empty list, a skill's declared tools never reached the model, and its
+   * turn-end checks never ran. `/skills` listed them the whole time.
+   *
+   * The precedent for the other choice is in `NON_CLI_TOOL_NAMES`: `search_code`
+   * was REMOVED from the CLI because nothing there builds a vector store, so
+   * the tool cost definition tokens on every run and could only answer
+   * "unavailable". This is the opposite case — the subsystem is built, loaded
+   * and already shown to the user. One line from working is not the same as a
+   * tool that cannot work.
+   */
+  it('is given a skill loader, or run_skill can only refuse', () => {
+    const bare = missing(/new Agent\(/g, 'skillLoader');
+    expect(bare, `CLI agents with no skill loader: ${bare.join(', ')}`).toEqual([]);
   });
 
   it('hands the same tracker to the Compactor, or pruned reads are never forgotten', () => {
@@ -235,5 +260,40 @@ describe('what the CLI sends a provider', () => {
     expect(out).not.toContain(SECRET);
     // Redacted, not dropped: the model still sees that something was there.
     expect(out).toMatch(/REDACTED|redacted/);
+  });
+});
+
+describe('run_skill without a loader', () => {
+  /** Why the wiring matters, in the tool's own words. */
+  it('can only refuse, whatever skills are on disk', async () => {
+    const { runSkillTool } = await import('../../main/tools/skill-tool');
+    const r = await runSkillTool.execute({ skill: 'vellum-design' }, {} as never);
+    expect(r.isError).toBe(true);
+    expect(r.content).toMatch(/not available/i);
+  });
+
+  it('resolves one when it is there', async () => {
+    const { runSkillTool } = await import('../../main/tools/skill-tool');
+    const entry = {
+      id: 'vellum-design',
+      path: '/skills/vellum-design/SKILL.md',
+      frontmatter: { name: 'vellum-design', description: 'd' },
+      body: 'THE PROTOCOL',
+    };
+    const ctx = {
+      workspace: { getRoot: () => null },
+      signal: new AbortController().signal,
+      terminal: { run: async () => ({ id: 't', code: 0, output: '' }) },
+      skillLoader: {
+        get: () => entry,
+        list: () => [entry],
+        resolve: async () => 'THE PROTOCOL',
+        stepsFor: () => [],
+        checksFor: () => [],
+      },
+    } as never;
+    const r = await runSkillTool.execute({ skill: 'vellum-design' }, ctx);
+    expect(r.isError).toBeFalsy();
+    expect(r.content).toContain('THE PROTOCOL');
   });
 });

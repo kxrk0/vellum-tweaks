@@ -284,6 +284,20 @@ replay through those sets, so a chat from before this change still renders.
 
 ### Skills + recipes + plugins
 - `skills/loader.ts` — `SkillLoader`. Discovers `*.md` skill files in `~/.vellum/skills/`, `.vellum/skills/`, and plugin `skills/` dirs. Frontmatter-driven (`name`, `description`, `args`, `disable-model-invocation`).
+- **The CLI built one and never handed it over, until 2026-09-19.**
+  `bridge/agent-bridge.ts` constructed a `SkillLoader`, called `loadAll()` and
+  gave it to `/skills` — but not to the Agent, and `AgentDeps.skillLoader` is
+  the one place it reaches the model. So `run_skill` answered "Skills are not
+  available in this session", the write gate matched an empty list, a skill's
+  declared tools never appeared and its turn-end checks never ran, while
+  `/skills` listed them the whole time. `sub-commands/task.ts` — the path
+  `npm run eval` drives — built none at all. The other choice had a precedent:
+  `search_code` was REMOVED from the CLI (`NON_CLI_TOOL_NAMES`) because nothing
+  there builds a vector store, so it cost definition tokens on every run and
+  could only answer "unavailable". This is the opposite case: the subsystem was
+  built, loaded and already shown to the user, one line from working. Proved
+  end to end — given a `.vellum/skills/tidy.md`, `gpt-oss:120b` through
+  `vellum task` called `run_skill` and quoted the protocol back.
 - `skills/executor.ts` — `SkillExecutor`. Renders skill body + injects via the active agent.
 - `recipes/store.ts` — `RecipeStore` + module singleton `recipeStore`. Persists to `userData/recipes/` and `.vellum/recipes/`. Schema: `{ id, name, description, source, arguments, steps, tags }`.
 - `plugins/plugin-host.ts` — `PluginHost`. Reads `<userData>/plugins/<id>/vellum-plugin.json` manifests. Tracks enabled/disabled state in `plugins-state.json`. Methods: `list`, `setEnabled`, `uninstall`, `installFromDir`, `installFromFolder`, `commandContributions()` (v1.5 declarative slash), `toolContributions()` (v1.5/v2 declarative tools — `command` shell template XOR `script` ES module).
