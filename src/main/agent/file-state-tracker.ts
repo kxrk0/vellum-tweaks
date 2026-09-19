@@ -27,6 +27,14 @@ export class FileStateTracker {
    */
   private partial = new Map<string, { from: number; to: number; total: number }>();
 
+  /**
+   * Notices sent instead of a body for this path, since its content last
+   * changed. `unchanged-read.ts` stops at `MAX_ECHOES`; the count is reset by
+   * a CHANGE and not by a delivery, or three notices and one body would
+   * alternate forever instead of settling.
+   */
+  private echoes = new Map<string, number>();
+
   constructor() {
     // Long-lived registry (one tracker per registerChatHandlers, not per
     // chat) — lets snapshot restores invalidate every live tracker without
@@ -36,10 +44,12 @@ export class FileStateTracker {
 
   /** Record that a file was read (or written) with the given content. */
   recordRead(filePath: string, content: string): void {
+    const sum = checksum(content);
+    if (this.snapshots.get(filePath)?.checksum !== sum) this.echoes.delete(filePath);
     this.snapshots.set(filePath, {
       content,
       readAt: Date.now(),
-      checksum: checksum(content)
+      checksum: sum
     });
     // Reading/writing refreshes the baseline — no longer stale.
     this.stale.delete(filePath);
@@ -62,6 +72,16 @@ export class FileStateTracker {
   ): void {
     this.recordRead(filePath, content);
     if (from > 1 || to < total) this.partial.set(filePath, { from, to, total });
+  }
+
+  /** Answered a re-read of this path with a notice rather than its content. */
+  noteEcho(filePath: string): void {
+    this.echoes.set(filePath, (this.echoes.get(filePath) ?? 0) + 1);
+  }
+
+  /** How many notices this path has been answered with since it last changed. */
+  echoCount(filePath: string): number {
+    return this.echoes.get(filePath) ?? 0;
   }
 
   /** What the model has seen of this file, when it has seen only part of it. */

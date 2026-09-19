@@ -29,6 +29,7 @@ import type { ArchRuleViolation, VerifyStage } from '@shared/types';
 import type { OutlineSymbol } from '../lsp/lsp-host';
 import { reanchorSearch, MAX_REANCHOR_BLOCKS_PER_CALL } from './reanchor';
 import { sendIfAlive } from '../core/send-if-alive';
+import { unchangedReadNotice } from './unchanged-read';
 
 const execFileAsync = promisify(execFile);
 
@@ -709,6 +710,30 @@ export const readFileTool: Tool = {
             `The range reads forwards.`,
           isError: true,
         };
+      }
+
+      /**
+       * The model may already hold exactly this. Checked here — after the
+       * window is resolved and validated, before a body is built — because
+       * what decides it is the window, not the path.
+       */
+      const tracker = ctx.fileStateTracker;
+      const held = tracker?.hasBeenRead(filePath) ?? false;
+      const echo = tracker
+        ? unchangedReadNotice(relLabel, start, end, {
+            hasBeenRead: held,
+            changed: tracker.hasChangedSince(filePath, text),
+            stale: tracker.isStale(filePath),
+            // A whole-file read records no partial extent; the model saw all
+            // of it, and `changed` being false is what makes `total` current.
+            seen: tracker.seenExtent(filePath) ?? (held ? { from: 1, to: total, total } : null),
+            explicitRange,
+            echoes: tracker.echoCount(filePath),
+          })
+        : null;
+      if (echo && tracker) {
+        tracker.noteEcho(filePath);
+        return { content: echo };
       }
 
       const slice = lines.slice(start - 1, end);
