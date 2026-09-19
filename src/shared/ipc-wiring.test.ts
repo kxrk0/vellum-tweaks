@@ -243,21 +243,109 @@ describe('preload bridge vs the renderer interface', () => {
 const RENDERER_SRC = path.join(ROOT, 'src/renderer/src');
 
 /**
- * Every identifier the renderer names, as a bag of words.
+ * Comments and string literals, gone.
  *
- * Matched on the MEMBER alone rather than the `<ns>.<member>` pair: a namespace
- * is routinely destructured first (`const api = window.api.context;` then
- * `api.onUsageUpdate(...)`), and a pair-matcher reported every one of those as
- * unheard. Subscription names are distinctive enough that a bare name is
- * evidence, and the tolerable direction to be wrong in is the one that
- * under-reports — the sender-side check above learned that from seventeen
- * false positives.
+ * A method name inside a comment is not a caller, and neither is one inside a
+ * toast message — but a bag of words counts both. Template literals keep their
+ * `${...}` bodies, which is where a real call can hide.
  */
+function stripCommentsAndStrings(src: string): string {
+  return src
+    .replace(/\/\*[\s\S]*?\*\//g, ' ')
+    .replace(/(^|[^:])\/\/[^\n]*/g, '$1 ')
+    .replace(/'(?:\\.|[^'\\\n])*'/g, "''")
+    .replace(/"(?:\\.|[^"\\\n])*"/g, '""');
+}
+
+/**
+ * Which namespace's method is actually being called, as `<ns>.<member>`.
+ *
+ * This used to be a bag of every identifier in the renderer, matched on the
+ * MEMBER alone. That bag is full of English: `list`, `get`, `save`, `run`,
+ * `close`, `search` all appear in a hundred unrelated places, so a bridge
+ * method with one of those names was vouched for by a variable, a prop or a
+ * comment and could never be reported. The guard's own docstring says a
+ * method added without a caller "fails here, in the same diff that added it";
+ * for a common-word name it did not. Discarding the namespace made it worse
+ * still: one `onChanged` prop on a React component vouched for every
+ * `onChanged` on the bridge.
+ *
+ * So the namespace is kept, and the three shapes a call actually takes are
+ * resolved: `window.api.git.blameLine(...)` directly, `const g = window.api.git`
+ * then `g.blameLine(...)`, and `const { blameLine } = window.api.git`. Anything
+ * else — a bracket lookup, a namespace passed as an argument — is not matched,
+ * so the file keeps a guard on its own guard below.
+ */
+function rendererApiCalls(): Set<string> {
+  const namespaces = new Set(bridgeApi.keys());
+  const out = new Set<string>();
+  const add = (ns: string, member: string): void => {
+    if (namespaces.has(ns)) out.add(`${ns}.${member}`);
+  };
+
+  for (const file of walk(RENDERER_SRC)) {
+    // The i18n tables are prose keyed by string; `host.ts` is the DECLARATION
+    // of the bridge, and its own interface block is not a call of it.
+    if (file.includes(`${path.sep}i18n${path.sep}`)) continue;
+    let src = fs.readFileSync(file, 'utf8');
+    if (file.endsWith(`${path.sep}host.ts`)) {
+      const at = src.indexOf('export interface VellumCodeApi {');
+      if (at >= 0) {
+        let depth = 0;
+        for (let i = src.indexOf('{', at); i < src.length; i++) {
+          if (src[i] === '{') depth++;
+          else if (src[i] === '}' && --depth === 0) {
+            src = src.slice(0, at) + src.slice(i + 1);
+            break;
+          }
+        }
+      }
+    }
+    src = stripCommentsAndStrings(src);
+
+    // Every dotted chain, whole — `window.api.chat.onAgentEvent` — then each
+    // adjacent pair in it. Matching `.<ns>.<member>` directly consumed the
+    // chain two segments at a time and lost the pair that mattered.
+    const chains = [...src.matchAll(/[A-Za-z0-9_$]+(?:\s*\??\.\s*[A-Za-z0-9_$]+)+/g)].map((m) =>
+      m[0].split(/\s*\??\.\s*/)
+    );
+    for (const parts of chains) {
+      for (let i = 0; i + 1 < parts.length; i++) add(parts[i]!, parts[i + 1]!);
+    }
+    // `const { a, b } = window.api.ns` — destructured members.
+    for (const m of src.matchAll(
+      /(?:const|let|var)\s*\{([^}]*)\}\s*=\s*[^;\n]*?\bapi\s*\??\.\s*([A-Za-z0-9_]+)/g
+    )) {
+      for (const raw of m[1]!.split(',')) {
+        const name = raw.split(':')[0]!.trim();
+        if (name) add(m[2]!, name);
+      }
+    }
+    // `const g = window.api.ns` — then every `g.member` in the same file.
+    const aliases = new Map<string, string>();
+    for (const m of src.matchAll(
+      /(?:const|let|var)\s+([A-Za-z0-9_]+)\s*=\s*[^;\n]*?\bapi\s*\??\.\s*([A-Za-z0-9_]+)\s*[;\n,)]/g
+    )) {
+      if (namespaces.has(m[2]!)) aliases.set(m[1]!, m[2]!);
+    }
+    if (aliases.size > 0) {
+      for (const parts of chains) {
+        for (let i = 0; i + 1 < parts.length; i++) {
+          const ns = aliases.get(parts[i]!);
+          if (ns) add(ns, parts[i + 1]!);
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/** The old bag of words, over the files the resolver reads — kept only to
+ *  prove the resolver is stricter than the bag it replaced. */
 function rendererIdentifiers(): Set<string> {
   const out = new Set<string>();
   for (const file of walk(RENDERER_SRC)) {
-    // `lib/host.ts` is the DECLARATION, not a use of it.
-    if (file.endsWith(`${path.sep}host.ts`)) continue;
+    if (file.includes(`${path.sep}i18n${path.sep}`)) continue;
     for (const m of fs.readFileSync(file, 'utf8').matchAll(/\b[A-Za-z_][A-Za-z0-9_]*/g)) {
       out.add(m[0]);
     }
@@ -267,10 +355,19 @@ function rendererIdentifiers(): Set<string> {
 
 /**
  * Broadcasts main pays to produce that nothing on screen receives — named, so
- * the list can be worked down and so a FOURTEENTH does not slip in beside them.
+ * the list can be worked down and so a SEVENTH does not slip in beside them.
  *
- *   llmAudit.onRecorded   every outbound request, live. `/pulse` reads the
- *                         audit log for totals; nothing follows the feed.
+ *   architecture.onChanged  a reloaded architecture.yaml. The only channel that
+ *                           could say a typo disabled every rule.
+ *   claudemd.onChanged      the whole CLAUDE.md/AGENTS.md cascade body, cloned
+ *                           across the boundary on every save.
+ *   diagnostics.onRequest   main asking the renderer for Monaco's markers —
+ *                           `@problems` waits out its timeout and reports clean.
+ *   dna.onChanged           a rescanned workspace fingerprint; `/dna-run` tells
+ *                           the user in so many words that it will land.
+ *   llmAudit.onRecorded     every outbound request, live. `/pulse` reads the
+ *                           audit log for totals; nothing follows the feed.
+ *   snippets.onChanged      the saved-snippet list, after a save nothing sees.
  *
  * Three were found when this check was written. `verify.onTurnCheck` had the
  * project's own typecheck running after every file-writing turn and
@@ -278,19 +375,30 @@ function rendererIdentifiers(): Set<string> {
  * `lsp.onMissingServer` said which language the agent was editing with no
  * diagnostics at all. Both have surfaces now, and this list shrank to prove
  * it — which is what the exact-equality assertion below is for.
+ *
+ * Five of the six above were invisible until the check stopped matching on the
+ * member name alone: one `onChanged` prop on a React component vouched for
+ * every `onChanged` on the bridge.
  */
-const KNOWN_DARK_BROADCASTS = ['llmAudit.onRecorded'];
+const KNOWN_DARK_BROADCASTS = [
+  'architecture.onChanged',
+  'claudemd.onChanged',
+  'diagnostics.onRequest',
+  'dna.onChanged',
+  'llmAudit.onRecorded',
+  'snippets.onChanged',
+];
 
 describe('renderer subscriptions', () => {
   it('listens to every broadcast the bridge forwards', () => {
-    const named = rendererIdentifiers();
+    const called = rendererApiCalls();
     const unheard: string[] = [];
     for (const [ns, members] of bridgeApi) {
       for (const m of members) {
         // A subscription by shape: onX / onceX, the only members that exist to
         // receive something main decided to send.
         if (!/^on(ce)?[A-Z]/.test(m)) continue;
-        if (!named.has(m)) unheard.push(`${ns}.${m}`);
+        if (!called.has(`${ns}.${m}`)) unheard.push(`${ns}.${m}`);
       }
     }
     // Exact equality, not a subset: a new dark broadcast fails here, and one
@@ -316,11 +424,22 @@ describe('renderer subscriptions', () => {
  * The list below is a backlog, not a verdict: some of these are surfaces that
  * have not been built yet, some are probably dead and removable. Each needs
  * looking at on its own. What the exact-equality assertion buys is that a
- * THIRTY-THIRD cannot join them quietly — a bridge method added without a
+ * FIFTY-SEVENTH cannot join them quietly — a bridge method added without a
  * caller fails here, in the same diff that added it, which is the only moment
  * anyone still remembers what it was for.
+ *
+ * It said thirty-two and listed twenty-seven while matching on the member name
+ * alone. Twenty-nine more were sitting behind common English: `crash.list`,
+ * `git.fetch`, `mcp.start`, `dna.save`, `extensions.uninstall` and the rest are
+ * words the renderer says constantly about other things, so the guard could
+ * never report them — including the five whole subsystems below (VSIX
+ * extensions, crash reports, snippets, LSP navigation, PR checks) that reach
+ * the bridge and stop there. Every entry added here was confirmed by grep
+ * before it was written down.
  */
 const KNOWN_DOORLESS = [
+  'architecture.getConfig',
+  'architecture.onChanged',
   'architecture.setConfig',
   'architecture.validate',
   'audit.exportSession',
@@ -328,72 +447,90 @@ const KNOWN_DOORLESS = [
   'chat.getAIAuthorshipForFile',
   'chatSessions.getLastActive',
   'claudemd.getLoaded',
+  'claudemd.onChanged',
+  'crash.clear',
+  'crash.list',
+  'crash.send',
+  'diagnostics.onRequest',
+  'diagnostics.respond',
+  'dna.onChanged',
+  'dna.save',
   'extensions.importFromVSCode',
+  'extensions.install',
   'extensions.installFromMarketplace',
+  'extensions.list',
   'extensions.searchMarketplace',
+  'extensions.setEnabled',
+  'extensions.uninstall',
   'git.addRemote',
   'git.blameLine',
+  'git.fetch',
   'git.getFileAtHead',
   'github.defaultCloneDir',
+  'graph.build',
   'llmAudit.exportCsv',
+  'llmAudit.list',
   'llmAudit.onRecorded',
+  'lsp.definition',
+  'lsp.hover',
   'lsp.navTree',
+  'lsp.references',
+  'lsp.rename',
+  'mcp.start',
+  'mcp.stop',
+  'pr.checks',
   'pr.currentUser',
+  'pr.ship',
   'secrets.deleteGeneric',
   'secrets.getGeneric',
   'secrets.getKey',
   'secrets.getWorkspaceKey',
   'secrets.setGeneric',
+  'snippets.delete',
+  'snippets.onChanged',
+  'snippets.save',
   // The other half of the profile feature: nothing on screen can CREATE a
   // profile, only pick a detected one. The picker shipped first because a
   // detected shell is the common case; an editor for custom ones is its own
   // surface and its own decision.
   'terminal.deleteProfile',
   'terminal.saveProfile',
+  'terminalAI.explain',
   'verify.setConfig',
   'workspace.listFiles',
 ];
 
-/**
- * Every identifier the renderer names, minus the two places a name can appear
- * without being a call.
- *
- * `host.ts` declares the API and also uses it, so only its `VellumCodeApi`
- * block is removed rather than the whole file — dropping the file reported
- * `secrets.setKey` as doorless while `lib/host.ts` was calling it. The i18n
- * tables are dropped whole: they are prose keyed by string, and a translation
- * key that happens to contain a method name is not a caller.
- */
-function rendererCallSites(): Set<string> {
-  const out = new Set<string>();
-  for (const file of walk(RENDERER_SRC)) {
-    if (file.includes(`${path.sep}i18n${path.sep}`)) continue;
-    let src = fs.readFileSync(file, 'utf8');
-    if (file.endsWith(`${path.sep}host.ts`)) {
-      const at = src.indexOf('export interface VellumCodeApi {');
-      if (at >= 0) {
-        let depth = 0;
-        for (let i = src.indexOf('{', at); i < src.length; i++) {
-          if (src[i] === '{') depth++;
-          else if (src[i] === '}' && --depth === 0) {
-            src = src.slice(0, at) + src.slice(i + 1);
-            break;
-          }
-        }
-      }
-    }
-    for (const m of src.matchAll(/\b[A-Za-z_][A-Za-z0-9_]*/g)) out.add(m[0]);
-  }
-  return out;
-}
-
 describe('bridged capabilities have a way in', () => {
   it('has a caller on screen for every method the bridge exposes', () => {
-    const called = rendererCallSites();
+    const called = rendererApiCalls();
     const doorless: string[] = [];
     for (const [ns, members] of bridgeApi) {
-      for (const m of members) if (!called.has(m)) doorless.push(`${ns}.${m}`);
+      for (const m of members) if (!called.has(`${ns}.${m}`)) doorless.push(`${ns}.${m}`);
     }
     expect(doorless.sort()).toEqual(KNOWN_DOORLESS);
+  });
+
+  it('resolves calls by namespace, which is strictly stricter than by name', () => {
+    // A guard on the guard. The resolver above replaced a bag of every word in
+    // the renderer; if it ever regresses to matching bare names — or stops
+    // matching at all — these two numbers say so before the baselines do.
+    const calls = rendererApiCalls();
+    const words = rendererIdentifiers();
+    expect(calls.size).toBeGreaterThan(200);
+    const vouchedByWordAlone = [...calls].filter((pair) => !words.has(pair.split('.')[1]!));
+    expect(vouchedByWordAlone).toEqual([]);
+    const bridged = [...bridgeApi].flatMap(([ns, ms]) => [...ms].map((m) => `${ns}.${m}`));
+    const byName = bridged.filter((p) => words.has(p.split('.')[1]!)).length;
+    const byNamespace = bridged.filter((p) => calls.has(p)).length;
+    expect(byNamespace).toBeLessThan(byName);
+
+    // The hole, stated as a fact rather than as prose: each of these is a
+    // bridged method with no caller whose NAME the renderer says all the time
+    // about something else. A bare-name match cannot report any of them.
+    for (const pair of ['crash.list', 'git.fetch', 'mcp.start', 'dna.save']) {
+      expect(KNOWN_DOORLESS).toContain(pair);
+      expect(words.has(pair.split('.')[1]!)).toBe(true);
+      expect(calls.has(pair)).toBe(false);
+    }
   });
 });
