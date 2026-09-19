@@ -1,10 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import { findToolArgLeak, stripToolArgLeak } from './tool-arg-leak';
 
+/** What the caller keeps. The leak itself has its own assertions below. */
+const strippedOf = (text: string): string => stripToolArgLeak(text).kept;
+
 describe('findToolArgLeak', () => {
   it('catches the reported case — read_file arguments typed as text', () => {
     const text = 'Edited index.html.\n\n{"end_line":200,"path":"index.html","start_line":1}';
-    expect(stripToolArgLeak(text)).toBe('Edited index.html.');
+    expect(strippedOf(text)).toBe('Edited index.html.');
   });
 
   it('takes the separating whitespace with it', () => {
@@ -13,7 +16,7 @@ describe('findToolArgLeak', () => {
   });
 
   it('leaves prose that merely ends on a brace alone', () => {
-    expect(stripToolArgLeak('the config is {"path":"a.ts"} in that file')).toBe(
+    expect(strippedOf('the config is {"path":"a.ts"} in that file')).toBe(
       'the config is {"path":"a.ts"} in that file'
     );
   });
@@ -21,12 +24,12 @@ describe('findToolArgLeak', () => {
   it('leaves an object mid-sentence alone even at the end', () => {
     // Not at a line start — a sentence closing on JSON is prose.
     const text = 'Pass this: {"path":"a.ts"}';
-    expect(stripToolArgLeak(text)).toBe(text);
+    expect(strippedOf(text)).toBe(text);
   });
 
   it('leaves JSON inside a fence alone', () => {
     const text = 'Config:\n\n```json\n{"path":"a.ts"}\n```';
-    expect(stripToolArgLeak(text)).toBe(text);
+    expect(strippedOf(text)).toBe(text);
   });
 
   it('leaves an unterminated fence alone — the JSON is code', () => {
@@ -53,12 +56,12 @@ describe('findToolArgLeak', () => {
   });
 
   it('handles text that is nothing but the leak', () => {
-    expect(stripToolArgLeak('{"path":"a.ts"}')).toBe('');
+    expect(strippedOf('{"path":"a.ts"}')).toBe('');
   });
 
   it('passes ordinary prose through untouched', () => {
     const text = 'Wrote the file and checked it.';
-    expect(stripToolArgLeak(text)).toBe(text);
+    expect(strippedOf(text)).toBe(text);
     expect(findToolArgLeak(text)).toBeNull();
   });
 });
@@ -72,31 +75,31 @@ describe('a leak that never closes', () => {
     '<html lang=\'tr\'> <head> <style> html { font-size: 12px; } h1 { font-size: 4rem; }';
 
   it('takes the runaway object and leaves the prose', () => {
-    expect(stripToolArgLeak(runaway)).toBe('Sayfayı yazıyorum.');
+    expect(strippedOf(runaway)).toBe('Sayfayı yazıyorum.');
   });
 
   it('leaves prose that merely contains a brace', () => {
     const prose = 'The rule is { and nothing else }, which reads oddly.';
-    expect(stripToolArgLeak(prose)).toBe(prose);
+    expect(strippedOf(prose)).toBe(prose);
   });
 
   it('leaves an unterminated object whose keys are not tool arguments', () => {
     const other = 'Here is the shape:\n\n{ "firstName": "Ada", "lastName": "Lov';
-    expect(stripToolArgLeak(other)).toBe(other);
+    expect(strippedOf(other)).toBe(other);
   });
 
   it('leaves a runaway object inside a fence — that is code being shown', () => {
     const fenced = 'Like this:\n\n```json\n{ "path": "index.html", "content": "<!DOCTYPE html>';
-    expect(stripToolArgLeak(fenced)).toBe(fenced);
+    expect(strippedOf(fenced)).toBe(fenced);
   });
 
   it('still needs a structural key — a lone reason is a sentence', () => {
     const soft = 'Thinking out loud:\n\n{ "reason": "because the header needs to';
-    expect(stripToolArgLeak(soft)).toBe(soft);
+    expect(strippedOf(soft)).toBe(soft);
   });
 
   it('leaves an attempt_completion result to its own salvage path', () => {
     const completion = 'Done.\n\n{ "result": "I built the page and verified it';
-    expect(stripToolArgLeak(completion)).toBe(completion);
+    expect(strippedOf(completion)).toBe(completion);
   });
 });

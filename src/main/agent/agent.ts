@@ -73,7 +73,7 @@ import { validateToolInput, repairNearMissFields } from '../tools/validate-input
 import { isTransientToolError } from '../tools/transient-error';
 import { streamWithRetry, MidStreamError, isRetryableProviderError } from '../providers/retry';
 import { salvageCompletionLeak } from './completion-leak';
-import { findToolArgLeak } from './tool-arg-leak';
+import { stripToolArgLeak } from './tool-arg-leak';
 import { trailingTemplateTokens, stripTemplateTokens } from './template-token';
 import { extractTextualToolCalls } from './textual-tool-call';
 import { TRUNCATED_ARGS_KEY } from '../providers/json-repair';
@@ -1852,10 +1852,9 @@ export class Agent {
       // transcript and history, where it would otherwise be re-sent every turn.
       if (textParts.length > 0) {
         const joined = textParts.join('');
-        const leak = findToolArgLeak(joined);
+        const { kept, leak } = stripToolArgLeak(joined);
         if (leak) {
           textParts.length = 0;
-          const kept = joined.slice(0, joined.length - leak.length);
           if (kept) textParts.push(kept);
           this.emit({ type: 'text-replace-tail', find: leak, replace: '' });
         }

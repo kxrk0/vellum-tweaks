@@ -142,8 +142,16 @@ export function findToolArgLeak(text: string): string | null {
   return text.slice(beforeSegment.length);
 }
 
-/** The text with a leaked tool call removed, or the input unchanged. */
-export function stripToolArgLeak(text: string): string {
+/**
+ * The text with a leaked tool call removed, and the leak itself.
+ *
+ * It returned only the text, so `agent.ts` — which needs the leak to emit
+ * `text-replace-tail` and take it back off the screen — called the finder and
+ * wrote the slice again. Two implementations of one line, and the ten tests
+ * were all on this one: breaking it went red, breaking the other left the
+ * whole agent suite green.
+ */
+export function stripToolArgLeak(text: string): { kept: string; leak: string | null } {
   const leak = findToolArgLeak(text);
-  return leak ? text.slice(0, text.length - leak.length) : text;
+  return leak ? { kept: text.slice(0, text.length - leak.length), leak } : { kept: text, leak: null };
 }
