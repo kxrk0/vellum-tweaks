@@ -21,6 +21,7 @@ import type { DiagnosticsBridge } from '../editor/diagnostics-bridge';
 import type { ProviderId } from '@shared/types';
 import { touchedPathsFromInput, repoRelative } from './touched-paths';
 import { profileForModel, familyForModel } from '../providers/model-profile';
+import { hashParts, describePrefixChange, type PartHashes } from './prompts/prefix-watch';
 import type { SkillLoader } from '../skills/loader';
 import { buildWorkingSet } from './working-set';
 import { readBrainForTurn } from '../brain/read-for-turn';
@@ -420,6 +421,9 @@ export class Agent {
    *  ground under a running turn — its next write would land in the new repo.
    *  The turn refuses to continue instead. */
   private turnRoot: string | null = null;
+  /** Hashes of the cacheable prompt parts from the previous turn, so a
+   *  change can name itself. Null until the first turn has built one. */
+  private lastPrefixParts: PartHashes | null = null;
   private maxTokensContinues = 0;
   /** Continuations spent this run, progress or not — the hard ceiling. */
   private segmentsThisRun = 0;
@@ -1486,6 +1490,39 @@ export class Agent {
       brainMapGeneratedOn: brain.mapGeneratedOn,
       shell: agentShellDialect(),
     });
+
+    // Which part of the cacheable half moved, when one does.
+    //
+    // The split exists so the provider's prefix cache holds across a session,
+    // and the audit log shows it does not always: one archived conversation
+    // ran 97 requests on a single model and produced three distinct prefixes,
+    // the second appearing seven minutes in with no model or mode switch. The
+    // log records the hash of the WHOLE half, so the change was visible and
+    // its cause was not. Each one re-reads the prefix — measured 77% of this
+    // harness's input comes from a provider cache, so it is a real bill.
+    //
+    // Not an error: a user editing their CLAUDE.md mid-session should change
+    // it. This says what moved, so the next time it is a fact rather than
+    // archaeology.
+    const prefixParts = hashParts({
+      family: familyForModel(this.deps.provider.id, this.deps.model),
+      mode: this.deps.mode,
+      workspaceRoot,
+      skills: this.deps.skillLoader?.()?.list().map((s) => s.id),
+      claudemd: this.deps.claudemd?.getCached(),
+      memoryDigest: this.memoryDigest || undefined,
+      dna,
+      taste,
+      brainMap,
+      shell: agentShellDialect(),
+    });
+    const prefixNote = describePrefixChange(
+      this.lastPrefixParts,
+      prefixParts,
+      Math.round(system.length / 4)
+    );
+    if (prefixNote) logger.info(prefixNote);
+    this.lastPrefixParts = prefixParts;
 
     // The half that changes every turn. Rides at the END of the history so
     // it never invalidates the prefix above it.
