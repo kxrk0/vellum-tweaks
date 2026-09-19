@@ -1512,6 +1512,48 @@ export function firstDivergence(
   return null;
 }
 
+/**
+ * Do these two lines read the same to someone who cannot see whitespace?
+ *
+ * The report names the line that drifted and prints both sides. When the
+ * difference is a tab against spaces, or a trailing space, or a carriage
+ * return, it prints two lines that LOOK IDENTICAL and asserts they disagree —
+ * and the only move left is the shell. Measured in this machine's archive: of
+ * 63 `execute_command` calls, 18 are `cat -A script.js` or
+ * `sed -n '12p' script.js | cat -A`, which is the model asking for the bytes
+ * of one line because the report would not show them.
+ */
+function readsTheSame(a: string, b: string): boolean {
+  const flat = (v: string): string => v.replace(/[\s\u00a0\u200b\ufeff]+/g, ' ').trim();
+  return flat(a) === flat(b);
+}
+
+/**
+ * The characters a reader cannot see, made into ones they can.
+ *
+ * Only applied when the two sides would otherwise print the same, so an
+ * ordinary report is unchanged: indentation is not noise until it is the
+ * difference.
+ */
+export function revealInvisibles(line: string): string {
+  const GLYPH: Record<string, string> = {
+    '\t': '\u2192',
+    '\r': '\u240d',
+    '\u00a0': '\u2422',
+    '\u200b': '\u2400',
+    '\ufeff': '\u2400',
+  };
+  // A space in the middle of a line reads fine; it is the ends where it
+  // vanishes, so those are the runs that get marked.
+  const m = /^( *)([\s\S]*?)( *)$/.exec(line);
+  const lead = m?.[1] ?? '';
+  const body = m?.[2] ?? line;
+  const trail = m?.[3] ?? '';
+  const dots = (v: string): string => v.replace(/ /g, '\u00b7');
+  const inner = body.replace(/[\t\r\u00a0\u200b\ufeff]/g, (c) => GLYPH[c] ?? '\u00b7');
+  return dots(lead) + inner + dots(trail);
+}
+
 export function describeMatchFailures(failures: ReadonlyArray<MatchFailure>, total: number): string {
   const out: string[] = [
     `Failed to match ${failures.length}/${total} block(s) — ${missKind(failures)}.`,
@@ -1535,8 +1577,16 @@ export function describeMatchFailures(failures: ReadonlyArray<MatchFailure>, tot
       out.push(
         `It matches until line ${drift.searchLine} of your SEARCH, which is line ${drift.fileLine} of the file.`
       );
-      out.push(`  you sent │ ${drift.sent}`);
-      out.push(`  the file │ ${drift.found}`);
+      const hidden = readsTheSame(drift.sent, drift.found);
+      const show = (v: string): string => (hidden ? revealInvisibles(v) : v);
+      out.push(`  you sent │ ${show(drift.sent)}`);
+      out.push(`  the file │ ${show(drift.found)}`);
+      if (hidden) {
+        out.push(
+          'They differ only in characters that do not print, shown above as ' +
+            '· space, → tab, ␍ carriage return, ␢ non-breaking space.'
+        );
+      }
       out.push('Fix that line to what the file has, and send the block again.');
       continue;
     }

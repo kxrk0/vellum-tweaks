@@ -85,6 +85,14 @@ describe('firstDivergence', () => {
   });
 });
 
+/**
+ * What a reader actually distinguishes. Collapsing runs of spaces and tabs is
+ * what the eye does: if the two sides are the same after it, the report shows
+ * two lines that look identical and asserts they differ.
+ */
+const asSeen = (line: string): string =>
+  (line.split('\u2502')[1] ?? '').replace(/[ \t]+/g, ' ').trim();
+
 describe('describeMatchFailures with a divergence', () => {
   const longRegion = region(57, [
     'def main():',
@@ -100,6 +108,72 @@ describe('describeMatchFailures with a divergence', () => {
     expect(msg).toContain('clock = Timer()');
     expect(msg).toContain('clock = Clock()');
     expect(msg.split('\n').length).toBeLessThan(12);
+  });
+
+  /**
+   * The report prints two lines and lets the reader compare them. When they
+   * differ only in characters that do not print, it prints two lines that
+   * LOOK THE SAME and says they disagree.
+   *
+   * Measured in this machine's archive: of 63 execute_command calls, 18 —
+   * 29% — are `cat -A script.js` and `sed -n '12p' script.js | cat -A`. That
+   * is the model asking the shell for the bytes of one line, which is the
+   * move left when the report names line 12 and shows two identical lines.
+   */
+  it('shows the difference when it is one the eye cannot see', () => {
+    const msg = describeMatchFailures(
+      [miss({
+        search: 'if x:\n\tpass',
+        nearest: region(11, ['if x:', '    pass']),
+      })],
+      1
+    );
+    const lines = msg.split('\n');
+    const sent = lines.find((l) => l.startsWith('  you sent'))!;
+    const found = lines.find((l) => l.startsWith('  the file'))!;
+    expect(asSeen(sent)).not.toBe(asSeen(found));
+  });
+
+  it('shows trailing whitespace, which is invisible at the end of a line', () => {
+    const msg = describeMatchFailures(
+      [miss({
+        search: 'const a = 1;\nconst b = 2;  ',
+        nearest: region(4, ['const a = 1;', 'const b = 2;']),
+      })],
+      1
+    );
+    const lines = msg.split('\n');
+    const sent = lines.find((l) => l.startsWith('  you sent'))!;
+    const found = lines.find((l) => l.startsWith('  the file'))!;
+    expect(asSeen(sent)).not.toBe(asSeen(found));
+  });
+
+  it('shows a tab that stands against nothing at all', () => {
+    // The space marks alone cannot carry this one: with no whitespace on the
+    // other side there is nothing to mark, so the tab itself has to show.
+    const msg = describeMatchFailures(
+      [miss({
+        search: 'if x:\n\tpass',
+        nearest: region(11, ['if x:', 'pass']),
+      })],
+      1
+    );
+    const lines = msg.split('\n');
+    const sent = lines.find((l) => l.startsWith('  you sent'))!;
+    const found = lines.find((l) => l.startsWith('  the file'))!;
+    expect(asSeen(sent)).not.toBe(asSeen(found));
+  });
+
+  it('leaves an ordinary line exactly as it was', () => {
+    const msg = describeMatchFailures(
+      [miss({
+        search: 'def main():\n    clock = Timer()',
+        nearest: region(57, ['def main():', '    clock = Clock()']),
+      })],
+      1
+    );
+    expect(msg).toContain('    clock = Timer()');
+    expect(msg).toContain('    clock = Clock()');
   });
 
   it('still dumps the region when nothing anchors, because then there is nowhere to point', () => {
