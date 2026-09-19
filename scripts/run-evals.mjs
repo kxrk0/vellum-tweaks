@@ -25,6 +25,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { foldRunEvents } from './run-fold.mjs';
 import { runCheck, describeFailedChecks, perTaskStability, describeStability } from './eval-checks.mjs';
+import { killTree } from './proc-tree.mjs';
+import { discardScratch } from './scratch-dir.mjs';
 import { spawn, execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -125,6 +127,13 @@ function die(msg) {
   process.exit(126);
 }
 
+/** Say what was left behind. Silence about a directory nobody can find is
+ *  how a temp folder fills up over a month of sweeps. */
+function reportLeftover(dir, outcome) {
+  if (outcome.removed) return;
+  process.stderr.write(`[evals] scratch left behind at ${dir}: ${outcome.code}\n`);
+}
+
 /** Recursive copy — the fixture is tiny and this avoids a dependency. */
 function copyDir(src, dst) {
   fs.mkdirSync(dst, { recursive: true });
@@ -208,7 +217,7 @@ function buildBrain(cwd, opts) {
     });
     // Distillation is two model turns over ten files; the deterministic half
     // is seconds. Five minutes is generous for both and still a wall.
-    const timer = setTimeout(() => child.kill(), 5 * 60 * 1000);
+    const timer = setTimeout(() => killTree(child.pid), 5 * 60 * 1000);
     timer.unref?.();
     child.on('close', () => {
       clearTimeout(timer);
@@ -241,7 +250,13 @@ function runAgent(task, cwd, opts) {
     let timedOut = false;
     const timer = setTimeout(() => {
       timedOut = true;
-      child.kill();
+      // The tree, not the one process. `bin/vellum-cli.mjs` re-execs node to
+      // get type stripping and the agent runs in THAT process, which then
+      // spawns shells of its own; a bare kill ends the outer shim and leaves
+      // the agent running against the provider, holding the inherited stdout
+      // pipe — so 'close' below may never fire and the sweep stalls on a task
+      // it has already given up on.
+      killTree(child.pid);
     }, TASK_TIMEOUT_MS);
     timer.unref?.();
 
@@ -378,12 +393,16 @@ async function main() {
         );
       }
     } finally {
-      // The scratch copy is the only thing that was ever written to.
-      fs.rmSync(cwd, { recursive: true, force: true });
+      // The scratch copy is the only thing that was ever written to, and a
+      // directory that will not go is a leftover rather than a lost run.
+      reportLeftover(cwd, discardScratch(cwd));
     }
   }
 
-  if (brainDir) fs.rmSync(path.resolve(brainDir, '..', '..'), { recursive: true, force: true });
+  if (brainDir) {
+    const built = path.resolve(brainDir, '..', '..');
+    reportLeftover(built, discardScratch(built));
+  }
 
   const failures = results.filter((r) => !r.passed).length;
   const summary = {

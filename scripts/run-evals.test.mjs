@@ -1,8 +1,12 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, afterEach } from 'vitest';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import { spawn, execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { runCheck } from './eval-checks.mjs';
+import { killTree, snapshotProcesses, descendantsOf } from './proc-tree.mjs';
+import { discardScratch } from './scratch-dir.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -71,7 +75,6 @@ describe('eval task definitions', () => {
   it('the fixture passes its own tests before any agent touches it', () => {
     // Every task starts from a green fixture; a task that needs a broken one
     // breaks it in its own `setup`, on its own scratch copy.
-    const { execSync } = require('node:child_process');
     expect(() =>
       execSync('node test/math.test.js', {
         cwd: path.join(ROOT, 'evals', 'fixture'),
@@ -285,6 +288,132 @@ describe('the three checks that still only said their own name', () => {
       expect(r.pass).toBe(false);
       expect(r.reason).toMatch(/2/);
       expect(r.reason).toContain('write_to_file');
+    });
+  });
+});
+
+/**
+ * What a hung task costs, and why it is not only that task.
+ *
+ * The runner gives each task a scratch directory, kills it at the wall clock,
+ * and removes the directory in a `finally`. The kill was `child.kill()`, which
+ * on Windows ends that process and nothing below it — and the agent's own
+ * `execute_command` spawns shells whose cwd IS the scratch directory. Measured
+ * 2026-09-19 on the shape the CLI really leaves (a shell whose grandchild is
+ * the long-lived one):
+ *
+ *   child.kill(), then remove:     THREW EPERM
+ *   killTree(pid), then remove:    REMOVED
+ *
+ * The throw is the expensive half. It escapes the loop, `main()` hands it to
+ * `die()`, and a sweep that may have cost an hour of model calls exits 126
+ * with no summary and no per-task lines — every result discarded because one
+ * directory would not go.
+ *
+ * Order is load-bearing and the first version of this probe got it wrong:
+ * calling `killTree` AFTER `child.kill()` does not work either, because the
+ * parent is already gone from the table and taskkill has no tree to walk. It
+ * has to REPLACE the kill, not follow it.
+ */
+describe('a hung task must not take the run with it', () => {
+  const isWin = process.platform === 'win32';
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const FOREVER = 'node -e "setInterval(()=>{},400)"';
+  const leftovers = [];
+
+  afterEach(async () => {
+    for (const { child, dir, tree } of leftovers.splice(0)) {
+      // By pid, not only by tree: the negative arm has ALREADY killed the
+      // parent, which is the whole point of it, so `killTree` on that pid
+      // finds nothing to walk — the lesson this file is about, and the
+      // teardown fell into it on its first run and left a node behind for the
+      // guardrail sweep to report.
+      killTree(child.pid);
+      for (const pid of tree) killTree(pid);
+      await sleep(500);
+      try {
+        fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+      } catch {
+        /* reported by the test that made it */
+      }
+    }
+  });
+
+  /** A scratch directory held open the way a task's own shell holds it. */
+  async function heldScratch() {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vlm-eval-probe-'));
+    fs.writeFileSync(path.join(dir, 'note.txt'), 'x');
+    const child = isWin
+      ? spawn('cmd.exe', ['/d', '/s', '/c', FOREVER], {
+          cwd: dir, stdio: 'ignore', windowsVerbatimArguments: true, windowsHide: true,
+        })
+      : spawn('/bin/sh', ['-c', FOREVER], { cwd: dir, stdio: 'ignore', detached: true });
+    await sleep(1200);
+    // Remembered NOW, while the parent is still in the table to be walked
+    // from. After a bare kill the grandchild is reparented and there is no
+    // longer a path to it from this pid.
+    const tree = descendantsOf(child.pid, snapshotProcesses())
+      .map((p) => p.pid)
+      .filter((pid) => pid !== child.pid);
+    leftovers.push({ child, dir, tree });
+    return { dir, child };
+  }
+
+  it('killTree frees the scratch directory', async () => {
+    const { dir, child } = await heldScratch();
+    killTree(child.pid);
+    await sleep(600);
+    expect(discardScratch(dir)).toEqual({ removed: true, code: null });
+    expect(fs.existsSync(dir)).toBe(false);
+  }, 30000);
+
+  /**
+   * The negative half, and the reason the positive one is not enough: it is a
+   * property of the platform, not of our code, so it has to be observed rather
+   * than assumed. POSIX kills the whole group here, so there is nothing to
+   * show; Windows is where the runner actually runs.
+   */
+  it.skipIf(process.platform !== 'win32')(
+    'a bare kill does not — which is what made a whole sweep exit 126',
+    async () => {
+      const { dir, child } = await heldScratch();
+      child.kill();
+      await sleep(600);
+      // The point is not the code — it is that this ANSWERS. Inline in the
+      // runner's `finally` the same call threw, and the throw is what took
+      // every other result in the sweep with it.
+      expect(discardScratch(dir)).toEqual({ removed: false, code: 'EPERM' });
+    },
+    30000
+  );
+
+  /**
+   * That the runner uses it. A unit test can show the tool works and cannot
+   * show it is reached — the same split `watch-guard.test.ts` makes, and the
+   * runner has no seam to hold: it is a script with a `main()` and no exports.
+   */
+  describe('the runner itself', () => {
+    const RAW = fs.readFileSync(
+      path.join(path.dirname(fileURLToPath(import.meta.url)), 'run-evals.mjs'),
+      'utf8'
+    );
+    // Comments out, because these gates are about what the script DOES. The
+    // first version matched the whole file and failed on the sentence
+    // explaining the fix \u2014 a gate that forbids naming the old call in prose
+    // makes the code harder to explain, which is the opposite of the point.
+    const SRC = RAW.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+
+    it('kills the tree, never the one process', () => {
+      expect(SRC, 'a bare child.kill() is back in run-evals.mjs').not.toMatch(/child\.kill\(\)/);
+      // Two spawns with a wall clock: the brain build and the task itself.
+      expect([...SRC.matchAll(/killTree\(/g)]).toHaveLength(2);
+    });
+
+    it('does not remove a scratch directory by hand', () => {
+      // Every removal goes through `discardScratch`, which answers rather
+      // than throws. A raw `fs.rmSync` in the loop is the throw this is about.
+      expect([...SRC.matchAll(/fs\.rmSync\(/g)]).toHaveLength(0);
+      expect([...SRC.matchAll(/discardScratch\(/g)]).toHaveLength(2);
     });
   });
 });
