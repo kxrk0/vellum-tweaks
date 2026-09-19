@@ -82,9 +82,11 @@ describe('every workspace handler routes through it', () => {
     expect(src).not.toMatch(/logger\.error\('[A-Za-z]+ failed:', err\)/);
   });
 
-  it('all thirteen of them call the classifier', () => {
+  it('every one of them calls the classifier', () => {
+    // Thirteen when this was written; the fourteenth is the attached-roots
+    // store, which writes a userData file on the same user-chosen-path terms.
     const calls = src.match(/logFsFailure\('[A-Za-z]+', err\)/g) ?? [];
-    expect(calls.length).toBe(13);
+    expect(calls.length).toBe(14);
   });
 
   it('a successful open is still an info line', () => {

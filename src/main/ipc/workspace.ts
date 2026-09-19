@@ -7,6 +7,7 @@ import { WorkspaceSettingsLoader } from '../settings/workspace-settings';
 import { saveAppSettings } from '../settings/app-settings';
 import { logger } from '../core/logger';
 import { logFsFailure } from './fs-failure';
+import { isWorkspaceTrusted } from '../core/workspace-trust';
 import { listDependencies } from '../context/package-docs';
 
 const workspaceSettingsLoader = new WorkspaceSettingsLoader();
@@ -36,13 +37,55 @@ async function saveRecent(folderPath: string): Promise<void> {
   await fs.writeFile(RECENTS_FILE, JSON.stringify(filtered.slice(0, MAX_RECENTS)));
 }
 
-/** Attached-roots persistence — workspace-scoped (.vellum/attached-roots.json). */
-async function attachedRootsFile(workspace: WorkspaceService): Promise<string | null> {
-  const root = workspace.getRoot();
-  if (!root) return null;
-  const dir = path.join(root, '.vellum');
-  await fs.mkdir(dir, { recursive: true }).catch(() => undefined);
-  return path.join(dir, 'attached-roots.json');
+/**
+ * Attached roots live in userData, keyed by workspace — NOT in the folder.
+ *
+ * An attached root is a read mount: `resolveReadPath` serves `//<name>/<rel>`
+ * out of it and `getAllFiles` walks it into the file map every system prompt
+ * carries. The list used to be read straight out of the open folder
+ * (`.vellum/attached-roots.json`), with no trust gate, at boot and on every
+ * workspace change — so cloning a repository that shipped
+ * `["C:\\Users\\me\\.ssh"]` and opening it handed the model a private key with
+ * no dialog anywhere. The user picks these through a native folder dialog, so
+ * they belong to the user, like the trusted-workspace list beside them.
+ *
+ * A legacy in-repo file is still adopted ONCE, and only for a workspace the
+ * user has trusted, so an existing setup is not silently dropped.
+ */
+const ATTACHED_ROOTS_FILE = path.join(app.getPath('userData'), 'attached-roots.json');
+
+async function readAttachedRootsStore(): Promise<Record<string, string[]>> {
+  try {
+    const parsed: unknown = JSON.parse(await fs.readFile(ATTACHED_ROOTS_FILE, 'utf-8'));
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const out: Record<string, string[]> = {};
+    for (const [root, roots] of Object.entries(parsed as Record<string, unknown>)) {
+      if (Array.isArray(roots)) out[root] = roots.filter((p): p is string => typeof p === 'string');
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+async function writeAttachedRootsStore(store: Record<string, string[]>): Promise<void> {
+  await fs
+    .writeFile(ATTACHED_ROOTS_FILE, JSON.stringify(store, null, 2), 'utf-8')
+    .catch((err) => logFsFailure('SaveAttachedRoots', err));
+}
+
+/** The pre-userData location, read once for a trusted workspace and then left
+ *  alone. Nothing writes it any more. */
+async function readLegacyRepoList(root: string): Promise<string[] | null> {
+  if (!isWorkspaceTrusted(root)) return null;
+  try {
+    const parsed: unknown = JSON.parse(
+      await fs.readFile(path.join(root, '.vellum', 'attached-roots.json'), 'utf-8')
+    );
+    return Array.isArray(parsed) ? parsed.filter((p): p is string => typeof p === 'string') : null;
+  } catch {
+    return null;
+  }
 }
 
 export async function loadAttachedRoots(workspace: WorkspaceService): Promise<void> {
@@ -51,23 +94,30 @@ export async function loadAttachedRoots(workspace: WorkspaceService): Promise<vo
     workspace.setAttachedRoots([]);
     return;
   }
-  try {
-    const raw = await fs.readFile(path.join(root, '.vellum', 'attached-roots.json'), 'utf-8');
-    const parsed = JSON.parse(raw) as unknown;
-    const roots = Array.isArray(parsed)
-      ? parsed.filter((p): p is string => typeof p === 'string')
-      : [];
-    workspace.setAttachedRoots(roots);
-  } catch {
-    workspace.setAttachedRoots([]);
+  const store = await readAttachedRootsStore();
+  const known = store[path.resolve(root)];
+  if (known) {
+    workspace.setAttachedRoots(known);
+    return;
   }
+  const legacy = await readLegacyRepoList(root);
+  if (!legacy) {
+    workspace.setAttachedRoots([]);
+    return;
+  }
+  workspace.setAttachedRoots(legacy);
+  // Adopt it into the user store, so the folder never decides again.
+  store[path.resolve(root)] = workspace.getAttachedRoots().map((r) => r.path);
+  await writeAttachedRootsStore(store);
+  logger.info(`Adopted ${legacy.length} attached root(s) from ${root} into the user store`);
 }
 
 async function saveAttachedRoots(workspace: WorkspaceService): Promise<void> {
-  const file = await attachedRootsFile(workspace);
-  if (!file) return;
-  const roots = workspace.getAttachedRoots().map((r) => r.path);
-  await fs.writeFile(file, JSON.stringify(roots, null, 2), 'utf-8').catch(() => undefined);
+  const root = workspace.getRoot();
+  if (!root) return;
+  const store = await readAttachedRootsStore();
+  store[path.resolve(root)] = workspace.getAttachedRoots().map((r) => r.path);
+  await writeAttachedRootsStore(store);
 }
 
 export function registerWorkspaceHandlers(workspace: WorkspaceService): void {

@@ -5,7 +5,8 @@ import * as path from 'node:path';
 import * as os from 'node:os';
 import { spawn } from 'node:child_process';
 import type { SearchOpts, SearchMatch, SearchOutcome } from '@shared/types';
-import { classifyWriteTarget, fromShellPath, isUnder, type WriteTarget } from './write-scope';
+import { classifyWriteTarget, fromShellPath, isForbiddenWrite, isUnder, type WriteTarget } from './write-scope';
+import { logger } from '../core/logger';
 
 function safeRealpath(p: string): string | null {
   try {
@@ -127,11 +128,19 @@ export class WorkspaceService {
    *  keyed by basename, so two "lib" folders can't both be addressed). */
   setAttachedRoots(roots: string[]): void {
     const primary = this.currentRoot ? path.resolve(this.currentRoot) : null;
+    const home = os.homedir();
     const seen = new Set<string>();
     const next: string[] = [];
     for (const r of roots) {
       const canon = path.resolve(r);
       if (canon === primary) continue;
+      // A credential directory is no more readable than it is writable, and an
+      // attached root is a READ mount the file map advertises to the model.
+      // The same list that refuses a write to ~/.ssh refuses to mount it.
+      if (isForbiddenWrite(canon, home)) {
+        logger.warn(`Refused to attach ${canon}: system or credential directory.`);
+        continue;
+      }
       const name = path.basename(canon);
       if (!name || seen.has(name)) continue;
       seen.add(name);
