@@ -1,17 +1,21 @@
-import { ipcMain, BrowserWindow } from 'electron';
+import { ipcMain } from 'electron';
 import { IPC } from '@shared/ipc-channels';
 import type { LLMAuditLog } from '../privacy/llm-audit-log';
 import type { AuditLLMRequest } from '../../shared/types';
 
 /**
- * LLM audit IPC handlers — exposes append-only audit log to the renderer.
- * Broadcasts AuditLLMRequest records live via the Recorded channel so the
- * inspector UI updates without polling.
+ * LLM audit IPC handlers — exposes the append-only audit log to the renderer.
+ *
+ * Pull only. It also broadcast every record live on a `Recorded` channel,
+ * debounced to a push per second, "so the inspector UI updates without
+ * polling" — there is no inspector UI: the audit log is reached through
+ * `/pulse`, `/audit-export` and `/audit-clear`, and all three READ it. The
+ * broadcast ran a timer and a send per request into a room with no listener,
+ * and `ipc-wiring.test.ts` had it on the dark-broadcast list for exactly that
+ * reason. Removed 2026-09-19; `list` / `exportJson` / `exportCsv` are how the
+ * log is read.
  */
-export function registerLLMAuditHandlers(
-  auditLog: LLMAuditLog,
-  getWindow: () => BrowserWindow | null
-): void {
+export function registerLLMAuditHandlers(auditLog: LLMAuditLog): void {
   ipcMain.handle(
     IPC.LLMAudit.List,
     async (_e, opts?: { limit?: number; sinceTs?: number }): Promise<AuditLLMRequest[]> =>
@@ -30,27 +34,4 @@ export function registerLLMAuditHandlers(
     auditLog.exportCsv()
   );
 
-  // Live broadcast — debounced to at most one push per 1000 ms so streaming
-  // LLM calls don't saturate the renderer with rapid-fire IPC messages.
-  let broadcastTimer: ReturnType<typeof setTimeout> | null = null;
-  let pendingRecords: AuditLLMRequest[] = [];
-
-  const flushBroadcast = (): void => {
-    broadcastTimer = null;
-    if (pendingRecords.length === 0) return;
-    const win = getWindow();
-    if (!win || win.isDestroyed()) { pendingRecords = []; return; }
-    // Send each queued record individually so the renderer handler signature is unchanged.
-    for (const r of pendingRecords) {
-      win.webContents.send(IPC.LLMAudit.Recorded, r);
-    }
-    pendingRecords = [];
-  };
-
-  auditLog.onRecord((record) => {
-    pendingRecords.push(record);
-    if (!broadcastTimer) {
-      broadcastTimer = setTimeout(flushBroadcast, 1000);
-    }
-  });
 }

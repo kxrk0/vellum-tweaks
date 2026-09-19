@@ -510,7 +510,7 @@ if (!gotLock) {
     registerSecretsHandlers(store);
     registerModelsHandlers(store);
     registerCrashHandlers(crashReporter);
-    registerLLMAuditHandlers(llmAuditLog, () => mainWindow);
+    registerLLMAuditHandlers(llmAuditLog);
 
     // Org policy IPC — registered early so the renderer can query on mount.
     registerOrgPolicyHandlers(orgPolicyLoader, (ch, p) => sendToWindow(ch, p));

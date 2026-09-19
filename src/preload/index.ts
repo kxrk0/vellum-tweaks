@@ -1427,14 +1427,7 @@ export const api = {
       ipcRenderer.invoke(IPC.LLMAudit.ExportJson),
     /** invoke(): string — CSV export. */
     exportCsv: (): Promise<string> =>
-      ipcRenderer.invoke(IPC.LLMAudit.ExportCsv),
-    /** Subscribe to new audit records. Returns unsubscribe fn. */
-    onRecorded: (cb: (record: AuditLLMRequest) => void): (() => void) => {
-      const handler = (_e: Electron.IpcRendererEvent, record: AuditLLMRequest): void =>
-        cb(record);
-      ipcRenderer.on(IPC.LLMAudit.Recorded, handler);
-      return () => ipcRenderer.off(IPC.LLMAudit.Recorded, handler);
-    }
+      ipcRenderer.invoke(IPC.LLMAudit.ExportCsv)
   },
 
   /**

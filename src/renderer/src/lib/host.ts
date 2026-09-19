@@ -636,7 +636,6 @@ export interface VellumCodeApi {
     clear(): Promise<void>;
     exportJson(): Promise<string>;
     exportCsv(): Promise<string>;
-    onRecorded(cb: (record: AuditLLMRequest) => void): () => void;
   };
   /** Plugin host — Phase 29A. Installed plugin list + enable/disable/uninstall. */
   plugins: {

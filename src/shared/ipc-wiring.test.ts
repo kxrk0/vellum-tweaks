@@ -357,9 +357,12 @@ function rendererIdentifiers(): Set<string> {
  * Broadcasts main pays to produce that nothing on screen receives — named, so
  * the list can be worked down and so a THIRD does not slip in beside them.
  *
- *   llmAudit.onRecorded     every outbound request, live. `/pulse` reads the
- *                           audit log for totals; nothing follows the feed.
  *   snippets.onChanged      the saved-snippet list, after a save nothing sees.
+ *
+ * `llmAudit.onRecorded` left the list on 2026-09-19 by being removed rather
+ * than heard: there is no inspector UI to give it to — `/pulse`,
+ * `/audit-export` and `/audit-clear` all READ the log — so main was running a
+ * debounce timer and a send per request for nobody.
  *
  * Three were found when this check was written. `verify.onTurnCheck` had the
  * project's own typecheck running after every file-writing turn and
@@ -377,7 +380,6 @@ function rendererIdentifiers(): Set<string> {
  * channel that can report it.
  */
 const KNOWN_DARK_BROADCASTS = [
-  'llmAudit.onRecorded',
   'snippets.onChanged',
 ];
 
@@ -447,7 +449,6 @@ const KNOWN_DOORLESS = [
   'github.defaultCloneDir',
   'graph.build',
   'llmAudit.list',
-  'llmAudit.onRecorded',
   'pr.currentUser',
   'snippets.delete',
   'snippets.onChanged',

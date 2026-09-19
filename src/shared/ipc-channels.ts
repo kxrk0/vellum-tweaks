@@ -904,7 +904,6 @@ export const IPC = {
     /** invoke(): string — CSV export of all records. */
     ExportCsv: 'llm-audit:export-csv',
     /** Main → renderer broadcast: AuditLLMRequest after each record() call. */
-    Recorded: 'llm-audit:recorded',
   },
 
   /**
