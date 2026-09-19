@@ -3,11 +3,15 @@ import { FilePath } from '@/components/FilePath';
 import {
   X, GitCommit, FileCode2, MessageSquare,
   Bot, Send, CheckCheck, AlertTriangle, Info,
-  ExternalLink, ThumbsUp, MessageCircle, RotateCcw
+  ExternalLink, ThumbsUp, MessageCircle, RotateCcw,
+  CheckCircle2, XCircle, CircleDashed, MinusCircle, ListChecks
 } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { usePR } from '@/stores/pr';
-import type { GhPR, GhPRFile, GhPRReviewComment, AiReviewComment, SubagentSummary } from '@shared/types';
+import type {
+  GhPR, GhPRFile, GhPRReviewComment, AiReviewComment, SubagentSummary, GhCheckRun
+} from '@shared/types';
+import { sortChecks, checkDuration } from '@/lib/pr-checks';
 import { t, type TranslationKey } from '@/i18n';
 
 // Typed accessor for the contextBridge api — avoids importing the Electron
@@ -16,7 +20,7 @@ function getApi(): Window['api'] {
   return (window as Window & { api: Window['api'] }).api;
 }
 
-type DetailTab = 'reviews' | 'commits' | 'changes';
+type DetailTab = 'reviews' | 'commits' | 'changes' | 'checks';
 
 // ── Relative time ─────────────────────────────────────────────────────────────
 
@@ -341,6 +345,53 @@ function AIReviewerModal({ pr, onClose }: AIReviewerModalProps): ReactElement {
 
 // ── PR Detail Overlay ─────────────────────────────────────────────────────────
 
+/**
+ * One CI check.
+ *
+ * The icon IS the bucket — gh's own word for the state, so there is no second
+ * opinion to disagree with it. A failed check links out, because the log is
+ * the next thing anyone wants and it is not in this app.
+ */
+function CheckRow({ run }: { run: GhCheckRun }): ReactElement {
+  const Icon =
+    run.bucket === 'pass' ? CheckCircle2
+    : run.bucket === 'fail' ? XCircle
+    : run.bucket === 'pending' ? CircleDashed
+    : MinusCircle;
+  const tone =
+    run.bucket === 'pass' ? 'text-[var(--success)]'
+    : run.bucket === 'fail' ? 'text-[var(--danger)]'
+    : run.bucket === 'pending' ? 'text-[var(--warning)]'
+    : 'text-text-muted';
+  const took = checkDuration(run);
+  const body = (
+    <>
+      <Icon className={cn('mt-0.5 h-3.5 w-3.5 shrink-0', tone, run.bucket === 'pending' && 'animate-spin')} />
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-[12.5px] text-text-primary">{run.name}</p>
+        {(run.workflow || run.description) && (
+          <p className="mt-0.5 truncate text-[11px] text-text-muted">
+            {[run.workflow, run.description].filter(Boolean).join(' · ')}
+          </p>
+        )}
+      </div>
+      {took && <span className="shrink-0 font-mono text-[11px] text-text-muted">{took}</span>}
+    </>
+  );
+  return run.link ? (
+    <a
+      href={run.link}
+      target="_blank"
+      rel="noreferrer"
+      className="flex items-start gap-3 rounded-md px-3 py-2 hover:bg-bg-elevated"
+    >
+      {body}
+    </a>
+  ) : (
+    <div className="flex items-start gap-3 rounded-md px-3 py-2">{body}</div>
+  );
+}
+
 export function PRDetailOverlay(): ReactElement | null {
   const activePrNumber = usePR((s) => s.activePrNumber);
   const prs = usePR((s) => s.prs);
@@ -352,9 +403,35 @@ export function PRDetailOverlay(): ReactElement | null {
   const [diffs, setDiffs] = useState<Record<string, string>>({});
   const [aiReviewerOpen, setAiReviewerOpen] = useState(false);
   const [prDetail, setPrDetail] = useState<GhPR | null>(null);
+  const [checks, setChecks] = useState<GhCheckRun[] | null>(null);
+  const [checksError, setChecksError] = useState('');
   const [loadingDetail, setLoadingDetail] = useState(false);
 
   const pr = prs.find((p) => p.number === activePrNumber) ?? null;
+
+  // Checks are their own call and their own tab, so they load when asked for
+  // and not before. A pull request with fifty checks should not cost anything
+  // to open.
+  useEffect(() => {
+    setChecks(null);
+    setChecksError('');
+  }, [activePrNumber]);
+
+  useEffect(() => {
+    if (tab !== 'checks' || activePrNumber === null || checks !== null) return;
+    let live = true;
+    void getApi()
+      .pr.checks(activePrNumber)
+      .then((runs) => {
+        if (live) setChecks(runs);
+      })
+      .catch((err: unknown) => {
+        if (live) setChecksError(err instanceof Error ? err.message : String(err));
+      });
+    return () => {
+      live = false;
+    };
+  }, [tab, activePrNumber, checks]);
 
   // Fetch full PR detail (commits, files, review comments) on open.
   useEffect(() => {
@@ -478,7 +555,7 @@ export function PRDetailOverlay(): ReactElement | null {
 
         {/* Tab strip */}
         <div className="vlm-pr-tab-strip flex shrink-0 border-b border-border-faint bg-bg-surface px-4">
-          {(['reviews', 'commits', 'changes'] as DetailTab[]).map((tb) => (
+          {(['reviews', 'commits', 'changes', 'checks'] as DetailTab[]).map((tb) => (
             <button
               key={tb}
               type="button"
@@ -488,6 +565,22 @@ export function PRDetailOverlay(): ReactElement | null {
               {tb === 'reviews' && <MessageSquare className="h-3 w-3" />}
               {tb === 'commits' && <GitCommit className="h-3 w-3" />}
               {tb === 'changes' && <FileCode2 className="h-3 w-3" />}
+              {tb === 'checks' && <ListChecks className="h-3 w-3" />}
+              {/* The rollup rides on every GhPR and was rendered nowhere, so
+                  CI state was invisible until you opened the tab — and the
+                  tab is the one thing that costs a call. */}
+              {tb === 'checks' && active.checksState !== 'unknown' && (
+                <span
+                  className={cn(
+                    'ml-1 h-1.5 w-1.5 rounded-full',
+                    active.checksState === 'success' && 'bg-[var(--success)]',
+                    active.checksState === 'failure' && 'bg-[var(--danger)]',
+                    active.checksState === 'pending' && 'bg-[var(--warning)]',
+                    active.checksState === 'neutral' && 'bg-[var(--text-muted)]'
+                  )}
+                  aria-hidden
+                />
+              )}
               {t(`prdetail.tab_${tb}` as TranslationKey)}
             </button>
           ))}
@@ -504,7 +597,10 @@ export function PRDetailOverlay(): ReactElement | null {
           {!loadingDetail && tab === 'reviews' && (
             <div className="mx-auto max-w-3xl space-y-3">
               {/* Review decision chips */}
-              {active.reviewState !== 'none' && active.reviewState !== 'pending' && (
+              {/* Only the two states this chip can name. `!== 'none'` was true
+                  for an undefined reviewState, which is what main used to send,
+                  so every pull request announced "Changes requested". */}
+              {(active.reviewState === 'approved' || active.reviewState === 'changes_requested') && (
                 <div className={cn(
                   'mb-4 flex items-center gap-2 rounded-md border px-3 py-2 text-[12.5px]',
                   active.reviewState === 'approved'
@@ -547,6 +643,27 @@ export function PRDetailOverlay(): ReactElement | null {
                     <span className="shrink-0 font-mono text-[11px] text-text-muted">{c.shortSha}</span>
                   </div>
                 ))
+              )}
+            </div>
+          )}
+
+          {tab === 'checks' && (
+            <div className="mx-auto max-w-3xl space-y-1">
+              {checksError ? (
+                <div className="py-8 text-center text-[12px] text-[var(--danger)]">
+                  {t('prdetail.checksUnreadable')}
+                  <p className="mt-1 font-mono text-[11px] text-text-muted">{checksError}</p>
+                </div>
+              ) : checks === null ? (
+                <div className="flex items-center justify-center py-12">
+                  <span className="h-4 w-4 animate-spin rounded-full border border-text-muted border-t-transparent" />
+                </div>
+              ) : checks.length === 0 ? (
+                <div className="py-8 text-center text-[12px] text-text-muted">
+                  {t('prdetail.noChecks')}
+                </div>
+              ) : (
+                sortChecks(checks).map((run) => <CheckRow key={run.name} run={run} />)
               )}
             </div>
           )}

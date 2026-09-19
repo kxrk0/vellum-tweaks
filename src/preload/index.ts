@@ -85,6 +85,7 @@ import type {
   ArchitectureLoaded,
   ArchRuleViolation,
   GhPR,
+  GhCheckRun,
   Recipe,
   WorkspaceSettings,
   UpdateState,
@@ -1249,8 +1250,8 @@ export const api = {
     /** invoke(number): string — unified diff text for the PR. */
     diff: (number: number): Promise<string> =>
       ipcRenderer.invoke(IPC.Pr.Diff, number),
-    /** invoke(number): object[] — CI checks for the PR. */
-    checks: (number: number): Promise<{ name: string; status: string; conclusion: string }[]> =>
+    /** invoke(number): GhCheckRun[] — CI checks for the PR. */
+    checks: (number: number): Promise<GhCheckRun[]> =>
       ipcRenderer.invoke(IPC.Pr.Checks, number),
     /** invoke(prNumber, path, line, body): post an inline review comment. */
     comment: (prNumber: number, path: string, line: number, body: string): Promise<void> =>

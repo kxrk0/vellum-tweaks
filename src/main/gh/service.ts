@@ -1,92 +1,10 @@
 import { execFile } from 'node:child_process';
+import { CHECK_FIELDS, parseCheckRuns, checksOutputIsUsable } from './check-parse';
+import type { GhCheckRun, GhPR } from '@shared/types';
+import { mapPr, PR_LIST_FIELDS, PR_VIEW_FIELDS } from './pr-map';
 import { promisify } from 'node:util';
 
 const execFileAsync = promisify(execFile);
-
-export interface GhPR {
-  number: number;
-  title: string;
-  body: string;
-  state: 'open' | 'closed' | 'merged';
-  url: string;
-  baseRef: string;
-  headRef: string;
-  author: string;
-  createdAt: string;
-  updatedAt: string;
-  reviewDecision?: 'APPROVED' | 'CHANGES_REQUESTED' | 'REVIEW_REQUIRED';
-  isDraft: boolean;
-  labels: string[];
-  checksStatus: 'pass' | 'fail' | 'pending' | 'none';
-}
-
-interface GhListItem {
-  number: number;
-  title: string;
-  body: string;
-  state: string;
-  url: string;
-  baseRefName: string;
-  headRefName: string;
-  author: { login: string };
-  createdAt: string;
-  updatedAt: string;
-  reviewDecision: string | null;
-  isDraft: boolean;
-  labels: Array<{ name: string }>;
-  statusCheckRollup: Array<{ status: string; conclusion: string }> | null;
-}
-
-interface GhCheckItem {
-  name: string;
-  status: string;
-  conclusion: string;
-}
-
-function mapChecksStatus(
-  rollup: Array<{ status: string; conclusion: string }> | null
-): 'pass' | 'fail' | 'pending' | 'none' {
-  if (!rollup || rollup.length === 0) return 'none';
-  if (rollup.some((c) => c.conclusion === 'FAILURE' || c.conclusion === 'ERROR')) return 'fail';
-  if (rollup.some((c) => c.status === 'IN_PROGRESS' || c.status === 'QUEUED')) return 'pending';
-  if (rollup.every((c) => c.conclusion === 'SUCCESS')) return 'pass';
-  return 'pending';
-}
-
-function mapReviewDecision(
-  val: string | null
-): 'APPROVED' | 'CHANGES_REQUESTED' | 'REVIEW_REQUIRED' | undefined {
-  if (val === 'APPROVED' || val === 'CHANGES_REQUESTED' || val === 'REVIEW_REQUIRED') return val;
-  return undefined;
-}
-
-function mapState(val: string): 'open' | 'closed' | 'merged' {
-  if (val === 'MERGED') return 'merged';
-  if (val === 'CLOSED') return 'closed';
-  return 'open';
-}
-
-function mapListItem(item: GhListItem): GhPR {
-  return {
-    number: item.number,
-    title: item.title,
-    body: item.body ?? '',
-    state: mapState(item.state),
-    url: item.url,
-    baseRef: item.baseRefName,
-    headRef: item.headRefName,
-    author: item.author?.login ?? '',
-    createdAt: item.createdAt,
-    updatedAt: item.updatedAt,
-    reviewDecision: mapReviewDecision(item.reviewDecision ?? null),
-    isDraft: item.isDraft ?? false,
-    labels: (item.labels ?? []).map((l) => l.name),
-    checksStatus: mapChecksStatus(item.statusCheckRollup ?? null)
-  };
-}
-
-const GH_JSON_FIELDS =
-  'number,title,body,state,url,baseRefName,headRefName,author,createdAt,updatedAt,reviewDecision,isDraft,labels,statusCheckRollup';
 
 /**
  * `gh pr create` is a WRITE command — it has no `--json` flag (that's only on
@@ -202,18 +120,23 @@ export class GhService {
       '--limit',
       limit,
       '--json',
-      GH_JSON_FIELDS
+      PR_LIST_FIELDS
     ]);
-    const items: GhListItem[] = JSON.parse(raw);
-    return items.map(mapListItem);
+    const items: unknown = JSON.parse(raw);
+    return Array.isArray(items) ? items.map(mapPr) : [];
   }
 
+  /**
+   * One pull request, with what the detail view renders.
+   *
+   * The list fields alone left `commits`, `files` and `reviews` undefined, so
+   * all three tabs were permanently empty — the overlay was reading fields
+   * this method never asked gh for.
+   */
   async view(numberOrUrl: number | string): Promise<GhPR> {
     await this.assertAvailable();
     const target = String(numberOrUrl);
-    const raw = await this.run(['pr', 'view', target, '--json', GH_JSON_FIELDS]);
-    const item: GhListItem = JSON.parse(raw);
-    return mapListItem(item);
+    return mapPr(JSON.parse(await this.run(['pr', 'view', target, '--json', PR_VIEW_FIELDS])));
   }
 
   async create(opts: {
@@ -302,16 +225,26 @@ export class GhService {
     return this.run(['pr', 'diff', String(number)]);
   }
 
-  async checks(number: number): Promise<{ name: string; status: string; conclusion: string }[]> {
+  /**
+   * The CI checks on a pull request.
+   *
+   * Two things had to be true for this to work and neither was. It asked for
+   * `name,status,conclusion`, which gh answers with `Unknown JSON field:
+   * "status"` — those fields have never existed on this subcommand. And
+   * `gh pr checks` uses its exit code as data: 8 for pending, 1 for failing,
+   * which is exactly the pull request someone looks at. `execFile` rejects on
+   * both, so even with the right fields the answer would have been an error.
+   */
+  async checks(number: number): Promise<GhCheckRun[]> {
     await this.assertAvailable();
-    const raw = await this.run([
-      'pr',
-      'checks',
-      String(number),
-      '--json',
-      'name,status,conclusion'
-    ]);
-    const items: GhCheckItem[] = JSON.parse(raw);
-    return items.map((c) => ({ name: c.name, status: c.status, conclusion: c.conclusion }));
+    const args = ['pr', 'checks', String(number), '--json', CHECK_FIELDS];
+    try {
+      return parseCheckRuns(await this.run(args));
+    } catch (err) {
+      const stdout = (err as { stdout?: string; cause?: { stdout?: string } }).stdout
+        ?? (err as { cause?: { stdout?: string } }).cause?.stdout;
+      if (checksOutputIsUsable(stdout)) return parseCheckRuns(stdout!);
+      throw err;
+    }
   }
 }

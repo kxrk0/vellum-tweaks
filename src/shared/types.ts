@@ -1806,6 +1806,30 @@ export interface WatcherErrorEvent {
 
 export type GhPRState = 'open' | 'draft' | 'closed' | 'merged';
 export type GhCheckState = 'success' | 'failure' | 'pending' | 'neutral' | 'unknown';
+
+/**
+ * gh's own categorisation of a check's state — its word, not ours.
+ *
+ * `gh pr checks --json` carries a `bucket` field precisely so a caller does
+ * not have to map twenty state strings itself. `unknown` is only reached on a
+ * gh too old to send it.
+ */
+export type GhCheckBucket = 'pass' | 'fail' | 'pending' | 'skipping' | 'cancel' | 'unknown';
+
+/** One CI check on a pull request. */
+export interface GhCheckRun {
+  name: string;
+  bucket: GhCheckBucket;
+  /** The raw state, e.g. SUCCESS, FAILURE, IN_PROGRESS. */
+  state: string;
+  workflow: string;
+  /** Web URL for the run, when gh gives one. */
+  link: string;
+  description: string;
+  /** ISO-8601, or empty when the check has not started or finished. */
+  startedAt: string;
+  completedAt: string;
+}
 export type GhReviewState = 'approved' | 'changes_requested' | 'commented' | 'pending' | 'none';
 
 export interface GhPRCommit {

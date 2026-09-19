@@ -33,6 +33,7 @@ import type {
   RuleEntry,
   HookConfig,
   GhPR,
+  GhCheckRun,
   HookEvent,
   HookExecutionResult,
   DiagnosticsRequestPayload,
@@ -553,7 +554,7 @@ export interface VellumCodeApi {
     list(opts?: { state?: 'open' | 'closed' | 'all'; limit?: number }): Promise<GhPR[]>;
     view(numberOrUrl: number | string): Promise<GhPR>;
     diff(number: number): Promise<string>;
-    checks(number: number): Promise<{ name: string; status: string; conclusion: string }[]>;
+    checks(number: number): Promise<GhCheckRun[]>;
     comment(prNumber: number, path: string, line: number, body: string): Promise<void>;
     currentUser(): Promise<string | null>;
   };

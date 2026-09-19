@@ -448,7 +448,6 @@ const KNOWN_DOORLESS = [
   'graph.build',
   'llmAudit.list',
   'llmAudit.onRecorded',
-  'pr.checks',
   'pr.currentUser',
   'snippets.delete',
   'snippets.onChanged',
