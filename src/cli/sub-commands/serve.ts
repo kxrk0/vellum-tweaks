@@ -11,6 +11,7 @@
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { getCliPersistence } from '../bridge/persistence';
+import { serveBanner } from './serve-banner';
 import type { ServeOptions } from '../types';
 
 export async function runServe(opts: ServeOptions): Promise<void> {
@@ -65,11 +66,7 @@ export async function runServe(opts: ServeOptions): Promise<void> {
   });
 
   const status = await server.start(opts.port);
-  process.stdout.write(
-    `vellum serve listening on http://127.0.0.1:${status.port}\n` +
-      `  workspace: ${opts.workspace}\n` +
-      `  press Ctrl+C to stop\n`
-  );
+  process.stdout.write(serveBanner(status, opts.workspace));
 
   let stopping = false;
   async function shutdown(): Promise<void> {

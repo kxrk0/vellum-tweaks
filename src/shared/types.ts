@@ -2698,6 +2698,14 @@ export interface ApiServerStatus {
   /** Read-only bearer token — GET routes only. Hand this to dashboards and
    *  monitors so they can never drive the agent. */
   readToken: string | null;
+  /** Where the server persisted the full token (the read-only one is the
+   *  same path plus `-ro`); null when it is down or the write failed. The
+   *  server is the only thing that knows this — it resolves against
+   *  Electron's userData, which is the app's directory on the desktop and
+   *  `~/.vellum/cli` under the CLI's stub — so both surfaces that tell a
+   *  user how to call the API read it from here instead of each naming a
+   *  path of their own. */
+  tokenPath: string | null;
 }
 
 /** Portable Git auto-install progress snapshot (Windows only). */

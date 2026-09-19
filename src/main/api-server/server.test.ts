@@ -422,3 +422,56 @@ describe('isLocalhostOrigin (cross-origin CSRF gate)', () => {
     }
   });
 });
+
+describe('where the tokens live', () => {
+  /**
+   * Both surfaces that tell a user how to call this API used to name a path
+   * of their own — the desktop a hardcoded "userData/api-server-token", the
+   * CLI nothing at all — while the only thing that knows it is the server,
+   * which resolves against Electron’s userData: the app’s directory on the
+   * desktop and `~/.vellum/cli` under the CLI’s stub.
+   *
+   * The write is best-effort and only warns on failure, so the path is
+   * reported only when the files are actually there. Sending a reader to a
+   * file that does not exist is the same lie as printing no path at all.
+   */
+  const minimalDeps = (): any => ({
+    chatPersistence: null,
+    workspace: { getRoot: () => null } as any,
+    git: {} as any,
+    spend: null,
+    chatDispatcher: () => null,
+  });
+
+  const PORT_A = 38_700 + Math.floor(Math.random() * 90);
+
+  it('reports the path it wrote to, and nothing once stopped', async () => {
+    const server = new ApiServer(minimalDeps());
+    const started = await server.start(PORT_A);
+    expect(started.tokenPath).toBeTruthy();
+    expect(started.tokenPath).toContain('api-server-token');
+    const stopped = await server.stop();
+    expect(stopped.tokenPath).toBeNull();
+  });
+
+  it('reports no path when the token could not be written', async () => {
+    const prevTemp = process.env.TEMP;
+    const prevTmpdir = process.env.TMPDIR;
+    // The mocked app.getPath reads these per call.
+    process.env.TEMP = '/no/such/directory/vlm-token-test';
+    process.env.TMPDIR = '/no/such/directory/vlm-token-test';
+    const server = new ApiServer(minimalDeps());
+    try {
+      const started = await server.start(PORT_A + 1);
+      expect(started.running).toBe(true);
+      expect(started.token).toBeTruthy();
+      expect(started.tokenPath).toBeNull();
+    } finally {
+      await server.stop();
+      if (prevTemp === undefined) delete process.env.TEMP;
+      else process.env.TEMP = prevTemp;
+      if (prevTmpdir === undefined) delete process.env.TMPDIR;
+      else process.env.TMPDIR = prevTmpdir;
+    }
+  });
+});

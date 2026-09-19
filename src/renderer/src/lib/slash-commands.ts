@@ -3187,7 +3187,7 @@ const serveCommand: SlashCommand = {
           detail: {
             text:
               `API server on http://127.0.0.1:${status.port}\n` +
-              `Every request needs a bearer token (also in userData/api-server-token):\n\n` +
+              `Every request needs a bearer token${status.tokenPath ? ` (also in ${status.tokenPath})` : ''}:\n\n` +
               `  curl -H "Authorization: Bearer ${status.token}" http://127.0.0.1:${status.port}/v1/workspace`,
           },
         }));

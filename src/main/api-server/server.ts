@@ -71,6 +71,10 @@ export class ApiServer {
   /** Read-only scope — GET routes only. Hand this one to dashboards and
    *  monitors; keep the full token for callers that may drive the agent. */
   private readToken = '';
+  /** Whether the token files are actually on disk. The write is best-effort
+   *  and only warns on failure, so reporting the path unconditionally would
+   *  send a reader to a file that is not there. */
+  private tokenWritten = false;
   private readonly deps: ApiServerDeps;
 
   constructor(deps: ApiServerDeps) {
@@ -91,6 +95,7 @@ export class ApiServer {
       startedAt: this.startedAt,
       token: running ? this.token : null,
       readToken: running ? this.readToken : null,
+      tokenPath: running && this.tokenWritten ? this.tokenFilePath() : null,
     };
   }
 
@@ -121,7 +126,9 @@ export class ApiServer {
     try {
       fs.writeFileSync(this.tokenFilePath(), this.token, { encoding: 'utf-8', mode: 0o600 });
       fs.writeFileSync(`${this.tokenFilePath()}-ro`, this.readToken, { encoding: 'utf-8', mode: 0o600 });
+      this.tokenWritten = true;
     } catch (err) {
+      this.tokenWritten = false;
       logger.warn('[api-server] could not persist token file:', err);
     }
     logger.info(`[api-server] listening on 127.0.0.1:${port}`);
