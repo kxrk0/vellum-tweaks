@@ -4,7 +4,6 @@ import { IPC } from '@shared/ipc-channels';
 import { AutoFixBudget } from './auto-fix-budget';
 import { applicableStages, readApplicabilityFacts } from '../verify/applicability';
 import { findTargetedTests } from '../verify/targeted';
-import { extractCatchUpTail } from './catch-up';
 import { Agent } from '../agent/agent';
 import { getMode } from '../agent/modes';
 import { getProvider } from '../providers/registry';
@@ -1917,10 +1916,27 @@ export function registerChatHandlers(
     }
   }
 
-  ipcMain.handle(IPC.ChatSessions.Switch, async (_e, chatId: string): Promise<void> => {
-    if (!chatPersistence) return;
+  /**
+   * Bind this chat, and say what the caller has to do about a turn still in
+   * flight. It used to BROADCAST that instead — a synthetic `turn-started`
+   * plus every assistant word since the last user message — while the renderer
+   * was painting the same conversation from the database on its own clock. The
+   * database already holds each committed iteration of a running turn, so the
+   * replay duplicated all of it under a second turn head, and when the
+   * broadcast did not come at all (the `running` set is fed by events, not by
+   * the agent) the reader was left with the finish card and the diff of a turn
+   * that had not finished (user report 2026-09-19).
+   *
+   * An answer cannot race the paint. `running` is the agent's own word and
+   * `partial` is the one iteration nothing has written down yet.
+   */
+  ipcMain.handle(
+    IPC.ChatSessions.Switch,
+    async (_e, chatId: string): Promise<{ running: boolean; partial: string }> => {
+    const idle = { running: false, partial: '' };
+    if (!chatPersistence) return idle;
     const session = chatPersistence.getChat(chatId);
-    if (!session) return;
+    if (!session) return idle;
 
     // Park the outgoing pair instead of killing it — a running turn keeps
     // streaming in the background; its chatId-stamped events feed the
@@ -1954,24 +1970,11 @@ export function registerChatHandlers(
       currentMode = parked.mode;
       currentApiKey = parked.apiKey;
       fireSessionChanged();
-      // Mid-turn return: open a fresh assistant turn in the renderer, then
-      // catch it up — replay the text the running turn has already streamed
-      // (from the agent's in-memory history, everything after the last real
-      // user message) as one synthetic delta, so the user rejoins mid-
-      // sentence instead of mid-void. Tool cards from the away period still
-      // arrive only via persistence on turn end — acceptable: the prose is
-      // the narrative thread.
-      if (runningChats.has(chatId)) {
-        broadcast({ type: 'turn-started' }, chatId);
-        const tail = extractCatchUpTail(
-          agent.getHistory() as unknown as import('./catch-up').CatchUpMessage[],
-          agent.getPartialText()
-        );
-        if (tail) broadcast({ type: 'text-delta', text: tail }, chatId);
-      }
+      const running = agent.isRunning();
+      const partial = running ? agent.getPartialText() : '';
       pruneParked();
       publishContextUsage();
-      return;
+      return { running, partial };
     }
 
     // Cold switch — restore provider/model/mode from the session row, then
@@ -1985,7 +1988,9 @@ export function registerChatHandlers(
     await ensureAgent();
     pruneParked();
     publishContextUsage();
-  });
+    return idle;
+  }
+  );
 
   /**
    * Tell the renderer how full THIS session's context is.

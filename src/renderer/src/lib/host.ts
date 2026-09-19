@@ -393,7 +393,9 @@ export interface VellumCodeApi {
     setArchived(id: string, archived: boolean): Promise<void>;
     delete(id: string): Promise<void>;
     /** Switches the active session — main loads its turn history into chat store. */
-    switch(id: string): Promise<void>;
+    /** Binds the chat and says whether its turn is still running, with the
+     *  one iteration the database has not recorded yet. */
+    switch(id: string): Promise<{ running: boolean; partial: string }>;
     /** Uses the model to generate a title from first few turns. Returns null if persistence is uninitialised or history is empty. */
     generateTitle(id: string): Promise<string | null>;
     /** Serialises the session turns to Markdown and returns the string. */

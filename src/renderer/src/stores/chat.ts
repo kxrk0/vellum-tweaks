@@ -240,6 +240,11 @@ interface ChatState {
    *  rendered tool events) — used when switching into a persisted chat
    *  session via the Hub sidebar. */
   loadTurns(turns: Turn[], toolCalls: Record<string, ToolCallView>): void;
+  /** Rejoin a turn that is still running after a session switch. The painted
+   *  transcript holds every committed iteration; `partial` is the one still
+   *  streaming, and the last assistant turn REOPENS rather than a second one
+   *  appearing beneath a finish card that was never earned. */
+  resumeLiveTurn(partial: string): void;
   /** Drop all turns from turnIndex onward and append a fresh user turn with text. */
   editTurnAt(turnIndex: number, text: string): void;
   setTokenUsage(b: ContextBreakdown | null): void;
@@ -469,6 +474,57 @@ export const useChat = create<ChatState>((set) => ({
   // Returning to the running chat re-arms busy via its synthetic turn-started.
   loadTurns: (turns, toolCalls) =>
     set((s) => ({ turns, toolCalls, busy: false, contextEpoch: s.contextEpoch + 1 })),
+
+  resumeLiveTurn: (partial) =>
+    set((s) => {
+      let idx = -1;
+      for (let i = s.turns.length - 1; i >= 0; i--) {
+        if (s.turns[i]!.kind === 'assistant') { idx = i; break; }
+      }
+      // Nothing of this turn is committed yet — the model is still on its
+      // first iteration. Open the turn the paint had no row for.
+      if (idx < 0) {
+        const id = `a-resume-${Date.now().toString(36)}`;
+        return {
+          busy: true,
+          turns: [
+            ...s.turns,
+            {
+              kind: 'assistant' as const,
+              turn: {
+                id,
+                thinking: '',
+                text: partial,
+                toolCallIds: [],
+                body: partial ? [{ kind: 'text' as const, text: partial }] : [],
+                streaming: true,
+                startedAt: Date.now(),
+              },
+            },
+          ],
+        };
+      }
+      const last = s.turns[idx]!;
+      if (last.kind !== 'assistant') return { busy: true };
+      const turns = s.turns.slice();
+      const body = last.turn.body.slice();
+      // Append to the trailing text run when there is one, so the sentence the
+      // model was in the middle of reads as one sentence.
+      const tailBlock = body[body.length - 1];
+      if (partial) {
+        if (tailBlock && tailBlock.kind === 'text') {
+          body[body.length - 1] = { ...tailBlock, text: tailBlock.text + partial };
+        } else {
+          body.push({ kind: 'text', text: partial });
+        }
+      }
+      const { endedAt: _dropped, ...rest } = last.turn;
+      turns[idx] = {
+        kind: 'assistant',
+        turn: { ...rest, text: last.turn.text + partial, body, streaming: true },
+      };
+      return { busy: true, turns };
+    }),
 
   editTurnAt: (turnIndex, text) => {
     const id = `u-${Date.now().toString(36)}`;

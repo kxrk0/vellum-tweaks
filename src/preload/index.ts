@@ -734,7 +734,7 @@ export const api = {
       ipcRenderer.invoke(IPC.ChatSessions.List, workspaceId),
     create: (): Promise<ChatSession | null> =>
       ipcRenderer.invoke(IPC.ChatSessions.Create),
-    switch: (chatId: string): Promise<void> =>
+    switch: (chatId: string): Promise<{ running: boolean; partial: string }> =>
       ipcRenderer.invoke(IPC.ChatSessions.Switch, chatId),
     delete: (chatId: string): Promise<void> =>
       ipcRenderer.invoke(IPC.ChatSessions.Delete, chatId),

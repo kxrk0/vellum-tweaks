@@ -82,11 +82,16 @@ export async function openSession(
     // eslint-disable-next-line no-console
     console.error('[hub] getHistory failed for', chatId, err);
   }
-  // Background-switch so the next SendMessage targets the right session.
-  void api.switch(chatId).catch((err) => {
+  // Switch AFTER the paint, and read what it says: a turn still in flight has
+  // to reopen the transcript's last assistant turn, or the reader is left
+  // looking at the finish card of something that has not finished.
+  try {
+    const live = await api.switch(chatId);
+    if (live?.running) useChat.getState().resumeLiveTurn(live.partial ?? '');
+  } catch (err) {
     // eslint-disable-next-line no-console
     console.error('[hub] chatSessions.switch failed for', chatId, err);
-  });
+  }
 }
 
 const RECENT_LIMIT = 5;
