@@ -44,6 +44,16 @@ export async function runServe(opts: ServeOptions): Promise<void> {
     );
   }
 
+  // The read-only tool routes. They were never wired here, so `GET /v1/tools`
+  // and every `POST /v1/tools/:name` answered 503 on the one host that exists
+  // to be reached over the network — while the workspace and git services
+  // they need were built three lines above. No semantic backend is passed
+  // because nothing in the CLI builds a vector store, and the runner leaves
+  // `search_code` out of the advertised list rather than offering a tool that
+  // can only refuse.
+  const runnerMod = await import(urlFor('api-server/tool-runner.ts'));
+  const toolRunner = runnerMod.buildHttpToolRunner(workspace, git, persistence);
+
   const apiMod = await import(urlFor('api-server/server.ts'));
   const server = new apiMod.ApiServer({
     chatPersistence: persistence,
@@ -51,6 +61,7 @@ export async function runServe(opts: ServeOptions): Promise<void> {
     git,
     spend: null,
     chatDispatcher: () => null,
+    toolRunner: () => toolRunner,
   });
 
   const status = await server.start(opts.port);

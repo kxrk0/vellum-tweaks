@@ -34,6 +34,7 @@ import { parsePlanSteps, openSteps, type PlanStep } from '../tools/plan-tool';
 import { StreamTiming, describeShape, looksBuffered } from './stream-timing';
 import { RunawayDetector } from './runaway-stream';
 import { logger } from '../core/logger';
+import { buildCodeSearch } from '../index/code-search';
 import { faultShapeOf } from '../telemetry/tool-metrics';
 import { buildSystemPrompt, buildVolatileContext } from './prompts/system';
 import { appendSteeringInput, steeringDisplayText, type SteeringInput } from './steering';
@@ -2787,53 +2788,13 @@ export class Agent {
         lsp: this.deps.lsp,
         indexEmbedder: this.deps.indexEmbedder,
         vectorStore: this.deps.vectorStore,
-        // search_code. Needs the index; the EMBEDDER is optional, because
-        // searching this project's own code is this app's own capability and
-        // used to die with a third party — a 402 from the embedding provider
-        // and the tool was gone on a machine whose index was already built
-        // and sitting on disk (user call 2026-09-14). The embedder buys
-        // meaning; without it the store's own text search answers, and the
-        // tool says which of the two it did.
-        semanticSearch: this.deps.vectorStore
-          ? async (query, limit, signal) => {
-              const store = this.deps.vectorStore!;
-              const toHits = (entries: ReturnType<typeof store.searchLexical>) =>
-                entries.map((e) => ({
-                  path: e.path,
-                  startLine: e.startLine,
-                  endLine: e.endLine,
-                  kind: e.kind,
-                  name: e.name,
-                  content: e.content,
-                }));
-              const embedder = this.deps.indexEmbedder;
-              if (embedder) {
-                try {
-                  const [embedding] = await embedder.embed([query], signal);
-                  if (embedding && embedding.length > 0) {
-                    const hits = await store.search(
-                      Array.from(embedding),
-                      limit,
-                      embedder.modelId
-                    );
-                    if (hits.length > 0) {
-                      return { mode: 'meaning', hits: toHits(hits), indexedChunks: store.count() };
-                    }
-                  }
-                } catch (err) {
-                  logger.warn('[search_code] embedder failed, falling back to text:', err);
-                }
-              }
-              return {
-                mode: 'text',
-                hits: toHits(store.searchLexical(query, limit)),
-                // Counted here, where the store is: the tool cannot otherwise
-                // tell an index that holds nothing from a question that
-                // matched nothing, and it used to report both as unbuilt.
-                indexedChunks: store.count(),
-              };
-            }
-          : undefined,
+        // search_code, over the index this session was given. The function
+        // is shared with the HTTP tool runner, which allows the same tool and
+        // had no way to build one (index/code-search.ts).
+        semanticSearch: buildCodeSearch(
+          this.deps.vectorStore,
+          () => this.deps.indexEmbedder
+        ),
         secrets: this.deps.secrets,
         providerId: this.deps.provider.id,
         subagentManager: this.deps.subagentManager,

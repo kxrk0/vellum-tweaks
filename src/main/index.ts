@@ -78,6 +78,7 @@ import { registerSnippetHandlers } from './ipc/snippets';
 import { Chunker } from './index/chunker';
 import { VectorStore } from './index/vector-store';
 import { IndexingPipeline } from './index/pipeline';
+import { buildCodeSearch } from './index/code-search';
 import { registerIndexHandlers, initIndexEmbedder } from './ipc/index';
 import { MCPManager } from './mcp/manager';
 import { registerMcpHandlers } from './ipc/mcp';
@@ -811,7 +812,15 @@ if (!gotLock) {
       chatDispatcher: () => getChatDispatcher(),
       pluginHost: () => apiPluginHostRef,
       recipeStore: () => apiRecipeStoreRef,
-      toolRunner: () => buildHttpToolRunner(workspace, gitService, chatPersistence),
+      // Rebuilt per request, so a search backend configured after boot is
+      // picked up without restarting the server.
+      toolRunner: () =>
+        buildHttpToolRunner(
+          workspace,
+          gitService,
+          chatPersistence,
+          buildCodeSearch(vecStore, () => indexPipeline.getEmbedder())
+        ),
     });
     // Late-bound refs — populated after PluginHost.load() / once recipes
     // are imported. The route handlers read these per-call.

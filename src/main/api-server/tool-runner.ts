@@ -15,6 +15,9 @@ import { getTool } from '../tools/registry';
  *   - Does it shell out? (NO — terminal stub throws)
  *   - Does it surface UI prompts? (NO — requestDiffApproval stub throws)
  *
+ *   - Does it need something only the desktop can build? (then it is offered
+ *     only where that exists — see `allowed` below; `search_code` is the one)
+ *
  * Notable absences: execute_command, write_to_file, replace_in_file,
  * multi_edit_file, all git_* destructive tools, npm_install, every
  * browser_* tool. These remain in-agent-only.
@@ -43,11 +46,21 @@ export interface HttpToolRunner {
 export function buildHttpToolRunner(
   workspace: WorkspaceService,
   git: GitService,
-  chatPersistence: ChatPersistence | null
+  chatPersistence: ChatPersistence | null,
+  semanticSearch?: ToolContext['semanticSearch']
 ): HttpToolRunner {
+  // `search_code` is the one allowed tool with a backend behind it. Without
+  // `ctx.semanticSearch` it does not fail — it answers, with advice to open
+  // "Settings → Index", written for a user sitting in front of the desktop
+  // app. An HTTP caller has no window to open, so a list that named it was a
+  // promise this host could not keep. Offer it only where it can be kept.
+  const allowed: ReadonlySet<string> = semanticSearch
+    ? HTTP_ALLOWED_TOOLS
+    : new Set([...HTTP_ALLOWED_TOOLS].filter((name) => name !== 'search_code'));
+
   const describe = (): Array<{ name: string; description: string; capability: string }> => {
     const out: Array<{ name: string; description: string; capability: string }> = [];
-    for (const name of HTTP_ALLOWED_TOOLS) {
+    for (const name of allowed) {
       const tool = getTool(name);
       if (!tool) continue;
       out.push({
@@ -65,6 +78,7 @@ export function buildHttpToolRunner(
     mainWindow: null,
     git,
     ...(chatPersistence ? { chatPersistence } : {}),
+    ...(semanticSearch ? { semanticSearch } : {}),
     // Destructive surface — must throw if any whitelisted tool tries to
     // reach for it. Tools known not to use these don't trigger this path.
     terminal: {
@@ -81,7 +95,7 @@ export function buildHttpToolRunner(
     name: string,
     input: Record<string, unknown>
   ): Promise<{ content: string; isError?: boolean }> => {
-    if (!HTTP_ALLOWED_TOOLS.has(name)) {
+    if (!allowed.has(name)) {
       throw new Error(`tool "${name}" is not in the HTTP allowlist`);
     }
     const tool = getTool(name);
@@ -94,5 +108,5 @@ export function buildHttpToolRunner(
     return { content: result.content, ...(result.isError ? { isError: true as const } : {}) };
   };
 
-  return { allowed: HTTP_ALLOWED_TOOLS, describe, run };
+  return { allowed, describe, run };
 }
