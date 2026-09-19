@@ -335,10 +335,23 @@ export class ChatPersistence {
     }
   }
 
-  /** Persist a renderer-only replay payload (proof chips, tool displays).
-   *  INSERT OR REPLACE so later rounds overwrite earlier ones — matching
-   *  the live reducer, where a newer verify pass replaces the chips. */
-  saveUiMeta(chatId: string, scope: 'tool' | 'turn', key: string, payload: unknown): void {
+  /**
+   * Persist a renderer-only replay payload — a tool's rich display, keyed by
+   * its `tool_use_id`. INSERT OR REPLACE, so a later write for the same call
+   * wins, matching the live reducer.
+   *
+   * One scope, because one is all anything writes or reads. (This comment
+   * also promised "proof chips", which were the `turn` scope below.)
+   *
+   * The union used to allow `'turn'` as well, for a `VerifyResult[]` keyed by
+   * assistant-row ordinal. Nothing in main ever wrote one — this method has
+   * exactly one caller — and the single reader in `ipc/chat.ts` handles
+   * `scope === 'tool'` and nothing else, so a `turn` row written tomorrow
+   * would be loaded and dropped on the floor. The guide also described a
+   * `plan` scope that was never even in this union. Narrowed 2026-09-20 so
+   * the type refuses what the reader would ignore.
+   */
+  saveUiMeta(chatId: string, scope: 'tool', key: string, payload: unknown): void {
     try {
       this.stmtUiMetaUpsert.run(chatId, scope, key, JSON.stringify(payload));
     } catch {

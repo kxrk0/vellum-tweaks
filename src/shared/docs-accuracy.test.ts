@@ -462,3 +462,132 @@ describe('CLAUDE.md agrees with the code about itself', () => {
     expect(DOC).toContain('brain/brain-store.ts');
   });
 });
+
+/**
+ * Channels the guide names.
+ *
+ * `IPC.X.Y` is a precise claim: the guide reads into the system prompt every
+ * turn, and a channel written there in the present tense is where the next
+ * session goes looking. On 2026-09-20 one of the eleven was invented — the
+ * guide said "`IPC.Plan.Get` reads the third on a session switch", and there
+ * has never been a `Plan` namespace at all. The replay it described was
+ * invented with it (see the ui_meta block below): the plan survives a session
+ * switch through the ordinary transcript, because `GetHistory` carries each
+ * tool call's `input` and `historyToTurns` hands it to `PlanDock` as
+ * `finalInput`. A simpler route than the one the guide gave it, and a real
+ * one.
+ *
+ * The same shape as the `InspectPanel` paragraph this file already buries:
+ * whether it was built and withdrawn or only ever written down, the claim was
+ * sending each session to look for it.
+ */
+describe('the IPC channels CLAUDE.md names', () => {
+  /**
+   * Written plainly and correctly absent. An exact list with a reason each,
+   * the way `KNOWN_DOORLESS` is exact: an approximate guard drifts until it
+   * guards nothing.
+   */
+  const NOT_CHANNELS: Record<string, string> = {
+    'Foo.Bar': "the guide's own placeholder in the IPC-discipline rule",
+    'Pulse.Changed': 'named as removed, in the sentence that removed it',
+  };
+
+  /** `{ Ns: 'body' }` for every namespace the constant declares. */
+  function namespaces(): Map<string, string> {
+    const src = read('src/shared/ipc-channels.ts');
+    const out = new Map<string, string>();
+    const re = /^ {2}([A-Za-z0-9_]+): \{([\s\S]*?)^ {2}\},/gm;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(src))) out.set(m[1]!, m[2]!);
+    return out;
+  }
+
+  it('are channels that exist', () => {
+    const blocks = namespaces();
+    expect(blocks.size).toBeGreaterThan(50);
+
+    const named = [
+      ...new Set(
+        [...DOC.matchAll(/IPC\.([A-Za-z0-9_]+)\.([A-Za-z0-9_]+)/g)].map((m) => `${m[1]}.${m[2]}`)
+      ),
+    ].sort();
+    expect(named.length).toBeGreaterThan(5);
+
+    const phantom = named.filter((ref) => {
+      if (ref in NOT_CHANNELS) return false;
+      const [ns, key] = ref.split('.') as [string, string];
+      const body = blocks.get(ns);
+      return !body || !new RegExp(`^\\s*${key}:`, 'm').test(body);
+    });
+    expect(
+      phantom,
+      `the guide names these channels and ipc-channels.ts does not declare them: ${phantom.join(', ')}`
+    ).toEqual([]);
+  });
+
+  it('does not exempt a channel that turned out to be real', () => {
+    // An exemption is a statement about the code too. If one of these ever
+    // becomes a channel, the list is now hiding a fact instead of recording
+    // one — the reason `KNOWN_DOORLESS` is checked in both directions.
+    const blocks = namespaces();
+    for (const ref of Object.keys(NOT_CHANNELS)) {
+      const [ns, key] = ref.split('.') as [string, string];
+      const body = blocks.get(ns);
+      const exists = Boolean(body) && new RegExp(`^\\s*${key}:`, 'm').test(body!);
+      expect(exists, `${ref} is a real channel now — drop it from NOT_CHANNELS`).toBe(false);
+    }
+  });
+});
+
+/**
+ * Replay metadata, which is one scope and not three.
+ *
+ * The guide described `ui_meta` as carrying tool displays, `VerifyResult[]`
+ * under a `turn` scope, and the chat's plan under `plan`/`current`, and said
+ * "GetHistory joins the first two back". It joins ONE. Nothing in main has
+ * ever written a `turn` row — `saveUiMeta` has exactly one caller — and the
+ * single reader in `ipc/chat.ts` handles `scope === 'tool'` and nothing else,
+ * so a `turn` row written tomorrow would be loaded and dropped on the floor.
+ * `plan` was not even in the store's own union.
+ *
+ * The union is narrowed to what is real, and this holds it there: a scope the
+ * store accepts is one something writes and something reads. Anything else is
+ * a door into a room with no floor.
+ */
+/*
+ * There is deliberately no third gate asserting the guide names exactly these
+ * scopes. Two attempts at one failed on the paragraph EXPLAINING the fix — a
+ * correction has to be able to name what it retired, and a regex over prose
+ * cannot tell a present-tense claim from an epitaph. The property that
+ * matters is a property of the code, so it is read from the code.
+ */
+describe('the ui_meta scopes', () => {
+  it('are each written by something and read by something', () => {
+    const store = read('src/main/persistence/chat-store.ts');
+    const sig = /saveUiMeta\(\s*chatId: string,\s*scope: ([^,]+),/.exec(store);
+    expect(sig, 'saveUiMeta no longer declares its scopes inline').toBeTruthy();
+    const scopes = [...sig![1]!.matchAll(/'([a-z]+)'/g)].map((m) => m[1]!);
+    expect(scopes.length).toBeGreaterThan(0);
+
+    // Comments stripped, because this asks what the code DOES. Mutation
+    // caught the first version passing on the doc comment above `saveUiMeta`,
+    // which quotes the reader's own condition while explaining why the union
+    // was narrowed — the same trap the run-evals gate hit, and the same fix.
+    // A gate a sentence can satisfy is not a gate.
+    const main = walkSrc('src/main')
+      .filter((f) => /\.ts$/.test(f) && !/\.test\.ts$/.test(f))
+      .map((f) => read(f).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, ''))
+      .join('\n');
+
+    for (const scope of scopes) {
+      expect(
+        new RegExp(`saveUiMeta\\([^)]*'${scope}'`).test(main),
+        `nothing writes a ui_meta row with scope '${scope}'`
+      ).toBe(true);
+      expect(
+        new RegExp(`scope === '${scope}'`).test(main),
+        `nothing reads a ui_meta row with scope '${scope}' — it would be loaded and dropped`
+      ).toBe(true);
+    }
+  });
+});
