@@ -17,6 +17,28 @@ function realWait(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms));
 }
 
+/**
+ * Wait until `done()` holds, or fail after `limitMs`.
+ *
+ * The positive assertions here used to sleep a computed number of
+ * milliseconds — awaitWriteFinish + debounce + slack — and then assert. That
+ * is a guess at how long a busy machine takes, and under a full parallel
+ * suite it was wrong often enough to fail roughly one run in six while
+ * passing every time in isolation. Waiting for the CONDITION costs the same
+ * when things are fast and does not break when they are slow; the limit is
+ * only there so a genuine regression fails instead of hanging.
+ *
+ * The NEGATIVE assertions keep their sleeps, and should: proving something
+ * did not happen means giving it the time in which it would have.
+ */
+async function waitFor(done: () => boolean, limitMs = 5000): Promise<void> {
+  const deadline = Date.now() + limitMs;
+  while (!done()) {
+    if (Date.now() > deadline) throw new Error(`condition still false after ${limitMs}ms`);
+    await realWait(20);
+  }
+}
+
 describe('FileStateWatcher', () => {
   let tmpDir: string;
   let tracker: FileStateTracker;
@@ -42,11 +64,10 @@ describe('FileStateWatcher', () => {
     watcher.onChange((p) => seen.push(p));
 
     watcher.start(tmpDir);
-    await realWait(120); // let chokidar's initial scan settle
+    await watcher.ready();
 
     await fs.writeFile(filePath, 'v2', 'utf-8');
-    // chokidar awaitWriteFinish (80ms) + watcher debounce (150ms) + small slack.
-    await realWait(80 + DEBOUNCE_MS + 200);
+    await waitFor(() => seen.length > 0);
 
     expect(seen).toContain(path.normalize(filePath));
     expect(tracker.hasChangedSince(path.normalize(filePath), 'v1')).toBe(true);
@@ -57,7 +78,7 @@ describe('FileStateWatcher', () => {
     const fired = vi.fn();
     watcher.onChange(fired);
     watcher.start(tmpDir);
-    await realWait(120);
+    await watcher.ready();
 
     await fs.writeFile(untracked, 'data', 'utf-8');
     await realWait(80 + DEBOUNCE_MS + 200);
@@ -73,14 +94,17 @@ describe('FileStateWatcher', () => {
     const fired = vi.fn();
     watcher.onChange(fired);
     watcher.start(tmpDir);
-    await realWait(120);
+    await watcher.ready();
 
     // Three writes in rapid succession — debounce + awaitWriteFinish should
     // collapse to a single event.
     await fs.writeFile(filePath, 'b', 'utf-8');
     await fs.writeFile(filePath, 'c', 'utf-8');
     await fs.writeFile(filePath, 'd', 'utf-8');
-    await realWait(80 + DEBOUNCE_MS + 250);
+    // Wait for the first, then give a second one room to arrive: what is
+    // under test is that three writes collapse into ONE call.
+    await waitFor(() => fired.mock.calls.length > 0);
+    await realWait(DEBOUNCE_MS + 150);
 
     expect(fired).toHaveBeenCalledTimes(1);
   });
@@ -93,10 +117,10 @@ describe('FileStateWatcher', () => {
     const seen: string[] = [];
     watcher.onChange((p) => seen.push(p));
     watcher.start(tmpDir);
-    await realWait(120);
+    await watcher.ready();
 
     await fs.unlink(filePath);
-    await realWait(80 + DEBOUNCE_MS + 200);
+    await waitFor(() => seen.length > 0);
 
     expect(seen).toContain(path.normalize(filePath));
   });
@@ -115,7 +139,7 @@ describe('FileStateWatcher', () => {
     const fired = vi.fn();
     watcher.onChange(fired);
     watcher.start(tmpDir);
-    await realWait(120);
+    await watcher.ready();
 
     await fs.writeFile(gitFile, 'ignored-1', 'utf-8');
     await fs.writeFile(nmFile, 'ignored-2', 'utf-8');
@@ -132,7 +156,7 @@ describe('FileStateWatcher', () => {
     const fired = vi.fn();
     watcher.onChange(fired);
     watcher.start(tmpDir);
-    await realWait(120);
+    await watcher.ready();
 
     await fs.writeFile(filePath, 'mid', 'utf-8');
     // Stop before the debounce fires.

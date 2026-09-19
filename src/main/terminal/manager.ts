@@ -442,6 +442,10 @@ function withCarriageReturns(text: string): string {
   return text.replace(/(?<!\r)\n/g, '\r\n');
 }
 
+/** How often a background settle re-checks for a dev-server URL. The
+ *  sniffer has no event; the wait is short and the set is small. */
+const SETTLE_POLL_MS = 50;
+
 export class TerminalManager {
   private sessions = new Map<string, Session>();
   /** One watcher per USER session — see `watchOutput`. */
@@ -763,10 +767,7 @@ export class TerminalManager {
     // URL that was never served. bash and PowerShell both take `;`.
     this.write(meta.id, `${command}; exit\r`);
 
-    await new Promise<void>((r) => {
-      const t = setTimeout(r, settleMs);
-      t.unref?.();
-    });
+    await this.settleBackground(meta.id, settleMs, urlsBefore);
 
     // A URL that appeared during the settle window belongs to this command.
     // getDevServers() is global and long-lived, so the diff is the signal.
@@ -832,6 +833,92 @@ export class TerminalManager {
   }
 
   /** Internal exit handler — notify run() waiters and clean up. */
+
+  /**
+   * Wait until a background start has something to report, or the window
+   * closes — whichever comes first.
+   *
+   * This was `setTimeout(resolve, settleMs)` and nothing else, so every
+   * `execute_command` with `background: "start"` cost the FULL window even
+   * when the process had died in 40ms or printed its address in 200. The
+   * tool's own description says it "returns once the process has spoken",
+   * and the agent starts a dev server and then screenshots it, so that wait
+   * sits on the hot path of the design loop. It also turned a test of the
+   * exit path into a race with node's startup: the window had to outlast it,
+   * was widened 2.5s → 8s for that reason, and still failed under a full
+   * parallel suite.
+   *
+   * Two events end it early, and both are unambiguous:
+   *
+   *   the session ends     the clearest answer there is, and what makes
+   *                        `running: false` a fact rather than a snapshot
+   *                        taken `settleMs` later. Polled rather than hooked
+   *                        on `onExitFns`, because a session can also be
+   *                        DISPOSED out from under the wait — the user closes
+   *                        the terminal, `disposeAll` runs at shutdown — and
+   *                        `dispose` deletes it without running those hooks.
+   *                        Both paths are one check; a hook beside it would
+   *                        be a second mechanism worth 50ms.
+   *
+   *   a new URL appears    exactly what the caller asked for — but only
+   *                        once the process has survived `SERVE_GRACE_MS`
+   *                        past it. Returning on the URL alone reported a
+   *                        live server for a process that printed its
+   *                        address and died in the same breath, which is
+   *                        the exact failure `; exit` was added to prevent:
+   *                        the model goes and screenshots an address nobody
+   *                        answers. That grace is this file's own existing
+   *                        rule for the same question on `run()`. The
+   *                        sniffer has no event of its own, so it is
+   *                        polled; the set is small and the poll is
+   *                        short-lived.
+   *
+   * There is deliberately NO "has spoken, then went quiet" heuristic: a PTY
+   * echoes the command line back the instant it is written, so output
+   * exists before the process has started.
+   */
+  private settleBackground(
+    id: string,
+    settleMs: number,
+    urlsBefore: ReadonlySet<string>
+  ): Promise<void> {
+    return new Promise<void>((resolve) => {
+      // A command can die between the write and this call; an agent session
+      // is deleted on exit, so its absence is the exit.
+      if (!this.sessions.has(id)) {
+        resolve();
+        return;
+      }
+
+      let settled = false;
+      let graceTimer: ReturnType<typeof setTimeout> | null = null;
+      const finish = (): void => {
+        if (settled) return;
+        settled = true;
+        clearInterval(poll);
+        clearTimeout(cap);
+        if (graceTimer !== null) clearTimeout(graceTimer);
+        resolve();
+      };
+
+      const cap = setTimeout(finish, settleMs);
+      cap.unref?.();
+
+      const poll = setInterval(() => {
+        if (!this.sessions.has(id)) return finish();
+        if (graceTimer !== null) return;
+        if (this.getDevServers().some((u) => !urlsBefore.has(u))) {
+          // Alive this long after its address is a server; dead inside it
+          // exits above, and the answer is `running: false` with the URL
+          // already forgotten by `onSessionExit`.
+          graceTimer = setTimeout(finish, SERVE_GRACE_MS);
+          graceTimer.unref?.();
+        }
+      }, SETTLE_POLL_MS);
+      poll.unref?.();
+    });
+  }
+
   private onSessionExit(
     id: string,
     code: number | null,

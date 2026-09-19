@@ -261,12 +261,12 @@ describe('TerminalManager background commands', () => {
     const started = await mgr.startBackground(
       nodeEval('process.stdout.write("bye"); process.exit(1)'),
       undefined,
-      // The window has to outlast node's own startup, which under a full
-      // parallel suite is not 2.5s — this failed roughly one run in six there
-      // and never once in isolation. The window is this scenario's parameter;
-      // what is under test is that a process which exits inside it is reported
-      // not running, and that is untouched.
-      8000
+      // An UPPER BOUND now, not the runtime: the settle resolves the moment
+      // the process exits. It used to be the sleep itself, so the window had
+      // to outlast node's startup under a saturated parallel suite — it was
+      // widened 2.5s → 8s for exactly that and still failed there, because
+      // widening a sleep is not a fix for a race.
+      20_000
     );
     expect(started.running).toBe(false);
     // The output of a process that died IS the reason it died. The PTY session
@@ -386,4 +386,107 @@ describe('TerminalManager dev-server liveness', () => {
     expect(started.running).toBe(false);
     expect(mgr.getDevServers()).not.toContain('http://localhost:5198');
   }, 20_000);
+});
+
+describe('TerminalManager.startBackground() settles on an event, not a clock', () => {
+  /**
+   * `startBackground` slept the WHOLE settle window, unconditionally:
+   *
+   *     await new Promise<void>((r) => { const t = setTimeout(r, settleMs); });
+   *
+   * then read `running` once at the end. So every `execute_command` with
+   * `background: "start"` cost the full window even when the process had
+   * exited in 40ms or printed its URL in 200 — and the tool's own
+   * description says it "returns once the process has spoken". The agent
+   * starts a dev server and then screenshots it; that wait is on the hot
+   * path of the design loop.
+   *
+   * It also made a test of the exit path into a race with node's startup:
+   * the window had to outlast it, was widened 2.5s to 8s for that reason,
+   * and still failed under a full parallel suite.
+   *
+   * Three things end the wait now — the process exits, a dev-server URL
+   * appears, or the window closes. No heuristic about quiet periods: a PTY
+   * echoes the command line back the instant it is written, so "has spoken"
+   * is true before the process has even started.
+   */
+
+  it('returns as soon as the process exits, well inside the window', async () => {
+    const mgr = makeManager();
+    const began = Date.now();
+    const started = await mgr.startBackground(
+      nodeEval('process.stdout.write("gone"); process.exit(3)'),
+      undefined,
+      20_000
+    );
+    const elapsed = Date.now() - began;
+    expect(started.running).toBe(false);
+    expect(started.output).toContain('gone');
+    expect(elapsed, `waited ${elapsed}ms of a 20000ms window`).toBeLessThan(10_000);
+  }, 30_000);
+
+  /**
+   * The case the agent actually runs: a server that prints its address and
+   * keeps running. The URL is the signal the caller wants, and waiting out
+   * the rest of the window after it arrives buys nothing.
+   */
+  it('returns as soon as a dev-server URL appears', async () => {
+    const mgr = makeManager();
+    const began = Date.now();
+    const started = await mgr.startBackground(
+      nodeEval(
+        'process.stdout.write("Local:   http://localhost:4319/" + String.fromCharCode(10)); setInterval(() => {}, 1000)'
+      ),
+      undefined,
+      20_000
+    );
+    const elapsed = Date.now() - began;
+    expect(started.newUrls.join(' ')).toContain('4319');
+    expect(started.running).toBe(true);
+    expect(elapsed, `waited ${elapsed}ms of a 20000ms window`).toBeLessThan(10_000);
+    mgr.stopBackground(started.id);
+  }, 30_000);
+
+  /**
+   * And the case that must NOT change: something that neither exits nor
+   * announces an address has nothing to report early, so the window is the
+   * answer.
+   */
+  /**
+   * The other way a session ends. `dispose` deletes it WITHOUT running the
+   * `onExitFns` hooks, so a wait that listened for exit alone would sit
+   * here until the window closed on a terminal the user had already shut.
+   * One liveness check covers both; a hook beside it would be a second
+   * mechanism worth 50ms.
+   */
+  it('returns when the session is disposed under it, not just when it exits', async () => {
+    const mgr = makeManager();
+    const began = Date.now();
+    const pending = mgr.startBackground(
+      nodeEval('process.stdout.write("up"); setInterval(() => {}, 1000)'),
+      undefined,
+      20_000
+    );
+    // Long enough for the session to exist and the settle to be waiting.
+    await new Promise((r) => setTimeout(r, 400));
+    for (const s of mgr.list()) mgr.dispose(s.id);
+    const started = await pending;
+    const elapsed = Date.now() - began;
+    expect(started.running).toBe(false);
+    expect(elapsed, `waited ${elapsed}ms of a 20000ms window`).toBeLessThan(10_000);
+  }, 30_000);
+
+  it('waits out the window for a process that neither exits nor speaks a URL', async () => {
+    const mgr = makeManager();
+    const began = Date.now();
+    const started = await mgr.startBackground(
+      nodeEval('setInterval(() => {}, 1000)'),
+      undefined,
+      1200
+    );
+    const elapsed = Date.now() - began;
+    expect(started.running).toBe(true);
+    expect(elapsed, `returned after ${elapsed}ms of a 1200ms window`).toBeGreaterThanOrEqual(1100);
+    mgr.stopBackground(started.id);
+  }, 30_000);
 });

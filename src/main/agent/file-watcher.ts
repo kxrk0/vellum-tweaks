@@ -46,12 +46,20 @@ export class FileStateWatcher {
     return () => this.changeListeners.delete(cb);
   }
 
+  /** Resolved by chokidar’s `ready`; null while nothing is watched. */
+  private readyPromise: Promise<void> | null = null;
+  private markReady: (() => void) | null = null;
+
   /**
    * Start (or restart) watching `workspaceRoot`. Safe to call multiple times —
    * an existing watcher is closed before the new one opens.
    */
   start(workspaceRoot: string): void {
     this.stop();
+
+    this.readyPromise = new Promise<void>((resolve) => {
+      this.markReady = resolve;
+    });
 
     this.watcher = guardWatcher(
       chokidar.watch(workspaceRoot, {
@@ -98,11 +106,30 @@ export class FileStateWatcher {
       .on('unlink', handle)
       // 'add' covers the edge case where the agent read a file, it was
       // deleted, then recreated with different content before the next read.
-      .on('add', handle);
+      .on('add', handle)
+      .on('ready', () => this.markReady?.());
+  }
+
+  /**
+   * Resolves once chokidar has finished its initial scan and is watching.
+   *
+   * `start()` returns before that — it is chokidar's `ready` event that says
+   * the guard is live, and a change made before it lands is not seen. Callers
+   * that care used to sleep a guessed number of milliseconds instead, which
+   * holds until the machine is busy: under a full parallel test suite the
+   * scan outran a 120ms guess and the change went unobserved.
+   *
+   * Resolves immediately when nothing is being watched, so a caller never
+   * waits on a watcher that was never started.
+   */
+  ready(): Promise<void> {
+    return this.readyPromise ?? Promise.resolve();
   }
 
   /** Close the watcher and cancel all pending debounce timers. */
   stop(): void {
+    this.readyPromise = null;
+    this.markReady = null;
     for (const t of this.debounceTimers.values()) clearTimeout(t);
     this.debounceTimers.clear();
 
