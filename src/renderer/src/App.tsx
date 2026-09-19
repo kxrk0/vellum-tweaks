@@ -164,15 +164,6 @@ export function App() {
     return () => window.removeEventListener('vlm:open-settings', onHubOpenSettings);
   }, []);
 
-  // Top-bar command-palette button — same surface as Ctrl+Shift+P.
-  useEffect(() => {
-    function onOpenPalette() {
-      setPaletteOpen(true);
-    }
-    window.addEventListener('vlm:open-palette', onOpenPalette);
-    return () => window.removeEventListener('vlm:open-palette', onOpenPalette);
-  }, []);
-
   // Focus-diff-overlay event — fired by the diff badge in ComposerStatusLine.
   // If a diff is currently pending the overlay is already visible (fixed-position); a
   // no-op is correct. When the queue is empty we surface a brief info toast instead.

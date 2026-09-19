@@ -134,7 +134,7 @@ const MENUS: Menu[] = [
     label: 'View',
     items: [
       { label: 'Command Palette', shortcut: 'Ctrl+Shift+P', run: () => dispatchKey('P', { ctrl: true, shift: true }) },
-      { label: 'Quick Open File', shortcut: 'Ctrl+P', run: () => dispatchKey('P', { ctrl: true }) },
+      { label: 'Quick Open File', shortcut: 'Ctrl+P', run: () => dispatchKey('p', { ctrl: true }) },
       'separator',
       { label: 'Toggle Terminal', shortcut: 'Ctrl+`', run: toggleTerminal },
       'separator',
