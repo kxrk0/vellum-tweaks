@@ -41,6 +41,7 @@ import { GitHubRepoOverlay } from './components/hub/GitHubRepoOverlay';
 import { McpConnectionsOverlay } from './components/overlays/McpConnectionsOverlay';
 import { ErrorBoundary } from './components/error/ErrorBoundary';
 import { HooksFiredListener } from './components/listeners/HooksFiredListener';
+import { DialogFocusGuard } from './components/DialogFocusGuard';
 import { KeyHealthListener } from './components/listeners/KeyHealthListener';
 import { SettingsImportModal } from './components/SettingsImportModal';
 import { SpendBlockedModal } from './components/SpendBlockedModal';
@@ -659,6 +660,9 @@ export function App() {
       <ErrorBoundary fallback={() => null}><WorkspaceSwitcherOverlay /></ErrorBoundary>
       <ErrorBoundary fallback={() => null}><GitHubRepoOverlay /></ErrorBoundary>
       <ErrorBoundary fallback={() => null}><McpConnectionsOverlay /></ErrorBoundary>
+      {/* One trap for every role="dialog" in the window. Nineteen panels
+          promised aria-modal and none of them held focus. */}
+      <ErrorBoundary fallback={() => null}><DialogFocusGuard /></ErrorBoundary>
       <ErrorBoundary fallback={() => null}><HooksFiredListener /></ErrorBoundary>
       <ErrorBoundary fallback={() => null}><KeyHealthListener /></ErrorBoundary>
       <ErrorBoundary fallback={() => null}><SettingsImportModal workspaceRoot={workspaceRoot} /></ErrorBoundary>

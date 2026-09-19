@@ -536,6 +536,22 @@ answered in the prompt. The gain is larger on weaker models, which is the point
 - Center: `HubCenter` — `ChatTimeline` (virtualised), `ChatInput`, `ConversationStatusBar`
 - Overlays mounted at root: `ShortcutOverlay`, `ConversationSearchOverlay`, `QuickFileOverlay`, `WorkspaceSwitcherOverlay`, `HooksFiredListener`, `SpendBlockedModal`, settings modal, conversation graph, recipe palette, command palette
 - Each overlay wrapped in its own `ErrorBoundary` so a single crash doesn't unmount the app
+- `DialogFocusGuard` (mounted beside them, 2026-09-19) is ONE focus trap for
+  every dialog in the window. Nineteen panels carry `role="dialog"`, most with
+  `aria-modal="true"`, and not one of them trapped focus — `aria-modal` promises
+  assistive technology that the rest of the page is inert, and Tab walked
+  straight out of the dialog into the content it was covering.
+  `hooks/useDialogFocus.ts` had been written for exactly this and imported by
+  nothing; wiring it into nineteen components would have been nineteen chances
+  to forget the twentieth, and each panel builds its own portal and backdrop so
+  there is no shared shell to put it in. The guard watches the DOCUMENT: the
+  last `[role="dialog"]` in the tree is the one on top (they portal to
+  `document.body` as they open), focus moves to its first control when it
+  appears, Tab and Shift+Tab cycle inside it, and closing hands focus back to
+  whatever had it. A panel that focuses its own search field keeps that focus —
+  the guard traps Tab, it does not overrule a panel that knows where to start.
+  The hook is gone; two mechanisms for one property is the duplication this
+  guide warns about.
 
 ### Zustand stores (`stores/`)
 
