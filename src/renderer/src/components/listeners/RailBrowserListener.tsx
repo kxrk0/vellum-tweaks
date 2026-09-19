@@ -9,6 +9,7 @@ import {
   waitForLoad,
   type RailWebview,
 } from '@/lib/rail-webview';
+import { pickExpression, CANDIDATES_EXPR, waitMissSuffix } from '@/lib/selector-miss';
 
 /**
  * The agent's browser commands, executed on the tab the user is looking at.
@@ -26,11 +27,14 @@ import {
 /** JSON-encode a selector into a snippet — never interpolate raw. */
 const q = (s: string): string => JSON.stringify(s);
 
-/** Returns the element or throws a message the model can act on. */
-const PICK = (selector: string): string =>
-  `(() => { const el = document.querySelector(${q(selector)});
-    if (!el) throw new Error('no element matches ' + ${q(selector)});
-    return el; })()`;
+/**
+ * Selector resolution runs in the guest, and its failure message names what
+ * the page DOES offer: `no element matches .submit-btn` left the model with
+ * one move — guess again, a whole turn per guess, on the most-called tool in
+ * this app's telemetry. Built in `lib/selector-miss.ts` so the page-side code
+ * has one home and a test can evaluate it against a real DOM.
+ */
+const PICK = pickExpression;
 
 /**
  * Show the agent's pointer travelling to what it is about to touch, then let
@@ -157,7 +161,10 @@ async function runAction(
         )) as boolean;
         if (found) return { url: w.getURL(), title: w.getTitle() };
         if (Date.now() > deadline) {
-          throw new Error(`${req.selector} never appeared`);
+          // Same reasoning as PICK: "never appeared" is a fact the model
+          // cannot act on without knowing what DID appear.
+          const offers = (await w.executeJavaScript(`${CANDIDATES_EXPR}.join(' | ')`)) as string;
+          throw new Error(`${req.selector} never appeared` + waitMissSuffix(offers));
         }
         await new Promise((r) => setTimeout(r, 150));
       }
