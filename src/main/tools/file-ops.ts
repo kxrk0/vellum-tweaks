@@ -1496,6 +1496,17 @@ const SR_FORMAT = [
  * same broken divider on the next two turns. Naming the missing marker and
  * showing the format turns a dead end into one correction.
  */
+/**
+ * Replacement characters above which a missing closing marker reads as a cut
+ * rather than as a forgotten line.
+ *
+ * 200, from the two archived cases: 706 and 872 characters, against the short
+ * hand-written blocks that genuinely do drop their terminator. It is a
+ * threshold on a judgement, so it is written where it can be argued with
+ * rather than buried in the condition.
+ */
+const LONG_REPLACEMENT_CHARS = 200;
+
 export function diagnoseSearchReplace(diff: string): string {
   const d = normalizeEol(diff);
   const hasOpen = /<{5,}[ \t]*SEARCH/.test(d);
@@ -1510,13 +1521,41 @@ export function diagnoseSearchReplace(diff: string): string {
   // this: the diff ended on the `=======` line.)
   const endsAtDivider = hasOpen && hasDivider && !hasClose && !/^(?:={5,}|<{5,}[ \t]*REPLACE)[ \t]*\n[\s\S]*\S/m.test(d);
 
+  /**
+   * A LONG replacement that is missing only its closing marker.
+   *
+   * The detector above was written for a cut that lands before or at the
+   * divider, because that is what the 2026-09-13 fixtures were. Reading the
+   * archive back a week later gave the other half, twice in one conversation
+   * eight seconds apart: 706 and 872 characters of replacement, both stopping
+   * mid-function, both told "Missing the closing >>>>>>> REPLACE line". That
+   * is a lesson in syntax for a model whose syntax was right, and it resent
+   * the same oversized edit.
+   *
+   * The threshold is what separates the two readings honestly. Below it, a
+   * block missing only its terminator is a model that forgot a line — the
+   * usual mistake, and one worth naming as itself. Above it, eighteen
+   * characters missing from several hundred is a cut.
+   */
+  const afterDivider = hasDivider
+    ? d.split(/^(?:={5,}|<{5,}[ 	]*REPLACE)[ 	]*$/m).slice(1).join('')
+    : '';
+  const cutAfterDivider =
+    hasOpen && hasDivider && !hasClose && afterDivider.trim().length >= LONG_REPLACEMENT_CHARS;
+
   let why: string;
   // An opener, some search text, and then the diff simply stops. Naming the
   // divider here is the wrong answer to the right observation: nothing is
   // missing from a block the model wrote, the block never finished arriving
   // (measured 2026-09-13 — six of seven parse failures in one run had this
   // exact shape, and every one was told to fix a marker).
-  if ((hasOpen && !hasDivider && !hasClose) || endsAtDivider) {
+  if (cutAfterDivider) {
+    why =
+      'The block never finished: the replacement is here but the closing marker is not, ' +
+      'which is what a cut-off argument looks like rather than a line you forgot. ' +
+      'Send it again in smaller pieces — several short items in `edits` cannot lose a ' +
+      'terminator the way one long `diff` can.';
+  } else if ((hasOpen && !hasDivider && !hasClose) || endsAtDivider) {
     why =
       'The block never finished: the diff stops partway through, with no closing marker. ' +
       'That is what a cut-off argument looks like, not a marker you forgot. ' +

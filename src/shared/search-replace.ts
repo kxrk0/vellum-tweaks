@@ -54,7 +54,27 @@ export function applyEol(text: string, eol: '\n' | '\r\n'): string {
 // message about a missing marker that was, to the eye, right there (eval
 // 2026-09-02: four of its eight faults that day). Five keeps a Markdown
 // `====` title underline from reading as a divider.
-const SR_BLOCK_RE = /<{5,}[ \t]*SEARCH\n([\s\S]*?)\n(?:={5,}|<{5,}[ \t]*REPLACE)\n([\s\S]*?)\n>{5,}[ \t]*REPLACE/g;
+/**
+ * The replacement's trailing newline belongs to the CLOSING MARKER, not to the
+ * replacement — which is why it is captured and then stripped rather than
+ * required.
+ *
+ * Written as `([\s\S]*?)\n>{5,}` it demanded a newline between the replacement
+ * and the marker, and the divider's own newline had already been consumed. So
+ * `=======` followed straight by `>>>>>>> REPLACE` — an EMPTY replacement,
+ * which is how you delete lines — could never match, and the diagnosis it fell
+ * through to told the model its markers were out of order when all three were
+ * present, in order, each alone on its line (one of the three parse failures
+ * in this machine's archive). Removing text was not expressible at all; the
+ * only way out was to rewrite the file with `write_to_file`.
+ *
+ * `((?:[\s\S]*?\n)??)` matches the replacement INCLUDING its terminator, or
+ * nothing. `dropFinalNewline` puts back the old meaning for every block that
+ * had one, so a replacement ending in a deliberate blank line keeps it.
+ */
+const SR_BLOCK_RE = /<{5,}[ \t]*SEARCH\n([\s\S]*?)\n(?:={5,}|<{5,}[ \t]*REPLACE)\n((?:[\s\S]*?\n)??)>{5,}[ \t]*REPLACE/g;
+
+const dropFinalNewline = (s: string): string => (s.endsWith('\n') ? s.slice(0, -1) : s);
 
 /**
  * A diff that closed its block with a second `=======` instead of
@@ -81,7 +101,7 @@ export function parseSearchReplace(diff: string): SearchReplaceBlock[] {
   SR_BLOCK_RE.lastIndex = 0;
   let m: RegExpExecArray | null;
   while ((m = SR_BLOCK_RE.exec(normalized)) !== null) {
-    blocks.push({ search: m[1] ?? '', replace: m[2] ?? '' });
+    blocks.push({ search: m[1] ?? '', replace: dropFinalNewline(m[2] ?? '') });
   }
   return blocks;
 }

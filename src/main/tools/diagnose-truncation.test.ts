@@ -81,3 +81,56 @@ describe('a cut-off diff is not a marker mistake', () => {
     }
   });
 });
+
+/**
+ * The cut that lands AFTER the divider.
+ *
+ * The 2026-09-13 fixtures above were all cut before or at the `=======`, so
+ * the detector was written for that. Reading this machine's archive back a
+ * week later (`scripts/mine-transcripts.mjs`) gave the other half, from the
+ * same conversation eight seconds apart:
+ *
+ *   len= 875  SEARCH=y div=y CLOSE=n  afterDiv=706
+ *   len=1525  SEARCH=y div=y CLOSE=n  afterDiv=872
+ *
+ * Both stop mid-function with no closing marker, and both were told "Missing
+ * the closing >>>>>>> REPLACE line" — a lesson in syntax for a model whose
+ * syntax was right. It resent the same oversized edit and was cut again,
+ * which is what the eight seconds are.
+ *
+ * A replacement of seven hundred characters that is missing only its final
+ * eighteen is a cut, not a forgotten terminator. A SHORT one still reads as
+ * the forgotten terminator it usually is — the test below this one holds that
+ * line, and the advice differs because the fix does.
+ */
+describe('a block cut after the divider', () => {
+  const body = (n: number): string =>
+    Array.from({ length: n }, (_, i) => `    const line${i} = compute(${i});`).join('\n');
+
+  it('is named as a cut, not as a missing marker', () => {
+    const d = `<<<<<<< SEARCH\nold\n=======\n${body(30)}`;
+    const out = diagnoseSearchReplace(d);
+    expect(out).toMatch(/never finished|cut/i);
+    expect(out).not.toMatch(/Missing the closing/);
+  });
+
+  it('says how to get past it, which is smaller edits', () => {
+    const out = diagnoseSearchReplace(`<<<<<<< SEARCH\nold\n=======\n${body(30)}`);
+    expect(out).toMatch(/smaller|split/i);
+    expect(out).toContain('edits');
+  });
+
+  it('leaves a short block reading as the forgotten marker it probably is', () => {
+    const out = diagnoseSearchReplace('<<<<<<< SEARCH\nold line\n=======\nnew line\n');
+    expect(out).toMatch(/Missing the closing/);
+  });
+
+  it('still quotes the shape either way', () => {
+    for (const d of [
+      `<<<<<<< SEARCH\nold\n=======\n${body(30)}`,
+      '<<<<<<< SEARCH\nold\n=======\nnew\n',
+    ]) {
+      expect(diagnoseSearchReplace(d)).toContain('<<<<<<< SEARCH');
+    }
+  });
+});
