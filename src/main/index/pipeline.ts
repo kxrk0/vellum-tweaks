@@ -8,6 +8,7 @@ import type { Chunker } from './chunker';
 import type { VectorStore } from './vector-store';
 import type { EmbeddingProvider } from './embedders/types';
 import type { WorkspaceService } from '../workspace/service';
+import { logger } from '../core/logger';
 
 // Re-export so callers have a single import path.
 export type { IndexState, IndexProgress };
@@ -158,6 +159,8 @@ export class IndexingPipeline {
 
     const startTime = Date.now();
     let embedded = 0;
+    let failed = 0;
+    let firstFailure = '';
     const seen = new Set<string>();
 
     for (const absPath of codeFiles) {
@@ -186,8 +189,15 @@ export class IndexingPipeline {
           }
         }
       } catch (err) {
-        // Non-fatal — log and continue.
+        // Non-fatal for the walk, but it has to leave a trace. The comment
+        // here said "log and continue" and nothing logged: the only report was
+        // a broadcast into the settings row, so a walk that failed on every
+        // single file was invisible unless someone had that panel open at the
+        // time. `vec_index` holds zero rows on this machine.
         const msg = err instanceof Error ? err.message : String(err);
+        failed++;
+        if (!firstFailure) firstFailure = `${this.relPath(absPath)}: ${msg}`;
+        logger.warn(`[index] failed to index ${absPath}: ${msg}`);
         this.broadcast(IPC.Index.Error, `Failed to index ${absPath}: ${msg}`);
       }
 
@@ -201,6 +211,32 @@ export class IndexingPipeline {
     // Files that left the workspace since the last walk.
     for (const stale of this.store.codePaths(modelId)) {
       if (!seen.has(stale)) this.store.deleteByPath(stale);
+    }
+
+    /**
+     * A walk that indexed nothing did not succeed.
+     *
+     * Every failure above is caught per file and the pass went on to report
+     * `idle` — the same state a clean walk ends in — so an index that could
+     * not write a single chunk looked exactly like one that had nothing to do.
+     * `search_code` then answers "not built" to a model that stops asking, and
+     * the tool goes on costing its definition tokens on every request.
+     *
+     * Skipping every file IS success: that is the incremental path, and it is
+     * what a second walk over an unchanged tree does.
+     */
+    if (failed > 0 && embedded === 0 && this.lastSkipped === 0) {
+      this.setState('error');
+      this.broadcast(
+        IPC.Index.Error,
+        `Indexing failed for all ${failed} file(s). First: ${firstFailure}`
+      );
+      logger.error(`[index] indexed nothing: ${failed} file(s) failed. First: ${firstFailure}`);
+      this.broadcast(IPC.Index.Progress, this.getProgress());
+      return;
+    }
+    if (failed > 0) {
+      logger.warn(`[index] ${failed} file(s) failed, ${embedded} embedded, ${this.lastSkipped} skipped.`);
     }
 
     this.setState('idle');

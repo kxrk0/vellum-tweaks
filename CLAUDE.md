@@ -280,14 +280,23 @@ replay through those sets, so a chat from before this change still renders.
 - `audit/exporter.ts` — `AuditExporter` — full session export (markdown / JSON), includes every tool call + diff approval.
 
 ### Indexing + semantic search
-- `index/chunker.ts` — `Chunker`. Tree-sitter backed chunker (web-tree-sitter). Splits source files into semantically-cohesive chunks for embedding.
+- `index/chunker.ts` — `Chunker`. Splits source files into semantically-cohesive
+  chunks for embedding: brace matching and declaration patterns for TS/JS, a
+  line-window fallback for everything else. NOT tree-sitter backed — this line
+  said `web-tree-sitter` and the module has never imported it.
 - `index/vector-store.ts` — `VectorStore`. SQLite-backed `vec_index` table; cosine similarity search.
 - `index/pipeline.ts` — `IndexingPipeline`. Walks workspace files, chunks them, batch-embeds via configured embedder, writes to vector store. Cancellation via shared `AbortController`.
 - `index/embedders/auto.ts` — `resolveDefaultEmbedder(secrets)`. `DEFAULT_EMBEDDER` was `{provider:'openai'}` and `createEmbedder` throws without a key, so a machine that had never touched OpenAI booted with NO embedder and `search_code` answered "unavailable" on every call, forever — while costing ~197 tokens of definition on every request, being named as the way out of a failed `search_files`, being the `ALTERNATIVES` target for a flaky one, and riding in the `explore` subagent. Measured, this user's setup is exactly that case: 100% Ollama + OpenRouter, zero OpenAI. Now the default follows the keys that exist: OpenAI → OpenRouter → the keyless lexical hash. `loadSettings` returns null for "never chosen" instead of the OpenAI default, because those were the same value and there was nothing to fall back FROM.
 - `index/embedders/openai.ts` — `text-embedding-3-small/large`.
 - `index/embedders/openrouter.ts` — the same `openai/text-embedding-3-small` through OpenRouter's `/api/v1/embeddings` (OpenAI schema, 1536 dims, ~0.9 s a batch, $0.02/M tokens), for the key this machine actually has. Second in `resolveDefaultEmbedder` after a direct OpenAI key; it is what makes `search_code` and auto-context semantic on a setup with no OpenAI. Measured on 220 files of `src/main` with 10 behaviour queries ("where is the read-before-edit invariant enforced"): the lexical hash ranks the right file first 2/10 (MRR 0.29), this one 7/10 (MRR 0.81). `qwen/qwen3-embedding-8b` also answers there (4096 dims, slower); `qwen3-embedding-0.6b` has no endpoint.
 - `index/embedders/ollama.ts` — local daemon OR ollama.com. The two speak different dialects and an API key is what selects: native `/api/embeddings` + `{embedding}` + no auth for a local daemon, OpenAI-compatible `/v1/embeddings` + bearer + `{data:[{embedding}]}` + batching for the cloud. Knowing only the first is why an Ollama-Cloud-only setup had no reachable embedder at all.
-- `index/index-watcher.ts` — chokidar watcher → incremental re-index on file changes.
+- The index refreshes on boot and on every workspace change, and the walk is
+  incremental by content hash, so an unchanged tree costs a directory walk and
+  nothing else. It does NOT follow edits within a session: there was an
+  `index-watcher.ts` for that — 258 lines of chokidar plus its own second copy
+  of the chunk/embed/upsert path — and nothing in the app ever constructed it.
+  Deleted 2026-09-19. In-session freshness, if it is wanted, is a debounced
+  `runFullReindex`, not a second implementation.
 
 ### Project brain — Marginalia (`.vellum/brain/`)
 
