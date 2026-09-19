@@ -1,5 +1,58 @@
 # Eval baselines
 
+## 2026-09-19 — the edit envelope goes, and the weak tier learns to batch
+
+Four editing tasks x 3 repeats, `gpt-oss:20b-cloud`, measuring two changes
+together: `replace_in_file` gaining `edits: [{search, replace}]` beside the
+marker `diff`, and the generic family's batching rule saying what to batch
+instead of only what to keep apart.
+
+| | before | after |
+|---|---|---|
+| passed | 11 / 12 | 11 / 12 |
+| median input | 78.8k | **70.0k** |
+| median tool calls | 10 | **8** |
+| median time | 49.4s | **40.7s** |
+| tool calls that failed | 8% | 9% |
+
+The rate is the least interesting number here and the shapes are the most. The
+distinct faults before:
+
+    replace_in_file  Failed to match n/n block(s) - SEARCH not found
+    replace_in_file  No SEARCH/REPLACE blocks parsed. Missing the opening <marker>
+    replace_in_file  No SEARCH/REPLACE blocks parsed. Missing the closing <marker>
+
+and after:
+
+    write_to_file    Missing required field: <field>
+    replace_in_file  Missing required field: <field>
+
+Two of the three before were the model failing to produce the marker envelope,
+which matches the live transcripts exactly — six of nine real `replace_in_file`
+faults on this machine are a missing `=======` divider. None survives. What is
+left is a model omitting an argument, which the error names and which costs one
+re-issue rather than the same broken block three times.
+
+The rate looks flat because the denominator shrank with it: 8 median calls
+instead of 10.
+
+### What was measured to justify the batching change
+
+448 real tool calls across seven conversations. 408 of the 423 assistant
+messages that called a tool called exactly ONE (96.5%). 37 of 47 consecutive
+edit pairs hit the SAME file, the longest chain being five edits to one file in
+five separate turns. 42 of 43 consecutive `write_to_file` pairs hit DIFFERENT
+files - one new file per turn while scaffolding.
+
+The harness was never the limit: independent reads already run through
+`Promise.all` and every write or shell call is a sequential barrier in place,
+so order is preserved and a read after a write still sees it. The rule
+"anything that changes state goes alone" was what cost those turns.
+
+Sample size is twelve runs and the variance is real (`verify-before-done` ran
+65/81/53s before and 93/53/43s after). All three medians moved the same way,
+and the fault-shape change is categorical rather than statistical.
+
 ## 2026-09-15 (seventh run) — the brain becomes a guide: median zero tool calls
 
 Nine tasks x 3 repeats. Two additions this wave turned the brain from a set of

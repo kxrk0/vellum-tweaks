@@ -26,16 +26,38 @@ describe('familyContract', () => {
     expect(text('generic')).toContain('replace_in_file');
   });
 
-  it('lets every tier batch independent reads, and throttles only state changes', () => {
-    // Telling a capable model to take one step at a time stops it batching
-    // reads it could have done at once. The weak tier still acts one step at
-    // a time — but reading three files in three separate turns spends a full
-    // prompt evaluation on each, which is the cost this avoids.
-    expect(text('generic')).toContain('Batch independent READS');
-    expect(text('generic')).toContain('goes alone');
-    expect(text('generic')).not.toContain('One tool call per message');
+  /**
+   * Measured on 448 real tool calls across seven conversations: 408 of the
+   * 423 assistant messages that called a tool called exactly ONE (96.5%),
+   * while 37 of 47 consecutive edit pairs hit the SAME file — the longest
+   * chain was five edits to one file, five separate turns — and 42 of 43
+   * consecutive `write_to_file` pairs hit DIFFERENT files, one new file per
+   * turn while scaffolding.
+   *
+   * The harness was never the limit: `partitionToolBatches` runs independent
+   * reads through `Promise.all` and makes every write or shell call a
+   * sequential barrier in place, so order is preserved and a read after a
+   * write still sees it. The old rule — "anything that changes state goes
+   * alone" — was what cost those turns, and a model reads it as one edit per
+   * message even though `edits: [{search, replace}]` carries several.
+   */
+  it('tells the weak tier what to batch, not only what to keep apart', () => {
+    const generic = text('generic');
+    expect(generic).toContain('Batch what does not depend on a result');
+    // The two shapes the measurement found, each named so the model can act.
+    expect(generic).toContain('SAME file are several items in ONE `replace_in_file` call');
+    expect(generic).toContain('Several NEW files go in ONE message');
+    // A command's output decides the next call, so that one still stands alone.
+    expect(generic).toContain('`execute_command` goes alone');
+    expect(generic).not.toContain('One tool call per message');
     expect(text('anthropic')).toContain('Batch independent tool calls');
     expect(text('openai')).not.toContain('One tool call per message');
+  });
+
+  it('names the invented tool name the transcripts actually carry', () => {
+    // `Unknown tool: write_file` appears in the live history; the failing-alias
+    // list did not mention it.
+    expect(text('generic')).toContain('`write_file`');
   });
 
   it('tells the weak tier the web tools exist', () => {
