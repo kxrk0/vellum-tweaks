@@ -100,7 +100,7 @@ export function makingCodeChanges(): string[] {
     // Measured: asked to "edit src/nonexistent.js", the same model refused
     // correctly one run and created the file the next.
     '3. **An edit to a file that is not there is a question, not a create.** Say the file is missing and ask whether to create it. Write a NEW file only when the request is to create one.',
-    '4. **One semantic change per `replace_in_file` block.** Each SEARCH/REPLACE block isolates one edit; several edits use several blocks back to back.',
+    '4. **One semantic change per edit.** Each `{search, replace}` isolates one change; several changes go as several items in `edits`.',
     '5. If you are creating a codebase from scratch, add a dependency manifest with pinned versions and a README that says how to run it.',
     '6. If you are building a web app from scratch, give it a real visual point of view and working states — real copy, empty and error states, keyboard reachable, contrast that passes.',
     '7. NEVER output a long hash, a base64 blob, or any other non-textual content. It is expensive and it helps nobody.',

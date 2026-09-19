@@ -136,7 +136,7 @@ const GENERIC = (modelName?: string): string[] => [
   '',
   '<argument_shapes>',
   '`read_file` takes `{"path": "src/app.ts"}` — a path relative to the workspace root, nothing else.',
-  '`replace_in_file` takes `{"path": "...", "diff": "<<<<<<< SEARCH\\n…exact existing text…\\n=======\\n…replacement…\\n>>>>>>> REPLACE"}`. The SEARCH block must match the file byte for byte, so read the file first and copy from what you read.',
+  '`replace_in_file` takes `{"path": "...", "edits": [{"search": "…exact existing text…", "replace": "…new text…"}]}`. `search` must match the file byte for byte, so read the file first and copy from what you read. One object per change.',
   '`execute_command` takes `{"command": "npm test"}` — one shell line.',
   '</argument_shapes>',
   '',

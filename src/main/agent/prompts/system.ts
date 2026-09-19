@@ -517,19 +517,6 @@ export function buildVolatileContext(args: VolatileContextArgs): string {
   ].join('\n').trimEnd();
 }
 
-/** A small helper used by the diff-edit tool's description to inline the
- *  exact format the model should produce. Keeps the format definition in
- *  one place. */
-export function searchReplaceFormatHint(): string {
-  return [
-    '<<<<<<< SEARCH',
-    '... exact text in the file ...',
-    '=======',
-    '... replacement text ...',
-    '>>>>>>> REPLACE'
-  ].join('\n');
-}
-
 /** Dump the active tool list (with definitions) for debug purposes. */
 export function describeTools(tools: ToolDefinition[]): string {
   return tools

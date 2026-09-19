@@ -111,7 +111,7 @@ function refuseUnreadEdit(
   relPath: string,
   filePath: string,
   current: string,
-  diff: string,
+  blocks: SearchReplaceBlock[],
   ctx: ToolContext
 ): ToolResult {
   const headline = `Refusing to edit "${relPath}": you had not read it in this session`;
@@ -135,7 +135,6 @@ function refuseUnreadEdit(
   }
 
   // Too big to inline: show the neighbourhood of what the edit was aiming at.
-  const blocks = parseSearchReplace(diff);
   const needle = blocks[0]?.search.split(/\r?\n/).find((l) => l.trim().length > 0)?.trim();
   const at = needle ? lines.findIndex((l) => l.includes(needle)) : -1;
   if (at < 0) {
@@ -974,25 +973,29 @@ export const replaceInFileTool: Tool = {
   destructive: true,
   definition: {
     name: 'replace_in_file',
-    description: [
-      'Apply targeted edits to an existing file using SEARCH/REPLACE blocks.',
-      'Format (one or more blocks):',
-      '<<<<<<< SEARCH',
-      '... text to find ...',
-      '=======',
-      '... text to replace it with ...',
-      '>>>>>>> REPLACE',
-      '',
-      'Each block must have an EXACT match in the file. Order does not matter — blocks apply against the file state after preceding blocks.'
-    ].join('\n'),
+    description:
+      'Apply targeted edits to an existing file. Each edit replaces one exact occurrence; ' +
+      'they apply in order, each against the result of the last.',
     input_schema: {
       type: 'object',
       properties: {
         path: { type: 'string', description: 'File path to edit, relative to workspace root or absolute.' },
-        diff: { type: 'string', description: 'One or more SEARCH/REPLACE blocks.' },
+        edits: {
+          type: 'array',
+          description: 'The changes to make.',
+          items: {
+            type: 'object',
+            properties: {
+              search: { type: 'string', description: 'Exact text from the file, copied character for character.' },
+              replace: { type: 'string', description: 'What to put in its place. Empty string deletes.' }
+            },
+            required: ['search', 'replace']
+          }
+        },
+        diff: { type: 'string', description: 'Alternative to edits: SEARCH/REPLACE blocks (<<<<<<< SEARCH / ======= / >>>>>>> REPLACE).' },
         reason: { type: 'string', description: 'One short sentence, in the language the user writes in, saying what this change does. Shown as the live status while it runs: "Creating the landing page", "Wiring the note command into the CLI".' }
       },
-      required: ['path', 'diff']
+      required: ['path']
     }
   },
   async execute(input, ctx) {
@@ -1000,6 +1003,22 @@ export const replaceInFileTool: Tool = {
     const filePath = ctx.workspace.resolvePath(relPath);
     const diff = String(input['diff'] ?? '');
     const reason = input['reason'] as string | undefined;
+
+    // Structured edits win when both arrive: they are the ones the provider
+    // validated, and silently applying a second, different set of changes
+    // from `diff` is the worse of the two surprises.
+    const edits = readEdits(input['edits']);
+    if (edits && 'error' in edits) {
+      return { content: edits.error, isError: true };
+    }
+    if (!edits && !diff.trim()) {
+      return {
+        content:
+          'Nothing to apply. Send `edits`: [{search, replace}] — or `diff` with SEARCH/REPLACE blocks.',
+        isError: true
+      };
+    }
+    const ignoredDiffNote = edits && diff.trim() ? ' The `diff` argument was ignored.' : '';
 
     // Read-before-edit invariant — an edit operates on remembered content.
     // If the model never read this file it is guessing at SEARCH text.
@@ -1014,13 +1033,13 @@ export const replaceInFileTool: Tool = {
           errorKind: 'refusal',
         };
       }
-      return refuseUnreadEdit(relPath, filePath, current, diff, ctx);
+      return refuseUnreadEdit(relPath, filePath, current, edits ? edits.blocks : parseSearchReplace(diff), ctx);
     }
 
     try {
       const onDisk = await fs.readFile(filePath, 'utf-8');
-      let blocks = parseSearchReplace(diff);
-      let recoveredNote = '';
+      let blocks = edits ? edits.blocks : parseSearchReplace(diff);
+      let recoveredNote = ignoredDiffNote;
 
       if (blocks.length === 0) {
         const recovered = recoverSearchReplace(diff);
@@ -1031,7 +1050,7 @@ export const replaceInFileTool: Tool = {
           };
         }
         blocks = recovered.blocks;
-        recoveredNote =
+        recoveredNote +=
           ` Note: the diff had no "=======" divider and ">>>>>>> REPLACE" was read as the divider for ${blocks.length} block(s)` +
           (recovered.skipped > 0 ? `; ${recovered.skipped} block(s) with no replacement text were skipped` : '') +
           '. The divider between the search text and the replacement is "=======".';
@@ -1147,6 +1166,63 @@ export const replaceInFileTool: Tool = {
 interface SearchReplaceBlock {
   search: string;
   replace: string;
+}
+
+/**
+ * The edits argument, or why it cannot be used.
+ *
+ * `replace_in_file` is the only tool on this machine with a real fault rate —
+ * 81 calls, 9 faults — and not one of those nine was a SEARCH that failed to
+ * match. Six were the model failing to produce the marker envelope: five
+ * missing `=======`, one missing `>>>>>>> REPLACE`. The diagnostic already
+ * quotes the canonical shape, and the same broken block came back anyway,
+ * because reproducing three exact marker lines is a thing open-weight models
+ * are bad at. Structure that lives in the tool arguments is validated by the
+ * provider's own schema and repaired by `json-repair` before it ever gets
+ * here.
+ *
+ * `null` means "not supplied" — a different answer from "supplied and wrong",
+ * which names the offending item so the re-issue is one item's work.
+ */
+export function readEdits(raw: unknown): { blocks: SearchReplaceBlock[] } | { error: string } | null {
+  if (raw === undefined || raw === null) return null;
+  let value = raw;
+  if (typeof value === 'string') {
+    // A model asked for a nested structure often sends it as JSON text.
+    const text = value.trim();
+    if (!text) return null;
+    try {
+      value = JSON.parse(text);
+    } catch {
+      return { error: '`edits` was a string that is not JSON. Send it as an array of {search, replace} objects.' };
+    }
+  }
+  if (!Array.isArray(value)) {
+    return { error: '`edits` must be an array of {search, replace} objects.' };
+  }
+  if (value.length === 0) {
+    return { error: '`edits` was empty. Send at least one {search, replace}, or use `diff`.' };
+  }
+  const blocks: SearchReplaceBlock[] = [];
+  for (let i = 0; i < value.length; i++) {
+    const item = value[i];
+    if (typeof item !== 'object' || item === null) {
+      return { error: `edits[${i}] is not an object. Each item is {search, replace}.` };
+    }
+    const o = item as Record<string, unknown>;
+    const search = o['search'];
+    const replace = o['replace'];
+    if (typeof search !== 'string' || search.length === 0) {
+      return { error: `edits[${i}].search must be the exact text to find, copied from the file.` };
+    }
+    // Not defaulted to '': a missing replacement and a deliberate deletion
+    // look identical, and guessing between them deletes code.
+    if (typeof replace !== 'string') {
+      return { error: `edits[${i}].replace is missing. Send "" to delete the text, or the new text.` };
+    }
+    blocks.push({ search, replace });
+  }
+  return { blocks };
 }
 
 /**
