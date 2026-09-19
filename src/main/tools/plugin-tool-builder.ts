@@ -116,10 +116,36 @@ export function buildPluginTool(contribution: PluginToolContribution): Tool {
 
       const body = cap(result.output, OUTPUT_CHAR_CAP) || '(no output)';
       const status = result.code === 0 ? 'OK' : `exit ${result.code ?? '?'}`;
-      const text = `\`${cmd}\` — ${status}\n\n${body}`;
+      // The REASON belongs on the first line. `faultShapeOf` keeps that line
+      // and blanks its numbers and paths, and it is the whole of what the
+      // telemetry — and therefore Marginalia's pitfalls — ever learns from a
+      // failure. While the head was only the command and the exit code, every
+      // failing skill tool in a workspace collapsed to one shape whatever had
+      // gone wrong: six `design_contrast` failures in one archived
+      // conversation, all recorded as `<value> — exit <n>`.
+      const head = result.code === 0 ? '' : firstMeaningfulLine(result.output);
+      const text = `\`${cmd}\` — ${status}${head ? `: ${head}` : ''}\n\n${body}`;
       return result.code === 0 ? { content: text } : { content: text, isError: true };
     },
   };
+}
+
+/**
+ * The first line of output worth putting in a summary.
+ *
+ * A script's real message is rarely its first BYTE — a blank line, a banner
+ * or an indented continuation comes first often enough that taking line zero
+ * would put noise where the reason belongs. Bounded, because a script that
+ * writes a paragraph without newlines must not push the exit code off screen.
+ */
+const HEAD_CHARS = 120;
+function firstMeaningfulLine(output: string): string {
+  for (const line of String(output ?? '').split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (trimmed === '') continue;
+    return trimmed.length > HEAD_CHARS ? `${trimmed.slice(0, HEAD_CHARS)}…` : trimmed;
+  }
+  return '';
 }
 
 /** Reserved template variables resolved from host state, never from the

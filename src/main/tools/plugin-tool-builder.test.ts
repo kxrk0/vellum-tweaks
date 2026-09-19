@@ -90,6 +90,57 @@ describe('buildPluginTool', () => {
     expect(result.content).toContain('boom');
   });
 
+  it('puts the reason on the FIRST line, where the fault shape can see it', async () => {
+    // `faultShapeOf` keeps the first line with numbers and paths blanked, and
+    // that line is the whole of what telemetry and Marginalia's pitfalls learn
+    // from a failure. While it read "`<cmd>` — exit <n>" every failing skill
+    // tool in a workspace collapsed to ONE shape whatever had gone wrong.
+    // Measured in this machine's archive: six `design_contrast` failures
+    // across one conversation, all recorded as `<value> — exit <n>`.
+    const t = buildPluginTool(basicContribution());
+    const result = await t.execute(
+      { message: 'ok' },
+      mockCtx({
+        terminal: {
+          run: async () => ({
+            code: 1,
+            output: '\n\nContrast 2.1:1 fails AA on .hero-sub\nmore detail\n',
+            timedOut: false,
+          }),
+        } as any,
+      })
+    );
+    const first = result.content.split('\n')[0]!;
+    expect(first).toContain('exit 1');
+    expect(first).toContain('Contrast');
+    // Still the whole body underneath — the head is a summary, not a cut.
+    expect(result.content).toContain('more detail');
+  });
+
+  it('keeps the head short when a script dumps a paragraph on its first line', async () => {
+    const t = buildPluginTool(basicContribution());
+    const result = await t.execute(
+      { message: 'ok' },
+      mockCtx({
+        terminal: { run: async () => ({ code: 1, output: 'x'.repeat(400), timedOut: false }) } as any,
+      })
+    );
+    expect(result.content.split('\n')[0]!.length).toBeLessThan(200);
+  });
+
+  it('says nothing extra when the script failed silently', async () => {
+    const t = buildPluginTool(basicContribution());
+    const result = await t.execute(
+      { message: 'ok' },
+      mockCtx({
+        terminal: { run: async () => ({ code: 3, output: '   \n\n', timedOut: false }) } as any,
+      })
+    );
+    const first = result.content.split('\n')[0]!;
+    expect(first).toContain('exit 3');
+    expect(first).not.toContain('undefined');
+  });
+
   it('fails when no workspace is open', async () => {
     const t = buildPluginTool(basicContribution());
     const result = await t.execute(
