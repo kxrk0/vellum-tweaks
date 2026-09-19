@@ -28,6 +28,16 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const read = (p: string): string => fs.readFileSync(path.join(ROOT, p), 'utf8');
 const DOC = read('CLAUDE.md');
 
+/** Every source file under src/, repo-relative. */
+function walkSrc(dir = 'src', out: string[] = []): string[] {
+  for (const e of fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true })) {
+    const rel = dir + '/' + e.name;
+    if (e.isDirectory()) walkSrc(rel, out);
+    else out.push(rel);
+  }
+  return out;
+}
+
 /** A name the guide must state, and the source file that proves it. */
 const NAMES: Array<{ name: string; from: string }> = [
   { name: 'vec_index', from: 'src/main/index/vector-store.ts' },
@@ -370,6 +380,46 @@ describe('CLAUDE.md agrees with the code about itself', () => {
     for (const tab of tabs) {
       expect(section, `the rail description never names \`${tab}\``).toContain(tab);
     }
+  });
+
+  it('buries nothing that is still in the tree', () => {
+    // The converse of the path gate above, and the half this guide has
+    // twice been caught by from the other side: it described `AgentBrowser`
+    // and an Inspect rail in the PRESENT tense for weeks after they were
+    // gone, which sent every session looking for them. The mirror failure
+    // is cheaper to make and just as expensive to read — strike something
+    // out, change your mind, and the guide now tells the next reader that a
+    // live surface is dead.
+    //
+    // `~~x~~` is this file's own epitaph mark. Only two shapes are judged:
+    // a PATH must not resolve, and a PascalCase SYMBOL must not be
+    // declared. A bare lower-case word is skipped, because `pulse` is both
+    // a removed directory and an ordinary noun, and a gate that guesses is
+    // worse than no gate.
+    const struck = [...new Set([...DOC.matchAll(/~~`?([^~`]+)`?~~/g)].map((m) => m[1]!.trim()))];
+    expect(struck.length, 'no epitaphs found — did the mark change?').toBeGreaterThan(5);
+
+    const files = walkSrc();
+    const rels = files.map((f) => f.replace(/\\/g, '/'));
+    const code = files
+      .filter((f) => /\.tsx?$/.test(f))
+      .map((f) => fs.readFileSync(path.join(ROOT, f), 'utf8'))
+      .join('\n');
+
+    const risen: string[] = [];
+    for (const token of struck) {
+      if (/^[\w-]+\/[\w./-]+$/.test(token) || /\.tsx?$/.test(token)) {
+        if (rels.some((r) => r.endsWith(token))) risen.push(`${token} (file exists)`);
+        continue;
+      }
+      if (/^[A-Z][A-Za-z0-9]*$/.test(token)) {
+        const declared = new RegExp(
+          `(?:class|function|const|interface|type|enum)\\s+${token}\\b`
+        ).test(code);
+        if (declared) risen.push(`${token} (still declared)`);
+      }
+    }
+    expect(risen, `the guide buries things that are still here: ${risen.join(', ')}`).toEqual([]);
   });
 
   it('names every settings tab there is, and none there is not', () => {
