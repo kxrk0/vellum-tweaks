@@ -445,18 +445,24 @@ describe('renderer subscriptions', () => {
 // — it walks a file TREE for the rail Files tab, and that tab went on
 // 2026-09-02 as an IDE surface. The renderer's own file needs are
 // `getAllFiles` (flat, gitignore-aware) and `search`.
+// Three more left on 2026-09-19. Themes from a .vsix were read and offered
+// in Appearance while `install`, `list` and `uninstall` had handlers,
+// bridges and mirrors and no caller: the only way to GET a .vsix there was
+// to copy it into userData by hand, and the only way to remove one was to
+// delete the folder. The manager beside the theme picker is deliberately
+// narrow — install, see, remove — and each row prints the loader's own
+// `kinds`, because this app registers themes and stops at grammars and
+// snippets. The marketplace half stays on this list: offering to install
+// what cannot load is the lie the install button exists to avoid.
 const KNOWN_DOORLESS = [
   'architecture.setConfig',
   'audit.exportSession',
   'crash.send',
   'dna.save',
   'extensions.importFromVSCode',
-  'extensions.install',
   'extensions.installFromMarketplace',
-  'extensions.list',
   'extensions.searchMarketplace',
   'extensions.setEnabled',
-  'extensions.uninstall',
   'git.addRemote',
   'git.blameLine',
   'git.getFileAtHead',
@@ -501,7 +507,7 @@ describe('bridged capabilities have a way in', () => {
     // The hole, stated as a fact rather than as prose: each of these is a
     // bridged method with no caller whose NAME the renderer says all the time
     // about something else. A bare-name match cannot report any of them.
-    for (const pair of ['crash.send', 'graph.build', 'extensions.list', 'dna.save']) {
+    for (const pair of ['crash.send', 'graph.build', 'extensions.setEnabled', 'dna.save']) {
       expect(KNOWN_DOORLESS).toContain(pair);
       expect(words.has(pair.split('.')[1]!)).toBe(true);
       expect(calls.has(pair)).toBe(false);

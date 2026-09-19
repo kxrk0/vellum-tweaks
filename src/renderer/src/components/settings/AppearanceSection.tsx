@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useT } from '@/i18n';
 import { SettingsSection } from './SettingsSection';
 import { SettingsRow } from './SettingsRow';
 import { SettingsPanel } from './SettingsPanel';
-import type { PreparedTheme } from '@shared/types';
+import type { InstalledExtension, PreparedTheme } from '@shared/types';
 import {
   APPEARANCE_KEYS,
   APPEARANCE_DEFAULTS,
@@ -53,6 +53,48 @@ export function AppearanceSection() {
   const [fontSize, setFontSize] = useState(() => loadStr(APPEARANCE_KEYS.fontSize, APPEARANCE_DEFAULTS.fontSize));
   const [density, setDensity] = useState(() => loadStr(APPEARANCE_KEYS.density, APPEARANCE_DEFAULTS.density));
   const [extensionThemes, setExtensionThemes] = useState<PreparedTheme[]>([]);
+  const [extensions, setExtensions] = useState<InstalledExtension[]>([]);
+  const [extError, setExtError] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement | null>(null);
+
+  const refreshExtensions = useCallback((): void => {
+    void window.api.extensions
+      .list()
+      .then(setExtensions)
+      .catch(() => setExtensions([]));
+  }, []);
+
+  // `extensions.install`, `.list` and `.uninstall` all had handlers, bridges
+  // and mirrors and no caller on screen: themes from a `.vsix` were read and
+  // offered in the picker above, while the only way to GET a `.vsix` there
+  // was to copy it into userData by hand — and the only way to remove one
+  // was to delete the folder.
+  const installVsix = useCallback(
+    async (file: File): Promise<void> => {
+      setExtError(null);
+      try {
+        const result = await window.api.extensions.install({ zipData: await file.arrayBuffer() });
+        if (!result.ok) setExtError(result.error ?? tt('settings.appearance.ext.failed'));
+      } catch (err) {
+        setExtError(err instanceof Error ? err.message : String(err));
+      }
+      refreshExtensions();
+    },
+    [refreshExtensions, tt]
+  );
+
+  const removeExtension = useCallback(
+    async (id: string): Promise<void> => {
+      setExtError(null);
+      try {
+        await window.api.extensions.uninstall(id);
+      } catch (err) {
+        setExtError(err instanceof Error ? err.message : String(err));
+      }
+      refreshExtensions();
+    },
+    [refreshExtensions]
+  );
 
   // Load Monaco-ready theme data from installed extensions and register them.
   useEffect(() => {
@@ -73,13 +115,16 @@ export function AppearanceSection() {
       }
     }).catch(() => {});
 
+    refreshExtensions();
+
     const unsub = window.api.extensions.onChanged(() => {
       window.api.extensions.getThemes().then((themes) => {
         setExtensionThemes(themes);
       }).catch(() => {});
+      refreshExtensions();
     });
     return unsub;
-  }, []);
+  }, [refreshExtensions]);
 
   const allThemeOptions = [
     ...APP_THEME_OPTIONS,
@@ -147,6 +192,73 @@ export function AppearanceSection() {
           onChange={handleDensity}
           options={DENSITY_OPTIONS}
         />
+      </SettingsPanel>
+
+      <SettingsPanel
+        title={tt('settings.appearance.ext.title')}
+        note={tt('settings.appearance.ext.note')}
+      >
+        <div className="flex flex-col gap-2 px-3 py-2">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              className="rounded border border-border-default px-2 py-1 text-[12px] text-text-secondary hover:bg-bg-elevated"
+              onClick={() => fileRef.current?.click()}
+            >
+              {tt('settings.appearance.ext.install')}
+            </button>
+            <input
+              ref={fileRef}
+              type="file"
+              accept=".vsix"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                if (file) void installVsix(file);
+              }}
+            />
+          </div>
+
+          {extError ? (
+            <div className="text-[12px] leading-relaxed text-warning">{extError}</div>
+          ) : null}
+
+          {extensions.length === 0 ? (
+            <div className="text-[12px] text-text-muted">{tt('settings.appearance.ext.empty')}</div>
+          ) : (
+            <ul className="flex flex-col gap-1">
+              {extensions.map((ext) => {
+                const id = `${ext.manifest.publisher}.${ext.manifest.name}`;
+                return (
+                  <li key={id} className="flex items-center justify-between gap-3 text-[12px]">
+                    <span className="min-w-0 truncate text-text-secondary">
+                      {ext.manifest.displayName || ext.manifest.name}
+                      {' '}
+                      <span className="text-text-muted">
+                        {/* What it ACTUALLY contributed, from the loader's own
+                            record — this app registers themes and stops at
+                            grammars and snippets, so a row that claimed more
+                            than it delivers would be the lie the install
+                            button exists to avoid. */}
+                        {ext.kinds.length > 0
+                          ? ext.kinds.join(', ')
+                          : tt('settings.appearance.ext.nothing')}
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      className="shrink-0 text-text-tertiary hover:text-danger"
+                      onClick={() => void removeExtension(id)}
+                    >
+                      {tt('settings.appearance.ext.remove')}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
       </SettingsPanel>
     </SettingsSection>
   );
