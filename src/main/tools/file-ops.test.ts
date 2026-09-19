@@ -133,9 +133,76 @@ describe('read-before-edit invariant', () => {
       ctx,
     );
     expect(result.isError).toBe(true);
-    expect(result.content).toMatch(/have not read this file/i);
     const onDisk = await fs.readFile(path.join(tmpRoot, 'a.ts'), 'utf-8');
     expect(onDisk).toBe('hello world\n');
+  });
+
+  /**
+   * The refusal named the file and sent the model to go and fetch it.
+   *
+   * `write_to_file`'s refusal has handed the content back since the day it
+   * was measured — 40% of its calls in one workspace were an overwrite of a
+   * file the model believed it was creating — and that collapsed three turns
+   * into two. The edit path never got the same treatment, and it is the tool
+   * that fails most on this machine: 81 calls, 9 faults, 11%. Compaction
+   * makes the state routine rather than exotic — the compactor forgets the
+   * read whose body it clipped, and the next edit is refused for a file the
+   * model did read.
+   */
+  it('replace_in_file hands a small file back with the refusal', async () => {
+    await fs.writeFile(path.join(tmpRoot, 'a.ts'), 'hello world\nsecond line\n', 'utf-8');
+    const ctx = makeCtx();
+
+    const result = await replaceInFileTool.execute(
+      { path: 'a.ts', diff: '<<<<<<< SEARCH\nhello\n=======\nciao\n>>>>>>> REPLACE' },
+      ctx,
+    );
+
+    expect(result.isError).toBe(true);
+    expect(result.errorKind).toBe('refusal');
+    expect(result.content).toContain('hello world');
+    expect(result.content).toContain('second line');
+    expect(await fs.readFile(path.join(tmpRoot, 'a.ts'), 'utf-8')).toBe('hello world\nsecond line\n');
+
+    // It now counts as read, so the re-issue goes through instead of being
+    // refused a second time for the same reason.
+    const retry = await replaceInFileTool.execute(
+      { path: 'a.ts', diff: '<<<<<<< SEARCH\nhello\n=======\nciao\n>>>>>>> REPLACE' },
+      ctx,
+    );
+    expect(retry.isError).toBeUndefined();
+  });
+
+  it('points a large-file refusal at the lines the SEARCH names', async () => {
+    const lines = Array.from({ length: 900 }, (_, i) => `line ${i + 1}`);
+    lines[600] = 'const needle = 1;';
+    await fs.writeFile(path.join(tmpRoot, 'big.ts'), lines.join('\n'), 'utf-8');
+    const ctx = makeCtx();
+
+    const result = await replaceInFileTool.execute(
+      { path: 'big.ts', diff: '<<<<<<< SEARCH\nconst needle = 1;\n=======\nconst needle = 2;\n>>>>>>> REPLACE' },
+      ctx,
+    );
+
+    expect(result.isError).toBe(true);
+    // The window around the SEARCH text, not all 900 lines.
+    expect(result.content).toContain('const needle = 1;');
+    expect(result.content).toContain('601');
+    expect(result.content).not.toContain('line 2\n');
+  });
+
+  it('says so when the SEARCH text is nowhere in the file', async () => {
+    const lines = Array.from({ length: 900 }, (_, i) => `line ${i + 1}`);
+    await fs.writeFile(path.join(tmpRoot, 'big.ts'), lines.join('\n'), 'utf-8');
+    const ctx = makeCtx();
+
+    const result = await replaceInFileTool.execute(
+      { path: 'big.ts', diff: '<<<<<<< SEARCH\nconst absent = 1;\n=======\nx\n>>>>>>> REPLACE' },
+      ctx,
+    );
+
+    expect(result.isError).toBe(true);
+    expect(result.content).toMatch(/does not appear/i);
   });
 });
 

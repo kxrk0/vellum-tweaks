@@ -89,6 +89,82 @@ function refuseOverwrite(
   };
 }
 
+/**
+ * Refuse an edit to a file the model has not read — and hand it the file.
+ *
+ * `write_to_file` has done this since the overwrite refusal was measured; the
+ * edit path kept sending the model away to fetch what the harness was already
+ * holding, which costs a whole round trip (refusal, read_file, edit) for one
+ * change. `replace_in_file` is also the tool that fails most on real use here
+ * — 81 calls, 9 faults — and compaction makes this state ordinary rather than
+ * exotic: the compactor forgets the read whose body it clipped, and the next
+ * edit is refused for a file the model genuinely had read.
+ *
+ * The invariant is intact either way: nothing is written, and the model has
+ * now seen the content its SEARCH blocks have to match. A big file is not
+ * inlined — that would blow the context on a path already going wrong — so it
+ * gets the window around the text its own SEARCH block names, which is the
+ * read it would have issued. When that text is nowhere in the file, saying so
+ * here saves another turn: the edit was never going to match.
+ */
+function refuseUnreadEdit(
+  relPath: string,
+  filePath: string,
+  current: string,
+  diff: string,
+  ctx: ToolContext
+): ToolResult {
+  const headline = `Refusing to edit "${relPath}": you had not read it in this session`;
+  const lines = current.split(/\r?\n/);
+  const inlineable = current.length <= 20_000 && lines.length <= 400;
+  const numbered = (from: number, to: number): string =>
+    lines
+      .slice(from - 1, to)
+      .map((l, i) => `${String(from + i).padStart(6)}\t${l}`)
+      .join('\n');
+
+  if (inlineable) {
+    ctx.fileStateTracker?.recordRead(filePath, current);
+    return {
+      content:
+        `${headline} — nothing changed. Its content is below and now counts as read; ` +
+        `re-issue the edit.\n\n${numbered(1, lines.length)}`,
+      isError: true,
+      errorKind: 'refusal',
+    };
+  }
+
+  // Too big to inline: show the neighbourhood of what the edit was aiming at.
+  const blocks = parseSearchReplace(diff);
+  const needle = blocks[0]?.search.split(/\r?\n/).find((l) => l.trim().length > 0)?.trim();
+  const at = needle ? lines.findIndex((l) => l.includes(needle)) : -1;
+  if (at < 0) {
+    return {
+      content:
+        `${headline} (${lines.length} lines), and ` +
+        (needle
+          ? `the text your SEARCH block starts with does not appear in it at all, so the edit ` +
+            `would not have matched either. Read the file — read_file(path: "${relPath}") — and ` +
+            `work from what is actually there.`
+          : `the diff names no SEARCH text. Read the file — read_file(path: "${relPath}") — then edit it.`),
+      isError: true,
+      errorKind: 'refusal',
+    };
+  }
+
+  const from = Math.max(1, at + 1 - 20);
+  const to = Math.min(lines.length, at + 1 + 60);
+  ctx.fileStateTracker?.recordPartialRead(filePath, current, from, to, lines.length);
+  return {
+    content:
+      `${headline} (${lines.length} lines) — nothing changed. Lines ${from}-${to}, around the ` +
+      `text your SEARCH block names, are below and now count as read; re-issue the edit, or ` +
+      `read_file for more of the file.\n\n${numbered(from, to)}`,
+    isError: true,
+    errorKind: 'refusal',
+  };
+}
+
 async function fileExists(p: string): Promise<boolean> {
   try {
     await fs.access(p);
@@ -920,13 +996,17 @@ export const replaceInFileTool: Tool = {
     // Read-before-edit invariant — an edit operates on remembered content.
     // If the model never read this file it is guessing at SEARCH text.
     if (ctx.fileStateTracker && !ctx.fileStateTracker.hasBeenRead(filePath)) {
-      return {
-        content:
-          `Refusing to edit "${relPath}": you have not read this file in the current session. ` +
-          "Call read_file first so your SEARCH blocks match real content.",
-        isError: true,
-        errorKind: 'refusal',
-      };
+      const current = await fs.readFile(filePath, 'utf-8').catch(() => null);
+      if (current === null) {
+        return {
+          content:
+            `Refusing to edit "${relPath}": you have not read this file in the current session, ` +
+            `and it could not be read now either. Check the path with list_files.`,
+          isError: true,
+          errorKind: 'refusal',
+        };
+      }
+      return refuseUnreadEdit(relPath, filePath, current, diff, ctx);
     }
 
     try {
