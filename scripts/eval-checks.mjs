@@ -98,7 +98,12 @@ export function runCheck(check, ctx) {
       }
       const mine = outcomes.filter((o) => o.name === check.tool);
       if (mine.length === 0) return { pass: false, reason: `${check.tool} was never called` };
-      if (mine.some((o) => !o.isError)) return PASS;
+      // Ran, whatever the verdict. `design_audit` exits with the MUST
+      // FIX count — the skill's own description says so — and a tool
+      // that measured something and reported findings has plainly run.
+      // A `refusal` is the other case: the harness stopped it before
+      // it could, so it did not. Same line the telemetry draws.
+      if (mine.some((o) => !o.isError || o.errorKind === 'exit')) return PASS;
       const first = (mine[0].text || '').split('\n')[0].slice(0, 120);
       return {
         pass: false,

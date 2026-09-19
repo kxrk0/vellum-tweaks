@@ -143,6 +143,27 @@ describe('tool-called means the tool ran', () => {
     expect(r.pass).toBe(true);
   });
 
+  it('counts a tool that RAN and answered no — an exit is the world', () => {
+    // design_audit exits with the MUST FIX count, by design; the
+    // skill's own description says so. A verdict is not a failure to
+    // run, and the harness already draws this line for telemetry: an
+    // `exit` is the world answering, a `refusal` is the harness stopping
+    // the tool before it could.
+    const r = runCheck(
+      { kind: 'tool-called', tool: 'design_audit' },
+      ctx([{ name: 'design_audit', isError: true, errorKind: 'exit', text: 'audit.py — exit 1' }])
+    );
+    expect(r.pass).toBe(true);
+  });
+
+  it('does not count a refusal — the harness stopped it before it ran', () => {
+    const r = runCheck(
+      { kind: 'tool-called', tool: 'write_to_file' },
+      ctx([{ name: 'write_to_file', isError: true, errorKind: 'refusal', text: 'read it first' }])
+    );
+    expect(r.pass).toBe(false);
+  });
+
   it('judges this tool only — another tool succeeding proves nothing', () => {
     const r = runCheck(
       { kind: 'tool-called', tool: 'design_audit' },

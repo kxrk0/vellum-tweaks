@@ -67,7 +67,15 @@ export function foldRunEvents(out) {
       const first = String(ev.result ?? '').split('\n').find((l) => l.trim()) ?? '';
       // Every settled call, success or not. `tool-called` reads this so a
       // refused call is not scored as the tool having been used.
-      toolOutcomes.push({ name: ev.name, isError: !!ev.isError, text: first });
+      toolOutcomes.push({
+        name: ev.name,
+        isError: !!ev.isError,
+        // `exit` and `refusal` are different answers to "did it run":
+        // the first is the world saying no, the second is the harness
+        // stopping it before it could.
+        ...(ev.errorKind ? { errorKind: ev.errorKind } : {}),
+        text: first,
+      });
       if (!ev.isError) continue;
       toolErrors++;
       if (ev.errorKind !== 'exit' && ev.errorKind !== 'refusal') toolFaults++;

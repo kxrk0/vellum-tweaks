@@ -36,6 +36,18 @@ describe('foldRunEvents', () => {
     ]);
   });
 
+  it('carries the error kind, because exit and refusal are different answers', () => {
+    const r = foldRunEvents(
+      ndjson(
+        start('1', 'design_audit'),
+        end('1', 'design_audit', { isError: true, errorKind: 'exit', result: 'audit.py exit 1' }),
+        start('2', 'write_to_file'),
+        end('2', 'write_to_file', { isError: true, errorKind: 'refusal', result: 'read it first' })
+      )
+    );
+    expect(r.toolOutcomes.map((o) => o.errorKind)).toEqual(['exit', 'refusal']);
+  });
+
   it('counts calls from starts, not ends — a call that never settles still happened', () => {
     const r = foldRunEvents(ndjson(start('1', 'read_file'), start('2', 'read_file')));
     expect(r.toolCalls).toBe(2);
