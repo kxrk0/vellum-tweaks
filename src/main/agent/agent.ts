@@ -1685,8 +1685,11 @@ export class Agent {
         }
         // Capture token counts from the terminal message-stop chunk.
         if (chunk.type === 'message-stop') {
-          if (chunk.usage.inputTokens > 0) auditInputTokens = chunk.usage.inputTokens;
-          auditOutputTokens = chunk.usage.outputTokens;
+          // Absent means the provider never said, which is not zero. The
+          // `> 0` guard this replaces was a workaround for providers that
+          // asserted zero; they no longer do, so a real zero is kept as one.
+          if (chunk.usage.inputTokens !== undefined) auditInputTokens = chunk.usage.inputTokens;
+          if (chunk.usage.outputTokens !== undefined) auditOutputTokens = chunk.usage.outputTokens;
           if (chunk.usage.cacheReadTokens !== undefined) {
             auditCacheReadTokens = chunk.usage.cacheReadTokens;
           }

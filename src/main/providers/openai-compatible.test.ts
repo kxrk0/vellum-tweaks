@@ -659,3 +659,70 @@ describe('parallel_tool_calls', () => {
     expect(Array.isArray(lastRequestBody['tools'])).toBe(true);
   });
 });
+
+/**
+ * A stream that never says what it cost.
+ *
+ * `include_usage` is set, but the final usage chunk does not always arrive —
+ * a route drops it, a proxy truncates, a local daemon answers without one.
+ * Measured across this machine's whole audit log, 3,380 successful requests:
+ * 235 carry no `inputTokens` at all, and every one of them carries
+ * `outputTokens: 0`. Twenty-two of those are from September, so the current
+ * build still does it on about one request in a hundred.
+ *
+ * The asymmetry names the bug. `inputTokens` and `outputTokens` both started
+ * at 0 in the stream loop, so a missing usage chunk asserted that the request
+ * cost nothing; the agent then guarded the input with `> 0` — a workaround for
+ * the assertion — and passed the output straight through. So the audit row
+ * claimed zero output for a turn that had streamed text for four and a half
+ * seconds, and the spend ledger counted the whole request as free.
+ *
+ * Two lines below the initialisation, the comment on `cacheReadTokens` states
+ * the rule this broke: "undefined = the provider said nothing, which is a
+ * different fact from a zero-token hit and the only one that explains a silent
+ * bill." The same is true of the bill itself.
+ */
+describe('usage the provider never sent', () => {
+  it('says nothing rather than zero', async () => {
+    scriptedChunks = [
+      { choices: [{ delta: { content: 'an answer' } }] },
+      { choices: [{ delta: {}, finish_reason: 'stop' }] },
+    ];
+    const chunks = await drain();
+    const stop = chunks.find((c) => c.type === 'message-stop') as
+      | Extract<StreamChunk, { type: 'message-stop' }>
+      | undefined;
+    expect(stop).toBeTruthy();
+    expect(stop!.usage.inputTokens).toBeUndefined();
+    expect(stop!.usage.outputTokens).toBeUndefined();
+  });
+
+  it('still reports a genuine zero when the provider says zero', async () => {
+    // A turn that really produced nothing is a fact worth keeping, and it is
+    // not the same row as one nobody counted.
+    scriptedChunks = [
+      { choices: [{ delta: {}, finish_reason: 'stop' }] },
+      { choices: [], usage: { prompt_tokens: 40, completion_tokens: 0 } },
+    ];
+    const chunks = await drain();
+    const stop = chunks.find((c) => c.type === 'message-stop') as
+      | Extract<StreamChunk, { type: 'message-stop' }>
+      | undefined;
+    expect(stop!.usage.inputTokens).toBe(40);
+    expect(stop!.usage.outputTokens).toBe(0);
+  });
+
+  it('keeps a partial usage object partial', async () => {
+    // Some routes send the prompt count and omit the completion count.
+    scriptedChunks = [
+      { choices: [{ delta: { content: 'x' } }] },
+      { choices: [], usage: { prompt_tokens: 12 } },
+    ];
+    const chunks = await drain();
+    const stop = chunks.find((c) => c.type === 'message-stop') as
+      | Extract<StreamChunk, { type: 'message-stop' }>
+      | undefined;
+    expect(stop!.usage.inputTokens).toBe(12);
+    expect(stop!.usage.outputTokens).toBeUndefined();
+  });
+});

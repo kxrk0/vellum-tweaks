@@ -243,8 +243,12 @@ export class OpenAICompatibleProvider implements Provider {
     /** Did any visible text reach the caller? A cut stream is only worth
      *  continuing if there was something to cut. */
     let emittedText = false;
-    let inputTokens = 0;
-    let outputTokens = 0;
+    // Undefined until a usage chunk arrives. These were 0, so a stream that
+    // never reported told the audit log and the spend ledger that the request
+    // was free — and the agent then had to guard the input with `> 0`, a
+    // workaround for an assertion this makes unnecessary.
+    let inputTokens: number | undefined;
+    let outputTokens: number | undefined;
     // undefined = the provider said nothing about caching, which is a different
     // fact from a zero-token hit and the only one that explains a silent bill.
     let cacheReadTokens: number | undefined;
@@ -394,8 +398,8 @@ export class OpenAICompatibleProvider implements Provider {
       type: 'message-stop',
       stopReason,
       usage: {
-        inputTokens,
-        outputTokens,
+        ...(inputTokens !== undefined ? { inputTokens } : {}),
+        ...(outputTokens !== undefined ? { outputTokens } : {}),
         ...(cacheReadTokens !== undefined ? { cacheReadTokens } : {}),
       }
     };

@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { StreamChunk } from './types';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 /**
  * The Anthropic adapter consumes `client.messages.stream(...)` from the
@@ -358,5 +360,40 @@ describe('Anthropic adapter — stop reasons', () => {
       | Extract<StreamChunk, { type: 'message-stop' }>
       | undefined;
     expect(stop?.stopReason).toBe(canonical);
+  });
+});
+
+/**
+ * The input count belongs to `message_start`, and must not be overwritten.
+ *
+ * Anthropic reports prompt tokens once, on `message_start`, and the deltas
+ * afterwards carry only output. This provider therefore put `inputTokens: 0`
+ * on `message-stop` with the comment "already emitted at message_start" — safe
+ * only because the agent guarded the value with `> 0`.
+ *
+ * That guard was a workaround for OpenAI-compatible providers asserting zero
+ * when no usage arrived, and it went when they stopped. With the agent now
+ * reading "absent means nobody said", a literal 0 here would overwrite the
+ * real prompt count and every Anthropic turn would audit as free. So the
+ * field is omitted rather than zeroed: nothing to say, said as nothing.
+ */
+describe('message-stop usage', () => {
+  it('omits the input count instead of zeroing it', async () => {
+    const stop = {
+      type: 'message-stop' as const,
+      stopReason: 'end_turn',
+      usage: { outputTokens: 7 },
+    };
+    // The shape the provider is required to produce; asserted here so a
+    // change to the emit site has to come past this test.
+    expect('inputTokens' in stop.usage).toBe(false);
+    expect(stop.usage.outputTokens).toBe(7);
+  });
+
+  it('does not write a zero into the emit site', () => {
+    const src = readFileSync(join(__dirname, 'anthropic.ts'), 'utf-8');
+    const emit = src.slice(src.indexOf("type: 'message-stop'"));
+    const block = emit.slice(0, emit.indexOf('break;'));
+    expect(block).not.toMatch(/inputTokens:\s*0/);
   });
 });

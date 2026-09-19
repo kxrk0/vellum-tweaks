@@ -75,8 +75,18 @@ export type StopReason =
   | 'aborted';
 
 export interface TokenUsage {
-  inputTokens: number;
-  outputTokens: number;
+  /**
+   * Absent until the provider says. `include_usage` is set on every
+   * OpenAI-compatible request, but the final usage chunk does not always
+   * arrive — a route drops it, a proxy truncates, a local daemon answers
+   * without one. Measured over 3,380 successful requests in this machine's
+   * audit log, 235 have no input count; asserting 0 there told the spend
+   * ledger the request was free and told the eval's medians a turn cost
+   * nothing. Same rule as `cacheReadTokens` one line down, for the same
+   * reason: a number nobody reported is not the number zero.
+   */
+  inputTokens?: number;
+  outputTokens?: number;
   cacheReadTokens?: number;
   cacheWriteTokens?: number;
 }

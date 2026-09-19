@@ -295,8 +295,16 @@ export class AnthropicProvider implements Provider {
             type: 'message-stop',
             stopReason: mapStopReason(event.delta.stop_reason),
             usage: {
-              inputTokens: 0, // already emitted at message_start
-              outputTokens: event.usage?.output_tokens ?? 0
+              // Anthropic reports the prompt count once, on `message_start`.
+              // This used to say 0 and rely on the agent's `> 0` guard to
+              // ignore it; that guard was a workaround for OpenAI-compatible
+              // providers asserting zero when no usage arrived, and it went
+              // when they stopped. Absent now means nobody said, so a literal
+              // 0 here would overwrite the real count and audit every
+              // Anthropic turn as free.
+              ...(event.usage?.output_tokens !== undefined
+                ? { outputTokens: event.usage.output_tokens }
+                : {})
             }
           };
           break;
