@@ -909,7 +909,9 @@ export const IPC = {
 
   /**
    * Crash reporting — local JSONL log in userData, optional remote stub.
-   * Record/List/Clear/Send are renderer-invoke; Reported is main → renderer broadcast.
+   * All four are renderer-invoke. There is no broadcast: this block used to
+   * claim a `Reported` channel it never declared, which main sent as a string
+   * literal and nothing listened for. Pulse reads the count on its own poll.
    */
   Crash: {
     /** invoke(report): CrashReport — persists a report and returns it with id/ts. */

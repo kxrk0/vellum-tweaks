@@ -149,14 +149,11 @@ export class CrashReporter {
       await fs.appendFile(this.logPath, JSON.stringify(full) + '\n', 'utf8');
       await this.trim();
     } catch { /* best effort */ }
-    // The broadcast must not be able to throw. It used to: with the window
-    // closed, `send` threw "Object has been destroyed", the rejection landed
-    // in the unhandledRejection handler, which called record() again — 185
-    // reports in one second, every one of them this method reporting itself.
-    try {
-      const win = this.getWindow();
-      if (win && !win.isDestroyed()) win.webContents.send('crash:reported', full);
-    } catch { /* the window went away mid-send — the log line is the record */ }
+    // There was a broadcast here, on the string `'crash:reported'` — a channel
+    // `ipc-channels.ts` described and never declared, and that no preload
+    // bridge or renderer ever listened for. Pulse reads the crash count on its
+    // own five-second poll, so nothing was waiting on it. It is gone rather
+    // than left to be re-derived; the log line is the record.
     return full;
   }
 

@@ -81,32 +81,58 @@ describe('summarizeCrashes', () => {
 describe('CrashReporter.record', () => {
   const report = { source: 'main' as const, type: 'rejection' as const, message: 'boom' };
 
-  it('does not throw when the window is gone — which used to re-enter itself 185 times', async () => {
+  it('records without touching the window at all', async () => {
+    // It used to broadcast here, and with the window closed `send` threw
+    // "Object has been destroyed" — the rejection reached the
+    // unhandledRejection handler, which called record() again: 185 reports in
+    // one second, every one of them this method reporting itself. Nothing ever
+    // listened for that broadcast, so it is gone and the loop cannot exist.
     const reporter = new CrashReporter();
     const send = vi.fn();
-    reporter.setWindow(() => ({ isDestroyed: () => true, webContents: { send } }) as never);
+    reporter.setWindow(() => ({ isDestroyed: () => false, webContents: { send } }) as never);
     await expect(reporter.record(report)).resolves.toMatchObject({ message: 'boom' });
     expect(send).not.toHaveBeenCalled();
   });
+});
 
-  it('survives a send that throws mid-way', async () => {
+describe('CrashReporter.recoverWindow', () => {
+  it('does not throw when the window is gone', async () => {
+    const reporter = new CrashReporter();
+    const reload = vi.fn();
+    reporter.setWindow(() => ({ isDestroyed: () => true, reload }) as never);
+    expect(() => reporter.recoverWindow('render process gone')).not.toThrow();
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('survives a reload that throws mid-way', () => {
     const reporter = new CrashReporter();
     reporter.setWindow(() => ({
       isDestroyed: () => false,
-      webContents: { send: () => { throw new Error('Object has been destroyed'); } },
+      reload: () => { throw new Error('Object has been destroyed'); },
     }) as never);
-    await expect(reporter.record(report)).resolves.toMatchObject({ message: 'boom' });
+    expect(() => reporter.recoverWindow('render process gone')).not.toThrow();
   });
 
-  it('reads the window through the getter each time, so a recreated window is found', async () => {
+  it('reads the window through the getter each time, so a recreated window is found', () => {
+    // A captured instance dies on recreate — the same trap the updater
+    // documents. Recovery is now the only consumer of the getter.
     const reporter = new CrashReporter();
-    const send = vi.fn();
+    const reload = vi.fn();
     let win: unknown = null;
     reporter.setWindow(() => win as never);
-    await reporter.record(report);
-    expect(send).not.toHaveBeenCalled();
-    win = { isDestroyed: () => false, webContents: { send } };
-    await reporter.record(report);
-    expect(send).toHaveBeenCalledTimes(1);
+    reporter.recoverWindow('first');
+    expect(reload).not.toHaveBeenCalled();
+    win = { isDestroyed: () => false, isMinimized: () => false, reload };
+    reporter.recoverWindow('second');
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops reloading after three tries in five minutes', () => {
+    const reporter = new CrashReporter();
+    const reload = vi.fn();
+    reporter.setWindow(() => ({ isDestroyed: () => false, isMinimized: () => false, reload }) as never);
+    for (let i = 0; i < 5; i++) reporter.recoverWindow('loop');
+    // A renderer that crashes on load would otherwise reload forever.
+    expect(reload).toHaveBeenCalledTimes(3);
   });
 });

@@ -7,6 +7,8 @@ import type { VectorStore, VectorEntry } from './vector-store';
 import type { WorkspaceService } from '../workspace/service';
 import { logger } from '../core/logger';
 import { sendIfAlive } from '../core/send-if-alive';
+import { IPC } from '@shared/ipc-channels';
+import type { IndexProgress } from '@shared/types';
 
 // ─── EmbeddingProvider stub ───────────────────────────────────────────────────
 // Phase 13B will supply the real implementation. The interface is defined here
@@ -32,13 +34,13 @@ export class NullEmbeddingProvider implements EmbeddingProvider {
 }
 
 // ─── Progress broadcast ───────────────────────────────────────────────────────
-
-export interface IndexProgress {
-  phase: 'scanning' | 'indexing' | 'done' | 'error';
-  indexed: number;
-  total: number;
-  message?: string;
-}
+//
+// The shared `IndexProgress` and nothing else. This module used to export its
+// own interface of the same name — `{phase, indexed, total}` — and send it on
+// the same channel `IndexingPipeline` uses for `{state, current, total}`. The
+// settings row branches on `progress.state`, so every watcher tick arrived
+// with it undefined: the row reported the index idle while it ran, and
+// `state !== 'running'` triggered a full status re-read once per batch.
 
 // ─── Language detection ───────────────────────────────────────────────────────
 
@@ -138,12 +140,12 @@ export class IndexWatcher {
     const root = this.workspaceRoot;
     if (!root) return;
 
-    this.broadcast({ phase: 'scanning', indexed: 0, total: 0 });
+    this.broadcast({ state: 'running', current: 0, total: 0 });
 
     const allFiles = await this.workspace.getAllFiles();
     const total = allFiles.length;
 
-    this.broadcast({ phase: 'indexing', indexed: 0, total });
+    this.broadcast({ state: 'running', current: 0, total });
     this.store.clear();
 
     let indexed = 0;
@@ -160,10 +162,10 @@ export class IndexWatcher {
         })
       );
       indexed += batch.length;
-      this.broadcast({ phase: 'indexing', indexed, total });
+      this.broadcast({ state: 'running', current: indexed, total });
     }
 
-    this.broadcast({ phase: 'done', indexed, total });
+    this.broadcast({ state: 'idle', current: indexed, total });
     logger.info(`[IndexWatcher] full re-index complete: ${indexed} files`);
   }
 
@@ -248,7 +250,7 @@ export class IndexWatcher {
 
   private broadcast(progress: IndexProgress): void {
     try {
-      sendIfAlive(this.mainWindow, 'index:progress', progress);
+      sendIfAlive(this.mainWindow, IPC.Index.Progress, progress);
     } catch {
       // Window may be destroyed; ignore.
     }
