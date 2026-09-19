@@ -67,9 +67,9 @@ Standard Electron split:
 - **`src/preload/index.ts`** — `contextBridge.exposeInMainWorld('api', { ... })`.
   `nodeIntegration: false`, `contextIsolation: true`, `sandbox: true`,
   `webSecurity: true`. The renderer reaches main **exclusively** through
-  `window.api.*`. 1.5 K lines, mirrors the IPC namespaces.
-- **`src/shared/`** — `ipc-channels.ts` (the `IPC` constant: 64
-  top-level namespaces × N channels each) and `types.ts` (~2.3 K lines
+  `window.api.*`. 1.7 K lines, mirrors the IPC namespaces.
+- **`src/shared/`** — `ipc-channels.ts` (the `IPC` constant: 70
+  top-level namespaces × N channels each) and `types.ts` (~3.0 K lines
   of DTOs shared across the boundary). Path alias `@shared/*`.
 - **`src/renderer/src/`** — React 19 + Tailwind + Zustand. Aliases
   `@renderer/*`, `@shared/*`, `@/*` → `src/renderer/src/*`. **Never**
@@ -207,7 +207,7 @@ tokens to deduplication alone.
   `MAX_WINDOW_LINES` (2000): asking for a range IS the model choosing, and the
   budget exists to make it choose, not to overrule it. 500 leaves 92% of this
   repo's source files whole, so the common read is unchanged; what changes is
-  `agent.ts` — 2,219 lines, ~17,500 tokens — which used to arrive whole on
+  `agent.ts` — 3,199 lines on 2026-09-19, ~25,000 tokens — which used to arrive whole on
   request against a 7,700-token average turn. The outline is the shape of the
   rest for a few hundred tokens. With no server there is no outline and none is
   invented; the cut is still stated exactly. **The re-read the model already has (`tools/unchanged-read.ts`, 2026-09-19):** `read_file` is the largest thing this harness sends — 268,815 of the 490,890 tool-result characters in the archive, 55%, over 466 calls. Walking those reads pairwise, 17 asked for a range already read with no write to that path in between, every one inside a single `gpt-oss:120b` conversation, 13 of them the same 3,662-character `script.js` 1 to 20 steps apart. A default read of a file the model demonstrably still holds now answers with one line saying so instead of the body. It cannot be a refusal: compaction really does take read bodies away, so `hasBeenRead` — false the moment the Compactor calls `forgetRead` — is the signal that separates "already has it" from "correctly noticed it lost it", and `hasChangedSince`, `isStale` and `seenExtent` cover the rest, the last of them so that asking for MORE of a file passes straight through. Two exits, both load-bearing: an EXPLICIT RANGE always delivers (the read budget's own rule — asking for a range IS the model choosing — so the notice names a way out that always works rather than promising one), and it gives up after `MAX_ECHOES` (3), because a model that ignored 3 notices will ignore the 4th and a dead end costs more than the duplication. The count resets on a CHANGE and not on a delivery, or 3 notices and 1 body would alternate forever instead of settling. Replayed over the archive: 41,618 characters, ~10,400 tokens, 15% of everything `read_file` sent. The tool DEFINITION is untouched — it is the per-turn floor, and the notice explains itself only when it fires. **Matching (`tools/search-match.ts`, 2026-09-05):** a SEARCH resolves through `findSearchMatch` — exact substring, then line windows under trailing-whitespace / trimmed / collapsed-whitespace normalisation, then the needle unescaped (`\n` → newline), then a block anchor (first and last line equal, half the middle equal); the strictest level that finds anything wins, and at EVERY level a second location is `ambiguous` and nothing is edited — `includes` + `replace` used to rewrite the first of two occurrences in silence. The O(n²) whitespace fallback is gone. **A miss that started in the right place names the line that drifted.** When the SEARCH's first line IS in the file, `firstDivergence` aligns the two and reports the first line they disagree on — sent against found, with both line numbers. Before it, the answer was the whole nearest region: measured on the archive's own case, a ninety-five line SEARCH of a function whose opener sat on line 57 exactly as sent produced a 4,158-character, 102-line dump and left the model to diff a page by eye. The divergence report is 7 lines — 86% smaller, and it IS the edit. **And it shows what the eye cannot (2026-09-19).** The report printed `you sent` against `the file` and let the reader compare them — which, when the difference is a tab against spaces or a trailing space or a CR, is two lines that render IDENTICALLY under a sentence saying they disagree. Measured in the archive: of 63 `execute_command` calls, **18 (29%) are `cat -A script.js` or `sed -n '12p' script.js | cat -A`** — the model asking the shell for the bytes of one line because the failure would not show them. `readsTheSame` decides whether the two collapse to the same text for a reader who cannot see whitespace, and only then does `revealInvisibles` mark them (· space at the ends, → tab, ␍ CR, ␢ non-breaking space) and a line name the glyphs. An ordinary report is byte-for-byte unchanged: indentation is not noise until it is the difference. Without an anchor the two texts are unrelated and "line 1 differs" teaches nothing, so the region is still shown then. The head line is unchanged on purpose: `faultShapeOf` keeps it, and splitting it would make one wall look like two in the telemetry and in Marginalia's pitfalls. **Marker tolerance:** markers are five-plus characters, not seven (gpt-oss:120b sends six; four of its eight faults on 2026-09-02), `recoverSearchReplace` reads `>>>>>>> REPLACE` standing in for a missing divider and the result says so, the divider also accepts `<<<<<<< REPLACE`, and every parse failure returns `diagnoseSearchReplace` — which names the missing marker and quotes the canonical shape. Two of the three markers name themselves, so a model reasons its way to `<<<<<<< REPLACE` for the middle one; measured in a sandbox run, it sent that same broken divider three times against one file because "Check the marker syntax" never showed the syntax. **Deletion:** an EMPTY replacement removes the searched text. The block regex required a newline between the replacement and the closing marker, and the divider's own newline had already been consumed, so `=======` followed straight by `>>>>>>> REPLACE` could never match — all three markers present, in order, each alone on its line, and the diagnosis said they were out of order. Removing text had no expression in the `diff` path at all (the `edits` path always could). The terminator now belongs to the marker and is stripped back off, so every existing block parses unchanged; the optional group is LAZY, because greedy it read a two-block diff as one block with the rest of the file inside it. **A cut is not a typo:** a replacement over `LONG_REPLACEMENT_CHARS` (200) missing only its closing marker is reported as a cut-off argument with the fix that works — smaller pieces in `edits` — rather than as a forgotten line; measured, two such diffs (706 and 872 characters of replacement) were told to add a terminator eight seconds apart and the model resent the same oversized edit. A SHORT block missing its marker still reads as the forgotten line it usually is. **Line endings:** `normalizeEol`/`detectEol`/`applyEol` — all matching happens in `\n` space and the file is written back in its own style. On a Windows checkout (`core.autocrlf=true`) every file is CRLF, which used to make single-line SEARCH match and MULTI-line SEARCH silently never match; a CRLF *diff* parsed to zero blocks. `eol.test.ts` locks both.
@@ -420,7 +420,7 @@ replay through those sets, so a chat from before this change still renders.
 
 ### Project brain — Marginalia (`.vellum/brain/`)
 
-Twenty-four modules under `src/main/brain/`, its own IPC namespace
+13 modules under `src/main/brain/` (24 files; the other eleven are their tests), its own IPC namespace
 (`ipc/brain.ts`), its own CLI sub-command (`cli/sub-commands/brain.ts`), and
 one block injected into the CACHEABLE half of the system prompt. It was absent
 from this guide entirely until 2026-09-19, which is how a subsystem this size
@@ -570,8 +570,8 @@ Described in the present tense, they read as features to extend.
   The other half was one layer out: **`vellum serve` passed no `toolRunner` at all**, so every tool route answered `503 tool runner not initialised` on the one host that exists to be reached over a network — while the `WorkspaceService` and `GitService` it needs were built three lines above the constructor. Same shape as the CLI's CLAUDE.md cascade and its skill loader: the subsystem was there, one key from working. `tool-runner.test.ts` holds both — the behaviour, and a source gate over the `new ApiServer({…})` literal, since `serve.ts` reaches main by file URL and has no seam a unit test can hold.
 
 ### IPC
-- `ipc/*.ts` — one file per top-level namespace. ~57 files mirror the 64 namespaces in `shared/ipc-channels.ts`. Each exports `registerXHandlers(deps...)`; `main/index.ts` calls them in order.
-- `ipc/chat.ts` — biggest one (~2 K lines). Single source of truth for the chat lifecycle: `SendMessage`, `SendRichMessage`, `Abort`, `Reset`, `ChangeMode`, `ChangeModel`, `EditAndResubmit`, `Fork`, `GetAIAuthorshipForFile`, all of `IPC.ChatSessions.*` (incl. `SendTo` — message a live background session), the auto-titler, memory-suggestion extraction (`CORRECTION_RE` → fast model → `memory:suggestion` broadcast), the @terminal / @codebase / auto-context expanders (`applyTerminalMention` runs FIRST and returns `{context, visible}`; auto-context is opt-in via `appSettings.autoContext`, 0.28 cosine floor), and the **`getChatDispatcher()` module-level singleton** the HTTP API uses to route POST `/v1/chat/send` through the same pipeline as IPC.
+- `ipc/*.ts` — one file per top-level namespace. 60 files mirror the 70 namespaces in `shared/ipc-channels.ts`. Each exports `registerXHandlers(deps...)`; `main/index.ts` calls them in order.
+- `ipc/chat.ts` — biggest one (~2.5 K lines). Single source of truth for the chat lifecycle: `SendMessage`, `SendRichMessage`, `Abort`, `Reset`, `ChangeMode`, `ChangeModel`, `EditAndResubmit`, `Fork`, `GetAIAuthorshipForFile`, all of `IPC.ChatSessions.*` (incl. `SendTo` — message a live background session), the auto-titler, memory-suggestion extraction (`CORRECTION_RE` → fast model → `memory:suggestion` broadcast), the @terminal / @codebase / auto-context expanders (`applyTerminalMention` runs FIRST and returns `{context, visible}`; auto-context is opt-in via `appSettings.autoContext`, 0.28 cosine floor), and the **`getChatDispatcher()` module-level singleton** the HTTP API uses to route POST `/v1/chat/send` through the same pipeline as IPC.
 
 ### Parallel sessions (in ipc/chat.ts)
 - `agent`/`compactor` module-level vars = the ACTIVE session's shortcuts; instances live in `agentSessions: Map<chatId, ParkedSession>`. Switch/Create/Reset PARK the outgoing pair (running turns keep streaming) instead of resetting; hot re-adopt uses live in-memory history + a synthetic `turn-started` + catch-up text-delta replay. Catch-up = committed history tail (`agent.getHistory()`) + the in-flight iteration's partial (`agent.getPartialText()`, shares the streaming buffer ref, nulled at iteration commit) — mid-sentence returns are seamless. LRU cap 6, never evicting running/active. Delete aborts parked agents; `ChatSessions.AbortSession` stops a running background turn from its sidebar row.
@@ -603,13 +603,13 @@ Described in the present tense, they read as features to extend.
 - Overlays mounted at root: `ShortcutOverlay`, `ConversationSearchOverlay`, `QuickFileOverlay`, `WorkspaceSwitcherOverlay`, `HooksFiredListener`, `SpendBlockedModal`, settings modal, conversation graph, recipe palette, command palette
 - Each overlay wrapped in its own `ErrorBoundary` so a single crash doesn't unmount the app
 - `DialogFocusGuard` (mounted beside them, 2026-09-19) is ONE focus trap for
-  every dialog in the window. Nineteen panels carry `role="dialog"`, most with
+  every dialog in the window. 24 panels carry `role="dialog"`, most with
   `aria-modal="true"`, and not one of them trapped focus — `aria-modal` promises
   assistive technology that the rest of the page is inert, and Tab walked
   straight out of the dialog into the content it was covering.
   ~~`hooks/useDialogFocus.ts`~~ had been written for exactly this and imported
-  by nothing (deleted with the fix); wiring it into nineteen components would
-  have been nineteen chances
+  by nothing (deleted with the fix); wiring it into all of them would
+  have been that many chances
   to forget the twentieth, and each panel builds its own portal and backdrop so
   there is no shared shell to put it in. The guard watches the DOCUMENT: the
   last `[role="dialog"]` in the tree is the one on top (they portal to
@@ -644,7 +644,7 @@ main side, where the failure is already known.
 ### Renderer lib (`lib/`)
 
 - `host.ts` — `class Host` + `window.api` typing via hand-written `VellumCodeApi` interface (drift-prone; keep synced with `preload/index.ts`).
-- `slash-commands.ts` — registry of ~85 slash commands + alias-aware fuzzy filter. Each command: `{ id, label, description, args?, handler, visible?, aliases? }`. Recent: `/preview [url|file.html]` (opens the rail preview), `/undo` + `/redo` (`lib/undo-redo.ts` — a walk over the per-turn SnapshotStore: pre-undo capture = redo target, redo captures filtered from the timeline, new turn resets), `/init` (agent writes AGENTS.md — verified commands only).
+- `slash-commands.ts` — registry of 113 slash commands + alias-aware fuzzy filter. Each command: `{ id, label, description, args?, handler, visible?, aliases? }`. Recent: `/preview [url|file.html]` (opens the rail preview), `/undo` + `/redo` (`lib/undo-redo.ts` — a walk over the per-turn SnapshotStore: pre-undo capture = redo target, redo captures filtered from the timeline, new turn resets), `/init` (agent writes AGENTS.md — verified commands only).
 - `undo-redo.ts` — see above; behavioural tests over a simulated snapshot backend.
 - Code-block Apply: `MarkdownCodeBlock` shows an Apply action on path-tagged fences (```ts title=src/foo.ts) → `IPC.Snippet.Apply` (`ipc/snippet-apply.ts`) → the SAME DiffApprovalQueue as agent writes → written on accept/edit. ASK mode instructs the model to title-tag ONLY complete-file blocks (a tagged partial would truncate the file).
 - `auto-mode.ts` — `classifyPromptForMode(text)` rule-based permission mode classifier (destructive verbs → `ask`, edit verbs → `accept-edits`, read verbs → `bypass-permissions`); handles English + Turkish.
@@ -805,17 +805,19 @@ Decision flows through `PermissionEngine.decide(tool, input)` → result drives 
 ### The boot race, and why an early invoke waits
 
 `main/index.ts` calls `createWindow()` and then goes on registering for another
-six hundred lines with awaits in between: **47 of the 57 `register*Handlers`
-groups run AFTER the window opens.** That is deliberate — first paint comes
+six hundred lines with awaits in between: **57 of the 57 `register*Handlers` groups run AFTER the window
+opens** — every one of them, which is stronger than the 47 this line
+claimed until 2026-09-19 and makes `invoke-retry` more load-bearing than
+the paragraph said, not less. That is deliberate — first paint comes
 before the last plugin loads — but it means the renderer mounts and starts
 asking while main is still wiring, and a call that lands early used to fail
 permanently: `No handler registered for 'projects:list'`, recorded once in this
 machine's crash log as an unhandled rejection. The handler exists; it was 632
 lines late.
 
-`preload/invoke-retry.ts` patches `ipcRenderer.invoke` ONCE, so all 281 invoke
-call sites are covered — 281 edits to add a wait is churn, and a wrapper
-someone forgets at the 282nd is the same bug again. A rejection matching
+`preload/invoke-retry.ts` patches `ipcRenderer.invoke` ONCE, so all 282 invoke
+call sites are covered — 282 edits to add a wait is churn, and a wrapper
+someone forgets at the 283rd is the same bug again. A rejection matching
 `No handler registered for` retries every `RETRY_STEP_MS` (50 ms) while the
 renderer is younger than `BOOT_GRACE_MS` (10 s); everything else rethrows
 immediately, and after the grace window so does this, because a channel with
