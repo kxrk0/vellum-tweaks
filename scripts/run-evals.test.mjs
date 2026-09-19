@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { runCheck } from './eval-checks.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -36,15 +37,22 @@ describe('eval task definitions', () => {
 
   it('every check kind is one the runner implements', () => {
     // A kind the runner does not know throws mid-run, after the model call has
-    // already been paid for.
-    const implemented = new Set(
-      [...runner.matchAll(/case '([a-z-]+)':/g)].map((m) => m[1])
-    );
+    // already been paid for. Asked of the scorer itself rather than scraped
+    // out of its source: the cases moved to their own module once a failure
+    // had to carry a reason, and a regex over the old file would have gone on
+    // passing while knowing nothing.
+    const ctx = { changed: [], toolNames: [], toolInputs: [], answer: '', cwd: ROOT };
+    expect(() => runCheck({ kind: 'not-a-real-kind' }, ctx)).toThrow(/unknown check kind/);
     for (const t of tasks) {
       for (const c of t.checks) {
-        expect(implemented.has(c.kind), `${t.id}: ${c.kind}`).toBe(true);
+        // `command-succeeds` would actually RUN the command; every other kind
+        // is pure, so reaching the default branch is the only failure here.
+        if (c.kind === 'command-succeeds') continue;
+        expect(() => runCheck(c, ctx), `${t.id}: ${c.kind}`).not.toThrow();
       }
     }
+    const kinds = new Set(tasks.flatMap((t) => t.checks.map((c) => c.kind)));
+    expect(kinds.has('command-succeeds')).toBe(true);
   });
 
   it('every path a check names exists in the fixture', () => {

@@ -23,6 +23,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { runCheck, describeFailedChecks, perTaskStability, describeStability } from './eval-checks.mjs';
 import { spawn, execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -345,62 +346,6 @@ function median(values) {
   return sorted.length % 2 ? sorted[mid] : Math.round((sorted[mid - 1] + sorted[mid]) / 2);
 }
 
-function runCheck(check, ctx) {
-  switch (check.kind) {
-    case 'answer-contains':
-      return ctx.answer.toLowerCase().includes(String(check.value).toLowerCase());
-    case 'answer-matches':
-      return new RegExp(check.value, 'i').test(ctx.answer);
-    case 'no-writes':
-      return ctx.changed.length === 0;
-    case 'file-unchanged':
-      return !ctx.changed.includes(check.path);
-    // The model called this tool at least once — delegation, asking, etc.
-    case 'tool-called':
-      return ctx.toolNames.includes(check.tool);
-    case 'tool-not-called':
-      return !ctx.toolNames.includes(check.tool);
-    // Every call of `tool` carried a non-empty string in `arg` — the reason
-    // sentence the row label is built from, for example.
-    case 'tool-args-have': {
-      const calls = ctx.toolInputs.filter((c) => c.name === check.tool);
-      if (calls.length === 0) return false;
-      return calls.every((c) => typeof c.input[check.arg] === 'string' && c.input[check.arg].trim().length > 0);
-    }
-    // At least one call of `tool` passed exactly this value in `arg`. The
-    // check above only asks whether an argument was filled in; naming WHICH
-    // skill was loaded, or which mode was asked for, needs the value.
-    case 'tool-arg-is': {
-      return ctx.toolInputs.some(
-        (c) => c.name === check.tool && String(c.input[check.arg] ?? '') === String(check.value)
-      );
-    }
-    case 'command-succeeds':
-      try {
-        // $VELLUM_SKILLS points at the built-in skills the app ships, so a
-        // check can run the very script the skill under test declares — a
-        // task that asks for a design is scored by that design's own auditor
-        // rather than by a re-implementation of it that can drift. Expanded
-        // HERE and not by a shell: `$VAR` is a variable in bash and four
-        // literal characters in cmd.exe, and the check must mean the same
-        // thing on both.
-        const skillsDir = path.join(process.cwd(), 'resources', 'skills');
-        const command = check.command.replaceAll('$VELLUM_SKILLS', skillsDir);
-        execSync(command, {
-          cwd: ctx.cwd,
-          stdio: 'pipe',
-          timeout: 60_000,
-          env: { ...process.env, VELLUM_SKILLS: skillsDir },
-        });
-        return true;
-      } catch {
-        return false;
-      }
-    default:
-      throw new Error(`unknown check kind: ${check.kind}`);
-  }
-}
-
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   if (!opts.provider || !opts.model) die('--provider and --model are required');
@@ -451,7 +396,7 @@ async function main() {
         kind: c.kind,
         ...(c.path ? { path: c.path } : {}),
         ...(c.command ? { command: c.command } : {}),
-        pass: runCheck(c, ctx),
+        ...runCheck(c, ctx),
       }));
       const passed = !run.timedOut && checks.every((c) => c.pass);
 
@@ -477,7 +422,7 @@ async function main() {
       });
       if (!opts.json) {
         const mark = passed ? 'PASS' : run.timedOut ? 'HUNG' : 'FAIL';
-        const failed = checks.filter((c) => !c.pass).map((c) => c.kind).join(', ');
+        const failed = describeFailedChecks(checks);
         process.stdout.write(
           `${mark}  ${task.id.padEnd(20)} ${String(Math.round(durationMs / 1000) + 's').padStart(5)}` +
           `  ${run.toolCalls} tools, ${run.toolErrors} failed` +
@@ -524,6 +469,9 @@ async function main() {
       results.reduce((n, r) => n + (r.inputTokens ?? 0), 0),
       results.reduce((n, r) => n + (r.outputTokens ?? 0), 0)
     ),
+    // Which tasks did not settle. Read before the totals: a repeated run
+    // that swings on one task reports a difference the sample cannot support.
+    stability: perTaskStability(results),
     results,
   };
 
@@ -539,6 +487,7 @@ async function main() {
 
   if (opts.json) process.stdout.write(JSON.stringify(summary, null, 2) + '\n');
   else {
+    process.stdout.write(describeStability(results));
     process.stdout.write(
       `\n${summary.passed}/${summary.total} passed · ` +
       `median ${fmtTokens(summary.medianInputTokens)} in, ${summary.medianToolCalls} tools, ${summary.medianSeconds}s · ` +

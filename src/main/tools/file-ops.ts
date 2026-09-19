@@ -1015,6 +1015,32 @@ export const writeToFileTool: Tool = {
  * whitespace-tolerant fuzzy fallback when exact match fails. Pauses for
  * user diff approval before touching disk.
  */
+/**
+ * What to say when the edit itself threw.
+ *
+ * The read-before-edit guard already answers the model that never read the
+ * file. This is the other case: a file that WAS read and has since gone — a
+ * write the user rejected, an `rm` from `execute_command`, a rename. It used
+ * to reach the model as Node's own sentence, which names the absolute path
+ * twice and the fix zero times, and it was two of the four fault shapes in a
+ * measured `gpt-oss:20b-cloud` eval run.
+ *
+ * The path is repo-relative and appears ONCE, and the first line carries the
+ * fix — `faultShapeOf` keeps only that line with the numbers blanked, so it is
+ * the whole of what telemetry and Marginalia's pitfalls ever learn from this.
+ */
+export function describeEditFailure(err: unknown, relPath: string): string {
+  const code = (err as NodeJS.ErrnoException | null)?.code;
+  if (code === 'ENOENT') {
+    return (
+      `"${relPath}" no longer exists, so there is nothing to search. ` +
+      `Use write_to_file to create it, or list_files to find where it moved.`
+    );
+  }
+  const said = err instanceof Error ? err.message : String(err);
+  return `Failed to edit "${relPath}": ${said}`;
+}
+
 export const replaceInFileTool: Tool = {
   capability: 'write',
   destructive: true,
@@ -1206,10 +1232,7 @@ export const replaceInFileTool: Tool = {
           return { content: rejectionContent('User rejected the patch.', response.instruction), isError: true };
       }
     } catch (err) {
-      return {
-        content: `Failed to edit ${filePath}: ${err instanceof Error ? err.message : String(err)}`,
-        isError: true
-      };
+      return { content: describeEditFailure(err, relPath), isError: true };
     }
   }
 };
