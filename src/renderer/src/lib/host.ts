@@ -684,7 +684,6 @@ export interface VellumCodeApi {
   /** Vellum Pulse — live operational dashboard snapshot. */
   pulse: {
     getSnapshot(): Promise<PulseSnapshot>;
-    onChanged(cb: (snapshot: PulseSnapshot) => void): () => void;
   };
   /** The running install. */
   app: {

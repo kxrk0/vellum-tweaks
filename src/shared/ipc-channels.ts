@@ -1073,8 +1073,6 @@ export const IPC = {
   Pulse: {
     /** invoke(): PulseSnapshot */
     GetSnapshot: 'pulse:get-snapshot',
-    /** Main → renderer broadcast: PulseSnapshot. Debounced 250ms on main side. */
-    Changed: 'pulse:changed',
   },
 
   /**

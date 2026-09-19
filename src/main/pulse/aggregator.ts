@@ -1,6 +1,6 @@
 /**
  * PulseAggregator — coalesces signals from spend / audit / git / watcher /
- * background-agent / chat into a single PulseSnapshot and broadcasts it to
+ * background-agent / chat into a single PulseSnapshot, served on demand to
  * the renderer over IPC.Pulse.Changed, debounced to 250ms.
  */
 
@@ -86,7 +86,6 @@ export interface ChatSessionInfo {
 export class PulseAggregator {
   private session: PulseSession = { ...DEFAULT_SESSION };
   private watcherRing: PulseWatcherEntry[] = [];
-  private debounceTimer: ReturnType<typeof setTimeout> | null = null;
 
   // Cleanup handles returned by event-listener registrations.
   private cleanups: Array<() => void> = [];
@@ -122,7 +121,7 @@ export class PulseAggregator {
    *  audit + activity; 7-day USD bucket is a no-op until usd is on the record)
    *  and shares the result across builders. Result is cached for
    *  SNAPSHOT_CACHE_TTL_MS to absorb back-to-back IPC invokes / debounced
-   *  broadcasts without re-reading the JSONL log every time. */
+   *  repeated asks without re-reading the JSONL log every time. */
   async getSnapshot(): Promise<PulseSnapshot> {
     const now = Date.now();
     if (this.cachedSnapshot && now - this.cachedAt < SNAPSHOT_CACHE_TTL_MS) {
@@ -192,27 +191,37 @@ export class PulseAggregator {
     this.cachedAt = 0;
   }
 
-  /** Start listening to feeders and schedule fallback pollers. */
+  /**
+   * Listen to the feeders, so a snapshot asked for after something changed is
+   * not the 1.5-second-old one.
+   *
+   * It used to BROADCAST on each of these. Nothing was listening: the
+   * renderer's Pulse dashboard — nine cards, a sparkline and a store — was an
+   * orphaned island that nothing imported, so `usePulse.init()` never ran and
+   * `api.pulse.onChanged` was never subscribed. The feature survives as the
+   * `/pulse` slash command, which calls `getSnapshot()` directly.
+   *
+   * `onRecord` fires on EVERY outbound request, and a snapshot reads up to an
+   * hour of the audit JSONL plus git status, diagnostics, tasks and subagents.
+   * That was real work, once per request, serialised over IPC to nobody.
+   */
   start(): void {
     // Spend: subscribe to onChange — covers limit edits AND usage updates
     // (SpendManager.notify() fires from both paths). No need for a separate
     // 30s poll, which only added file I/O for no new information.
     const unsubSpend = this.spendManager.onChange(() => {
       this.invalidate();
-      this.scheduleBroadcast();
     });
     this.cleanups.push(unsubSpend);
 
     const unsubAudit = this.llmAuditLog.onRecord(() => {
       this.invalidate();
-      this.scheduleBroadcast();
     });
     this.cleanups.push(unsubAudit);
 
     // BackgroundManager — subscribe directly to task state changes.
     const unsubBg = this.backgroundManager.onChange(() => {
       this.invalidate();
-      this.scheduleBroadcast();
     });
     this.cleanups.push(unsubBg);
   }
@@ -224,17 +233,12 @@ export class PulseAggregator {
     }
     this.cleanups = [];
 
-    if (this.debounceTimer !== null) {
-      clearTimeout(this.debounceTimer);
-      this.debounceTimer = null;
-    }
   }
 
   /** Called from chat manager when active model / mode / tokens change. */
   notifyChatSession(s: ChatSessionInfo): void {
     this.session = { ...s };
     this.invalidate();
-    this.scheduleBroadcast();
   }
 
   /** Append a watcher event to the ring buffer and trigger a broadcast. */
@@ -245,7 +249,6 @@ export class PulseAggregator {
       this.watcherRing.length = WATCHER_RING_SIZE;
     }
     this.invalidate();
-    this.scheduleBroadcast();
   }
 
   /** Record a tool execution — feeds writesLastHour / editsLastHour / readsLastHour. */
@@ -444,24 +447,4 @@ export class PulseAggregator {
 
   // ── Private: debounced broadcast ───────────────────────────────────────────
 
-  private scheduleBroadcast(): void {
-    if (this.debounceTimer !== null) {
-      clearTimeout(this.debounceTimer);
-    }
-    this.debounceTimer = setTimeout(() => {
-      this.debounceTimer = null;
-      void this.broadcast();
-    }, 250);
-  }
-
-  private async broadcast(): Promise<void> {
-    const win = this.getMainWindow();
-    if (!win || win.isDestroyed()) return;
-    try {
-      const snapshot = await this.getSnapshot();
-      win.webContents.send(IPC.Pulse.Changed, snapshot);
-    } catch (err) {
-      logger.error('[Pulse] broadcast failed:', err);
-    }
-  }
 }

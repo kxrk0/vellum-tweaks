@@ -1550,19 +1550,12 @@ export const api = {
   /**
    * Vellum Pulse — live operational dashboard snapshot.
    * getSnapshot returns the current PulseSnapshot; onChanged subscribes to
-   * debounced main → renderer broadcasts fired whenever any feeder store updates.
+   * Served on demand — the dashboard that consumed the broadcasts is gone.
    */
   pulse: {
     /** invoke(): PulseSnapshot — synchronous point-in-time snapshot. */
     getSnapshot: (): Promise<PulseSnapshot> =>
       ipcRenderer.invoke(IPC.Pulse.GetSnapshot),
-    /** Subscribe to snapshot change broadcasts. Returns unsubscribe fn. */
-    onChanged: (cb: (snapshot: PulseSnapshot) => void): (() => void) => {
-      const handler = (_e: Electron.IpcRendererEvent, snapshot: PulseSnapshot): void =>
-        cb(snapshot);
-      ipcRenderer.on(IPC.Pulse.Changed, handler);
-      return () => ipcRenderer.off(IPC.Pulse.Changed, handler);
-    },
   },
 
   /**

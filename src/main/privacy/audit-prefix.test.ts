@@ -69,20 +69,26 @@ describe('the prefix count reaches a reader', () => {
     expect(agg).toContain('prefixes.size > 0 ? prefixes.size : null');
   });
 
-  it('the audit card and /pulse both show it', () => {
-    expect(read('renderer/src/components/pulse/cards/AuditCard.tsx')).toContain(
-      'distinctPrefixes'
-    );
+  /**
+   * This asked for two surfaces until 2026-09-19, and one of them reached
+   * nobody. `AuditCard.tsx` was part of the renderer's Pulse dashboard —
+   * nine cards and a store that nothing imported, so the store's `init()`
+   * never ran and the cards never rendered. The test proved the file
+   * contained the string; it could not prove a reader saw it, which is the
+   * exact defect the block above says it exists to prevent. The island is
+   * gone and the assertion moved to the surface that does reach a reader.
+   */
+  it('/pulse shows it', () => {
     expect(read('renderer/src/lib/slash-commands.ts')).toContain('distinctPrefixes');
   });
 
   it('it is beside the cache rate, which is the only place it means anything', () => {
-    const card = read('renderer/src/components/pulse/cards/AuditCard.tsx');
-    const cacheAt = card.indexOf('promptCacheRate');
-    const prefixAt = card.indexOf('distinctPrefixes');
+    const slash = read('renderer/src/lib/slash-commands.ts');
+    const cacheAt = slash.indexOf('promptCacheRate');
+    const prefixAt = slash.indexOf('distinctPrefixes');
     expect(cacheAt).toBeGreaterThan(-1);
     expect(prefixAt).toBeGreaterThan(cacheAt);
-    // Same row: no closing </div> between them.
-    expect(card.slice(cacheAt, prefixAt)).not.toContain('</div>');
+    // The same line of the dump, not a separate bullet further down.
+    expect(slash.slice(cacheAt, prefixAt)).not.toContain('\n');
   });
 });
