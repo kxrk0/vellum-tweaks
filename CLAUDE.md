@@ -86,6 +86,26 @@ know where to look.
 - `agent/agent-defs.ts` — `AgentDef` static catalogue + custom-agent loading (frontmatter + body parser).
 - `agent/claudemd-loader.ts` — global + ancestor + project + local cascade for `CLAUDE.md` **and** `AGENTS.md`; chokidar watcher; emits to system prompt.
 - `agent/compactor.ts` — auto-compact when context fills, at `min(0.75, 150000/window)` (`AUTO_COMPACT_CEILING_TOKENS`): 0.75 is the ratio, and the 150k ceiling is what it already means on the largest window anyone ships — so on a 1M-context model the real threshold is 15%, not 75%, and on 128k the ratio still decides. Tier-1 prune fires at 60% fill OR `PRUNE_FLOOR_TOKENS` (20k) absolute — the ratio gate alone was structurally dead: every Ollama model reports a 131k window, so 60% = 78k while the heaviest chat in 1,057 audited requests peaked at 51k, and late-chat requests carried 25-36k of stale tool bodies nothing ever clipped. Fill ratio measures capacity; the bill measures tokens. Replaces `agent.history` in place. **The estimate measures what the PROVIDER is sent, not what history holds.** `Provider.sendsThinking` is true only for Anthropic, which needs a turn's reasoning back to continue it with tools; every other provider here extends `OpenAICompatibleProvider`, whose `buildOpenAiMessages` builds an assistant message from `text` blocks and `tool_calls` and nothing else — Google included. Measured across this machine's archive, reasoning is **62% of everything the transcript holds** (796 KB / ~199k tokens, against 491 KB / ~123k for every tool result put together), and counting it made one real chat read as **112% of a 131k window while actually sitting at 44%**; the tier-1 prune fired at message 24 instead of 65, and that prune clips `read_file` bodies, so the overcount paid for its own re-reads. `estimateMessageTokens`/`estimateContentBlockTokens` take `{countThinking}`, defaulting to TRUE — the errors are not symmetric, over-counting compacts early while under-counting overruns the real window and fails the request, so a provider earns the discount by declaring it.  `splitPriorSummary` lifts the PREVIOUS summary out before building the transcript and passes it to `buildCompactionPrompt` separately — left in place it got summarised again every pass, decaying the original goal. Writer and reader share `COMPACTION_MARKER`. `capSummary` bounds the summariser's output at `MAX_SUMMARY_RATIO` (0.5) of the block it replaces, floor `MIN_SUMMARY_TOKENS` — nothing checked this before, and a verbose local model can return a "summary" the size of the transcript, leaving the fill ratio where it was so the next turn compacts again forever. The cut lands on a paragraph or line boundary and says it was truncated. In `agent.ts`, two consecutive auto-compact failures stop the loop retrying (`MAX_AUTO_COMPACT_FAILURES`) and surface one visible error instead of burning a model call per turn in silence.
+  A `run_skill` body is the second casualty, found 2026-09-19 and the same bug
+  one subsystem over. `run_skill` RETURNS the skill text, so its `tool_result`
+  IS the protocol the model was told to follow, and `Agent.skillsLoaded` was an
+  add-only Set with no removal anywhere in main. The `vellum-design` body
+  measures 5,422 characters in every one of this machine's seven archived
+  loads, far past `MIN_PRUNE_CHARS`, so the FIRST prune cut it to 400 while the
+  Set went on vouching for it — and the write gate's own refusal is what says
+  what that costs: "This is asked once — every later write to files <skill>
+  covers goes straight through." The once it promised was exactly what got
+  thrown away, and every later write to a covered path cleared a gate checking
+  a fact nobody held. `pruneToolResults` now also returns `forgottenSkills` and
+  the Compactor calls `Agent.forgetSkill`, with the same survivor subtraction —
+  a skill loaded twice, once in the clipped region and once in a kept turn, is
+  still legible. Two things it deliberately does NOT do: it leaves `skillsRun`
+  alone, because that is what gives the session the skill's extra TOOLS and its
+  turn-end checks and compacting a transcript is no reason to revoke a
+  capability; and it reopens the gate ONLY for a skill the model actually ran,
+  because the gate also marks a skill it REFUSED on — on purpose, so a model
+  that decided the skill does not apply is not asked twice — and reopening that
+  one is the loop that marking exists to prevent.
   Both tiers now hand their casualties to the file-state tracker: `pruneToolResults`
   returns `forgottenReads` (the paths whose `read_file` body it clipped) and the
   summarising path forgets every read in the block it replaced, minus anything still

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pruneToolResults, readFilePaths } from './prune';
+import { skillIds, pruneToolResults, readFilePaths } from './prune';
 import type { ContentBlock, Message } from '../providers/types';
 
 const LONG = 'x'.repeat(2000);
@@ -150,5 +150,75 @@ describe('readFilePaths', () => {
 
   it('is empty for history with no reads', () => {
     expect(readFilePaths([toolResult(SHORT)])).toEqual([]);
+  });
+});
+
+describe('pruneToolResults forgottenSkills', () => {
+  /**
+   * The same bug as `forgottenReads`, one subsystem over, and the gate's own
+   * message is what gives it away: "This is asked once — every later write to
+   * files <skill> covers goes straight through."
+   *
+   * `run_skill` RETURNS the skill text; that result is the protocol the model
+   * was told to follow, and `Agent.skillsLoaded` is an add-only Set with no
+   * removal anywhere in main. The `vellum-design` body measured 5,422
+   * characters in every one of this machine's archived loads — far past
+   * `MIN_PRUNE_CHARS` — so the first tier-1 prune clips it to 400 characters
+   * while the Set goes on vouching for it. From then on every write to a
+   * covered path passes a gate that is checking a fact it no longer has, and
+   * the once it promised to ask has already been thrown away.
+   *
+   * A read and a skill load are the same shape: the RESULT is the knowledge.
+   */
+  const skillPair = (id: string, skill: string, body: string): Message[] => [
+    {
+      role: 'assistant',
+      content: [
+        { type: 'tool_use', id, name: 'run_skill', input: { skill } } as unknown as ContentBlock,
+      ],
+    },
+    { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: body }] },
+  ];
+
+  it('names the skill whose body it clipped', () => {
+    const { forgottenSkills } = pruneToolResults(skillPair('s1', 'vellum-design', LONG));
+    expect(forgottenSkills).toEqual(['vellum-design']);
+  });
+
+  it('says nothing about a skill body too short to prune', () => {
+    const { forgottenSkills } = pruneToolResults(skillPair('s1', 'vellum-design', SHORT));
+    expect(forgottenSkills).toEqual([]);
+  });
+
+  it('reports a clipped read and a clipped skill from one pass', () => {
+    const history = [
+      ...skillPair('s1', 'vellum-design', LONG),
+      ...readPair('r1', 'src/a.ts', LONG),
+    ];
+    const r = pruneToolResults(history);
+    expect(r.forgottenSkills).toEqual(['vellum-design']);
+    expect(r.forgottenReads).toEqual(['src/a.ts']);
+  });
+
+  it('leaves a skill in the untouched tail alone', () => {
+    const history = skillPair('s1', 'vellum-design', LONG);
+    const { forgottenSkills } = pruneToolResults(history, 2);
+    expect(forgottenSkills).toEqual([]);
+  });
+});
+
+describe('skillIds', () => {
+  it('lists what a slice of history still has legible, for subtracting', () => {
+    const history: Message[] = [
+      {
+        role: 'assistant',
+        content: [
+          { type: 'tool_use', id: 's1', name: 'run_skill', input: { skill: 'a' } } as unknown as ContentBlock,
+          { type: 'tool_use', id: 's2', name: 'run_skill', input: { skill: 'b' } } as unknown as ContentBlock,
+          { type: 'tool_use', id: 'x1', name: 'read_file', input: { path: 'p' } } as unknown as ContentBlock,
+        ],
+      },
+    ];
+    expect(skillIds(history).sort()).toEqual(['a', 'b']);
   });
 });

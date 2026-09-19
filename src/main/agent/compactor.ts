@@ -26,7 +26,7 @@ import { streamWithRetry } from '../providers/retry';
 import { toolsForMode } from '../tools/registry';
 import { getProvider } from '../providers/registry';
 import { tokenizerFor, estimateMessageTokens, estimateContentBlockTokens, type EstimateOptions } from './tokenize';
-import { pruneToolResults, readFilePaths } from './prune';
+import { pruneToolResults, readFilePaths, skillIds } from './prune';
 import type { TokenizeFn } from './tokenize';
 import type { ModeConfig } from './modes';
 import type { WorkspaceService } from '../workspace/service';
@@ -209,13 +209,18 @@ export class Compactor {
     if (ratio >= AUTO_COMPACT_THRESHOLD) return false;
     if (ratio < PRUNE_THRESHOLD && b.current < PRUNE_FLOOR_TOKENS) return false;
     const history = this.deps.agent.getHistory() as Message[];
-    const { messages: pruned, forgottenReads } = pruneToolResults(history, PRESERVE_RECENT_TURNS);
+    const { messages: pruned, forgottenReads, forgottenSkills } = pruneToolResults(
+      history,
+      PRESERVE_RECENT_TURNS
+    );
     const changed = pruned.some((m, i) => m !== history[i]);
     if (!changed) return false;
     this.deps.agent.replaceHistory(pruned);
     // The preserved tail is untouched by this pass, so a file read there is
     // still in front of the model however old the clipped copy was.
-    this.forgetPrunedReads(forgottenReads, history.slice(Math.max(0, history.length - PRESERVE_RECENT_TURNS)));
+    const tail = history.slice(Math.max(0, history.length - PRESERVE_RECENT_TURNS));
+    this.forgetPrunedReads(forgottenReads, tail);
+    this.forgetPrunedSkills(forgottenSkills, tail);
     return true;
   }
 
@@ -231,6 +236,19 @@ export class Compactor {
     const kept = new Set(readFilePaths(survivors));
     for (const p of paths) {
       if (!kept.has(p)) tracker.forgetRead(p);
+    }
+  }
+
+  /** Clipping a `run_skill` body takes the protocol out of the model's
+   *  context; the write gate has to stop vouching for it. Same rule as
+   *  `forgetPrunedReads`, including the survivor subtraction — a skill loaded
+   *  twice, once in the clipped region and once in a kept turn, is still
+   *  legible. */
+  private forgetPrunedSkills(ids: readonly string[], survivors: readonly Message[] = []): void {
+    if (ids.length === 0) return;
+    const kept = new Set(skillIds(survivors));
+    for (const id of ids) {
+      if (!kept.has(id)) this.deps.agent.forgetSkill(id);
     }
   }
 
@@ -321,7 +339,8 @@ export class Compactor {
       // call entirely and keep the (pruned) turns verbatim: less latency, no
       // summarisation loss, no spend. Manual /compact still always summarises
       // (the user asked for a real squeeze).
-      const { messages: prunedMiddle, forgottenReads } = pruneToolResults(middleToSummarise);
+      const { messages: prunedMiddle, forgottenReads, forgottenSkills } =
+        pruneToolResults(middleToSummarise);
       // Whatever this pass does to the middle — clip it or summarise it away —
       // the survivors are the same three blocks, so the subtraction set is too.
       const survivors: Message[] = [...headMessages, ...protectedPairs, ...tailMessages];
@@ -340,6 +359,7 @@ export class Compactor {
         if (window > 0 && prospectiveTokens / window < AUTO_COMPACT_THRESHOLD - 0.15) {
           this.deps.agent.replaceHistory(prospective);
           this.forgetPrunedReads(forgottenReads, survivors);
+          this.forgetPrunedSkills(forgottenSkills, survivors);
           const afterTokens = prospectiveTokens;
           const result: CompactResult = {
             beforeTokens,

@@ -461,6 +461,26 @@ export class Agent {
    *  and their checks run for it; a skill the gate merely asked about has
    *  given the model nothing and contributes nothing. */
   private readonly skillsRun = new Set<string>();
+
+  /**
+   * A compaction clipped this skill's `run_skill` body out of the transcript.
+   *
+   * `run_skill` RETURNS the skill text, so that result IS the protocol. Once
+   * `pruneToolResults` cuts it to 400 characters the model no longer has it,
+   * while `skillsLoaded` goes on saying it was followed — the same shape as a
+   * pruned `read_file` body against the read-before-edit invariant, and
+   * handled the same way.
+   *
+   * Only for a skill the model actually RAN. The gate also marks a skill it
+   * REFUSED on, deliberately, so a model that decided the skill does not
+   * apply is not asked twice; reopening that one is the loop that marking
+   * exists to prevent. And `skillsRun` itself is left alone: it is what gives
+   * the session the skill's extra tools and its turn-end checks, and
+   * compacting a transcript is no reason to revoke a capability.
+   */
+  forgetSkill(id: string): void {
+    if (this.skillsRun.has(id)) this.skillsLoaded.delete(id);
+  }
   /** Built tools per skill — the definitions are static, the shell command is
    *  rendered per call, so building them twice is waste. */
   private readonly skillToolCache = new Map<string, Tool[]>();

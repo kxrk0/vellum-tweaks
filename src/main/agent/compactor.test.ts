@@ -47,6 +47,7 @@ function makeAgent(historyRef: HistoryRef): Agent {
     getContextWindow: vi.fn(() => 200_000),
     getProviderId: vi.fn(() => 'anthropic'),
     getModelId: vi.fn(() => 'claude-opus-4-5'),
+    forgetSkill: vi.fn(),
   } as unknown as Agent;
 }
 
@@ -876,5 +877,87 @@ describe('autoCompactRatioFor', () => {
     // Infinity would compact every turn.
     expect(autoCompactRatioFor(0)).toBe(0.75);
     expect(autoCompactRatioFor(Number.NaN)).toBe(0.75);
+  });
+});
+
+describe('the skills a prune pass took away', () => {
+  /**
+   * `run_skill` RETURNS the skill text, so its `tool_result` IS the protocol.
+   * Once the tier-1 pass clips it to 400 characters the model no longer has
+   * it, while `Agent.skillsLoaded` goes on saying it was followed — and the
+   * write gate that reads that Set promises, in its own refusal, "This is
+   * asked once".
+   *
+   * `prune.test.ts` proves the pass names the skill and
+   * `skill-forgotten.test.ts` proves the Agent acts on the name. This is the
+   * wire between them, which mutation found was carrying nothing: removing
+   * the hand-over left every other suite green.
+   */
+  const skillLoad = (id: string, body: string) => [
+    {
+      role: 'assistant' as const,
+      content: [{ type: 'tool_use', id, name: 'run_skill', input: { skill: 'vellum-design' } }],
+    },
+    {
+      role: 'user' as const,
+      content: [{ type: 'tool_result', tool_use_id: id, content: body }],
+    },
+  ];
+
+  /** Past PRUNE_FLOOR_TOKENS (20k) so the pass fires on the absolute gate. */
+  const heavy = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({
+      role: (i % 2 === 0 ? 'user' : 'assistant') as 'user' | 'assistant',
+      content: `filler ${i} ` + 'x'.repeat(4000),
+    }));
+
+  it('tells the agent to stop vouching for a skill it clipped', () => {
+    const historyRef: HistoryRef = {
+      current: [...skillLoad('s1', 'PROTOCOL '.repeat(800)), ...heavy(30)] as never,
+    };
+    const deps = makeDeps(historyRef);
+    const compactor = new Compactor(deps);
+
+    expect(compactor.maybePrunePass()).toBe(true);
+    expect(deps.agent.forgetSkill).toHaveBeenCalledWith('vellum-design');
+  });
+
+  it('says nothing when the skill load is in the preserved tail', () => {
+    // PRESERVE_RECENT_TURNS = 8: a load inside it was never clipped, so the
+    // model still has the protocol in front of it.
+    const historyRef: HistoryRef = {
+      current: [...heavy(30), ...skillLoad('s1', 'PROTOCOL '.repeat(800))] as never,
+    };
+    const deps = makeDeps(historyRef);
+    const compactor = new Compactor(deps);
+
+    compactor.maybePrunePass();
+    expect(deps.agent.forgetSkill).not.toHaveBeenCalled();
+  });
+
+  it('keeps a skill still legible in the tail, even though a copy was clipped', () => {
+    // The same subtraction forgetPrunedReads makes, and for the same
+    // reason: loaded twice, clipped once, the surviving copy is readable.
+    const historyRef: HistoryRef = {
+      current: [
+        ...skillLoad('s1', 'PROTOCOL '.repeat(800)),
+        ...heavy(30),
+        ...skillLoad('s2', 'PROTOCOL '.repeat(800)),
+      ] as never,
+    };
+    const deps = makeDeps(historyRef);
+    const compactor = new Compactor(deps);
+
+    expect(compactor.maybePrunePass()).toBe(true);
+    expect(deps.agent.forgetSkill).not.toHaveBeenCalled();
+  });
+
+  it('says nothing when nothing was clipped', () => {
+    const historyRef: HistoryRef = { current: heavy(30) as never };
+    const deps = makeDeps(historyRef);
+    const compactor = new Compactor(deps);
+
+    compactor.maybePrunePass();
+    expect(deps.agent.forgetSkill).not.toHaveBeenCalled();
   });
 });

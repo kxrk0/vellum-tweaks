@@ -39,6 +39,22 @@ export interface PruneResult {
    * gets the cheap "read it first" refusal instead of a failing match.
    */
   forgottenReads: string[];
+  /**
+   * Skills whose `run_skill` result this pass clipped.
+   *
+   * Exactly the same shape as `forgottenReads`, and for the same reason:
+   * `run_skill` RETURNS the skill text, so its result IS the protocol the
+   * model was told to follow. `Agent.skillsLoaded` is add-only, and the write
+   * gate opens for good once a skill is in it — its refusal says as much,
+   * "This is asked once". The `vellum-design` body is 5,422 characters in
+   * every archived load here, so the first prune cuts it to 400 while the Set
+   * goes on vouching for it, and every later write to a covered path clears a
+   * gate that is checking a fact nobody holds any more.
+   *
+   * The caller hands these back so the next covered write gets the cheap
+   * "load it first" refusal instead of silently skipping the protocol.
+   */
+  forgottenSkills: string[];
 }
 
 /** Map tool_use_id → path for every `read_file` call in the history.
@@ -59,6 +75,27 @@ function readFilePathsById(messages: readonly Message[]): Map<string, string> {
   return byId;
 }
 
+/** Map tool_use_id → skill id for every `run_skill` call in the history. */
+function skillIdsById(messages: readonly Message[]): Map<string, string> {
+  const byId = new Map<string, string>();
+  for (const m of messages) {
+    if (m.role !== 'assistant' || typeof m.content === 'string') continue;
+    for (const b of m.content as ContentBlock[]) {
+      if (b.type !== 'tool_use' || b.name !== 'run_skill') continue;
+      const id = (b.input as Record<string, unknown>)['skill'];
+      if (typeof id === 'string' && id) byId.set(b.id, id);
+    }
+  }
+  return byId;
+}
+
+/** Every skill this slice of history loaded. Subtracted from the forgotten
+ *  set the same way `readFilePaths` is: a skill loaded twice, once in the
+ *  clipped region and once in a kept turn, is still legible. */
+export function skillIds(messages: readonly Message[]): string[] {
+  return [...new Set(skillIdsById(messages).values())];
+}
+
 /** Every path this slice of history read with `read_file`. Used to subtract
  *  the files that are still legible somewhere else before forgetting any. */
 export function readFilePaths(messages: readonly Message[]): string[] {
@@ -74,7 +111,9 @@ export function readFilePaths(messages: readonly Message[]): string[] {
 export function pruneToolResults(messages: readonly Message[], skipTail = 0): PruneResult {
   const cut = skipTail > 0 ? Math.max(0, messages.length - skipTail) : messages.length;
   const readPaths = readFilePathsById(messages);
+  const skills = skillIdsById(messages);
   const forgotten = new Set<string>();
+  const forgottenSkill = new Set<string>();
 
   const out = messages.map((m, idx) => {
     if (idx >= cut) return m;
@@ -83,8 +122,10 @@ export function pruneToolResults(messages: readonly Message[], skipTail = 0): Pr
     const blocks = (m.content as ContentBlock[]).map((b) => {
       if (b.type !== 'tool_result') return b;
       const readPath = readPaths.get(b.tool_use_id);
+      const skillId = skills.get(b.tool_use_id);
       const noteForgotten = (): void => {
         if (readPath) forgotten.add(readPath);
+        if (skillId) forgottenSkill.add(skillId);
       };
       if (typeof b.content === 'string') {
         const pruned = pruneText(b.content);
@@ -116,5 +157,9 @@ export function pruneToolResults(messages: readonly Message[], skipTail = 0): Pr
     return changed ? { ...m, content: blocks } : m;
   });
 
-  return { messages: out, forgottenReads: [...forgotten] };
+  return {
+    messages: out,
+    forgottenReads: [...forgotten],
+    forgottenSkills: [...forgottenSkill],
+  };
 }
