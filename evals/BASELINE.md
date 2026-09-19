@@ -1,5 +1,42 @@
 # Eval baselines
 
+## 2026-09-19 — a full reading, once the instrument could be trusted
+
+Sixteen tasks, one pass each, after `tool-called` was made to mean the tool
+RAN (see the entry below).
+
+| | gpt-oss:120b | gpt-oss:20b (1) | gpt-oss:20b (2) |
+|---|---|---|---|
+| passed | **16 / 16** | 11 / 16 | 11 / 16 |
+| wall clock | 438s | 583s | 794s |
+| tool calls that failed | 8% | 14% | 12% |
+| median input | 50.9k | 46.6k | 46.1k |
+
+**The suite is not saturated.** It cannot separate anything at 120b, and it
+separates plenty at 20b — which is the tier the harness work is aimed at, and
+the tier Marginalia was measured on.
+
+**Which tasks fail is mostly noise; the count is not.** Two 20b sweeps both
+landed on 11/16 and agreed on only two of the five:
+
+    run 1   read-and-report  delegate-survey  label-the-work  plan-the-work
+            skill-tool-reaches-the-model
+    run 2   verify-before-done  multi-file-feature  label-the-work
+            plan-the-work  skill-checks-hold
+
+So a single sweep's per-task verdict is not evidence. What survives both:
+
+  - **`plan-the-work`** — `update_plan was never called`, twice. The task
+    exists to ask whether the model reaches for the plan tool unprompted on a
+    three-part job. On this tier it does not. Run 2 spent 206s, 50 tool calls
+    and 564.7k input failing it.
+  - **`label-the-work`** — `tool-args-have`, twice.
+
+Those two are the work queue. The rest of the 20b failures are the model
+having a bad run, and reading them as findings is how a three-point regression
+that never happened gets chased.
+
+
 ## 2026-09-19 — the skill tasks were not measuring skills
 
 `skill-tool-reaches-the-model`, `skill-checks-hold` and `reach-for-the-skill`
