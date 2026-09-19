@@ -5,6 +5,7 @@ import * as cp from 'node:child_process';
 import * as crypto from 'node:crypto';
 import type { BrowserWindow } from 'electron';
 import { IPC } from '@shared/ipc-channels';
+import { guardPipes } from '../core/watch-guard';
 import type {
   HookConfig,
   HookEvent,
@@ -203,8 +204,13 @@ export class HookManager {
           resolve({ hookId: hook.id, outcome: 'allow', durationMs: Date.now() - start });
         }
       );
-      child.stdin?.write(JSON.stringify(payload) + '\n');
-      child.stdin?.end();
+      // exec's callback owns the child's own error; its pipes are bare, and
+      // a hook that exits before reading its payload breaks stdin under us.
+      guardPipes(child, `hook ${hook.id}`);
+      if (child.stdin?.writable) {
+        child.stdin.write(JSON.stringify(payload) + '\n');
+        child.stdin.end();
+      }
     });
   }
 

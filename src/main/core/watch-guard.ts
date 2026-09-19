@@ -64,6 +64,7 @@ export function childFailure(label: string, err: unknown): string {
 
 export function guardChild<T extends MaybeEmitter>(child: T, label: string): T {
   if (!child || typeof child.on !== 'function') return child;
+  guardPipes(child, label);
   const marked = child as unknown as Record<symbol, boolean>;
   if (marked[GUARDED]) return child;
   marked[GUARDED] = true;
@@ -71,3 +72,55 @@ export function guardChild<T extends MaybeEmitter>(child: T, label: string): T {
   return child;
 }
 
+/**
+ * The third member of the family: a pipe, not the process that owns it.
+ *
+ * This machine's crash log again, `type: "uncaught"`:
+ *
+ *   {"message":"write EPIPE",
+ *    "stack":"Error: write EPIPE
+    at afterWriteDispatched …
+
+ *             at Socket._writeGeneric (node:net:1026:11)"}
+ *
+ * Every stdin write in main guards on `proc?.stdin` first, and existence is
+ * not writability. A child's death is observed ASYNCHRONOUSLY — `exit` arrives
+ * a tick after the process is gone — so between those two moments `proc` is
+ * non-null, `stdin` is an object, and the write lands on a broken pipe. No
+ * synchronous check can close that window, which is why the listener is the
+ * fix and the `writable` check at the call sites is only the narrowing.
+ *
+ * Three writers: both language servers (JSON-RPC frames) and the hook runner,
+ * whose `cp.exec` callback catches the CHILD's error and leaves its pipes
+ * bare — a hook that exits before reading its payload is an ordinary hook.
+ *
+ * A pipe that breaks is not a crash. It is a message that did not arrive at a
+ * process that is no longer there to read it.
+ */
+const PIPES = ['stdin', 'stdout', 'stderr'] as const;
+
+export function pipeFailure(label: string, pipe: string, err: unknown): string {
+  const said = err instanceof Error ? err.message : String(err);
+  return `[spawn] ${label} ${pipe} broke: ${said}. The process is gone and what was being written to it did not arrive.`;
+}
+
+/**
+ * Guard a child's stdio.
+ *
+ * Separate from {@link guardChild} because `cp.exec` already routes the
+ * child's own `error` to its callback — that caller needs the pipes guarded
+ * and nothing else.
+ */
+export function guardPipes<T extends MaybeEmitter>(child: T, label: string): T {
+  if (!child) return child;
+  const bag = child as unknown as Record<string, unknown>;
+  for (const pipe of PIPES) {
+    const stream = bag[pipe] as MaybeEmitter;
+    if (!stream || typeof stream.on !== 'function') continue;
+    const marked = stream as unknown as Record<symbol, boolean>;
+    if (marked[GUARDED]) continue;
+    marked[GUARDED] = true;
+    stream.on('error', (err: unknown) => logger.warn(pipeFailure(label, pipe, err)));
+  }
+  return child;
+}

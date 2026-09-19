@@ -88,6 +88,9 @@ describe('watcherFailure', () => {
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
+const short = (f: string): string => f.split(/[\\\/]/).slice(-2).join('/');
+
+
 /** Every non-test source file under `src/main`, walked once for both gates. */
 const files: string[] = [];
 const walkMain = (dir: string): void => {
@@ -116,7 +119,7 @@ describe('every watcher in main', () => {
       // The construction, and whatever came immediately before it — a guarded
       // one reads `guardWatcher(\n  chokidar.watch(`.
       for (const m of src.matchAll(/([\s\S]{0,40})chokidar\.watch\(/g)) {
-        if (!m[1]!.includes('guardWatcher(')) bare.push(`${f.split(/[\/]/).slice(-2).join('/')}`);
+        if (!m[1]!.includes('guardWatcher(')) bare.push(`${short(f)}`);
       }
     }
     expect(bare, `unguarded watchers: ${bare.join(', ')}`).toEqual([]);
@@ -131,7 +134,8 @@ describe('every watcher in main', () => {
   });
 });
 
-import { guardChild, childFailure } from './watch-guard';
+import { guardChild, childFailure, guardPipes, pipeFailure } from './watch-guard';
+import { guardPipes } from '../core/watch-guard';
 
 /**
  * A child process whose `error` nobody listened for.
@@ -212,9 +216,158 @@ describe('every spawn in main', () => {
         const before = lines.slice(Math.max(0, i - 2), i + 1).join('\n');
         const after = lines.slice(i, i + 40).join('\n');
         if (before.includes('guardChild(') || /\.(?:on|once)\('error'/.test(after)) return;
-        bare.push(`${f.split(/[\/]/).slice(-2).join('/')}:${i + 1}`);
+        bare.push(`${short(f)}:${i + 1}`);
       });
     }
     expect(bare, `spawns with no error listener: ${bare.join(', ')}`).toEqual([]);
+  });
+});
+
+describe('pipeFailure', () => {
+  it('names the pipe as well as the process — five writes look alike in a stack', () => {
+    const msg = pipeFailure('tsserver', 'stdin', new Error('write EPIPE'));
+    expect(msg).toContain('tsserver');
+    expect(msg).toContain('stdin');
+    expect(msg).toContain('EPIPE');
+  });
+
+  it('says what it cost: a message that did not arrive', () => {
+    expect(pipeFailure('x', 'stdin', new Error('write EPIPE'))).toMatch(/did not arrive|gone/i);
+  });
+});
+
+describe('guardPipes on its own', () => {
+  it('guards the pipes without touching the child, for a caller that owns that half', () => {
+    const c = new EventEmitter() as EventEmitter & { stdin: EventEmitter };
+    c.stdin = new EventEmitter();
+    guardPipes(c, 'hook build');
+    expect(() => c.stdin.emit('error', new Error('write EPIPE'))).not.toThrow();
+    // The child's own error is still the caller's problem — cp.exec routes it
+    // to its callback, and claiming it here would report it twice.
+    expect(c.listenerCount('error')).toBe(0);
+  });
+
+  it('is fine with a child that has no pipes', () => {
+    expect(() => guardPipes(new EventEmitter(), 'x')).not.toThrow();
+    expect(() => guardPipes(undefined, 'x')).not.toThrow();
+  });
+});
+
+describe('every stdin write in main', () => {
+  /**
+   * A write guarded on existence alone is the defect. `proc?.stdin` is an
+   * object for as long as the ChildProcess is, and `exit` arrives a tick after
+   * the process dies — so the check passes and the write lands on a broken
+   * pipe. Both halves are required: `writable` to skip the pointless write,
+   * and a guarded pipe for the tick where even that is still true.
+   */
+  it('checks the pipe is writable, not merely present', () => {
+    const bare: string[] = [];
+    for (const f of files) {
+      const src = readFileSync(f, 'utf-8').replace(/\r\n/g, '\n');
+      const lines = src.split('\n');
+      lines.forEach((line, i) => {
+        if (!/\bstdin[?.]*\.(?:write|end)\(/.test(line)) return;
+        // Look back to the check, and accept it only if nothing awaited in
+        // between: a `writable` that was true before a suspension says
+        // nothing about the pipe after it.
+        const back = lines.slice(Math.max(0, i - 40), i);
+        const at = back.findLastIndex((l) => /stdin\??\.writable/.test(l));
+        if (at >= 0 && !/\b(?:await|yield)\b/.test(back.slice(at + 1).join('\n'))) return;
+        bare.push(`${short(f)}:${i + 1}`);
+      });
+    }
+    expect(bare, `stdin writes not gated on writable: ${bare.join(', ')}`).toEqual([]);
+  });
+
+  /**
+   * Stated as a property of the SPAWN rather than of the write, because that
+   * is where it is decidable: the stdio mode is right there in the options,
+   * and a pipe nobody listens to is a crash waiting for the process to die
+   * first. Five piped spawns in main today, all five guarded.
+   *
+   * Per call site on purpose. Written per file, one guarded spawn excused
+   * every bare one beside it — which is exactly what happened: taking the
+   * shell shim's guard away left this green, because the run shim's guard
+   * was four hundred lines lower in the same file.
+   */
+  it('gives every piped spawn in main a listener on those pipes', () => {
+    const bare: string[] = [];
+    for (const f of files) {
+      const lines = readFileSync(f, 'utf-8').replace(/\r\n/g, '\n').split('\n');
+      lines.forEach((line, i) => {
+        if (!/(?:^|[^.\w])(?:cp\.)?spawn\(/.test(line) || /spawnSync/.test(line)) return;
+        if (!/\'pipe\'/.test(lines.slice(i, i + 15).join('\n'))) return;
+        const scope = lines.slice(Math.max(0, i - 2), i + 30).join('\n');
+        if (/guard(?:Child|Pipes)\(/.test(scope)) return;
+        bare.push(`${short(f)}:${i + 1}`);
+      });
+    }
+    expect(bare, `piped spawns with unguarded pipes: ${bare.join(
+)}`).toEqual([]);
+  });
+});
+
+describe('a guarded child’s pipes', () => {
+  /**
+   * `write EPIPE`, `type: "uncaught"`, `at Socket._writeGeneric` — the third
+   * member of the family in this machine's crash log, after the watchers and
+   * the spawns.
+   *
+   * Every stdin write in main checks `proc?.stdin` first, and existence is not
+   * writability: after a child exits its `stdin` is still an object, and
+   * writing to it emits `error` on the stream. Five such writes across the two
+   * language servers and the hook runner, none of them listening.
+   *
+   * Guarded where the knowledge lives. A caller that knows it is holding a
+   * child process knows its pipes can break; a caller at the fifth write site
+   * only knows it has a string to send.
+   */
+  const childWithPipes = () => {
+    const c = new EventEmitter() as EventEmitter & {
+      stdin: EventEmitter;
+      stdout: EventEmitter;
+      stderr: EventEmitter;
+    };
+    c.stdin = new EventEmitter();
+    c.stdout = new EventEmitter();
+    c.stderr = new EventEmitter();
+    return c;
+  };
+
+  it('does not let a write to a dead stdin throw', () => {
+    const c = childWithPipes();
+    guardChild(c, 'pyright');
+    expect(() => c.stdin.emit('error', new Error('write EPIPE'))).not.toThrow();
+  });
+
+  it('names the process and the pipe', () => {
+    const c = childWithPipes();
+    guardChild(c, 'tsserver');
+    c.stdin.emit('error', new Error('write EPIPE'));
+    const said = String((logger.warn as ReturnType<typeof vi.fn>).mock.calls[0]![0]);
+    expect(said).toContain('tsserver');
+    expect(said).toContain('stdin');
+  });
+
+  it('guards the read pipes too — a closed stdout does the same thing', () => {
+    const c = childWithPipes();
+    guardChild(c, 'gopls');
+    expect(() => c.stdout.emit('error', new Error('read ECONNRESET'))).not.toThrow();
+    expect(() => c.stderr.emit('error', new Error('read ECONNRESET'))).not.toThrow();
+  });
+
+  it('is fine with a child that has no pipes at all', () => {
+    const c = new EventEmitter();
+    expect(() => guardChild(c, 'x')).not.toThrow();
+    expect(() => c.emit('error', new Error('boom'))).not.toThrow();
+  });
+
+  it('still adds one handler per pipe however many times it is called', () => {
+    const c = childWithPipes();
+    guardChild(c, 'x');
+    guardChild(c, 'x');
+    c.stdin.emit('error', new Error('write EPIPE'));
+    expect(logger.warn).toHaveBeenCalledOnce();
   });
 });

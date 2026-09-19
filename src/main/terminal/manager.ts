@@ -24,6 +24,7 @@ import { logger } from '../core/logger';
 import { portableGitBashPath } from '../setup/portable-git';
 import { parseDevServerUrls } from './dev-server-parse';
 import { DevServerRegistry } from './dev-server-registry';
+import { guardPipes } from '../core/watch-guard';
 
 /* ------------------------------------------------------------------ */
 /* PTY import with fallback                                             */
@@ -950,6 +951,9 @@ export class TerminalManager {
     });
 
     session.shimProc = proc;
+    // Its `error` is listened for below; its PIPES are not, and
+    // `write(id, data)` puts every keystroke into that stdin.
+    guardPipes(proc, `shell ${session.id}`);
 
     const onData = (data: Buffer): void => {
       const str = withCarriageReturns(data.toString('utf8'));
@@ -1043,7 +1047,9 @@ export class TerminalManager {
     if (!session) return;
     if (session.pty) {
       session.pty.write(data);
-    } else if (session.shimProc?.stdin) {
+    } else if (session.shimProc?.stdin?.writable) {
+      // A shell that has exited still has a stdin object; writing to it is
+      // `write EPIPE`, and this path carries every keystroke.
       session.shimProc.stdin.write(data);
     }
   }
@@ -1328,6 +1334,7 @@ export class TerminalManager {
         });
 
         session.shimProc = proc;
+        guardPipes(proc, `run ${id}`);
 
         const onData = (data: Buffer): void => {
           const str = withCarriageReturns(data.toString('utf8'));

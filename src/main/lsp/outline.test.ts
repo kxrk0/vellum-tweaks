@@ -128,11 +128,14 @@ describe('LspHost.outline — generic LSP path', () => {
  * `outline`, so a stuck server could take a tool call down with it.
  */
 describe('LspClient request deadline', () => {
-  /** A client with a stdin that accepts writes and a server that never answers. */
+  /** A client with a stdin that accepts writes and a server that never answers.
+   *  `writable` because that is what the code checks and what a real
+   *  `ChildProcess.stdin` reports: a pipe object alone proves nothing, the
+   *  process behind it may already be gone (see core/watch-guard). */
   function mkSilentClient(): LspClient {
     const client = new LspClient('nonexistent-server', [], '/repo');
     (client as unknown as { proc: unknown; initialized: boolean }).proc = {
-      stdin: { write: () => true },
+      stdin: { write: () => true, writable: true },
     };
     (client as unknown as { initialized: boolean }).initialized = true;
     return client;

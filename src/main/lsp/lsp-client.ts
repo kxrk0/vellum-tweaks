@@ -366,7 +366,7 @@ export class LspClient {
     timeoutMs = REQUEST_TIMEOUT_MS
   ): Promise<T> {
     return new Promise<T>((resolve, reject) => {
-      if (!this.proc?.stdin) {
+      if (!this.proc?.stdin?.writable) {
         reject(new Error('LSP server not running'));
         return;
       }
@@ -393,7 +393,7 @@ export class LspClient {
   }
 
   private _notify(method: string, params: unknown): void {
-    if (!this.proc?.stdin) return;
+    if (!this.proc?.stdin?.writable) return;
     const msg: JsonRpcNotification = { jsonrpc: '2.0', method, params };
     const body = JSON.stringify(msg);
     const frame = `Content-Length: ${Buffer.byteLength(body, 'utf8')}\r\n\r\n${body}`;

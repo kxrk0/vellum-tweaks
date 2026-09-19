@@ -257,7 +257,7 @@ export class TsServerHost {
 
   private send<T>(command: string, args: object): Promise<T> {
     return new Promise<T>((resolve, reject) => {
-      if (!this.proc?.stdin) {
+      if (!this.proc?.stdin?.writable) {
         reject(new Error('tsserver not running'));
         return;
       }
@@ -290,7 +290,7 @@ export class TsServerHost {
    * the buffer state these established.
    */
   notifyOpen(filePath: string, fileContent?: string): void {
-    if (!this.proc?.stdin) return;
+    if (!this.proc?.stdin?.writable) return;
     const args: { file: string; fileContent?: string; scriptKindName?: string } = { file: filePath };
     if (fileContent !== undefined) args.fileContent = fileContent;
     if (filePath.endsWith('.tsx') || filePath.endsWith('.jsx')) args.scriptKindName = 'TSX';
@@ -299,7 +299,7 @@ export class TsServerHost {
   }
 
   notifyClose(filePath: string): void {
-    if (!this.proc?.stdin) return;
+    if (!this.proc?.stdin?.writable) return;
     const seq = ++this.seq;
     this.proc.stdin.write(JSON.stringify({ seq, type: 'request', command: 'close', arguments: { file: filePath } }) + '\n');
   }
