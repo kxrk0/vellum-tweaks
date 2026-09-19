@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer, webFrame } from 'electron';
 import { IPC } from '@shared/ipc-channels';
+import { withBootRetry } from './invoke-retry';
 import type {
   AccountPhase,
   AccountSnapshot,
@@ -114,6 +115,33 @@ import type {
   OpenVsxResult,
   PreparedTheme,
 } from '@shared/types';
+
+/**
+ * One wrapper for all 281 invokes in this file.
+ *
+ * `main/index.ts` opens the window and then registers for another six hundred
+ * lines: 47 of the 57 `register*Handlers` groups run AFTER `createWindow()`.
+ * The renderer mounts and starts asking while that is still happening, so a
+ * call can land before its handler exists and fail permanently —
+ * `No handler registered for 'projects:list'`, once in this machine's crash
+ * log, as an unhandled rejection.
+ *
+ * Patched on the object rather than threaded through every call site: 281
+ * edits to add a wait is churn, and a wrapper someone forgets to use at the
+ * 282nd is the same bug again.
+ */
+try {
+  const _rawInvoke = ipcRenderer.invoke.bind(ipcRenderer);
+  const _retryingInvoke = withBootRetry(
+    _rawInvoke as (c: string, ...a: unknown[]) => Promise<unknown>
+  );
+  (ipcRenderer as unknown as { invoke: typeof _retryingInvoke }).invoke = _retryingInvoke;
+} catch {
+  // A future Electron could make this non-writable, and a preload that throws
+  // takes the whole window with it. The retry is an improvement on a rare
+  // boot race; it is not worth the app.
+}
+
 
 /**
  * Preload bridge — exposes a typed `window.api` object to the renderer

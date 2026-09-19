@@ -583,6 +583,28 @@ Decision flows through `PermissionEngine.decide(tool, input)` → result drives 
 ### TS config
 `strict: true` + `noUncheckedIndexedAccess: true` but **not** `noUnusedLocals`/`noUnusedParameters` — unused-import cleanup is an ESLint warning, not a TS error.
 
+### The boot race, and why an early invoke waits
+
+`main/index.ts` calls `createWindow()` and then goes on registering for another
+six hundred lines with awaits in between: **47 of the 57 `register*Handlers`
+groups run AFTER the window opens.** That is deliberate — first paint comes
+before the last plugin loads — but it means the renderer mounts and starts
+asking while main is still wiring, and a call that lands early used to fail
+permanently: `No handler registered for 'projects:list'`, recorded once in this
+machine's crash log as an unhandled rejection. The handler exists; it was 632
+lines late.
+
+`preload/invoke-retry.ts` patches `ipcRenderer.invoke` ONCE, so all 281 invoke
+call sites are covered — 281 edits to add a wait is churn, and a wrapper
+someone forgets at the 282nd is the same bug again. A rejection matching
+`No handler registered for` retries every `RETRY_STEP_MS` (50 ms) while the
+renderer is younger than `BOOT_GRACE_MS` (10 s); everything else rethrows
+immediately, and after the grace window so does this, because a channel with
+no handler AT ALL is a real defect — `KNOWN_DOORLESS` exists for them — and it
+must keep failing fast. The patch is wrapped in try/catch: a future Electron
+could make the property non-writable, and a preload that throws takes the
+window with it.
+
 ### Renderer ↔ preload type drift gotcha
 `preload/index.ts` exports `type VellumCodeApi = typeof api`, but **the renderer doesn't use it**. Instead, the renderer types `window.api` against a **hand-written** `interface VellumCodeApi` in `renderer/src/lib/host.ts` (with `declare global { interface Window { api: VellumCodeApi } }`). The two can drift silently — if you add a new method to the preload bridge and forget to mirror it in `host.ts`, type-check passes but the call breaks at runtime. **Always update both.**
 
