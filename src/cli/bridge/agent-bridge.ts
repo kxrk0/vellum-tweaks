@@ -469,6 +469,7 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
   // `~/.vellum/cli/hooks.json` via the shared loader.
   type HookManagerLike = {
     load(): Promise<void>;
+    setWorkspace(root: string | null): void;
     list(): Array<{ event: string; pattern?: string; command: string }>;
   };
   let hookManager: HookManagerLike | null = null;
@@ -476,6 +477,11 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     const hookMod = await import(urlForSrc('hooks/manager.ts'));
     const HookManagerClass = hookMod.HookManager as new (mainWindow: unknown) => HookManagerLike;
     hookManager = new HookManagerClass(stubWindow);
+    // A hook's command defaults to `workspaceRoot ?? process.cwd()`, and
+    // nothing here ever set the root — so a hook ran in the directory the
+    // CLI was LAUNCHED from, not the one the agent is editing. `main/index.ts`
+    // binds it at boot and again on every workspace change.
+    hookManager.setWorkspace(workspace.getRoot());
     await hookManager.load();
   } catch {
     hookManager = null;

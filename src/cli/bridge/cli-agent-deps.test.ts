@@ -370,6 +370,66 @@ describe('every Agent the CLI builds', () => {
    * wrong trade, so the REPL has it and `task.ts` is named here rather than
    * left looking like an oversight.
    */
+  /**
+   * The user's own veto, on both paths.
+   *
+   * `agent.ts` awaits `this.deps.hooks?.fire('PreToolUse', ...)` and returns
+   * the tool call blocked when a hook says so — so an absent manager is not
+   * "no hooks configured", it is a configured hook that never fires. That is
+   * the spend-limit shape again, and again the attended path had it while the
+   * scripted one did not: `vellum chat` builds a HookManager, `vellum task`
+   * did not, and a `PreToolUse` rule a user wrote to keep the agent away from
+   * something was enforced only while they were watching.
+   *
+   * Nothing argues against it here the way 804ms argued against the git
+   * probe: the constructor is a path join and `load()` is one small JSON read
+   * that fails soft to an empty list.
+   */
+  it('is given the hook manager, or a configured veto never fires', () => {
+    const bare = missing(/new Agent\(/g, 'hooks');
+    expect(bare, `CLI agents that ignore the user's hooks: ${bare.join(', ')}`).toEqual([]);
+  });
+
+  /**
+   * And bound to the workspace, because that is where a hook's command runs.
+   *
+   * `HookManager` defaults a hook's cwd to `this.workspaceRoot ?? process.cwd()`.
+   * `main/index.ts` calls `setWorkspace` at boot and again on every workspace
+   * change; neither CLI path called it at all, so `vellum task --workspace X`
+   * ran the user's `npm run lint` hook in the directory the command was
+   * LAUNCHED from rather than the one the agent was editing.
+   */
+  it('binds every CLI hook manager to the workspace', () => {
+    // Matched on the IDENTIFIER the manager was assigned to, not on a
+    // variable name: `task.ts` calls it `hooks` and the REPL calls it
+    // `hookManager`, and a bare `.setWorkspace(` would be satisfied by the
+    // rules loader sitting three lines away.
+    const bindsIts = (src: string): boolean => {
+      // The ASSIGNMENT, not the declaration: both hosts declare the variable
+      // as null on an earlier line and assign inside a try, so a
+      // `(?:const|let)` anchor matched neither and the helper returned true
+      // for every file. Mutation caught that by deleting a binding and
+      // staying green.
+      const built = /(\w+)\s*=\s*new\s+(?:HookManagerClass|hookMod\.HookManager)\(/.exec(src);
+      if (!built) return false;
+      // Plain substring, not a built regex: the first version interpolated
+      // the name into a template literal and the escapes collapsed into
+      // `/hookManager??.setWorkspace(/`, which throws. There is nothing here
+      // a regex buys.
+      const id = built[1]!;
+      return src.includes(`${id}.setWorkspace(`) || src.includes(`${id}?.setWorkspace(`);
+    };
+    const built = files.filter((f) =>
+      /new HookManagerClass\(|new hookMod\.HookManager\(/.test(readFileSync(f, 'utf8'))
+    );
+    expect(built.length).toBeGreaterThan(0);
+    const unbound = built.filter((f) => !bindsIts(readFileSync(f, 'utf8')));
+    expect(
+      unbound.map((f) => f.split(/[\\/]/).slice(-2).join('/')),
+      'CLI hook managers whose commands run in the launch directory'
+    ).toEqual([]);
+  });
+
   it('gives the REPL the git connection, and the one-shot path none', () => {
     const bare = missing(/new Agent\(/g, 'gitConnection');
     expect(bare).toEqual(['sub-commands/task.ts']);

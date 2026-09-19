@@ -192,6 +192,26 @@ export async function runTask(opts: TaskOptions): Promise<void> {
   const rules = new rulesMod.RulesLoader(stubWindow);
   rules.setWorkspace(workspace.getRoot());
 
+  // The user's own veto.
+  //
+  // `agent.ts` awaits `this.deps.hooks?.fire('PreToolUse', …)` and returns the
+  // call blocked when a hook says so, so an absent manager is not "no hooks
+  // configured" — it is a configured hook that never fires. `vellum chat` has
+  // built one all along; this path, the unattended one, had none. Nothing
+  // argues against it the way a git probe's 804ms did: the constructor is a
+  // path join and `load()` is one small JSON read that fails soft to [].
+  //
+  // Bound to the workspace, because that is the cwd a hook's command inherits.
+  let hooks: { load: () => Promise<void>; setWorkspace: (r: string | null) => void } | null = null;
+  try {
+    const hookMod = await import(srcUrl('hooks/manager.ts'));
+    hooks = new hookMod.HookManager(stubWindow);
+    hooks?.setWorkspace(workspace.getRoot());
+    await hooks?.load();
+  } catch {
+    hooks = null;
+  }
+
   // The brake, and the thing it reads.
   //
   // `agent.ts` guards the check with `if (this.deps.spendManager)`, so an
@@ -247,6 +267,7 @@ export async function runTask(opts: TaskOptions): Promise<void> {
     // prompt afterwards and nothing for `take_screenshot`'s loopback refusal
     // to name as the way back to it.
     devServers: () => terminal.getDevServers(),
+    ...(hooks ? { hooks } : {}),
     ...(auditLog ? { auditLog } : {}),
     ...(spendManager ? { spendManager } : {}),
   };
