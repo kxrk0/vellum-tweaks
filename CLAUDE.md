@@ -142,8 +142,11 @@ from training rather than from seventeen tool descriptions it must read first.
 **Adding one back is a decision, not a side effect:** `registry.test.ts` fails
 above 20 tools and on any `git_*` / `gh_*` / `npm_*` / `format_*` name.
 
-Measured cost of the seventeen: **13.2 KB of definitions ≈ 3,376 tokens on
-every request**, the single largest block of the per-turn floor. `size.test.ts` prints
+Measured cost of the seventeen: **13.4 KB of definitions ≈ 3,422 tokens on
+every request**, the single largest block of the per-turn floor. (It read 13.2
+KB / 3,376 until `replace_in_file` gained its `edits` array on 2026-09-19 — 46
+tokens a request against a failure class that cost a whole round trip every
+time it fired.) `size.test.ts` prints
 it on every run and fails past 20 KB, so a description that runs away shows up in
 the diff rather than only in the bill. Duplication is the thing to hunt —
 `new_task`, `execute_command` and `run_skill` each carried the same facts twice
@@ -206,7 +209,16 @@ tokens to deduplication alone.
 - `tools/subagent-tools.ts` — `new_task`. Dispatches `explore` (read-only survey) or `general-purpose`. Every prompt family tells the model to delegate repo-wide questions here so the file dumps land in a child's context, not the parent's.
 - `tools/skill-tool.ts` — `run_skill`. RETURNS the resolved skill text; it does not execute it. `SkillExecutor`'s inline path starts a fresh turn, and calling that from inside a tool would re-enter the loop already running.
 - `tools/web-tools.ts` — `web_search`, `web_fetch_markdown` (Readability). **A refusal is not an empty web (2026-09-10).** DuckDuckGo serves its bot challenge ("Select all squares containing a duck", code `error-lite+…`) with **HTTP 202** — and `res.ok` is true for 202, so the block sailed past the status check, parsed to zero hits and reached the model as "No results found". The agent, told the web was empty, gave up and guessed a URL. Measured: 6 identical requests, 1 answered and 5 were challenge pages; `lite.duckduckgo.com` serves the same wall. Now each engine throws `SearchRefusedError` on a challenge status, a challenge body, or a page with no results section at all, and the engines run as a chain — Tavily (if a key is ever set) → DuckDuckGo → **Brave**, which is keyless, wants a browser UA, answered 5/5 when DDG refused all 5, and parses off the semantic classes (`div.snippet[data-type="web"]`, `.title`, `.content`) rather than the per-deploy `svelte-*` hashes. When every engine refuses the tool returns `isError` with the per-engine reasons and names `web_fetch_markdown` as the way round it; "No results found" is now only reachable from a page that was actually read. `web-tools.test.ts` holds the regression, with the markup both engines really served.
-- `tools/browser-tools.ts` — `take_screenshot`, `browser_navigate`, `browser_screenshot`. The design loop's eyes; kept when the rest of the browser surface went.
+- `tools/browser-tools.ts` — `take_screenshot` and **`browser`**, which is ONE
+  tool with an `action` enum (`navigate`, `click`, `type`, `press`, `scroll`,
+  `read`, `screenshot`, `eval`, `wait_for`, `back`, `forward`, `reload`,
+  `state`) driving the Browser tab the user can see. This line used to name
+  `browser_navigate` and `browser_screenshot` as separate tools; they have not
+  existed since the surface was consolidated, and `browser` is the most-used
+  tool in real work here — 102 of 448 calls across seven conversations, of
+  which 64 were `eval`: the model reading state back out of the page
+  (`JSON.stringify({url, h1, price, cartBadge, errors})`) to check its own
+  work. The design loop's eyes and its assertions both.
 - `tools/interaction.ts` — `ask_followup_question`, `attempt_completion` (terminal — they stop the loop).
 - `tools/plugin-tool-builder.ts` — wraps plugin `contributes.tools` into native Tool objects (shell template + worker_threads JS).
 - `tools/mcp-bridge.ts` — `mcpToolsAsVellumTools(mcpManager)` — adapts MCP tools on demand. **The one place the list can still grow long**, and that is the user's own config to trim. Names are `mcp__<server>__<tool>` (`mcpToolName`), and `resolveMcpTool` maps a name back through the LIVE tool list rather than splitting the string — the name may have been sanitized or cut, and a server whose own name contains the separator cannot be split apart at all. `isMcpToolName` / `mcpToolLabel` also read the retired `mcp.server.tool` shape so archived transcripts still render.
@@ -372,7 +384,7 @@ answered in the prompt. The gain is larger on weaker models, which is the point
 - `components/hub/AgentCursor.tsx` + `stores/agent-cursor.ts` — the agent's pointer on the Browser tab. `RailBrowserListener` measures the target's rect in the GUEST viewport before a click or a type, shows a soft halo that glides there, waits `CURSOR_TRAVEL_MS`, then acts; a ring lands on a click, the halo breathes while text goes in, and it leaves after `CURSOR_LINGER_MS`. Drawn over the panel, never injected into the page, and scaled by (panel box ÷ guest viewport) so a zoomed page still lands right. Navigate and scroll clear it — a point on the old page means nothing on the new one.
 - `core/agent-view-guard.ts` also refuses to RENDER source: `.js`/`.css`/`.md`/`.json` inside the workspace answer with "use read_file". Chromium renders `script.js` as a wall of plain text, and a model reaching for the browser to read it spent a navigation and a screenshot on bytes `read_file` returns directly (user screenshot 2026-09-14). `.html`/`.svg`/`.pdf`/images and extension-less paths still open.
 - `ToolResult.images` (tools/types.ts) — image channel into the model: agent.ts packs them into the `tool_result` as canonical image blocks (`toResultBlock` helper). openai-compatible drops them (text-only tool messages).
-- `take_screenshot` (one-shot URL capture) + `browser_screenshot` (current interactive session state) both return `images` (≤1200px JPEG-80) + an `image` ToolDisplay (thumbnail on the tool card). Full-res PNG saved to `userData/screenshots/`.
+- `take_screenshot` (one-shot URL capture) + `browser` with `action: 'screenshot'` (current interactive session state) both return `images` (≤1200px JPEG-80) + an `image` ToolDisplay (thumbnail on the tool card). Full-res PNG saved to `userData/screenshots/`.
 - Loopback capture: `assertPublicHttpUrl` rejects localhost UNLESS the host is in `.vellum/env.yaml allowedHosts` (user-committed → may open the gate).
 - Screenshot GC (`agent.gcHistoryImages`) — only the newest image-bearing tool_result keeps its images; older ones collapse to a text stub each turn.
 - `.vellum/taste.md` — user design standards, injected as "Design taste profile" (8 KB cap, read per turn in agent.ts).

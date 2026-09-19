@@ -243,6 +243,37 @@ describe('CLAUDE.md agrees with the code about itself', () => {
     }
   });
 
+  /**
+   * Every tool the model can call is described in the guide.
+   *
+   * The guide named `browser_navigate` and `browser_screenshot` as separate
+   * tools; the surface was consolidated into ONE `browser` with an `action`
+   * enum, and `browser` is the most-used tool in real work here — 102 of 448
+   * calls across seven conversations. A reader following the guide would have
+   * looked for two tools that do not exist and missed the one that does.
+   *
+   * Only this direction is checked. The guide deliberately names RETIRED tools
+   * — the removed git/npm wrappers, the names archived transcripts replay
+   * through — so a name it mentions is not required to exist.
+   */
+  it('describes every tool the registry actually has', () => {
+    const names = [
+      ...read('src/main/tools/registry.ts').matchAll(/^\s{2}([a-zA-Z]+Tool),?$/gm)
+    ].map((m) => m[1]!);
+    expect(names.length).toBeGreaterThan(10);
+    const files = fs
+      .readdirSync(path.join(ROOT, 'src/main/tools'))
+      .filter((f) => f.endsWith('.ts') && !f.includes('.test.'));
+    const declared = new Set<string>();
+    for (const f of files) {
+      for (const m of read(`src/main/tools/${f}`).matchAll(/name: '([a-z_]+)'/g)) {
+        declared.add(m[1]!);
+      }
+    }
+    const missing = [...declared].filter((n) => !DOC.includes(`\`${n}\``));
+    expect(missing, 'tools the guide never names').toEqual([]);
+  });
+
   it('has a section for the project brain, which is 24 modules', () => {
     // It was absent entirely, which is how a subsystem this size goes
     // unnoticed by the next reader.
