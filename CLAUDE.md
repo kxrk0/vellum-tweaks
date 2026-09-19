@@ -27,7 +27,7 @@ sub-commands. See the **CLI** section at the bottom.
 |---|---|
 | `npm run dev` | electron-vite dev — renderer on `:5173`, devtools detached |
 | `npm run typecheck` | `tsc --noEmit` × 2 (`tsconfig.node.json` then `tsconfig.web.json`) — the type half of correctness, not the whole of it |
-| `npm run check:bundle` / `:i18n` / `:changelog` / `:contract` / `:deps` | The five gates CI runs beside the tests: renderer bundle budget, i18n key parity across the 11 locales, changelog freshness, the preload↔host.ts contract, and dependency hygiene. A green typecheck with a red `check:contract` still breaks at runtime |
+| `npm run check:bundle` / `:i18n` / `:contract` / `:deps` | The four gates CI runs beside the tests: renderer bundle budget, i18n key parity across the 11 locales, the preload↔host.ts contract, and dependency hygiene. A green typecheck with a red `check:contract` still breaks at runtime — it is the only thing that compares the preload bridge against the renderer's hand-written mirror. (There was a fifth, `check:changelog`, guarding a `changelog.body` dictionary key; the key went with the post-update changelog on 2026-09-18 and the gate crashed every CI run from then until 2026-09-19.) |
 | `npm run lint` / `lint:fix` | ESLint on `.ts,.tsx` (working `.eslintrc.cjs`) |
 | `npm test` | Vitest node env — picks up `src/main/**` + `src/shared/**` tests. Goes through `scripts/run-tests.mjs` (hard wall clock + survivor sweep, see below) |
 | `npm run test:web` | Vitest jsdom — `src/renderer/**` tests (the node config doesn't have `localStorage`) |

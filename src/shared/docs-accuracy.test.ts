@@ -203,15 +203,43 @@ describe('CLAUDE.md agrees with the code about itself', () => {
     expect(line).not.toMatch(/fills \(≥75% by default\)/);
   });
 
-  it('names the five check scripts CI gates on', () => {
+  it('names every check script CI gates on', () => {
+    // The old version of this assertion was `check:bundle|:${suffix}`, an
+    // alternation that passed for any suffix as long as the doc said
+    // `check:bundle` somewhere — green without guarding anything.
     const scripts = JSON.parse(read('package.json')).scripts as Record<string, string>;
     const checks = Object.keys(scripts).filter((k) => k.startsWith('check:'));
     expect(checks.length).toBeGreaterThan(0);
     for (const c of checks) {
       const suffix = c.slice('check:'.length);
-      expect(DOC, `the commands table never mentions ${c}`).toMatch(
-        new RegExp(`check:bundle|:${suffix}`)
-      );
+      const named = DOC.includes(c) || DOC.includes(`\`:${suffix}\``);
+      expect(named, `the commands table never mentions ${c}`).toBe(true);
+    }
+  });
+
+  it('gates on nothing that package.json does not define', () => {
+    // `check:changelog` guarded a `changelog.body` dictionary key. The key went
+    // with the post-update changelog on 2026-09-18 and the gate crashed every
+    // CI run from then until it was removed — a red build nobody was reading.
+    const scripts = JSON.parse(read('package.json')).scripts as Record<string, string>;
+    const ci = read('.github/workflows/ci.yml');
+    const invoked = [...ci.matchAll(/npm run ([\w:-]+)/g)].map((m) => m[1]!);
+    expect(invoked.length).toBeGreaterThan(3);
+    for (const name of new Set(invoked)) {
+      expect(scripts[name], `ci.yml runs \`npm run ${name}\`, which package.json does not define`).toBeTruthy();
+    }
+  });
+
+  it('points every script at a file that is there', () => {
+    const scripts = JSON.parse(read('package.json')).scripts as Record<string, string>;
+    for (const [name, body] of Object.entries(scripts)) {
+      for (const m of body.matchAll(/(scripts\/[\w.-]+\.(?:mjs|js|cjs))/g)) {
+        const rel = m[1]!;
+        expect(
+          fs.existsSync(path.join(ROOT, rel)),
+          `\`${name}\` runs ${rel}, which does not exist`
+        ).toBe(true);
+      }
     }
   });
 

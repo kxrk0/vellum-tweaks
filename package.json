@@ -32,7 +32,6 @@
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "check:bundle": "node scripts/check-bundle-size.mjs",
     "check:i18n": "node scripts/check-i18n-coverage.mjs",
-    "check:changelog": "node scripts/check-changelog-i18n.mjs",
     "check:contract": "tsc --noEmit -p tsconfig.contract.json",
     "changelog": "node scripts/generate-changelog.mjs",
     "postinstall": "node scripts/rebuild-native.mjs",
@@ -43,8 +42,7 @@
     "test:coverage": "node scripts/run-tests.mjs --coverage",
     "check:deps": "node scripts/check-main-deps.mjs",
     "test:guardrail": "node scripts/verify-guardrail.mjs",
-    "eval": "node scripts/run-evals.mjs",
-    "sync:changelog": "node scripts/sync-changelog-i18n.mjs"
+    "eval": "node scripts/run-evals.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.110.0",

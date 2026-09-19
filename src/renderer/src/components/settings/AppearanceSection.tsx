@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useT } from '@/i18n';
 import { SettingsSection } from './SettingsSection';
 import { SettingsRow } from './SettingsRow';
 import { SettingsPanel } from './SettingsPanel';
@@ -46,6 +47,7 @@ const DENSITY_OPTIONS = [
 ];
 
 export function AppearanceSection() {
+  const tt = useT();
   const [theme, setThemeState] = useState(() => loadStr(APPEARANCE_KEYS.theme, APPEARANCE_DEFAULTS.theme));
   const [fontFamily, setFontFamily] = useState(() => loadStr(APPEARANCE_KEYS.fontFamily, APPEARANCE_DEFAULTS.fontFamily));
   const [fontSize, setFontSize] = useState(() => loadStr(APPEARANCE_KEYS.fontSize, APPEARANCE_DEFAULTS.fontSize));
@@ -102,17 +104,17 @@ export function AppearanceSection() {
 
   return (
     <SettingsSection
-      title="Appearance"
-      description="Visual style controls. Changes apply instantly. Install theme extensions to add editor color schemes."
+      title={tt('settings.section.appearance')}
+      description={tt('settings.appearance.description')}
       onRestoreDefaults={restoreDefaults}
     >
       <SettingsPanel
-        title="Colour"
-        note="Dark and High Contrast are charcoal; Light is a warm-paper scheme. A theme from an extension recolours the code editor only."
+        title={tt('settings.appearance.colour')}
+        note={tt('settings.appearance.colourNote')}
       >
         <SettingsRow
           variant="select"
-          label="Theme"
+          label={tt('settings.appearance.theme')}
           value={theme}
           onChange={handleTheme}
           options={allThemeOptions}
@@ -120,27 +122,27 @@ export function AppearanceSection() {
       </SettingsPanel>
 
       <SettingsPanel
-        title="Type and density"
-        note="Everything outside the code editor. Font size scales the whole interface; 13px is the default."
+        title={tt('settings.appearance.type')}
+        note={tt('settings.appearance.typeNote')}
       >
         <SettingsRow
           variant="select"
-          label="Font Family"
+          label={tt('settings.appearance.fontFamily')}
           value={fontFamily}
           onChange={handleFontFamily}
           options={FONT_FAMILY_OPTIONS}
         />
         <SettingsRow
           variant="select"
-          label="Font Size"
+          label={tt('settings.appearance.fontSize')}
           value={fontSize}
           onChange={handleFontSize}
           options={FONT_SIZE_OPTIONS}
         />
         <SettingsRow
           variant="select"
-          label="UI Density"
-          description="Compact tightens line spacing and padding across chat, lists and settings."
+          label={tt('settings.appearance.density')}
+          description={tt('settings.appearance.densityNote')}
           value={density}
           onChange={handleDensity}
           options={DENSITY_OPTIONS}

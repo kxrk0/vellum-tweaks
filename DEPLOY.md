@@ -652,8 +652,9 @@ only one a machine cannot do:
 ```bash
 npm version <next> --no-git-tag-version
 node scripts/generate-changelog.mjs      # then EDIT the section it writes
-npm run sync:changelog                   # mirrors it into en.ts
-#                                        # the other ten locales are prose - by hand
+#                                        # the notes live in CHANGELOG.md and on
+#                                        # the site; nothing mirrors them into
+#                                        # the dictionaries any more
 git commit -am "chore(release): vX.Y.Z"
 npm run build && npx electron-builder --win --publish=never
 VELLUM_FEED_KEY=~/.ssh/vellumcode_vds node scripts/publish-release.mjs

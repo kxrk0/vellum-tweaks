@@ -1643,7 +1643,13 @@ export const api = {
     list: (): Promise<Project[]> =>
       ipcRenderer.invoke(IPC.Projects.List),
     /** invoke(name, workspaceRoot): Project */
-    create: (name: string, workspaceRoot: string | null): Promise<Project> =>
+    /**
+     * invoke(name, root): Project | null — null when the root is a session
+     * sandbox, which is where a chat with no project works and is not a
+     * repository. The bridge said `Project` and the channel has answered null
+     * since 2026-09-13.
+     */
+    create: (name: string, workspaceRoot: string | null): Promise<Project | null> =>
       ipcRenderer.invoke(IPC.Projects.Create, name, workspaceRoot),
     /** invoke(id, name): void */
     rename: (id: string, name: string): Promise<void> =>
