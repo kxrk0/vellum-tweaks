@@ -7,6 +7,7 @@ import { dialog } from 'electron';
 import type { BrowserWindow } from 'electron';
 import { Agent } from '../agent/agent';
 import type { AgentDeps } from '../agent/agent';
+import { FileStateTracker } from '../agent/file-state-tracker';
 import { getMode } from '../agent/modes';
 import type { ModeId } from '../agent/modes';
 import { toolsForMode } from '../tools/registry';
@@ -27,6 +28,64 @@ const execAsync = promisify(exec);
 const SETUP_TIMEOUT_MS = 120_000;
 
 /** Branch name for an isolated background task. */
+/**
+ * The deps a background TASK runs on.
+ *
+ * Exported and pure for the same reason `childDeps` is: it is the definition
+ * of what a dispatched agent is, and two of the dispatcher's deps are the
+ * dispatcher's own.
+ *
+ *   fileStateTracker  A fleet task is the longest-lived agent here and the one
+ *                     most likely to write — its output IS a diff. The gate is
+ *                     `ctx.fileStateTracker && !hasBeenRead(path)`, so the
+ *                     factory never passing one made it an absence rather than
+ *                     a refusal. Sharing the dispatcher's would be wrong too:
+ *                     a task has its own history, and an ISOLATED one has its
+ *                     own workspace, where a read recorded against the main
+ *                     tree says nothing about the same path in a worktree.
+ *
+ *   compactor         is bound to an agent. Inherited, a task compacting at
+ *                     75% would rewrite the dispatcher's transcript;
+ *                     `dispatch` builds it one of its own once the agent
+ *                     exists, which is also the first compaction a task has
+ *                     ever had.
+ */
+export function taskDeps(parent: AgentDeps, task: BackgroundTask): AgentDeps {
+  const mode = getMode(task.mode);
+
+  // Point file tools at the worktree when isolated. A prototype override of
+  // getRoot() alone is NOT enough — resolvePath / getAllFiles / readFile /
+  // writeFile all read the private `currentRoot` field directly, not
+  // getRoot(), so an Object.create(parent) clone still resolved against the
+  // MAIN root and the "isolated" task silently edited the user's working
+  // tree. A real WorkspaceService rooted at the worktree fixes it at the
+  // source: every path op resolves against currentRoot = the worktree.
+  let workspace = parent.workspace;
+  if (task.worktreePath) {
+    const isolated = new WorkspaceService();
+    isolated.setRoot(task.worktreePath);
+    workspace = isolated;
+  }
+
+  return {
+    ...parent,
+    mode,
+    tools: toolsForMode(mode),
+    workspace,
+    // A fresh agent has read nothing, and this one may be reading a worktree.
+    fileStateTracker: new FileStateTracker(),
+    // Bound to the dispatcher; `dispatch` builds the task its own.
+    compactor: undefined,
+    // Persist into the task's own archived transcript chat when one was
+    // created at dispatch; otherwise run transcript-less as before.
+    chatPersistence: task.chatId ? parent.chatPersistence : undefined,
+    currentChatId: task.chatId ?? `background-${task.id}`,
+    // Prevent recursive dispatch.
+    backgroundManager: undefined,
+    subagentManager: undefined
+  };
+}
+
 export function bgBranchName(slug: string): string {
   return `vellum/bg-${slug}`;
 }
@@ -394,6 +453,31 @@ export class BackgroundManager {
     const agent = new Agent(deps);
     task.agent = agent;
 
+    // Its own compactor, bound to ITSELF and to the worktree it is rooted in.
+    // A fleet task runs for minutes and its transcript grows the whole time;
+    // until this, the one agent in the app most likely to need compaction was
+    // the only one that could not, because the dispatcher's deps never
+    // carried one to spread.
+    try {
+      const { Compactor } = await import('../agent/compactor');
+      agent.updateDeps({
+        compactor: new Compactor({
+          agent,
+          summariser: async () => ({
+            provider: deps.provider,
+            model: deps.model,
+            apiKey: deps.apiKey,
+          }),
+          mainWindow: this.mainWindow,
+          mode: () => deps.mode,
+          workspace: deps.workspace,
+          fileStateTracker: deps.fileStateTracker,
+        }),
+      });
+    } catch {
+      /* unreachable compactor — the task runs without one, as it always did */
+    }
+
     let completionResult: string | undefined;
     agent.on((e) => {
       if (e.type === 'tool-execute-end' && e.name === 'attempt_completion' && !e.isError) {
@@ -627,36 +711,7 @@ export class BackgroundManager {
   }
 
   private buildTaskDeps(task: BackgroundTask): AgentDeps {
-    const parent = this.agentDepsFactory();
-    const mode = getMode(task.mode);
-
-    // Point file tools at the worktree when isolated. A prototype override of
-    // getRoot() alone is NOT enough — resolvePath / getAllFiles / readFile /
-    // writeFile all read the private `currentRoot` field directly, not
-    // getRoot(), so an Object.create(parent) clone still resolved against the
-    // MAIN root and the "isolated" task silently edited the user's working
-    // tree. A real WorkspaceService rooted at the worktree fixes it at the
-    // source: every path op resolves against currentRoot = the worktree.
-    let workspace = parent.workspace;
-    if (task.worktreePath) {
-      const isolated = new WorkspaceService();
-      isolated.setRoot(task.worktreePath);
-      workspace = isolated;
-    }
-
-    return {
-      ...parent,
-      mode,
-      tools: toolsForMode(mode),
-      workspace,
-      // Persist into the task's own archived transcript chat when one was
-      // created at dispatch; otherwise run transcript-less as before.
-      chatPersistence: task.chatId ? parent.chatPersistence : undefined,
-      currentChatId: task.chatId ?? `background-${task.id}`,
-      // Prevent recursive dispatch.
-      backgroundManager: undefined,
-      subagentManager: undefined
-    };
+    return taskDeps(this.agentDepsFactory(), task);
   }
 
   private broadcastUpdate(): void {
