@@ -22,6 +22,15 @@ type Monaco = typeof import('monaco-editor');
 type Editor = import('monaco-editor').editor.IStandaloneCodeEditor;
 
 let monacoPromise: Promise<Monaco> | null = null;
+/** Set once Monaco has finished loading. Read by the diagnostics listener,
+ *  which answers `@problems` from the open models and must NOT pull the
+ *  editor in just to find out there is nothing open. */
+let loadedMonaco: Monaco | null = null;
+
+/** Monaco, only if a file was opened this session. Never loads it. */
+export function monacoIfLoaded(): Monaco | null {
+  return loadedMonaco;
+}
 
 /** Load Monaco once per session and register the app's theme. */
 async function loadMonaco(): Promise<Monaco> {
@@ -59,6 +68,7 @@ async function loadMonaco(): Promise<Monaco> {
           'editorIndentGuide.background1': read('--border-faint', '#191B1D'),
         },
       });
+      loadedMonaco = monaco;
       return monaco;
     });
   }

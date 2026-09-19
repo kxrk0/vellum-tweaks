@@ -361,8 +361,6 @@ function rendererIdentifiers(): Set<string> {
  *                           could say a typo disabled every rule.
  *   claudemd.onChanged      the whole CLAUDE.md/AGENTS.md cascade body, cloned
  *                           across the boundary on every save.
- *   diagnostics.onRequest   main asking the renderer for Monaco's markers —
- *                           `@problems` waits out its timeout and reports clean.
  *   dna.onChanged           a rescanned workspace fingerprint; `/dna-run` tells
  *                           the user in so many words that it will land.
  *   llmAudit.onRecorded     every outbound request, live. `/pulse` reads the
@@ -383,7 +381,6 @@ function rendererIdentifiers(): Set<string> {
 const KNOWN_DARK_BROADCASTS = [
   'architecture.onChanged',
   'claudemd.onChanged',
-  'diagnostics.onRequest',
   'dna.onChanged',
   'llmAudit.onRecorded',
   'snippets.onChanged',
@@ -451,8 +448,6 @@ const KNOWN_DOORLESS = [
   'crash.clear',
   'crash.list',
   'crash.send',
-  'diagnostics.onRequest',
-  'diagnostics.respond',
   'dna.onChanged',
   'dna.save',
   'extensions.importFromVSCode',

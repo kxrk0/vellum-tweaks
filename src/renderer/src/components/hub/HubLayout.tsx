@@ -22,6 +22,7 @@ import { HubCenter } from './HubCenter';
 import { HubRightRail } from './HubRightRail';
 import { PreviewWatcher } from './PreviewWatcher';
 import { RailBrowserListener } from '../listeners/RailBrowserListener';
+import { DiagnosticsListener } from '../listeners/DiagnosticsListener';
 import { useLayout } from '@/stores/layout';
 
 interface Props {
@@ -55,6 +56,8 @@ export function HubLayout({ overlays }: Props) {
       {/* Keeps Inspect on the newest step while live preview is on. */}
       {/* The agent's hands on the rail's Browser tab. */}
       <RailBrowserListener />
+      {/* Answers `@problems` from the open editor models. */}
+      <DiagnosticsListener />
       {overlays}
     </div>
   );

@@ -35,6 +35,7 @@ import { DiffApprovalQueue } from '../diff/queue';
 import { ComposerQueue } from '../composer/queue';
 import { Compactor } from '../agent/compactor';
 import { DiagnosticsBridge } from '../editor/diagnostics-bridge';
+import { applyProblemsMention } from './problems-mention';
 import type { ClaudeMdLoader } from '../agent/claudemd-loader';
 import type { RulesLoader } from '../rules/loader';
 import type { MemoryStore } from '../memory/store';
@@ -300,38 +301,6 @@ async function applyDocsMentions(
 }
 
 const GIT_MENTION_DIFF_CAP = 60 * 1024;
-const PROBLEMS_MENTION_CAP = 80;
-
-/**
- * `@problems` — current workspace diagnostics (Monaco markers via the
- * renderer round-trip) as a compact file:line list. Same compose contract
- * as @terminal/@git. Errors sort before warnings; capped with a count note.
- */
-async function applyProblemsMention(
-  text: string,
-  diagnostics: { collect(pathFilter?: string): Promise<Array<{ path: string; line: number; col: number; severity: string; message: string; code?: string }>> }
-): Promise<{ context: string | null; visible: string }> {
-  if (!/@problems\b/.test(text)) return { context: null, visible: text };
-  const visible = text.replace(/@problems\b\s?/g, '').trim();
-  try {
-    const all = await diagnostics.collect();
-    const rank = (s: string): number => (s === 'error' ? 0 : s === 'warning' ? 1 : 2);
-    const sorted = [...all].sort((a, b) => rank(a.severity) - rank(b.severity));
-    const shown = sorted.slice(0, PROBLEMS_MENTION_CAP);
-    if (shown.length === 0) {
-      return { context: '<!-- @problems — no diagnostics reported -->', visible };
-    }
-    const lines = shown.map(
-      (d) => `${d.severity.toUpperCase()} ${d.path}:${d.line}:${d.col} ${d.code ? `[${d.code}] ` : ''}${d.message}`
-    );
-    const more = sorted.length > shown.length ? `\n… and ${sorted.length - shown.length} more` : '';
-    const context = `<!-- @problems — ${sorted.length} workspace diagnostics -->\n\`\`\`\n${lines.join('\n')}${more}\n\`\`\``;
-    return { context, visible };
-  } catch {
-    return { context: '<!-- @problems — diagnostics unavailable (no editor open) -->', visible };
-  }
-}
-
 /**
  * `@git` — the working tree's current state as context: `git status --short`
  * plus the uncommitted diff (staged + unstaged), capped so a giant refactor

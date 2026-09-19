@@ -24,6 +24,7 @@ import type { GhService } from '../gh/service';
 import type { RailBrowserBridge } from '../browser/rail-browser';
 import type { MCPManager } from '../mcp/manager';
 import type { SkillLoader } from '../skills/loader';
+import type { DiagnosticsAnswer } from '../ipc/problems-mention';
 
 /**
  * Minimal terminal interface exposed to tools — prevents tools from
@@ -190,7 +191,9 @@ export interface ToolContext {
    * Diagnostics bridge — fetches Monaco editor markers from the renderer.
    * Present only when a main window is available.
    */
-  diagnostics?: { collect: (pathFilter?: string) => Promise<Diagnostic[]> };
+  /** The editor surface's markers, and whether it answered at all — an
+   *  unanswered request is not a clean workspace. See problems-mention.ts. */
+  diagnostics?: { collect: (pathFilter?: string) => Promise<DiagnosticsAnswer> };
   /**
    * Embedding search over the workspace index — backs `search_code`.
    * Absent when no embedder is configured, which the tool reports as a

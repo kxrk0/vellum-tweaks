@@ -1096,6 +1096,10 @@ export interface DiagnosticsRequestPayload {
 export interface DiagnosticsResponsePayload {
   id: string;
   markers: Diagnostic[];
+  /** How many files the answer covers — the editor's open models. Zero with a
+   *  real answer means the surface is there and has nothing open, which is a
+   *  different fact from a clean workspace and is said differently. */
+  inspectedFiles?: number;
 }
 
 /* ── Rail browser — the agent driving the tab the user is looking at ───── */
