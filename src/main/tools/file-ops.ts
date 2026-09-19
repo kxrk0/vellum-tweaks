@@ -1048,7 +1048,7 @@ export const replaceInFileTool: Tool = {
     name: 'replace_in_file',
     description:
       'Apply targeted edits to an existing file. Each edit replaces one exact occurrence; ' +
-      'they apply in order, each against the result of the last.',
+      'they apply in order, each against the result of the last. An empty replacement deletes.',
     input_schema: {
       type: 'object',
       properties: {
