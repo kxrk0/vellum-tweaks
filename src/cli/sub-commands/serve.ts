@@ -96,6 +96,8 @@ export async function runServe(opts: ServeOptions): Promise<void> {
     chatDispatcher: () => (agent.ok ? agent.dispatch : null),
     // Watching the turn, rather than polling for its last message.
     agentEvents: () => (agent.ok ? agent.subscribe : null),
+    // Stopping it, which until now meant killing the process.
+    abortTurn: () => (agent.ok ? agent.abort : null),
     toolRunner: () => toolRunner,
   });
 

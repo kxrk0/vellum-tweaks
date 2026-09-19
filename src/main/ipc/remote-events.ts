@@ -66,6 +66,7 @@ export class RemoteTurn {
   private readonly tools: string[] = [];
   private error: string | null = null;
   private ended = false;
+  private stopped = false;
   private events = 0;
 
   /** Feed one or more complete frames. */
@@ -91,6 +92,13 @@ export class RemoteTurn {
         const message = event['message'] ?? event['error'];
         this.error = typeof message === 'string' ? message : 'the remote turn failed';
         this.ended = true;
+      } else if (type === 'aborted') {
+        // `Agent.abort()` emits this and nothing else is guaranteed to
+        // follow — no `turn-end`, no `error`. A watcher that knew only
+        // those two sat until its ten-minute bound after the user had
+        // already stopped the work.
+        this.stopped = true;
+        this.ended = true;
       } else if (type === 'turn-end') {
         this.ended = true;
       }
@@ -103,6 +111,7 @@ export class RemoteTurn {
       tools: [...this.tools],
       error: this.error,
       done: this.ended,
+      aborted: this.stopped,
       events: this.events,
     };
   }

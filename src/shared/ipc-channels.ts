@@ -722,7 +722,10 @@ export const IPC = {
      *  to the end of the turn. Subscribing first is what removes the race:
      *  SSE has no replay, so a watcher that connects after the POST misses
      *  whatever already happened. */
-    Watch: 'remote:watch'
+    Watch: 'remote:watch',
+    /** invoke(name: string): { aborted: boolean } — POSTs the runner's
+     *  /v1/chat/abort. False means nothing was running, which is an answer. */
+    Abort: 'remote:abort'
   },
 
   /**

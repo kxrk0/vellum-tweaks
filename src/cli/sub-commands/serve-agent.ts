@@ -24,6 +24,8 @@ export interface ServeBridge {
    *  What `GET /v1/events` streams, so a dispatched turn can be watched
    *  instead of polled for. */
   on(fn: (e: unknown) => void): () => void;
+  /** Stop the turn in flight. */
+  abort(): void;
   shutdown(): void;
 }
 
@@ -43,6 +45,10 @@ export type ServeAgent =
       chatId: string | null;
       /** What `GET /v1/events` hands each watcher. */
       subscribe(fn: (e: unknown) => void): () => void;
+      /** Stop the turn in flight. True when there was an agent to stop —
+       *  which there always is here, and the caller still gets an answer
+       *  rather than a silence. */
+      abort(): boolean;
       /** What the banner says this server runs on. */
       label: string;
       shutdown(): void;
@@ -85,6 +91,10 @@ export async function createServeAgent(
     dispatch,
     chatId: bridge.chatId,
     subscribe: (fn) => bridge.on(fn),
+    abort: () => {
+      bridge.abort();
+      return true;
+    },
     label: `${opts.provider}/${opts.model}${opts.mode ? ` (${opts.mode} mode)` : ''}`,
     shutdown: () => bridge.shutdown(),
   };

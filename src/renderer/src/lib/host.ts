@@ -487,6 +487,8 @@ export interface VellumCodeApi {
     /** Dispatch and follow the turn: subscribes to the runner's event
      *  stream BEFORE sending, then reads it to the end. */
     watch(name: string, prompt: string): Promise<RemoteOutcome>;
+    /** Stop the turn in flight. False means nothing was running. */
+    abort(name: string): Promise<{ aborted: boolean }>;
     peek(name: string): Promise<{ title: string; updated: number; messageCount: number; lastAssistant: string | null }>;
   };
   /** Welcome-screen suggested tasks (churn + git status templates). */

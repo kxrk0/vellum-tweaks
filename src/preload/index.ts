@@ -1031,6 +1031,8 @@ export const api = {
       ipcRenderer.invoke(IPC.Remote.Run, name, prompt),
     watch: (name: string, prompt: string): Promise<import('@shared/types').RemoteOutcome> =>
       ipcRenderer.invoke(IPC.Remote.Watch, name, prompt),
+    abort: (name: string): Promise<{ aborted: boolean }> =>
+      ipcRenderer.invoke(IPC.Remote.Abort, name),
     peek: (name: string): Promise<{ title: string; updated: number; messageCount: number; lastAssistant: string | null }> =>
       ipcRenderer.invoke(IPC.Remote.Peek, name),
   },

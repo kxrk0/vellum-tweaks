@@ -145,6 +145,43 @@ export function registerRemoteHandlers(secrets: SecretStore): void {
   );
 
   /**
+   * Stop whatever the runner is doing.
+   *
+   * A turn could be dispatched and watched and not stopped, so a runner
+   * given the wrong work ran to the agent's sixty-minute wall clock on the
+   * user's own provider budget. `aborted: false` means nothing was running,
+   * which is an answer rather than an error.
+   */
+  ipcMain.handle(
+    IPC.Remote.Abort,
+    async (_e, name: unknown): Promise<{ aborted: boolean }> => {
+      const n = typeof name === 'string' ? name : '';
+      const runner = runners().find((r) => r.name === n);
+      if (!runner) throw new Error(`No remote runner named "${n}".`);
+      const token = await secrets.getKey(`${TOKEN_KEY_PREFIX}${n}`);
+      if (!token) throw new Error(`No stored token for runner "${n}" — re-save it.`);
+
+      let res: Response;
+      try {
+        res = await fetch(`${runner.url}/v1/chat/abort`, {
+          method: 'POST',
+          headers: { authorization: `Bearer ${token}` },
+          signal: AbortSignal.timeout(RUN_TIMEOUT_MS),
+        });
+      } catch (err) {
+        logger.warn('[remote] abort failed:', err);
+        throw new Error(`Could not reach ${runner.url} — is the tunnel up?`);
+      }
+      if (res.status === 503) {
+        throw new Error(`Runner "${n}" has no agent to stop.`);
+      }
+      if (!res.ok) throw new Error(`Runner responded ${res.status}.`);
+      const body = (await res.json()) as { aborted?: unknown };
+      return { aborted: body.aborted === true };
+    },
+  );
+
+  /**
    * Dispatch and WATCH, rather than dispatch and ask again.
    *
    * The subscription is opened BEFORE the POST. SSE has no replay, so a

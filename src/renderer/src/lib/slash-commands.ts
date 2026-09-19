@@ -684,6 +684,10 @@ const remoteWatchCommand: SlashCommand = {
         toast('error', `"${name}" failed: ${out.error}`);
         return;
       }
+      if (out.aborted) {
+        toast('info', `"${name}" was stopped — ${out.events} events before it ended.`);
+        return;
+      }
       if (!out.done) {
         toast(
           'info',
@@ -699,6 +703,35 @@ const remoteWatchCommand: SlashCommand = {
       } else {
         toast('info', `"${name}" finished with no prose — ${out.events} events.`);
       }
+    } catch (err) {
+      toast('error', unwrapIpcError(err));
+    }
+  },
+};
+
+// /remote-stop — stop whatever a remote runner is doing.
+const remoteStopCommand: SlashCommand = {
+  id: 'remote-stop',
+  label: '/remote-stop',
+  description: 'Stop the turn a remote runner is running (usage: /remote-stop <name>)',
+  args: [{ name: 'name', description: 'Runner name from Settings', required: true }],
+  visible: true,
+  async handler({ rawArgs, clearDraft }) {
+    const name = rawArgs.trim();
+    if (!name) {
+      toast('error', 'Usage: /remote-stop <name>');
+      return;
+    }
+    try {
+      // Without this a dispatched turn ran to the agent's sixty-minute wall
+      // clock on the user's own provider budget, and the only way out was
+      // to kill `vellum serve` on the other machine.
+      const { aborted } = await window.api.remote.abort(name);
+      clearDraft();
+      toast(
+        aborted ? 'success' : 'info',
+        aborted ? `Stopped "${name}".` : `"${name}" had nothing running.`
+      );
     } catch (err) {
       toast('error', unwrapIpcError(err));
     }
@@ -4607,6 +4640,7 @@ export const slashCommands: SlashCommand[] = [
   remoteCommand,
   remotePeekCommand,
   remoteWatchCommand,
+  remoteStopCommand,
   designModeCommand,
   askModeCommand,
   agentModeCommand,

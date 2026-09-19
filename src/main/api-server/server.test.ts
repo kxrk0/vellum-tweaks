@@ -609,3 +609,90 @@ describe('GET /v1/events', () => {
     }
   }, 20_000);
 });
+
+describe('POST /v1/chat/abort', () => {
+  /**
+   * A turn could be dispatched and watched and not stopped, so a runner
+   * given the wrong work ran to the agent's sixty-minute wall clock on the
+   * user's own provider budget and the only way out was to kill the server.
+   */
+  const PORT_A = 39_100 + Math.floor(Math.random() * 90);
+
+  const deps = (abort: (() => boolean) | null): any => ({
+    chatPersistence: null,
+    workspace: { getRoot: () => null },
+    git: {},
+    spend: null,
+    chatDispatcher: () => null,
+    abortTurn: () => abort,
+  });
+
+  function post(port: number, token: string, path: string): Promise<{ status: number; text: string }> {
+    return new Promise((resolve, reject) => {
+      const req = http.request(
+        { host: '127.0.0.1', port, path, method: 'POST', headers: { Authorization: `Bearer ${token}` } },
+        (res) => {
+          let t = '';
+          res.on('data', (c) => (t += String(c)));
+          res.on('end', () => resolve({ status: res.statusCode ?? 0, text: t }));
+        }
+      );
+      req.on('error', reject);
+      req.end();
+    });
+  }
+
+  it('stops the turn, and reports whether there was one', async () => {
+    let calls = 0;
+    let running = true;
+    const server = new ApiServer(
+      deps(() => {
+        calls += 1;
+        const was = running;
+        running = false;
+        return was;
+      })
+    );
+    const started = await server.start(PORT_A);
+    try {
+      const first = await post(PORT_A, started.token ?? '', '/v1/chat/abort');
+      expect(first.status).toBe(200);
+      expect(JSON.parse(first.text).aborted).toBe(true);
+
+      // Nothing running is an ANSWER, not a failure.
+      const second = await post(PORT_A, started.token ?? '', '/v1/chat/abort');
+      expect(second.status).toBe(200);
+      expect(JSON.parse(second.text).aborted).toBe(false);
+      expect(calls).toBe(2);
+    } finally {
+      await server.stop();
+    }
+  }, 20_000);
+
+  it('says so on a host with no agent', async () => {
+    const server = new ApiServer(deps(null));
+    const started = await server.start(PORT_A + 1);
+    try {
+      const out = await post(PORT_A + 1, started.token ?? '', '/v1/chat/abort');
+      expect(out.status).toBe(503);
+      expect(out.text).toMatch(/no agent/i);
+    } finally {
+      await server.stop();
+    }
+  }, 20_000);
+
+  /**
+   * Stopping is a side effect, so the read-only token must not reach it —
+   * that is the whole point of there being two.
+   */
+  it('refuses the read-only token', async () => {
+    const server = new ApiServer(deps(() => true));
+    const started = await server.start(PORT_A + 2);
+    try {
+      const out = await post(PORT_A + 2, started.readToken ?? '', '/v1/chat/abort');
+      expect(out.status).toBe(403);
+    } finally {
+      await server.stop();
+    }
+  }, 20_000);
+});

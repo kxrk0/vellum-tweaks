@@ -26,6 +26,7 @@ type Bridge = {
   submit: (text: string) => Promise<void>;
   chatId: string | null;
   on: (fn: (e: unknown) => void) => () => void;
+  abort: () => void;
   shutdown: () => void;
 };
 
@@ -33,6 +34,7 @@ const bridgeThat = (over: Partial<Bridge> = {}): Bridge => ({
   submit: vi.fn(async () => {}),
   chatId: 'chat-1',
   on: vi.fn(() => () => {}),
+  abort: vi.fn(),
   shutdown: vi.fn(),
   ...over,
 });
@@ -157,6 +159,19 @@ describe('the agent behind vellum serve', () => {
     expect(off).toHaveBeenCalled();
   });
 
+  /**
+   * A turn you can start and watch but not stop is a turn that spends the
+   * user's own provider budget until the agent's sixty-minute wall clock
+   * gives up. The bridge has always had `abort`; nothing reached it.
+   */
+  it('stops the running turn through the bridge, and says whether there was one', async () => {
+    const bridge = bridgeThat();
+    const agent = await createServeAgent(opts, async () => bridge);
+    if (!agent.ok) throw new Error('expected an agent');
+    expect(agent.abort()).toBe(true);
+    expect(bridge.abort).toHaveBeenCalled();
+  });
+
   it('hands the bridge’s shutdown back so the server can close it', async () => {
     const bridge = bridgeThat();
     const agent = await createServeAgent(opts, async () => bridge);
@@ -193,6 +208,10 @@ describe('serve wires the dispatcher it built', () => {
       /\bagentEvents\s*:/
     );
     expect(literal).not.toMatch(/agentEvents\s*:\s*\(\)\s*=>\s*null/);
+    // And stopping it, which until this existed meant killing the process.
+    expect(literal, 'serve must hand over a way to stop the turn').toMatch(
+      /\babortTurn\s*:/
+    );
     expect(literal).not.toMatch(/chatDispatcher\s*:\s*\(\)\s*=>\s*null/);
   });
 });

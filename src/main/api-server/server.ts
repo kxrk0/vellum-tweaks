@@ -32,6 +32,7 @@ import { SSE_HEADERS, SSE_HEARTBEAT, SSE_HEARTBEAT_MS, sseChunk } from './sse';
  *   GET  /v1/tools               → { tools: ToolDescriptor[] }           (v1.3)
  *   GET  /v1/events              → text/event-stream of AgentEvent       (v1.4)
  *   POST /v1/chat/send           → { queued: true } — body { message }
+ *   POST /v1/chat/abort          → { aborted: boolean }                  (v1.4)
  *   POST /v1/recipes/:id/run     → { queued: true, steps: N }            (v1.2)
  *   POST /v1/tools/:name         → { content, isError? } — body { input } (v1.3)
  *
@@ -65,6 +66,10 @@ export interface ApiServerDeps {
    * over. A host without one answers 503 and says which it is.
    */
   agentEvents?: () => ((onEvent: (e: unknown) => void) => () => void) | null;
+  /** Stop the turn in flight; true when there was an agent to stop.
+   *  Optional beside `agentEvents` and for the same reason — a host
+   *  that cannot be given work cannot be asked to stop. */
+  abortTurn?: () => (() => boolean) | null;
   toolRunner?: () => {
     /** Names of tools the runner will accept. Anything else 403s. */
     allowed: ReadonlySet<string>;
@@ -225,6 +230,7 @@ export class ApiServer {
 
       if (method === 'POST') {
         if (path === '/v1/chat/send') return this.routeChatSend(req, res);
+        if (path === '/v1/chat/abort') return this.routeChatAbort(res);
         const runMatch = path.match(/^\/v1\/recipes\/([^/]+)\/run$/);
         if (runMatch) return this.routeRecipeRun(res, decodeURIComponent(runMatch[1]!));
         const toolMatch = path.match(/^\/v1\/tools\/([^/]+)$/);
@@ -254,6 +260,26 @@ export class ApiServer {
         message: err instanceof Error ? err.message : String(err),
       });
     }
+  }
+
+  /**
+   * `POST /v1/chat/abort` — stop the turn in flight.
+   *
+   * A turn could be dispatched and watched and not stopped, so a remote
+   * runner given the wrong work ran it to the agent's sixty-minute wall
+   * clock on the user's own provider budget, and the only way out was to
+   * kill `vellum serve`. POST, so it needs the FULL token: stopping is a
+   * side effect and a read-only watcher must not be able to do it.
+   *
+   * `aborted: false` is an answer, not a failure — nothing was running.
+   */
+  private routeChatAbort(res: http.ServerResponse): void {
+    const abort = this.deps.abortTurn?.();
+    if (!abort) {
+      this.respond(res, 503, { error: 'no agent on this host to stop' });
+      return;
+    }
+    this.respond(res, 200, { aborted: abort() });
   }
 
   private async routeChatSend(

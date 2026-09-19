@@ -2644,6 +2644,9 @@ export interface RemoteOutcome {
   error: string | null;
   /** Whether the turn ended, as opposed to the watch timing out. */
   done: boolean;
+  /** Ended because someone stopped it. Not a failure, and not still
+   *  running — the two things `done` alone cannot tell apart. */
+  aborted: boolean;
   /** Events seen — zero separates a silent turn from a dead connection. */
   events: number;
 }

@@ -117,6 +117,33 @@ describe('RemoteTurn', () => {
     expect(out.done).toBe(false);
   });
 
+  /**
+   * A stopped turn is not a failed one, and it is not a running one either.
+   *
+   * `Agent.abort()` emits `{ type: 'aborted' }` and nothing else is
+   * guaranteed to follow — no `turn-end`, no `error`. A watcher that knew
+   * only those two would sit there until its ten-minute bound after the
+   * user had already stopped the work, which is the whole value of being
+   * able to stop it.
+   */
+  it('ends the wait on an abort, and says it was stopped rather than failed', () => {
+    const t = new RemoteTurn();
+    feed(t, 'text-delta', { text: 'half an ans' });
+    feed(t, 'aborted');
+    const out = t.outcome();
+    expect(out.done).toBe(true);
+    expect(out.aborted).toBe(true);
+    expect(out.error).toBeNull();
+    expect(out.text).toBe('half an ans');
+  });
+
+  it('is not aborted when it simply ended', () => {
+    const t = new RemoteTurn();
+    feed(t, 'turn-end');
+    expect(t.outcome().done).toBe(true);
+    expect(t.outcome().aborted).toBe(false);
+  });
+
   it('reports how many events it saw, so a silent turn is distinguishable', () => {
     const t = new RemoteTurn();
     expect(t.outcome().events).toBe(0);
