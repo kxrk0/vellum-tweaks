@@ -2,15 +2,11 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { app, BrowserWindow } from 'electron';
 
-export interface CrashReport {
-  id: string;
-  ts: number;
-  source: 'main' | 'renderer';
-  type: 'uncaught' | 'rejection' | 'react' | 'gpu-process';
-  message: string;
-  stack?: string;
-  context?: Record<string, unknown>;
-}
+// The shared definitions, not second copies of them. Each of these agreed
+// with `shared/types.ts` field for field — which is the state a duplicate is
+// in right up until someone edits one side of it.
+export type { CrashReport } from '@shared/types';
+import type { CrashReport } from '@shared/types';
 
 const CRASH_LOG = 'crashes.jsonl';
 const MAX_REPORTS = 200;

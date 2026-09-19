@@ -2,25 +2,12 @@ import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import type { WorkspaceService } from '../workspace/service';
 
-export interface GraphNode {
-  id: string;        // workspace-relative path (POSIX)
-  size: number;      // file size bytes
-  language: string;
-  exports: string[]; // top-level export names (best-effort)
-}
+// The shared definitions, not second copies of them. All three agreed with
+// `shared/types.ts` field for field — which is the state a duplicate is in
+// right up until someone edits one side of it.
+export type { GraphNode, GraphEdge, DependencyGraph } from '@shared/types';
 
-export interface GraphEdge {
-  from: string; // workspace-relative path
-  to: string;   // workspace-relative path
-  kind: 'static' | 'dynamic' | 'type-only';
-}
-
-export interface DependencyGraph {
-  nodes: GraphNode[];
-  edges: GraphEdge[];
-  workspaceRoot: string;
-  builtAt: number;
-}
+import type { GraphNode, GraphEdge, DependencyGraph } from '@shared/types';
 
 // ── Regex patterns ────────────────────────────────────────────────────────────
 

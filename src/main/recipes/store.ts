@@ -15,32 +15,12 @@ import { app } from 'electron';
 
 // ── Public types ──────────────────────────────────────────────────────────────
 
-export interface RecipeStep {
-  /** What the agent should do this step. */
-  instruction: string;
-  /** Optional tool restriction — names of tools the agent may use. */
-  allowedTools?: string[];
-  /** Wait for user confirmation before proceeding to the next step. */
-  pauseAfter?: boolean;
-}
+// The shared definitions, not a second copy of them. These three were
+// duplicated here and agreed with `shared/types.ts` field for field, which is
+// exactly the state a duplicate is in right up until someone edits one side.
+export type { RecipeStep, RecipeArgument, Recipe } from '@shared/types';
 
-export interface RecipeArgument {
-  name: string;
-  description: string;
-  default?: string;
-}
-
-export interface Recipe {
-  id: string;
-  name: string;
-  description: string;
-  source: 'user' | 'workspace';
-  arguments: RecipeArgument[];
-  steps: RecipeStep[];
-  tags: string[];
-  createdAt: number;
-  updatedAt: number;
-}
+import type { Recipe, RecipeStep } from '@shared/types';
 
 // ── Store ─────────────────────────────────────────────────────────────────────
 

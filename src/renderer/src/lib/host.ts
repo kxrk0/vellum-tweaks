@@ -753,32 +753,12 @@ export type HostMessage =
   | { type: 'models-list'; provider: ProviderId; models: ModelMetadataMsg[] }
   | { type: 'toast'; tone: 'info' | 'success' | 'error'; message: string };
 
-export interface ModelMetadataMsg {
-  id: string;
-  displayName: string;
-  contextWindow: number;
-  inputCostPerMTok: number;
-  outputCostPerMTok: number;
-  supportsFunctionCalling: boolean;
-  supportsParallelToolUse: boolean;
-  /** Whether the model accepts image input, as the provider states it.
-   *  Undefined only while a provider's model list has not been fetched. */
-  supportsVision?: boolean;
-  freeTier?: boolean;
-}
-
-export interface InitState extends UiState {
-  version: string;
-}
-
-export interface UiState {
-  mode: ModeId;
-  provider: ProviderId;
-  model: string;
-  configuredProviders: ProviderId[];
-  workspaceRoot: string | null;
-  busy: boolean;
-}
+// The shared definitions, not second copies of them. host.ts is the
+// renderer's hand-written mirror of the preload bridge, which is a place a
+// duplicate hides especially well: both sides compile, and the file's whole
+// job is to be typed by hand.
+export type { ModelMetadataMsg, InitState, UiState } from '@shared/types';
+import type { ModelMetadataMsg, InitState, UiState } from '@shared/types';
 
 declare global {
   interface Window {

@@ -15,7 +15,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
-export type DiffDecision = 'apply' | 'reject' | 'edit';
+// The shared union, not a second copy of it.
+export type { DiffDecision } from '@shared/types';
+import type { DiffDecision } from '@shared/types';
 
 export interface DiffRequestIn {
   path: string;

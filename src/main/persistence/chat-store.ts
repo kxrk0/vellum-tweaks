@@ -4,6 +4,12 @@ import type { Message } from '../providers/types';
 import type { AIWrite } from '@shared/types';
 import { extractTextFromBlocks } from './db';
 
+// The shared definitions, not second copies of them. Each of these agreed
+// with `shared/types.ts` field for field — which is the state a duplicate is
+// in right up until someone edits one side of it.
+export type { ChatSession } from '@shared/types';
+import type { ChatSession } from '@shared/types';
+
 /**
  * Strip FTS5 operator characters (`"`, `*`, `(`, `)`, `-`, `+`, `^`) and
  * control bytes so users can't accidentally trigger advanced queries
@@ -17,21 +23,6 @@ function sanitiseFtsQuery(query: string): string {
     .trim()
     .replace(/\s+/g, ' ');
 }
-
-export interface ChatSession {
-  id: string;
-  workspaceId: string;
-  title: string;
-  created: number;
-  updated: number;
-  provider?: string;
-  model?: string;
-  mode?: string;
-  messageCount: number;
-  archived: boolean;
-}
-
-
 
 interface ChatRow {
   id: string;
@@ -514,7 +505,6 @@ export class ChatPersistence {
 
     return { ...newChat, messageCount: rows.length };
   }
-
 
   truncateAfter(chatId: string, messageId: number): void {
     this.stmtTruncateAfter.run(chatId, messageId);

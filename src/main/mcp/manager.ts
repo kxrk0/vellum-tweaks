@@ -9,33 +9,11 @@ import { IPC } from '@shared/ipc-channels';
 import { logger } from '../core/logger';
 import { parseMcpConfig } from './parse-config';
 
-export interface MCPServerConfig {
-  name: string;
-  /** 'stdio', 'sse', or 'http' (Streamable HTTP — what hosted servers speak). */
-  transport: 'stdio' | 'sse' | 'http';
-  /** stdio: executable command. */
-  command?: string;
-  /** stdio: args to pass to command. */
-  args?: string[];
-  /** stdio: additional env vars. */
-  env?: Record<string, string>;
-  /** sse/http: endpoint URL. */
-  url?: string;
-  /** sse/http: extra request headers — this is where a hosted server's
-   *  credential rides. Values may hold `${secret:<key>}` placeholders. */
-  headers?: Record<string, string>;
-  /** Which file this entry came from: the user's own config or the project's.
-   *  Derived on load, never written back. */
-  scope?: 'global' | 'workspace';
-  enabled: boolean;
-}
-
-export interface MCPServerStatus {
-  name: string;
-  state: 'disconnected' | 'connecting' | 'connected' | 'error';
-  toolCount: number;
-  lastError?: string;
-}
+// The shared definitions, not second copies of them. Each of these agreed
+// with `shared/types.ts` field for field — which is the state a duplicate is
+// in right up until someone edits one side of it.
+export type { MCPServerConfig, MCPServerStatus } from '@shared/types';
+import type { MCPServerConfig, MCPServerStatus } from '@shared/types';
 
 export interface McpToolMeta {
   /** Sanitized server name — safe to embed in `mcp.<server>.<tool>`. */

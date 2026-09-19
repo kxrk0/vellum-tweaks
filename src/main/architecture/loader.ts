@@ -12,54 +12,27 @@ import chokidar, { FSWatcher } from 'chokidar';
 import { IPC } from '@shared/ipc-channels';
 import { logger } from '../core/logger';
 
-// ── Shared types re-exported for convenience ─────────────────────────────────
+// ── Shared types, re-exported ────────────────────────────────────────────────
+//
+// This block said "re-exported for convenience" and redefined all of them
+// instead — a second `ArchRule`, a second `ArchitectureConfig`, and four
+// support types under names the shared layer spells differently
+// (`LayerDef` vs `ArchLayerDef`). They agreed, which is what makes a duplicate
+// dangerous rather than harmless: the next edit to one side would have passed
+// every check while the other kept crossing the IPC boundary.
 
-export type ArchRuleKind = 'layer' | 'naming' | 'forbidden-import' | 'required-import' | 'custom';
+export type {
+  ArchRuleKind,
+  ArchRule,
+  ArchitectureConfig,
+  ArchLayerDef,
+  ArchLayerDef as LayerDef,
+  ArchNamingDef as NamingDef,
+  ArchForbiddenImportDef as ForbiddenImportDef,
+  ArchRequiredImportDef as RequiredImportDef
+} from '@shared/types';
 
-export interface LayerDef {
-  name: string;
-  /** Glob patterns (workspace-relative POSIX). */
-  paths: string[];
-  /** Names of layers this layer is allowed to import. If absent, unrestricted. */
-  canCall?: string[];
-}
-
-export interface NamingDef {
-  pattern: 'PascalCase' | 'camelCase' | 'kebab-case' | 'snake_case' | 'UPPER_SNAKE';
-  /** Glob pattern for files to which this rule applies. */
-  appliesTo: string;
-  target: 'filename' | 'export' | 'class' | 'function';
-}
-
-export interface ForbiddenImportDef {
-  /** Glob: source files. */
-  source: string;
-  /** Glob: imports that must NOT appear in source files. */
-  forbidden: string;
-}
-
-export interface RequiredImportDef {
-  /** Glob: source files. */
-  source: string;
-  /** Import specifier that must appear (exact string). */
-  mustImport: string;
-}
-
-export interface ArchRule {
-  id: string;
-  kind: ArchRuleKind;
-  description: string;
-  layers?: LayerDef[];
-  naming?: NamingDef;
-  forbiddenImport?: ForbiddenImportDef;
-  requiredImport?: RequiredImportDef;
-  custom?: string;
-  severity: 'error' | 'warning' | 'info';
-}
-
-export interface ArchitectureConfig {
-  rules: ArchRule[];
-}
+import type { ArchitectureConfig } from '@shared/types';
 
 const EMPTY_CONFIG: ArchitectureConfig = { rules: [] };
 

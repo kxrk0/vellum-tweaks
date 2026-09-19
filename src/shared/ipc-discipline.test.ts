@@ -37,6 +37,23 @@ function walk(dir: string, out: string[] = []): string[] {
 
 const read = (rel: string): string => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
+/**
+ * Every type this file DEFINES — an alias to another name is not a definition.
+ *
+ * `export type AppSettings = SharedAppSettings;` is a re-export under a local
+ * name, which is the opposite of a shadow: there is still exactly one shape.
+ * A union written out again (`export type ModeId = 'ask' | …`) is a shadow,
+ * and so is any `export interface`.
+ */
+function definedTypes(src: string): string[] {
+  const out: string[] = [];
+  for (const m of src.matchAll(/^export interface (\w+)/gm)) out.push(m[1]!);
+  for (const m of src.matchAll(/^export type (\w+)\s*=\s*([^;\r\n]+)/gm)) {
+    if (!/^\w+$/.test(m[2]!.trim())) out.push(m[1]!);
+  }
+  return out;
+}
+
 describe('a channel is a constant', () => {
   it('nothing in main sends on a string literal', () => {
     // `sendIfAlive(win, 'index:progress', …)` type-checks, matches the real
@@ -73,27 +90,10 @@ const KNOWN_SHADOWS: Record<string, string> = {
   // and the SEARCH/REPLACE matcher, not the app's DTOs.
   LspLocation: "main's is the LSP protocol shape {uri, range}",
   SearchMatch: "main's is the SEARCH/REPLACE match, not a file-search hit",
-  // Structurally identical duplicates. Each one is a deletion waiting to
-  // happen; none of them has diverged yet.
-  AgentDef: 'main widens mode to ModeId; shared keeps it a string',
-  AppSettings: 'duplicate definition in main/settings',
-  ArchRule: 'duplicate definition in main/architecture',
-  ArchRuleKind: 'duplicate definition in main/architecture',
-  ArchitectureConfig: 'duplicate definition in main/architecture',
-  ChatSession: 'duplicate definition in main/persistence',
-  CrashReport: 'duplicate definition in main/crash',
-  DependencyGraph: 'duplicate definition in main/dependency-graph',
-  GraphEdge: 'duplicate definition in main/dependency-graph',
-  GraphNode: 'duplicate definition in main/dependency-graph',
-  MCPServerConfig: 'duplicate definition in main/mcp',
-  MCPServerStatus: 'duplicate definition in main/mcp',
-  Recipe: 'duplicate definition in main/recipes',
-  RecipeArgument: 'duplicate definition in main/recipes',
-  RecipeStep: 'duplicate definition in main/recipes',
-  DiffDecision: 'duplicate definition in the CLI bridge',
-  InitState: 'declared in host.ts beside the interface that uses it',
-  UiState: 'declared in host.ts beside the interface that uses it',
-  ModelMetadataMsg: 'declared in host.ts beside the interface that uses it'
+  // Not a duplicate shape: main narrows `mode` to the ModeId union while the
+  // shared layer keeps it a string, on purpose, so shared does not have to
+  // pull the union in just to serialise.
+  AgentDef: 'main narrows mode to ModeId; shared keeps it a string'
 };
 
 describe('a shared DTO is defined once', () => {
@@ -111,8 +111,7 @@ describe('a shared DTO is defined once', () => {
     const found = new Map<string, string[]>();
     for (const dir of ['src/main', 'src/renderer', 'src/preload', 'src/cli']) {
       for (const file of walk(dir)) {
-        for (const m of read(file).matchAll(/^export (?:interface|type) (\w+)/gm)) {
-          const name = m[1]!;
+        for (const name of definedTypes(read(file))) {
           if (!sharedNames.has(name)) continue;
           found.set(name, [...(found.get(name) ?? []), file]);
         }
@@ -128,8 +127,8 @@ describe('a shared DTO is defined once', () => {
     const stillShadowed = new Set<string>();
     for (const dir of ['src/main', 'src/renderer', 'src/preload', 'src/cli']) {
       for (const file of walk(dir)) {
-        for (const m of read(file).matchAll(/^export (?:interface|type) (\w+)/gm)) {
-          if (sharedNames.has(m[1]!)) stillShadowed.add(m[1]!);
+        for (const name of definedTypes(read(file))) {
+          if (sharedNames.has(name)) stillShadowed.add(name);
         }
       }
     }
