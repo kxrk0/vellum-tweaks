@@ -58,6 +58,7 @@ export const ja: Record<TranslationKey, string> = {
   'terminal.restart': 'シェルを再起動',
   'terminal.resizeHandle': 'ドラッグでサイズ変更 · ダブルクリックでサイズ切替',
   'terminal.sendToChat': '最近の出力をチャットへ送る',
+  'terminal.sendSelection': '選択範囲をチャットへ送る',
   'terminal.ask': "コマンドを尋ねる",
   'terminal.askPlaceholder': "実行したいことを書いてください…",
   'terminal.askBusy': "コマンドを書いています…",

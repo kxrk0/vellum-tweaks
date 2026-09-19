@@ -58,6 +58,7 @@ export const ru: Record<TranslationKey, string> = {
   'terminal.restart': 'Перезапустить оболочку',
   'terminal.resizeHandle': 'Перетащите для изменения размера · двойной клик меняет размер',
   'terminal.sendToChat': 'Отправить последний вывод в чат',
+  'terminal.sendSelection': 'Отправить выделенное в чат',
   'terminal.ask': "Запросить команду",
   'terminal.askPlaceholder': "Опишите, что нужно выполнить…",
   'terminal.askBusy': "Пишу команду…",

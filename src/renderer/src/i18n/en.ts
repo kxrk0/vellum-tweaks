@@ -65,6 +65,7 @@ export const en = {
   'terminal.restart': 'Restart shell',
   'terminal.resizeHandle': 'Drag to resize · double-click to cycle size',
   'terminal.sendToChat': 'Send recent output to chat',
+  'terminal.sendSelection': 'Send selection to chat',
   'terminal.ask': "Ask for a command",
   'terminal.askPlaceholder': "Describe what you want to run…",
   'terminal.askBusy': "Writing the command…",

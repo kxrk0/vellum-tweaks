@@ -3649,9 +3649,49 @@ textarea.vlm-settings-input {
   padding: 8px 6px 6px 12px;
   overflow: hidden;
 }
+/* The shell the guide hangs off. The host itself is xterm's, and a sibling
+   inside it would be a child xterm redraws over. */
+.vlm-terminal-shell {
+  position: relative;
+  height: 100%;
+}
 .vlm-terminal-host {
   height: 100%;
   overflow: hidden;
+}
+/* Top-right, not bottom: the prompt line and the cursor live at the bottom,
+   and persistent UI must never cover the focused thing. It fades in where the
+   selection is, says what it does, and goes when the selection goes. */
+.vlm-terminal-selection-send {
+  position: absolute;
+  top: 6px;
+  right: 14px;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--border-default);
+  border-radius: 6px;
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  font-size: 11px;
+  cursor: pointer;
+  box-shadow: 0 2px 10px rgb(0 0 0 / 0.35);
+  animation: vlm-rise 140ms var(--ease-out-soft);
+  transition: color 100ms, border-color 100ms;
+}
+.vlm-terminal-selection-send:hover {
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+.vlm-terminal-selection-send:focus-visible {
+  outline: 1px solid var(--border-strong);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .vlm-terminal-selection-send { animation: none; }
 }
 .vlm-terminal-host .xterm {
   height: 100%;

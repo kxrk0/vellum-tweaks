@@ -58,6 +58,7 @@ export const it: Record<TranslationKey, string> = {
   'terminal.restart': 'Riavvia la shell',
   'terminal.resizeHandle': 'Trascina per ridimensionare · doppio clic cambia dimensione',
   'terminal.sendToChat': 'Invia l\'output recente alla chat',
+  'terminal.sendSelection': 'Invia la selezione alla chat',
   'terminal.ask': "Chiedi un comando",
   'terminal.askPlaceholder': "Descrivi cosa vuoi eseguire…",
   'terminal.askBusy': "Sto scrivendo il comando…",

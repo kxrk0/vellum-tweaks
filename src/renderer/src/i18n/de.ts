@@ -58,6 +58,7 @@ export const de: Record<TranslationKey, string> = {
   'terminal.restart': 'Shell neu starten',
   'terminal.resizeHandle': 'Ziehen zum Skalieren · Doppelklick wechselt die Größe',
   'terminal.sendToChat': 'Letzte Ausgabe an den Chat senden',
+  'terminal.sendSelection': 'Auswahl an Chat senden',
   'terminal.ask': "Befehl vorschlagen lassen",
   'terminal.askPlaceholder': "Beschreibe, was ausgeführt werden soll…",
   'terminal.askBusy': "Befehl wird geschrieben…",

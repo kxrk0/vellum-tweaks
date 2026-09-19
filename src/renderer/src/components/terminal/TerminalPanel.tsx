@@ -21,6 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import { TerminalAskBar } from './TerminalAskBar';
+import { terminalChatSource, selectionToPrompt } from '@/lib/terminal-selection';
 import { ChatRowMenu } from '@/components/hub/ChatRowMenu';
 import { useChat } from '@/stores/chat';
 import { useTerminal } from '@/stores/terminal';
@@ -115,7 +116,22 @@ interface ViewControls {
    *  ends, the command line itself) — from OSC 133 shell-integration marks.
    *  Null when no command has completed or the marks scrolled out. */
   lastCommand(): string | null;
+  /** What the reader has dragged over, or ''. Outranks the two above when the
+   *  answer is framed — see `terminalChatSource`. */
+  selection(): string;
+  /** Drop it once it has been sent, so the guide goes with it. */
+  clearSelection(): void;
 }
+
+/** The fallback's frame: a question, then the output it is about. A
+ *  selection needs none of this — the reader supplies the question. */
+const TERMINAL_EXPLAIN = (body: string): string =>
+  `${t('terminal.explainPrompt')}
+
+\`\`\`
+${body}
+\`\`\`
+`;
 
 let nextTabKey = 1;
 const freshTab = (profileId?: string): Tab => ({
@@ -303,14 +319,28 @@ export function TerminalPanel() {
   // Lift the last command / tail into the composer, framed as a question.
   // Shared by the header button and the Terminal menu's "Send to chat".
   const sendToChat = useCallback((): void => {
-    const text =
-      activeViewRef.current?.lastCommand() ?? activeViewRef.current?.tail(60) ?? '';
-    if (!text.trim()) {
+    const view = activeViewRef.current;
+    const picked = terminalChatSource(
+      view?.selection() ?? '',
+      view?.lastCommand() ?? null,
+      view?.tail(60) ?? ''
+    );
+    if (!picked) {
       toast.info(t('terminal.empty'));
       return;
     }
-    const capped = text.length > 6000 ? text.slice(-6000) : text;
-    setDraft(`${t('terminal.explainPrompt')}\n\n\`\`\`\n${capped}\n\`\`\`\n`);
+    if (picked.fromSelection) {
+      // Their choice, appended to whatever they were already typing — the
+      // lead sentence the fallback carries would be words they did not ask
+      // for, sitting in front of words they did.
+      window.dispatchEvent(
+        new CustomEvent('vlm:fill-chat-input', { detail: { text: picked.text } })
+      );
+      view?.clearSelection();
+    } else {
+      const capped = picked.text.length > 6000 ? picked.text.slice(-6000) : picked.text;
+      setDraft(TERMINAL_EXPLAIN(capped));
+    }
     toast.info(t('terminal.sentToChat'));
   }, [setDraft]);
 
@@ -854,6 +884,10 @@ export function TerminalView({ tabKey, sessionId, active, cwd, profileId, contro
   const initialSessionIdRef = useRef(sessionId);
   /** The last geometry sent to the pty, so an unchanged refit sends nothing. */
   const lastSizeRef = useRef<{ cols: number; rows: number } | null>(null);
+  /** What the reader has dragged over. Drives the guide below — the terminal
+   *  already copies a selection on right-click, and until this existed that
+   *  clipboard round trip was the only way to ask a question about it. */
+  const [selection, setSelection] = useState('');
 
   /**
    * Repaint every row, once, on the next frame.
@@ -926,6 +960,8 @@ export function TerminalView({ tabKey, sessionId, active, cwd, profileId, contro
     controlsRef.current = {
       refit,
       focus: () => termRef.current?.focus(),
+      selection: () => termRef.current?.getSelection() ?? '',
+      clearSelection: () => termRef.current?.clearSelection(),
       tail: (lines = 60) => {
         const term = termRef.current;
         if (!term) return '';
@@ -1116,6 +1152,8 @@ export function TerminalView({ tabKey, sessionId, active, cwd, profileId, contro
       // Scrolling is the other way rows move under the canvas — same residue,
       // same one-frame fix.
       const scrollSub = term.onScroll(() => repaintAll());
+      const selSub = term.onSelectionChange(() => setSelection(term.getSelection()));
+
       const dataSub = term.onData((data) => {
         if (sessionIdRef.current) void window.api.terminal.write(sessionIdRef.current, data);
       });
@@ -1274,6 +1312,7 @@ export function TerminalView({ tabKey, sessionId, active, cwd, profileId, contro
         offOutput();
         offExit();
         dataSub.dispose();
+        selSub.dispose();
         scrollSub.dispose();
         dprQuery?.removeEventListener('change', onDpr);
         webglRef.current = null;
@@ -1319,11 +1358,21 @@ export function TerminalView({ tabKey, sessionId, active, cwd, profileId, contro
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tabKey, refit]);
 
+  const canSend = selectionToPrompt(selection) !== null;
+
   return (
-    <div
-      ref={hostRef}
-      className="vlm-terminal-host"
-      style={{ display: active ? 'block' : 'none' }}
-    />
+    <div className="vlm-terminal-shell" style={{ display: active ? 'block' : 'none' }}>
+      <div ref={hostRef} className="vlm-terminal-host" />
+      {canSend && (
+        <button
+          type="button"
+          className="vlm-terminal-selection-send"
+          onClick={() => window.dispatchEvent(new CustomEvent('vlm-terminal-send-to-chat'))}
+        >
+          <MessageSquareShare className="h-3 w-3" aria-hidden />
+          {t('terminal.sendSelection')}
+        </button>
+      )}
+    </div>
   );
 }

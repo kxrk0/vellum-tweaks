@@ -58,6 +58,7 @@ export const ko: Record<TranslationKey, string> = {
   'terminal.restart': '셸 재시작',
   'terminal.resizeHandle': '드래그로 크기 조절 · 더블클릭으로 크기 전환',
   'terminal.sendToChat': '최근 출력을 채팅으로 보내기',
+  'terminal.sendSelection': '선택 영역을 채팅으로 보내기',
   'terminal.ask': "명령어 물어보기",
   'terminal.askPlaceholder': "실행하려는 작업을 적어 주세요…",
   'terminal.askBusy': "명령어를 작성하는 중…",

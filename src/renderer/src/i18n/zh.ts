@@ -58,6 +58,7 @@ export const zh: Record<TranslationKey, string> = {
   'terminal.restart': '重启 Shell',
   'terminal.resizeHandle': '拖动调整大小 · 双击切换尺寸',
   'terminal.sendToChat': '将最近输出发送到聊天',
+  'terminal.sendSelection': '将所选内容发送到聊天',
   'terminal.ask': "让 AI 写命令",
   'terminal.askPlaceholder': "描述你想执行的操作…",
   'terminal.askBusy': "正在写命令…",

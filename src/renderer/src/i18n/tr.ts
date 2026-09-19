@@ -58,6 +58,7 @@ export const tr: Record<TranslationKey, string> = {
   'terminal.restart': "Shell'i yeniden başlat",
   'terminal.resizeHandle': 'Boyutlandırmak için sürükle · çift tık boyut değiştirir',
   'terminal.sendToChat': 'Son çıktıyı sohbete gönder',
+  'terminal.sendSelection': 'Seçimi sohbete gönder',
   'terminal.ask': "Komut iste",
   'terminal.askPlaceholder': "Ne çalıştırmak istediğini yaz…",
   'terminal.askBusy': "Komut yazılıyor…",
