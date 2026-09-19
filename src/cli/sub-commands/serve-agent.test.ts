@@ -212,6 +212,11 @@ describe('serve wires the dispatcher it built', () => {
     expect(literal, 'serve must hand over a way to stop the turn').toMatch(
       /\babortTurn\s*:/
     );
+    // And what it cost: the CLI builds a real SpendManager over its own
+    // audit log, and /v1/spend was a permanent 503 without it.
+    // Anchored to the PROPERTY: the ternary that replaced it ends in
+    // `agent.spend : null`, which a loose pattern reads as the defect.
+    expect(literal).not.toMatch(/^\s*spend\s*:\s*null\s*,/m);
     expect(literal).not.toMatch(/chatDispatcher\s*:\s*\(\)\s*=>\s*null/);
   });
 });

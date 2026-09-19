@@ -26,6 +26,8 @@ export interface ServeBridge {
   on(fn: (e: unknown) => void): () => void;
   /** Stop the turn in flight. */
   abort(): void;
+  /** The SpendManager this session rolls its usage up through, or null. */
+  spend: unknown;
   shutdown(): void;
 }
 
@@ -49,6 +51,9 @@ export type ServeAgent =
        *  which there always is here, and the caller still gets an answer
        *  rather than a silence. */
       abort(): boolean;
+      /** What `GET /v1/spend` answers from. Null when the audit log could
+       *  not be opened, which is the only reason this host would lack one. */
+      spend: unknown;
       /** What the banner says this server runs on. */
       label: string;
       shutdown(): void;
@@ -95,6 +100,7 @@ export async function createServeAgent(
       bridge.abort();
       return true;
     },
+    spend: bridge.spend,
     label: `${opts.provider}/${opts.model}${opts.mode ? ` (${opts.mode} mode)` : ''}`,
     shutdown: () => bridge.shutdown(),
   };

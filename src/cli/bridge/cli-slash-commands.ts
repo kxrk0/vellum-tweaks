@@ -309,10 +309,10 @@ export const cliSlashCommands: CliSlash[] = [
     id: 'dashboard',
     description: 'Full status snapshot: agent + spend + history + MCP + plugins + keys',
     tags: ['core'],
-    run(_a, ctx) {
+    async run(_a, ctx) {
       if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
       const stats = ctx.bridge.contextStats();
-      const spend = ctx.bridge.getSpendStatus() as null | {
+      const spend = (await ctx.bridge.getSpendStatus()) as null | {
         usage?: { today?: { total?: number }; todayUsd?: number };
       };
       const mcp = ctx.bridge.mcpStatus();
@@ -359,10 +359,10 @@ export const cliSlashCommands: CliSlash[] = [
     id: 'info',
     description: 'Combined readout: agent config + last turn + spend snapshot',
     tags: ['core'],
-    run(_a, ctx) {
+    async run(_a, ctx) {
       if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
       const stats = ctx.bridge.contextStats();
-      const spend = ctx.bridge.getSpendStatus() as null | {
+      const spend = (await ctx.bridge.getSpendStatus()) as null | {
         usage?: { today?: { total?: number }; todayUsd?: number };
       };
       const lines = [
@@ -2633,9 +2633,9 @@ export const cliSlashCommands: CliSlash[] = [
     description: 'Show daily/monthly token usage + caps (--json for raw)',
     usage: '[--json]',
     tags: ['metrics'],
-    run(args, ctx) {
+    async run(args, ctx) {
       if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
-      const status = ctx.bridge.getSpendStatus() as null | {
+      const status = (await ctx.bridge.getSpendStatus()) as null | {
         usage?: { today?: { input?: number; output?: number; total?: number }; month?: { input?: number; output?: number; total?: number }; todayUsd?: number; monthUsd?: number };
         limits?: { dailyTokens?: number; monthlyTokens?: number };
         blocked?: boolean;

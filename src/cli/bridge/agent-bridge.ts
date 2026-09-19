@@ -129,7 +129,11 @@ export interface AgentBridge {
   // Hooks / DNA / Spend ---------------------------------------------
   listHooks(): Array<{ event: string; pattern?: string; command: string }>;
   getDna(): unknown;
-  getSpendStatus(): unknown;
+  /** The manager's own status. Async: it rolls the audit log up per call. */
+  getSpendStatus(): Promise<unknown>;
+  /** The manager itself, for a host that serves it over HTTP. Null when the
+   *  audit log could not be opened. */
+  spend: unknown;
 
   // Audit + MCP -----------------------------------------------------
   clearAuditLog(): Promise<void>;
@@ -478,8 +482,15 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
   // Constructor takes ONE arg (the audit log); earlier we accidentally
   // passed (stubWindow, auditLog) which made `this.auditLog` point at
   // the stub and broke every subsequent .list() call.
+  // Hand-written against `spend/spend-manager.ts`, which this module reaches
+  // by dynamic import — so TypeScript checks the SHAPE and not the class.
+  // It used to declare `getStatus()`, which SpendManager has never had: the
+  // call returned undefined, `?? null` made that look deliberate, and the
+  // status slash printed "(no spend data yet)" on every machine forever.
+  // `spend-shape.test.ts` now holds this type against the real class.
   type SpendManagerLike = {
-    getStatus(): unknown;
+    status(): Promise<unknown>;
+    dailySeries(days: number): Promise<unknown>;
     assertNotBlocked(): void;
     load?: () => Promise<void>;
   };
@@ -947,7 +958,8 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
 
     listHooks: () => hookManager?.list() ?? [],
     getDna: () => dnaScanner?.get() ?? null,
-    getSpendStatus: () => spendManager?.getStatus() ?? null,
+    getSpendStatus: async () => (await spendManager?.status()) ?? null,
+    spend: spendManager,
 
     clearAuditLog: async () => {
       if (!auditLog) return;

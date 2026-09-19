@@ -92,7 +92,11 @@ export async function runServe(opts: ServeOptions): Promise<void> {
     chatPersistence: persistence,
     workspace,
     git,
-    spend: null,
+    // The CLI builds a real SpendManager over `~/.vellum/cli/llm-audit.jsonl`
+    // — the same log this process is filling. Passing null made /v1/spend and
+    // /v1/spend/series permanent 503s on the host that most wants them: a
+    // runner spending your budget on a machine you are not sitting at.
+    spend: agent.ok ? agent.spend : null,
     chatDispatcher: () => (agent.ok ? agent.dispatch : null),
     // Watching the turn, rather than polling for its last message.
     agentEvents: () => (agent.ok ? agent.subscribe : null),

@@ -1,6 +1,7 @@
+import os from 'node:os';
 import { describe, it, expect, vi } from 'vitest';
 
-vi.mock('electron', () => ({ app: { getPath: () => require('node:os').tmpdir() } }));
+vi.mock('electron', () => ({ app: { getPath: () => os.tmpdir() } }));
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import * as path from 'node:path';
