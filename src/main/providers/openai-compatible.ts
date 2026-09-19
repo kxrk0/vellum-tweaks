@@ -81,6 +81,11 @@ export class OpenAICompatibleProvider implements Provider {
     this.liveModels = new Map(models.map((m) => [m.id, m]));
   }
 
+  /** `buildOpenAiMessages` keeps `text` blocks and `tool_calls` and nothing
+   *  else, so a `thinking` block in history is never sent from here. Every
+   *  provider in this app but Anthropic extends this class, Google included. */
+  readonly sendsThinking = false;
+
   constructor(private readonly cfg: OpenAICompatibleConfig) {
     this.id = cfg.id;
     this.displayName = cfg.displayName;

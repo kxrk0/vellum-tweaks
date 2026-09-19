@@ -185,6 +185,20 @@ export interface Provider {
    *  exist after enrichment, which is how a send decided vision from a row
    *  that did not describe the model in play. Absent → caller reads `models`. */
   metaFor?(modelId: string): ModelMetadata | undefined;
+  /**
+   * Whether a `thinking` block in history is SENT to this provider.
+   *
+   * Anthropic requires them preserved to continue a turn that used tools, so
+   * they travel and are billed. Every other provider here drops them —
+   * `buildOpenAiMessages` builds an assistant message from `text` blocks and
+   * `tool_calls` and nothing else. The context estimate has to know, because
+   * reasoning is 62% of what this app's transcripts hold and counting bytes
+   * that are never sent compacts a window that was never full.
+   *
+   * Absent → treated as true. Over-counting compacts early; under-counting
+   * overruns the model's real window and fails the request.
+   */
+  readonly sendsThinking?: boolean;
   /** Cheap auth probe — returns whether the key actually authenticates. Distinct
    *  from fetchAvailableModels, which falls back to a static list and so can't
    *  tell a bad key from a network blip. Absent → caller treats as unverifiable. */

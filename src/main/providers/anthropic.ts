@@ -103,10 +103,14 @@ const MODELS: ModelMetadata[] = [
   }
 ];
 
+/** Anthropic requires a turn's reasoning to come back with it when tools were
+ *  used, so these blocks travel and are billed. */
 export class AnthropicProvider implements Provider {
   readonly id = 'anthropic' as const;
   readonly displayName = 'Anthropic';
   readonly models = MODELS;
+  /** `toAnthropic` passes content through unchanged, so reasoning travels. */
+  readonly sendsThinking = true;
 
   async *stream(req: StreamRequest, apiKey: string): AsyncIterable<StreamChunk> {
     // nativeFetch: bypass the SDK's node-fetch@2 shim — see native-fetch.ts.

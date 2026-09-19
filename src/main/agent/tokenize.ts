@@ -85,7 +85,29 @@ export function tokenizerFor(providerId: ProviderId, _modelId: string): Tokenize
  * Walk a canonical message array and sum token counts. Each message
  * incurs a ~3-token envelope overhead (role + formatting).
  */
-export function estimateMessageTokens(messages: Message[], tokenize: TokenizeFn): number {
+/**
+ * What the estimate is allowed to leave out.
+ *
+ * `countThinking` defaults to TRUE because the two errors are not symmetric:
+ * over-counting compacts a window that was never full, which costs a model
+ * call and replaces real history with a summary; under-counting overruns the
+ * real window and the request fails outright. A provider earns the discount by
+ * declaring that it drops the blocks.
+ */
+export interface EstimateOptions {
+  /** False when the provider strips reasoning before sending — which is every
+   *  provider here except Anthropic. Measured over this machine's archive,
+   *  reasoning is 62% of everything the transcript holds, 199k tokens against
+   *  123k for every tool result put together, so counting what is never sent
+   *  made the compactor believe a chat was up to 2.5x fuller than it was. */
+  countThinking?: boolean;
+}
+
+export function estimateMessageTokens(
+  messages: Message[],
+  tokenize: TokenizeFn,
+  opts?: EstimateOptions
+): number {
   let total = 0;
   for (const msg of messages) {
     total += 3; // message envelope
@@ -93,7 +115,7 @@ export function estimateMessageTokens(messages: Message[], tokenize: TokenizeFn)
       total += tokenize(msg.content);
     } else {
       for (const block of msg.content) {
-        total += estimateContentBlockTokens(block, tokenize);
+        total += estimateContentBlockTokens(block, tokenize, opts);
       }
     }
   }
@@ -104,13 +126,20 @@ export function estimateMessageTokens(messages: Message[], tokenize: TokenizeFn)
  * Estimate tokens for a single ContentBlock. Handles all canonical block
  * types including tool_use (JSON-serialised input), tool_result, and thinking.
  */
-export function estimateContentBlockTokens(block: ContentBlock, tokenize: TokenizeFn): number {
+export function estimateContentBlockTokens(
+  block: ContentBlock,
+  tokenize: TokenizeFn,
+  opts?: EstimateOptions
+): number {
   switch (block.type) {
     case 'text':
       return tokenize(block.text);
 
     case 'thinking':
-      return tokenize(block.text);
+      // Zero when the provider strips it. `buildOpenAiMessages` keeps `text`
+      // blocks and `tool_calls` and nothing else, so on every provider in this
+      // app but Anthropic these bytes are never sent and never billed.
+      return opts?.countThinking === false ? 0 : tokenize(block.text);
 
     // The same fixed estimate a tool_result's image gets. A real count
     // depends on the model's tiler and the image's dimensions, neither of

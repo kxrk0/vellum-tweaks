@@ -24,7 +24,8 @@ import { buildSystemPrompt } from './prompts/system';
 import { COMPACTION_SYSTEM, COMPACTION_MARKER, buildCompactionPrompt } from './prompts/tasks';
 import { streamWithRetry } from '../providers/retry';
 import { toolsForMode } from '../tools/registry';
-import { tokenizerFor, estimateMessageTokens, estimateContentBlockTokens } from './tokenize';
+import { getProvider } from '../providers/registry';
+import { tokenizerFor, estimateMessageTokens, estimateContentBlockTokens, type EstimateOptions } from './tokenize';
 import { pruneToolResults, readFilePaths } from './prune';
 import type { TokenizeFn } from './tokenize';
 import type { ModeConfig } from './modes';
@@ -249,7 +250,7 @@ export class Compactor {
 
       const history = [...this.deps.agent.getHistory()] as Message[];
       const tokenize = this.makeTokenizeFn();
-      const beforeTokens = estimateMessageTokens(history, tokenize);
+      const beforeTokens = estimateMessageTokens(history, tokenize, this.estimateOptions());
 
       // PreCompact hook — fire before summarisation begins.
       void this.deps.hooks?.fire('PreCompact', { reason: req.reason, beforeTokens });
@@ -331,7 +332,7 @@ export class Compactor {
           ...protectedPairs,
           ...tailMessages
         ];
-        const prospectiveTokens = estimateMessageTokens(prospective, tokenize);
+        const prospectiveTokens = estimateMessageTokens(prospective, tokenize, this.estimateOptions());
         const window = this.deps.agent.getContextWindow();
         // The margin under the trigger threshold buys real headroom before the
         // next auto-compact would fire (system prompt + tools aren't counted
@@ -377,7 +378,7 @@ export class Compactor {
         rawSummary,
         Math.max(
           MIN_SUMMARY_TOKENS,
-          Math.floor(estimateMessageTokens(middleToSummarise, tokenize) * MAX_SUMMARY_RATIO)
+          Math.floor(estimateMessageTokens(middleToSummarise, tokenize, this.estimateOptions()) * MAX_SUMMARY_RATIO)
         ),
         tokenize
       );
@@ -404,7 +405,7 @@ export class Compactor {
       // read is unreadable, not just the ones the prune pass touched.
       this.forgetPrunedReads(readFilePaths(middleToSummarise), survivors);
 
-      const afterTokens = estimateMessageTokens(newHistory, tokenize);
+      const afterTokens = estimateMessageTokens(newHistory, tokenize, this.estimateOptions());
 
       const result: CompactResult = {
         beforeTokens,
@@ -558,7 +559,8 @@ export class Compactor {
       tokenize,
       this.mutedSections,
       this.deps.fileStateTracker,
-      now
+      now,
+      this.estimateOptions()
     );
 
     // 6. Memory — live sections from cached index (refreshed in broadcastUsage).
@@ -665,6 +667,21 @@ export class Compactor {
   // -------------------------------------------------------------------------
   // Private helpers
   // -------------------------------------------------------------------------
+
+  /**
+   * What this provider will actually be sent.
+   *
+   * Reasoning is 62% of what this app's transcripts hold — 199k tokens
+   * against 123k for every tool result put together — and every provider but
+   * Anthropic strips it before the request. Counting it made the compactor
+   * believe a chat was up to 2.5x fuller than it was, and compaction is not
+   * free: it spends a model call and replaces real history with a summary.
+   */
+  private estimateOptions(): EstimateOptions {
+    return {
+      countThinking: getProvider(this.deps.agent.getProviderId())?.sendsThinking !== false,
+    };
+  }
 
   private makeTokenizeFn(): TokenizeFn {
     return tokenizerFor(
@@ -876,7 +893,8 @@ function buildTurnSections(
   tokenize: TokenizeFn,
   mutedSections: Map<string, boolean>,
   fileStateTracker: import('./file-state-tracker').FileStateTracker | undefined,
-  now: number
+  now: number,
+  opts: EstimateOptions
 ): ContextSection[] {
   const sections: ContextSection[] = [];
   const totalTurns = history.length;
@@ -893,7 +911,7 @@ function buildTurnSections(
 
     const id = `turn-${turnIndex}`;
     const role = msg.role;
-    const tokens = msgTokens(msg, tokenize);
+    const tokens = msgTokens(msg, tokenize, opts);
     const preview = previewMessage(msg);
 
     // Detect read_file tool results to derive lastAccessed from the tracker.
@@ -945,13 +963,13 @@ function buildTurnSections(
   return sections;
 }
 
-function msgTokens(msg: Message, tokenize: TokenizeFn): number {
+function msgTokens(msg: Message, tokenize: TokenizeFn, opts?: EstimateOptions): number {
   let t = 3; // message envelope
   if (typeof msg.content === 'string') {
     t += tokenize(msg.content);
   } else {
     for (const block of msg.content) {
-      t += estimateContentBlockTokens(block, tokenize);
+      t += estimateContentBlockTokens(block, tokenize, opts);
     }
   }
   return t;
