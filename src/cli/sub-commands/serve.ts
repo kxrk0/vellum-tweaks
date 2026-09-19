@@ -94,6 +94,8 @@ export async function runServe(opts: ServeOptions): Promise<void> {
     git,
     spend: null,
     chatDispatcher: () => (agent.ok ? agent.dispatch : null),
+    // Watching the turn, rather than polling for its last message.
+    agentEvents: () => (agent.ok ? agent.subscribe : null),
     toolRunner: () => toolRunner,
   });
 

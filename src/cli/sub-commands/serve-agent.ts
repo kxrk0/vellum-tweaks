@@ -20,6 +20,10 @@ import type { ProviderId, ModeId } from '../types';
 export interface ServeBridge {
   submit(text: string): Promise<void>;
   chatId: string | null;
+  /** Subscribe to this agent's events; the return value unsubscribes.
+   *  What `GET /v1/events` streams, so a dispatched turn can be watched
+   *  instead of polled for. */
+  on(fn: (e: unknown) => void): () => void;
   shutdown(): void;
 }
 
@@ -37,6 +41,8 @@ export type ServeAgent =
       dispatch(text: string): Promise<void>;
       /** The persisted chat `/remote-peek` will read back. */
       chatId: string | null;
+      /** What `GET /v1/events` hands each watcher. */
+      subscribe(fn: (e: unknown) => void): () => void;
       /** What the banner says this server runs on. */
       label: string;
       shutdown(): void;
@@ -78,6 +84,7 @@ export async function createServeAgent(
     ok: true,
     dispatch,
     chatId: bridge.chatId,
+    subscribe: (fn) => bridge.on(fn),
     label: `${opts.provider}/${opts.model}${opts.mode ? ` (${opts.mode} mode)` : ''}`,
     shutdown: () => bridge.shutdown(),
   };

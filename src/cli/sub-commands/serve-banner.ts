@@ -27,7 +27,8 @@ export function serveBanner(
   if (agent?.ok) {
     lines.push(
       `  agent:     ${agent.label} — POST /v1/chat/send runs a turn` +
-        (agent.chatId ? ` (chat ${agent.chatId.slice(0, 8)})` : '')
+        (agent.chatId ? ` (chat ${agent.chatId.slice(0, 8)})` : ''),
+      `             GET /v1/events streams it while it runs`
     );
   } else if (agent) {
     lines.push(`  agent:     unavailable — ${agent.reason}`);

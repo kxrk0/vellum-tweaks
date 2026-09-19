@@ -475,3 +475,137 @@ describe('where the tokens live', () => {
     }
   });
 });
+
+describe('GET /v1/events', () => {
+  /**
+   * A remote runner could be given work and not watched. The POST answers
+   * 202 and `/remote-peek` polls for the newest assistant message, so a
+   * caller learned a turn had ENDED and nothing about it while it ran.
+   *
+   * Driven over a real socket because that is where the parts that go wrong
+   * live: the headers a proxy reads, a frame that survives a newline in the
+   * model's prose, and the teardown when the client hangs up.
+   */
+  const PORT_E = 38_900 + Math.floor(Math.random() * 90);
+
+  const deps = (
+    subscribe: ((cb: (e: unknown) => void) => () => void) | null
+  ): any => ({
+    chatPersistence: null,
+    workspace: { getRoot: () => null },
+    git: {},
+    spend: null,
+    chatDispatcher: () => null,
+    agentEvents: () => subscribe,
+  });
+
+  /** Read frames off a live SSE connection until `want` of them arrive. */
+  function watch(
+    port: number,
+    token: string,
+    want: number
+  ): { done: Promise<string[]>; end: () => void } {
+    const frames: string[] = [];
+    let settle: (v: string[]) => void;
+    const done = new Promise<string[]>((r) => { settle = r; });
+    const req = http.get(
+      { host: '127.0.0.1', port, path: '/v1/events', headers: { Authorization: `Bearer ${token}` } },
+      (res) => {
+        let buf = '';
+        res.on('data', (c) => {
+          buf += String(c);
+          let i = buf.indexOf('\n\n');
+          while (i >= 0) {
+            const frame = buf.slice(0, i);
+            buf = buf.slice(i + 2);
+            if (!frame.startsWith(':')) frames.push(frame);
+            if (frames.length >= want) settle(frames);
+            i = buf.indexOf('\n\n');
+          }
+        });
+        (req as any).__res = res;
+      }
+    );
+    return { done, end: () => req.destroy() };
+  }
+
+  it('streams the agent\u2019s events, and stops listening when the client goes', async () => {
+    let emit: ((e: unknown) => void) | null = null;
+    let live = 0;
+    const server = new ApiServer(
+      deps((cb) => {
+        emit = cb;
+        live += 1;
+        return () => { live -= 1; };
+      })
+    );
+    const started = await server.start(PORT_E);
+    try {
+      const w = watch(PORT_E, started.token ?? '', 2);
+      // The subscription is made when the request lands, not when it is made.
+      await new Promise((r) => setTimeout(r, 200));
+      expect(live).toBe(1);
+
+      emit!({ type: 'turn-started' });
+      emit!({ type: 'text-delta', delta: 'line one\nline two' });
+      const frames = await w.done;
+
+      expect(frames[0]).toContain('event: turn-started');
+      const data = frames[1]!.split('\n').find((l) => l.startsWith('data: '))!.slice(6);
+      expect(JSON.parse(data).delta).toBe('line one\nline two');
+
+      w.end();
+      await new Promise((r) => setTimeout(r, 300));
+      expect(live, 'the subscription outlived the connection').toBe(0);
+    } finally {
+      await server.stop();
+    }
+  }, 20_000);
+
+  it('says so rather than hanging when the host has no agent', async () => {
+    const server = new ApiServer(deps(null));
+    const started = await server.start(PORT_E + 1);
+    try {
+      const body = await new Promise<{ status: number; text: string }>((resolve, reject) => {
+        http
+          .get(
+            {
+              host: '127.0.0.1',
+              port: PORT_E + 1,
+              path: '/v1/events',
+              headers: { Authorization: `Bearer ${started.token}` },
+            },
+            (res) => {
+              let t = '';
+              res.on('data', (c) => (t += String(c)));
+              res.on('end', () => resolve({ status: res.statusCode ?? 0, text: t }));
+            }
+          )
+          .on('error', reject);
+      });
+      expect(body.status).toBe(503);
+      expect(body.text).toMatch(/no agent/i);
+    } finally {
+      await server.stop();
+    }
+  }, 20_000);
+
+  it('refuses a watcher with no token', async () => {
+    const server = new ApiServer(deps(() => () => {}));
+    const started = await server.start(PORT_E + 2);
+    try {
+      const status = await new Promise<number>((resolve, reject) => {
+        http
+          .get({ host: '127.0.0.1', port: PORT_E + 2, path: '/v1/events' }, (res) => {
+            res.resume();
+            resolve(res.statusCode ?? 0);
+          })
+          .on('error', reject);
+      });
+      expect(status).toBe(401);
+      expect(started.running).toBe(true);
+    } finally {
+      await server.stop();
+    }
+  }, 20_000);
+});

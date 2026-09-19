@@ -25,12 +25,14 @@ import { createServeAgent } from './serve-agent';
 type Bridge = {
   submit: (text: string) => Promise<void>;
   chatId: string | null;
+  on: (fn: (e: unknown) => void) => () => void;
   shutdown: () => void;
 };
 
 const bridgeThat = (over: Partial<Bridge> = {}): Bridge => ({
   submit: vi.fn(async () => {}),
   chatId: 'chat-1',
+  on: vi.fn(() => () => {}),
   shutdown: vi.fn(),
   ...over,
 });
@@ -128,6 +130,33 @@ describe('the agent behind vellum serve', () => {
     expect(agent.label).toContain('claude-x');
   });
 
+  /**
+   * `GET /v1/events` is what turns a runner you can only poll into one you
+   * can watch, and the subscription it hands each connection is the
+   * bridge's own. Forwarded rather than re-implemented: the agent's events
+   * already have exactly one shape.
+   */
+  it('forwards a watcher straight to the bridge, and its unsubscribe back', async () => {
+    const off = vi.fn();
+    const bridge = bridgeThat({ on: vi.fn(() => off) });
+    const agent = await createServeAgent(opts, async () => bridge);
+    if (!agent.ok) throw new Error('expected an agent');
+
+    const seen: unknown[] = [];
+    const stop = agent.subscribe((e) => seen.push(e));
+    expect(bridge.on).toHaveBeenCalledTimes(1);
+
+    // The bridge decides what a subscriber receives; this only has to pass
+    // the function through untouched.
+    const handed = (bridge.on as unknown as { mock: { calls: Array<[(e: unknown) => void]> } })
+      .mock.calls[0]![0];
+    handed({ type: 'turn-started' });
+    expect(seen).toEqual([{ type: 'turn-started' }]);
+
+    stop();
+    expect(off).toHaveBeenCalled();
+  });
+
   it('hands the bridge’s shutdown back so the server can close it', async () => {
     const bridge = bridgeThat();
     const agent = await createServeAgent(opts, async () => bridge);
@@ -159,6 +188,11 @@ describe('serve wires the dispatcher it built', () => {
       }
     }
     expect(literal).toMatch(/\bchatDispatcher\s*:/);
+    // The other half of a runner you can use: watching what it does.
+    expect(literal, 'serve must hand over its event subscription').toMatch(
+      /\bagentEvents\s*:/
+    );
+    expect(literal).not.toMatch(/agentEvents\s*:\s*\(\)\s*=>\s*null/);
     expect(literal).not.toMatch(/chatDispatcher\s*:\s*\(\)\s*=>\s*null/);
   });
 });

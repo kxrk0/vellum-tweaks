@@ -11,6 +11,7 @@ import type { GitService } from '../git/service';
 import type { SpendManager } from '../spend/spend-manager';
 import type { ApiServerStatus } from '@shared/types';
 import { logger } from '../core/logger';
+import { SSE_HEADERS, SSE_HEARTBEAT, SSE_HEARTBEAT_MS, sseChunk } from './sse';
 
 /**
  * Local HTTP API server — Phase B "vellum serve" foundation.
@@ -29,6 +30,7 @@ import { logger } from '../core/logger';
  *   GET  /v1/plugins             → InstalledPlugin[]                     (v1.2)
  *   GET  /v1/recipes             → Recipe[]                              (v1.2)
  *   GET  /v1/tools               → { tools: ToolDescriptor[] }           (v1.3)
+ *   GET  /v1/events              → text/event-stream of AgentEvent       (v1.4)
  *   POST /v1/chat/send           → { queued: true } — body { message }
  *   POST /v1/recipes/:id/run     → { queued: true, steps: N }            (v1.2)
  *   POST /v1/tools/:name         → { content, isError? } — body { input } (v1.3)
@@ -52,6 +54,17 @@ export interface ApiServerDeps {
     list: () => Promise<unknown[]>;
     get: (id: string) => Promise<unknown | null>;
   } | null;
+  /**
+   * Subscribe to this runner's agent events, or null when the host has no
+   * agent to watch. The return value unsubscribes.
+   *
+   * Optional for the same reason `toolRunner` is: the desktop's ApiServer
+   * routes chat through `ipc/chat.ts`, whose events go to the renderer over
+   * IPC and have no per-connection seam here, while the CLI's `vellum serve`
+   * owns exactly one agent bridge and can hand its subscription straight
+   * over. A host without one answers 503 and says which it is.
+   */
+  agentEvents?: () => ((onEvent: (e: unknown) => void) => () => void) | null;
   toolRunner?: () => {
     /** Names of tools the runner will accept. Anything else 403s. */
     allowed: ReadonlySet<string>;
@@ -232,6 +245,7 @@ export class ApiServer {
       if (path === '/v1/plugins') return this.routePlugins(res);
       if (path === '/v1/recipes') return this.routeRecipes(res);
       if (path === '/v1/tools') return this.routeToolsList(res);
+      if (path === '/v1/events') return this.routeEvents(req, res);
       return this.respond(res, 404, { error: 'Not found', path });
     } catch (err) {
       logger.error('[api-server] handler threw:', err);
@@ -427,6 +441,66 @@ export class ApiServer {
     }
     const recipes = await store.list();
     this.respond(res, 200, { recipes });
+  }
+
+  /**
+   * `GET /v1/events` — the turn as it happens.
+   *
+   * A remote runner could be given work and not watched: the POST returns
+   * 202 and `/remote-peek` polls for the newest assistant message, so a
+   * caller learned that a turn had ENDED and nothing about it while it ran.
+   *
+   * Held open until the client goes away. The subscription is dropped on
+   * `close`, which fires for a client that disconnects AND for one the
+   * server closes, so there is one teardown rather than a pair that can
+   * disagree. The heartbeat is a comment frame: an idle stream has to say
+   * something or a proxy will decide it is dead.
+   */
+  private routeEvents(req: http.IncomingMessage, res: http.ServerResponse): void {
+    const subscribe = this.deps.agentEvents?.();
+    if (!subscribe) {
+      this.respond(res, 503, {
+        error: 'no agent on this host to watch',
+        detail: 'POST /v1/chat/send answers 503 here too; read routes are unaffected.',
+      });
+      return;
+    }
+
+    res.writeHead(200, { ...SSE_HEADERS, ...this.corsHeaders() });
+    // Some clients hold the first frame until something arrives; an opening
+    // comment makes the connection observably live.
+    res.write(SSE_HEARTBEAT);
+
+    const unsubscribe = subscribe((event) => {
+      // A write to a half-closed socket throws; the close handler below is
+      // what tidies up, so this only has to not take the process with it.
+      try {
+        res.write(sseChunk(event as { type?: string } & Record<string, unknown>));
+      } catch {
+        /* the close handler owns teardown */
+      }
+    });
+
+    const beat = setInterval(() => {
+      try {
+        res.write(SSE_HEARTBEAT);
+      } catch {
+        /* same */
+      }
+    }, SSE_HEARTBEAT_MS);
+    beat.unref?.();
+
+    // ONE teardown. `close` fires for a client that hung up and for a
+    // response the server ended, so the `aborted` listener beside it was a
+    // second path to the same call — and both fired, unsubscribing twice.
+    res.on('close', () => {
+      clearInterval(beat);
+      try {
+        unsubscribe();
+      } catch {
+        /* a listener that throws on removal must not leak the interval */
+      }
+    });
   }
 
   private routeToolsList(res: http.ServerResponse): void {
