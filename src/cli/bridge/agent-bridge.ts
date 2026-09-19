@@ -128,7 +128,9 @@ export interface AgentBridge {
 
   // Hooks / DNA / Spend ---------------------------------------------
   listHooks(): Array<{ event: string; pattern?: string; command: string }>;
-  getDna(): unknown;
+  /** The saved fingerprint, or null. Async: it is read from
+   *  `.vellum/dna.json`, which is also where the agent reads it. */
+  getDna(): Promise<unknown>;
   /** The manager's own status. Async: it rolls the audit log up per call. */
   getSpendStatus(): Promise<unknown>;
   /** The manager itself, for a host that serves it over HTTP. Null when the
@@ -177,6 +179,27 @@ export interface AgentBridge {
   listSessions(limit?: number): ChatSession[];
   updateTitle(text: string): boolean;
   contextStats(): ContextStats;
+}
+
+/**
+ * Scan the workspace's DNA and write it where the agent reads it.
+ *
+ * `agent.ts` builds the prompt's DNA section from `load(root)`, so a scan
+ * that is not saved is a scan nobody sees. Failure is swallowed on purpose
+ * — a fingerprint is a nicety and a REPL must still start without one — but
+ * it is swallowed for a call that can actually succeed, which is the part
+ * that was missing.
+ */
+async function scanAndSaveDna(
+  scanner: { scan(root: string): Promise<unknown>; save(dna: unknown): Promise<void> },
+  root: string | null
+): Promise<void> {
+  if (!root) return;
+  try {
+    await scanner.save(await scanner.scan(root));
+  } catch {
+    /* no fingerprint this session */
+  }
 }
 
 function srcMain(): string {
@@ -462,18 +485,34 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
   // DNAScanner — workspace fingerprint (naming conventions, test
   // framework). Feeds the system prompt so suggestions match the
   // codebase house style.
+  // Hand-written against `dna/scanner.ts`, which this module reaches by
+  // dynamic import. Every member here was wrong in a way nothing could see:
+  // it declared `get()`, which the class has never had, and `scan()` with no
+  // arguments, which the class requires a workspace root for. Measured: the
+  // argument-less call REJECTS with `The "path" argument must be of type
+  // string. Received undefined` — straight into the `.catch(() => {})`
+  // below. `bridge-shapes.test.ts` now holds every *Like against its class.
   type DNAScannerLike = {
-    scan(): Promise<unknown>;
-    get(): unknown;
+    scan(workspaceRoot: string): Promise<unknown>;
+    save(dna: unknown): Promise<void>;
+    load(workspaceRoot: string): Promise<unknown>;
   };
   let dnaScanner: DNAScannerLike | null = null;
   try {
     const dnaMod = await import(urlForSrc('dna/scanner.ts'));
-    const DNAScannerClass = dnaMod.DNAScanner as new (workspace: unknown, mainWindow: unknown) => DNAScannerLike;
-    dnaScanner = new DNAScannerClass(workspace, stubWindow);
-    // Async scan — kick off but don't block boot. The agent reads
-    // whatever's available at turn time.
-    void dnaScanner.scan().catch(() => {});
+    const gitMod = await import(urlForSrc('git/service.ts'));
+    const DNAScannerClass = dnaMod.DNAScanner as new (
+      workspace: unknown,
+      git: unknown
+    ) => DNAScannerLike;
+    // The second argument is a GitService — `detectRecentPatterns` calls
+    // `this.git.for(root)`. The stub WINDOW used to be passed here, which is
+    // how a scan that could not work also could not say so.
+    dnaScanner = new DNAScannerClass(workspace, new gitMod.GitService());
+    // Kick off but don't block boot, and SAVE what it finds: `agent.ts`
+    // builds the prompt's DNA section from `load(root)`, so a scan whose
+    // result is discarded leaves that section empty forever.
+    void scanAndSaveDna(dnaScanner, workspace.getRoot());
   } catch {
     dnaScanner = null;
   }
@@ -892,7 +931,7 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
         recipeStore?.setWorkspace(absPath);
         // Trigger a fresh DNA scan against the new tree. Best-effort —
         // the scan is async and feeds the system prompt the next turn.
-        void dnaScanner?.scan().catch(() => {});
+        if (dnaScanner) void scanAndSaveDna(dnaScanner, workspace.getRoot());
         // Re-load any MCP config that lives inside the new workspace.
         void mcpManager?.loadConfig(absPath).catch(() => {});
         return true;
@@ -957,7 +996,8 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     },
 
     listHooks: () => hookManager?.list() ?? [],
-    getDna: () => dnaScanner?.get() ?? null,
+    getDna: async () =>
+      (await dnaScanner?.load(workspace.getRoot() ?? '').catch(() => null)) ?? null,
     getSpendStatus: async () => (await spendManager?.status()) ?? null,
     spend: spendManager,
 

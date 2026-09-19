@@ -697,9 +697,9 @@ export const cliSlashCommands: CliSlash[] = [
     id: 'workspace-info',
     description: 'Combined snapshot: cwd / DNA / git status / recent commits',
     tags: ['workspace'],
-    run(_a, ctx) {
+    async run(_a, ctx) {
       if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
-      const dna = ctx.bridge.getDna() as Record<string, unknown> | null;
+      const dna = (await ctx.bridge.getDna()) as Record<string, unknown> | null;
       const lines = [
         `cwd       ${ctx.workspace}`,
         dna ? `dna       ${JSON.stringify(dna).slice(0, 140)}` : 'dna       (scan pending)',
@@ -2621,9 +2621,9 @@ export const cliSlashCommands: CliSlash[] = [
     id: 'dna',
     description: 'Print the workspace DNA fingerprint (naming / test / style)',
     tags: ['workspace'],
-    run(_a, ctx) {
+    async run(_a, ctx) {
       if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
-      const dna = ctx.bridge.getDna();
+      const dna = await ctx.bridge.getDna();
       if (!dna) return ctx.notice('(DNA scan not yet finished)');
       ctx.notice(JSON.stringify(dna, null, 2).split('\n').slice(0, 40));
     },
