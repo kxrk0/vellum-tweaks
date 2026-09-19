@@ -434,6 +434,10 @@ describe('renderer subscriptions', () => {
  * the bridge and stop there. Every entry added here was confirmed by grep
  * before it was written down.
  */
+// `llmAudit.list` left this list on 2026-09-19: the log it reads had a
+// handler, a bridge and a mirror since it was written and no surface at
+// all, so `/pulse` showed an hour of totals while 3,380 records could only
+// be read by opening the JSONL by hand. `/requests` is its door.
 const KNOWN_DOORLESS = [
   'architecture.setConfig',
   'audit.exportSession',
@@ -451,7 +455,6 @@ const KNOWN_DOORLESS = [
   'git.getFileAtHead',
   'github.defaultCloneDir',
   'graph.build',
-  'llmAudit.list',
   'pr.currentUser',
   'snippets.delete',
   'snippets.onChanged',

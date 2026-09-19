@@ -185,6 +185,7 @@ const exportMarkdownCommand: SlashCommand = {
 // '@/lib/toast' and use toast.success / toast.error / toast.info directly.
 import { toast as toastLib } from '@/lib/toast';
 import { unwrapIpcError } from './ipc-error';
+import { digestRequests } from '@shared/audit-digest';
 function toast(tone: 'success' | 'error' | 'info', message: string): void {
   toastLib.dispatch(tone, message);
 }
@@ -731,6 +732,63 @@ const remoteStopCommand: SlashCommand = {
       toast(
         aborted ? 'success' : 'info',
         aborted ? `Stopped "${name}".` : `"${name}" had nothing running.`
+      );
+    } catch (err) {
+      toast('error', unwrapIpcError(err));
+    }
+  },
+};
+
+// /requests — what this app has actually asked the providers for.
+const requestsCommand: SlashCommand = {
+  id: 'requests',
+  label: '/requests',
+  description: 'Digest of the LLM request log — ratio, cache share, failures by model',
+  args: [{ name: 'limit', description: 'How many recent requests (default 500)', required: false }],
+  visible: true,
+  async handler({ rawArgs, clearDraft }) {
+    const asked = Number.parseInt(rawArgs.trim(), 10);
+    const limit = Number.isFinite(asked) && asked > 0 ? Math.min(asked, 10_000) : 500;
+    try {
+      // `llm-audit:list` has had a handler, a bridge and a mirror since it
+      // was written, and nothing on screen called it: /pulse shows an hour
+      // of totals, and the log itself could only be read by opening the
+      // JSONL by hand.
+      const records = await window.api.llmAudit.list({ limit });
+      const d = digestRequests(records);
+      clearDraft();
+      if (d.count === 0) {
+        toast('info', 'No LLM requests recorded yet.');
+        return;
+      }
+
+      const pct = (n: number): string => `${Math.round(n * 100)}%`;
+      const span =
+        d.from && d.to
+          ? `${new Date(d.from).toLocaleDateString()} → ${new Date(d.to).toLocaleDateString()}`
+          : '';
+      const lines = [
+        `${d.count} requests  ${span}`,
+        `  tokens   ${d.inputTokens.toLocaleString()} in · ${d.outputTokens.toLocaleString()} out` +
+          (d.ratio === null ? '' : `  (${Math.round(d.ratio)}:1)`),
+        d.cacheShare === null
+          ? '  cache    no provider reported any'
+          : `  cache    ${pct(d.cacheShare)} of the prompt served from the provider's cache` +
+            (d.cacheSilent ? `  (${d.cacheSilent} said nothing)` : ''),
+        `  failed   ${d.failed}${d.noUsage ? ` · ${d.noUsage} with no usage reported` : ''}`,
+      ];
+      if (d.shapes.length > 0) {
+        lines.push('', 'walls, commonest first:');
+        for (const s of d.shapes.slice(0, 5)) lines.push(`  ${String(s.count).padStart(4)}  ${s.shape}`);
+      }
+      lines.push('', 'by model, worst failure rate first:');
+      for (const m of d.models.slice(0, 8)) {
+        const rate = m.calls > 0 ? Math.round((m.failed / m.calls) * 100) : 0;
+        lines.push(`  ${String(rate).padStart(3)}%  ${m.provider}/${m.model}  (${m.failed}/${m.calls})`);
+      }
+
+      window.dispatchEvent(
+        new CustomEvent('vlm:fill-chat-input', { detail: { text: lines.join('\n') } })
       );
     } catch (err) {
       toast('error', unwrapIpcError(err));
@@ -4641,6 +4699,7 @@ export const slashCommands: SlashCommand[] = [
   remotePeekCommand,
   remoteWatchCommand,
   remoteStopCommand,
+  requestsCommand,
   designModeCommand,
   askModeCommand,
   agentModeCommand,
