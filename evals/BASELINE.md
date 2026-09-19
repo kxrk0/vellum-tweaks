@@ -707,3 +707,32 @@ median.
 (`name [kind]: first line`), the failed checks, and for a failure the answer
 and stderr tail. `toolFaultRate` is the number to watch across runs;
 `toolErrorRate` keeps the raw count for comparison with older runs.
+
+## The spread, measured (2026-09-19)
+
+The warning above was written and then ignored. Four editing tasks ×3 on
+`gpt-oss:20b-cloud`, same code across the last three of these:
+
+| run | passed | median in | median tools |
+|---|---|---|---|
+| before structured edits | 11/12 | 78.8k | 10 |
+| after structured edits + batching | 11/12 | 70.0k | 8 |
+| after arg aliases | 8/12 | 88.2k | 10 |
+| same code, repeat | 8/12 | 41.6k | 6 |
+| same code, repeat | 10/12 | 83.5k | 10 |
+
+Read as aggregates that is a three-point regression with a bisect owed to it.
+Read per task it is one task — `multi-file-feature` — going 1/3, 1/3, 3/3, 2/3
+with tool counts from 10 to 37 for the identical prompt. Nothing regressed.
+
+So: **a 4-task subset at `--repeat 3` cannot see a difference of three.** The
+runner now prints a stability block before the totals naming any task that
+neither passed nor failed every time, with its max/min tool-call spread, so
+the aggregate can no longer be read alone. Before attributing a pass-rate
+change to a code change, check that block; if the task that moved is in it,
+the run measured nothing.
+
+What IS reproducible across all five runs: the token median and the tool
+median, and — now that a failed check carries a reason — the actual cause.
+The first run with reasons named it in one line:
+`actual: 'react--vue', expected: 'react-vue'`.
