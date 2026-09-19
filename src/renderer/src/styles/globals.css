@@ -3634,6 +3634,64 @@ textarea.vlm-settings-input {
   .vlm-term-ask.is-busy .vlm-term-ask-mark { animation: none; opacity: 0.6; }
 }
 
+/* The failure strip — the ask bar's sibling, and its geometry, except that it
+   GROWS: an explanation is two lines and clamping it would hide the half that
+   says what to do. */
+.vlm-term-fail {
+  flex-shrink: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  min-height: 34px;
+  padding: 8px 6px 8px 12px;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-faint);
+  animation: vlm-term-ask-in 140ms var(--ease-out-soft) both;
+}
+.vlm-term-fail-mark {
+  flex-shrink: 0;
+  margin-top: 1px;
+  color: var(--warning);
+}
+.vlm-term-fail.is-busy .vlm-term-fail-mark {
+  animation: vlm-term-ask-wait 1.4s linear infinite;
+}
+.vlm-term-fail-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  letter-spacing: -0.005em;
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+}
+/* The one action. Text, not an icon: "Explain" is a word with no glyph that
+   means it, and a mystery icon beside a warning reads as another warning. */
+.vlm-term-fail-action {
+  flex-shrink: 0;
+  padding: 1px 7px;
+  border: 1px solid var(--border-default);
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 11px;
+  letter-spacing: -0.005em;
+  transition: background-color 120ms var(--ease-out-soft), border-color 120ms var(--ease-out-soft);
+}
+.vlm-term-fail-action:hover:not(:disabled) {
+  background: var(--bg-elevated);
+  border-color: var(--border-strong);
+}
+.vlm-term-fail-action:disabled { color: var(--text-muted); }
+.vlm-term-fail-action:focus-visible {
+  outline: 1px solid var(--border-strong);
+  outline-offset: 1px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .vlm-term-fail { animation: none; }
+  .vlm-term-fail.is-busy .vlm-term-fail-mark { animation: none; opacity: 0.6; }
+}
+
 .vlm-terminal-icon-btn:focus-visible {
   outline: 1px solid var(--border-strong);
   outline-offset: 1px;

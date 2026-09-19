@@ -21,6 +21,8 @@ import {
   X,
 } from 'lucide-react';
 import { TerminalAskBar } from './TerminalAskBar';
+import { TerminalFailBar } from './TerminalFailBar';
+import { oscCommandExit } from '@/lib/osc133';
 import { terminalChatSource, selectionToPrompt } from '@/lib/terminal-selection';
 import { ChatRowMenu } from '@/components/hub/ChatRowMenu';
 import { useChat } from '@/stores/chat';
@@ -353,8 +355,19 @@ export function TerminalPanel() {
   // its answer types into a prompt line. Closing on a switch is cheaper than
   // rebinding, and the button is right there.
   const [askOpen, setAskOpen] = useState(false);
+  /**
+   * Set when the last command exited non-zero, cleared when the next one
+   * starts or succeeds.
+   *
+   * A failure is the only moment `explain` is worth offering, and OSC 133
+   * says exactly when that is — so the affordance appears there instead of
+   * sitting in the toolbar being wrong most of the time. Same rule as the
+   * Changes panel's Pull, which appears only when there is something to pull.
+   */
+  const [failOpen, setFailOpen] = useState(false);
   useEffect(() => {
     setAskOpen(false);
+    setFailOpen(false);
   }, [activeKey]);
 
   /**
@@ -726,6 +739,13 @@ export function TerminalPanel() {
           host's computed width, which under border-box includes padding — padding
           on the host itself makes fit() overestimate by ~2 columns and the right
           edge clips behind overflow:hidden. */}
+      {open && failOpen && (
+        <TerminalFailBar
+          read={() => activeViewRef.current?.lastCommand() ?? null}
+          cwd={workspaceRoot ?? undefined}
+          onClose={() => setFailOpen(false)}
+        />
+      )}
       {open && askOpen && (
         <TerminalAskBar
           sessionId={activeTab?.sessionId ?? null}
@@ -756,6 +776,13 @@ export function TerminalPanel() {
                     prev.map((x) => (x.key === t.key ? { ...x, dead: true } : x))
                   )
                 }
+                // Only the tab in front reports: a background tab's failure
+                // would open a strip over a terminal nobody is looking at,
+                // about a command nobody ran here.
+                onCommandExit={
+                  t.key === activeKey ? (code) => setFailOpen(code !== 0) : undefined
+                }
+                onCommandStart={t.key === activeKey ? () => setFailOpen(false) : undefined}
               />
             ))}
         </div>
@@ -863,12 +890,17 @@ interface TerminalViewProps {
    *  is what the rail's embedded terminal and every ordinary tab want. */
   profileId?: string;
   controlsRef: React.MutableRefObject<ViewControls | null> | null;
+  /** A command finished. `code` is 0 for success; see the OSC handler for
+   *  what each shell can actually report. Only the ACTIVE view is heard. */
+  onCommandExit?: (code: number) => void;
+  /** A command started — whatever the last one's outcome was, it is history. */
+  onCommandStart?: () => void;
   onSession: (id: string) => void;
   onDead: () => void;
 }
 
 /** Exported for the rail's embedded terminal — same wiring, dedicated session. */
-export function TerminalView({ tabKey, sessionId, active, cwd, profileId, controlsRef, onSession, onDead }: TerminalViewProps) {
+export function TerminalView({ tabKey, sessionId, active, cwd, profileId, controlsRef, onSession, onDead, onCommandExit, onCommandStart }: TerminalViewProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
   const fitRef = useRef<FitAddon | null>(null);
@@ -878,6 +910,12 @@ export function TerminalView({ tabKey, sessionId, active, cwd, profileId, contro
   /** Last completed command's OSC 133 boundary markers (start = C, or B when
    *  the shell only marks prompt ends; end = D). Markers track scrollback. */
   const lastCommandRef = useRef<{ start: { line: number; isDisposed: boolean }; end: { line: number; isDisposed: boolean } } | null>(null);
+  // The OSC handler is registered once, on mount; a prop read inside it would
+  // be the one this component had on its first render forever.
+  const onCommandExitRef = useRef(onCommandExit);
+  const onCommandStartRef = useRef(onCommandStart);
+  onCommandExitRef.current = onCommandExit;
+  onCommandStartRef.current = onCommandStart;
   // The mount-once effect must not re-run when the parent back-fills
   // sessionId after onSession — capture the initial value only. A restart
   // remounts the whole component (fresh tab key), so this never goes stale.
@@ -1078,12 +1116,22 @@ export function TerminalView({ tabKey, sessionId, active, cwd, profileId, contro
           if (marker && (kind === 'C' || pendingStart === null || pendingStart.isDisposed)) {
             pendingStart = marker;
           }
+          if (kind === 'C') onCommandStartRef.current?.();
         } else if (kind === 'D') {
           const end = term.registerMarker(0);
-          if (pendingStart && end && !pendingStart.isDisposed) {
+          const lifted = !!(pendingStart && end && !pendingStart.isDisposed);
+          if (lifted && pendingStart && end) {
             lastCommandRef.current = { start: pendingStart, end };
           }
           pendingStart = null;
+          // The exit code rides this payload and was thrown away: the split
+          // took element 0 and stopped. It is what tells a failure from a
+          // success, and the only thing the failure strip waits for.
+          //
+          // Reported only when the output could be lifted, so the strip never
+          // offers an explanation it has nothing to explain from.
+          const code = oscCommandExit(data);
+          if (code !== null && lifted) onCommandExitRef.current?.(code);
         }
         return true;
       });

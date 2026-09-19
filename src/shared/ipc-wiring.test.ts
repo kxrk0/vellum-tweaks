@@ -416,7 +416,10 @@ describe('renderer subscriptions', () => {
  * had an opinion about that.
  *
  * The list below is a backlog, not a verdict: some of these are surfaces that
- * have not been built yet, some are probably dead and removable. Each needs
+ * have not been built yet, some are probably dead and removable.
+ * `terminalAI.explain` left it on 2026-09-19 the way an entry should: the
+ * terminal helper's two halves are `suggest` and `explain`, the ask bar was
+ * the door onto the first, and the failure strip is the door onto the second. Each needs
  * looking at on its own. What the exact-equality assertion buys is that a
  * FIFTY-SEVENTH cannot join them quietly — a bridge method added without a
  * caller fails here, in the same diff that added it, which is the only moment
@@ -459,7 +462,6 @@ const KNOWN_DOORLESS = [
   // surface and its own decision.
   'terminal.deleteProfile',
   'terminal.saveProfile',
-  'terminalAI.explain',
   'verify.setConfig',
   'workspace.listFiles',
 ];
