@@ -496,6 +496,46 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     save(dna: unknown): Promise<void>;
     load(workspaceRoot: string): Promise<unknown>;
   };
+  /**
+   * Can this machine talk to git, and as whom.
+   *
+   * Four lines in the prompt — branch, the ahead/behind gap, the remotes, who
+   * is signed in, and `connectionGap`'s ONE blocking fact — replacing three
+   * shell calls the model would otherwise spend a turn on, and stopping a push
+   * that was always going to fail. The desktop has had it; the CLI, which is
+   * where the agent drives git by shell, had not.
+   *
+   * `snapshot()` is SYNC and never shells on the prompt's critical path: a
+   * cold cache answers null and kicks one background probe, so turn one of a
+   * session may go without the section and every later one has it. That is
+   * free here and is why `vellum task`, which is a single turn, does not get
+   * this — it would have to await the probe, measured at 804ms on every
+   * one-shot run.
+   *
+   * `token()` answers null: the CLI's secret store is keyed by provider and
+   * has no PAT tier, and gh keeps its own credential in the OS keyring.
+   */
+  type GitConnLike = {
+    snapshot(): unknown;
+    status(force?: boolean): Promise<unknown>;
+  };
+  let gitConnection: GitConnLike | null = null;
+  let forPrompt: ((c: unknown) => unknown) | null = null;
+  try {
+    const connMod = await import(urlForSrc('git/connection.ts'));
+    forPrompt = connMod.gitConnectionForPrompt as (c: unknown) => unknown;
+    gitConnection = new connMod.GitConnectionService({
+      root: () => workspace.getRoot(),
+      token: async () => null,
+    }) as GitConnLike;
+    // Warm it in the background so turn two has the section. Not awaited:
+    // the welcome card should not wait on a git probe.
+    void gitConnection.status().catch(() => undefined);
+  } catch {
+    gitConnection = null;
+    forPrompt = null;
+  }
+
   let dnaScanner: DNAScannerLike | null = null;
   try {
     const dnaMod = await import(urlForSrc('dna/scanner.ts'));
@@ -614,6 +654,9 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     // Without this the CLI agent read its own URL once, in the start result,
     // and had no way back to it afterwards.
     devServers: () => terminal.getDevServers(),
+    ...(gitConnection && forPrompt
+      ? { gitConnection: () => forPrompt!(gitConnection!.snapshot()) }
+      : {}),
     chatPersistence: persistence ?? undefined,
     currentChatId: chatId ?? undefined,
     auditLog: auditLog ?? undefined,

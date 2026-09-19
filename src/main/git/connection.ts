@@ -311,6 +311,42 @@ export function connectionGap(c: GitConnection): string | null {
  */
 let activeService: GitConnectionService | null = null;
 
+/** The shape the system prompt's `## Git` section is built from. */
+export interface GitConnectionForPrompt {
+  branch: string | null;
+  upstream: string | null;
+  ahead: number;
+  behind: number;
+  remotes: string[];
+  login: string | null;
+  gap: string | null;
+}
+
+/**
+ * A probe, as the prompt builder wants it — or nothing.
+ *
+ * Lifted out of `ipc/chat.ts` on 2026-09-20, where it sat inline and so had
+ * one caller and no test. The CLI needs the same mapping, and a second copy
+ * of it is exactly the duplication the shared-DTO gate exists to stop.
+ *
+ * `undefined` for a folder that is not a repository: a `## Git` heading over
+ * nothing is worse than no heading.
+ */
+export function gitConnectionForPrompt(
+  c: GitConnection | null | undefined
+): GitConnectionForPrompt | undefined {
+  if (!c || !c.isRepo) return undefined;
+  return {
+    branch: c.branch,
+    upstream: c.upstream,
+    ahead: c.ahead,
+    behind: c.behind,
+    remotes: c.remotes.map((r) => `${r.name} ${r.url}`),
+    login: c.github.login,
+    gap: connectionGap(c)
+  };
+}
+
 export function setActiveGitConnection(service: GitConnectionService): void {
   activeService = service;
 }

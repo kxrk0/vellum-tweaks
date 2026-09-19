@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { GitConnection } from '@shared/types';
-import { parseScopes, connectionGap } from './connection';
+import { parseScopes, connectionGap, gitConnectionForPrompt } from './connection';
 
 function conn(patch: Partial<GitConnection> = {}): GitConnection {
   return {
@@ -67,5 +67,57 @@ describe('connectionGap', () => {
 
   it('says nothing about remotes for a folder that is not a repository', () => {
     expect(connectionGap(conn({ isRepo: false, remotes: [] }))).toBeNull();
+  });
+});
+
+/**
+ * What the prompt's `## Git` section is built from.
+ *
+ * This mapping sat inline in `ipc/chat.ts`, so it had exactly one caller and
+ * no test — the same shape `run-fold.mjs` and `code-search.ts` were lifted
+ * out of for the same reason. The CLI needs the identical mapping, and a
+ * second copy of it is the duplication two of this week's commits were spent
+ * removing.
+ */
+describe('gitConnectionForPrompt', () => {
+  const base = {
+    gitAvailable: true,
+    gitVersion: '2.54.0',
+    identity: { name: 'k', email: 'k@example.com' },
+    isRepo: true,
+    branch: 'main',
+    upstream: 'origin/main',
+    ahead: 2,
+    behind: 0,
+    remotes: [{ name: 'origin', url: 'https://github.com/o/r.git' }],
+    github: { cliInstalled: true, login: 'kxrk0', tokenSource: 'gh' as const, scopes: ['repo'] },
+  };
+
+  it('carries the branch, the gap, the remotes and who is signed in', () => {
+    const out = gitConnectionForPrompt(base as never);
+    expect(out).toEqual({
+      branch: 'main',
+      upstream: 'origin/main',
+      ahead: 2,
+      behind: 0,
+      remotes: ['origin https://github.com/o/r.git'],
+      login: 'kxrk0',
+      gap: null,
+    });
+  });
+
+  it('says nothing at all for a folder that is not a repository', () => {
+    // Not an empty section — absent. A `## Git` heading over nothing is
+    // worse than no heading.
+    expect(gitConnectionForPrompt({ ...base, isRepo: false } as never)).toBeUndefined();
+    expect(gitConnectionForPrompt(null)).toBeUndefined();
+  });
+
+  it('carries the ONE blocking fact, which is the part that saves a turn', () => {
+    const out = gitConnectionForPrompt({
+      ...base,
+      github: { cliInstalled: true, login: null, tokenSource: null, scopes: [] },
+    } as never);
+    expect(out?.gap).toMatch(/not signed in/i);
   });
 });

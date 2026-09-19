@@ -45,7 +45,7 @@ import { logger } from '../core/logger';
 import type { AgentEvent, ModeId, ProviderId } from '@shared/types';
 import type { HookManager } from '../hooks/manager';
 import type { GitService } from '../git/service';
-import { gitConnectionSnapshot, connectionGap } from '../git/connection';
+import { gitConnectionSnapshot, gitConnectionForPrompt } from '../git/connection';
 import type { LspHost } from '../lsp/lsp-host';
 import { workspaceIdFromPath, type ChatPersistence } from '../persistence/chat-store';
 import { projectForWorkspaceId, setProjectChatSweeper } from './projects';
@@ -903,19 +903,7 @@ export function registerChatHandlers(
         const root = workspace.getRoot();
         return root ? git.churnSummary(root) : [];
       },
-      gitConnection: () => {
-        const c = gitConnectionSnapshot();
-        if (!c || !c.isRepo) return undefined;
-        return {
-          branch: c.branch,
-          upstream: c.upstream,
-          ahead: c.ahead,
-          behind: c.behind,
-          remotes: c.remotes.map((r) => `${r.name} ${r.url}`),
-          login: c.github.login,
-          gap: connectionGap(c)
-        };
-      },
+      gitConnection: () => gitConnectionForPrompt(gitConnectionSnapshot()),
       coreFiles: () => dependencyGraph?.coreFiles(8) ?? [],
       toolMetrics,
       toolHints: (model) => toolMetrics?.hints(workspace.getRoot(), model) ?? [],

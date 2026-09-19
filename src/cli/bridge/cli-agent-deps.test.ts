@@ -356,6 +356,25 @@ describe('every Agent the CLI builds', () => {
    * would never block — a brake with nothing connected to it, which is worse
    * than an absent brake because it looks like a limit.
    */
+  /**
+   * The interactive path gets it; the one-shot path deliberately does not.
+   *
+   * `GitConnectionService.snapshot()` is SYNC and answers `null` on a cold
+   * cache, kicking one background probe — by design, so it never shells on
+   * the prompt's critical path. Its own doc says the first turn of a session
+   * may go without the section and every later one has it. `vellum chat` is
+   * many turns, so that is free. `vellum task` is ONE, so it would get
+   * nothing unless the probe were awaited during setup — measured at 804ms
+   * against this repository, paid on every one-shot run and on all sixteen
+   * eval tasks, to serve the minority of them that touch git at all. The
+   * wrong trade, so the REPL has it and `task.ts` is named here rather than
+   * left looking like an oversight.
+   */
+  it('gives the REPL the git connection, and the one-shot path none', () => {
+    const bare = missing(/new Agent\(/g, 'gitConnection');
+    expect(bare).toEqual(['sub-commands/task.ts']);
+  });
+
   it('is given a spend manager, or a scripted run has no ceiling', () => {
     const bare = missing(/new Agent\(/g, 'spendManager');
     expect(bare, `CLI agents with no spend limit: ${bare.join(', ')}`).toEqual([]);
