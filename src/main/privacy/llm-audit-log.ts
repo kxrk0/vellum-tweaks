@@ -115,7 +115,7 @@ export class LLMAuditLog {
     const headers = [
       'id', 'ts', 'provider', 'model', 'chatId',
       'inputTokens', 'outputTokens', 'cacheReadTokens', 'redactionCount',
-      'userMessageSha256', 'systemSha256', 'durationMs', 'status', 'errorKind',
+      'userMessageSha256', 'systemSha256', 'durationMs', 'status', 'errorKind', 'errorShape',
     ];
     const rows = [headers.join(',')];
     for (const r of all) {
@@ -123,6 +123,7 @@ export class LLMAuditLog {
         r.id, r.ts, r.provider, r.model, r.chatId ?? '',
         r.inputTokens ?? '', r.outputTokens ?? '', r.cacheReadTokens ?? '', r.redactionCount,
         r.userMessageSha256, r.systemSha256 ?? '', r.durationMs ?? '', r.status, r.errorKind ?? '',
+        r.errorShape ?? '',
       ];
       rows.push(
         vals

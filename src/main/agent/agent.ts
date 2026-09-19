@@ -22,6 +22,7 @@ import type { ProviderId } from '@shared/types';
 import { touchedPathsFromInput, repoRelative } from './touched-paths';
 import { profileForModel, familyForModel } from '../providers/model-profile';
 import { hashParts, describePrefixChange, type PartHashes } from './prompts/prefix-watch';
+import { providerErrorShape } from './provider-error-shape';
 import type { SkillLoader } from '../skills/loader';
 import { buildWorkingSet } from './working-set';
 import { readBrainForTurn } from '../brain/read-for-turn';
@@ -2184,6 +2185,11 @@ export class Agent {
           durationMs: Date.now() - auditTs,
           status: 'error',
           errorKind: classifyProviderError(err),
+          // The classifier reads the HTTP status and nothing else, so an error
+          // carrying none lands in `unknown` — half the failures in this
+          // machine's audit log. The shape says what it was without the log
+          // starting to hold content.
+          ...(providerErrorShape(err) ? { errorShape: providerErrorShape(err) } : {}),
         });
       }
       this.emit({

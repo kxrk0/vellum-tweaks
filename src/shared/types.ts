@@ -2254,6 +2254,17 @@ export interface AuditLLMRequest {
   ttftMs?: number;
   status: 'success' | 'error' | 'blocked';
   errorKind?: string; // e.g. 'rate-limit', 'local-only', 'auth'
+  /**
+   * What the provider actually said, normalised — first line, paths and
+   * numbers and quoted values replaced, credentials removed first.
+   *
+   * `errorKind` is classified from the HTTP status alone, so an error without
+   * one lands in `unknown`: 40 of the 80 failures in this machine's audit log,
+   * half of them saying only that something went wrong. A shape groups, so
+   * forty sockets resetting read as one fact, and it stays metadata — the log
+   * has never held content and does not start here.
+   */
+  errorShape?: string;
 }
 
 /* ============================================================
