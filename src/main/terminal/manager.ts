@@ -455,6 +455,8 @@ export class TerminalManager {
   private userProfiles: TerminalProfile[] = [];
   private builtinProfiles: TerminalProfile[] = [];
   private profilesLoaded = false;
+  /** The load in flight, shared by every caller that arrives during it. */
+  private profilesLoading: Promise<void> | null = null;
   private readonly profilesPath: string;
 
   // Output coalescing — a PTY emits a flood of tiny chunks for full-screen
@@ -475,25 +477,49 @@ export class TerminalManager {
   /* Profile management                                                */
   /* ---------------------------------------------------------------- */
 
-  private async loadProfiles(): Promise<void> {
-    if (this.profilesLoaded) return;
+  /**
+   * Load once, however many callers ask at once.
+   *
+   * The guard used to be the `profilesLoaded` flag alone, which is only set
+   * at the END — so two overlapping callers each ran the whole load, and
+   * whichever finished LAST assigned `userProfiles` from what it had read.
+   * The constructor starts one of these, and the next thing a settings panel
+   * does is save a profile, which starts another: the constructor's read
+   * happened before the save, so landing second it wiped the new profile from
+   * memory. On disk it survived, so it reappeared at the next launch and the
+   * loss looked like nothing at all. It also failed three tests in
+   * `profile-launch` whenever the machine was busy enough to reverse the two.
+   *
+   * Sharing the in-flight promise makes a second caller WAIT for the first
+   * rather than race it, so there is exactly one read and one assignment.
+   */
+  private loadProfiles(): Promise<void> {
+    if (this.profilesLoaded) return Promise.resolve();
+    if (!this.profilesLoading) {
+      this.profilesLoading = (async (): Promise<void> => {
+        // User profiles from disk, in parallel with builtin detection.
+        const [builtins, userRaw] = await Promise.all([
+          buildBuiltinProfiles(),
+          (async (): Promise<TerminalProfile[]> => {
+            try {
+              const data = await fs.readFile(this.profilesPath, 'utf-8');
+              return JSON.parse(data) as TerminalProfile[];
+            } catch {
+              return [];
+            }
+          })()
+        ]);
 
-    // Load user profiles from disk (parallel with builtin detection).
-    const [builtins, userRaw] = await Promise.all([
-      buildBuiltinProfiles(),
-      (async (): Promise<TerminalProfile[]> => {
-        try {
-          const data = await fs.readFile(this.profilesPath, 'utf-8');
-          return JSON.parse(data) as TerminalProfile[];
-        } catch {
-          return [];
-        }
-      })()
-    ]);
-
-    this.builtinProfiles = builtins;
-    this.userProfiles = userRaw;
-    this.profilesLoaded = true;
+        this.builtinProfiles = builtins;
+        this.userProfiles = userRaw;
+        this.profilesLoaded = true;
+      })().finally(() => {
+        // A failed load must be retryable; a finished one is answered by the
+        // flag above and never reaches here again.
+        this.profilesLoading = null;
+      });
+    }
+    return this.profilesLoading;
   }
 
   async getProfiles(): Promise<TerminalProfile[]> {
