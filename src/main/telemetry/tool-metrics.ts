@@ -229,6 +229,22 @@ export class ToolMetricsStore {
       .map((f) => ({ tool: f.tool, shape: f.shape, count: f.count }));
   }
 
+  /**
+   * The failure one tool keeps hitting here, or null.
+   *
+   * `faultShapes()` answers the same question for the whole workspace and is
+   * read by the brain's pitfalls section — a deliberate build, into
+   * `.vellum/brain/`, on the projects that have one. This is the per-tool
+   * lookup `hints()` needs so the prompt carries the shape everywhere else.
+   */
+  private dominantShape(workspaceRoot: string | null, tool: string): string | null {
+    const bucket = this.faults[workspaceRoot ?? '<no-workspace>'] ?? [];
+    const top = bucket
+      .filter((f) => f.tool === tool && f.count >= MIN_FAULT_OCCURRENCES)
+      .sort((a, b) => b.count - a.count)[0];
+    return top ? top.shape : null;
+  }
+
   record(
     workspaceRoot: string | null,
     tool: string,
@@ -336,11 +352,26 @@ export class ToolMetricsStore {
       if (rate < ERROR_RATE_FOR_HINT) continue;
       const pct = Math.round(rate * 100);
       const alt = ALTERNATIVES[tool];
+      // The shape, when this tool has one it keeps hitting. This module's own
+      // doc is the argument for it: "a rate without a shape cannot be acted
+      // on. A model told `execute_command` fails 30% of the time here learns
+      // to hesitate; a model told `&&` is not a chain in this shell learns to
+      // stop writing it." The rate half has always reached the prompt; the
+      // shape half reached `faultShapes()`, whose only reader is the brain's
+      // pitfalls section — opt-in, and absent on most projects. So the prompt
+      // carried exactly the hesitation line the doc argues against.
+      //
+      // It is safe to put here: `faultShapeOf` has already blanked paths,
+      // quoted values, regex literals and digits, and the result is bounded at
+      // 160 characters. And it is cheap: at most MAX_HINTS of them, only for
+      // tools already past ERROR_RATE_FOR_HINT, so a healthy workspace pays
+      // nothing.
+      const shape = this.dominantShape(ws, tool);
+      const head = `\`${tool}\` has failed ${pct}% of its ${s.calls} calls ${where}`;
+      const advice = alt ? ` — prefer \`${alt}\` here.` : shape ? '.' : ' — double-check inputs before calling it.';
       out.push({
         rate,
-        line: alt
-          ? `\`${tool}\` has failed ${pct}% of its ${s.calls} calls ${where} — prefer \`${alt}\` here.`
-          : `\`${tool}\` has failed ${pct}% of its ${s.calls} calls ${where} — double-check inputs before calling it.`,
+        line: shape ? `${head}${advice} Its usual failure: ${shape}` : `${head}${advice}`,
       });
     }
     const lines = out

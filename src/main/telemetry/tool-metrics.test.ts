@@ -41,6 +41,79 @@ describe('ALTERNATIVES', () => {
  * this machine keeps around ten in rotation. Averaging them put the hint in
  * front of the wrong model in both directions.
  */
+/**
+ * The half the module criticises in its own doc, and then shipped without.
+ *
+ * `recordFault` exists because "a rate without a shape cannot be acted on. A
+ * model told `execute_command` fails 30% of the time here learns to hesitate;
+ * a model told `&&` is not a chain in this shell learns to stop writing it."
+ * The rate half reaches the prompt through `hints()`. The SHAPE half reaches
+ * `faultShapes()`, whose only consumer is `brain-store`'s pitfalls section —
+ * which is written by a deliberate build, into `.vellum/brain/`, on the
+ * projects that have one. Everywhere else the shape was recorded and read by
+ * nobody, and the prompt carried the hesitation line the doc argues against.
+ */
+describe('ToolMetricsStore.hints — the shape, not only the rate', () => {
+  const log = (tool: string, n: number, faults: number, text?: string): void => {
+    for (let i = 0; i < n; i++) {
+      store.record(WS, tool, 10, i < faults, 0, undefined, i < faults);
+      if (i < faults && text) store.recordFault(WS, tool, text);
+    }
+  };
+
+  it('names the failure a flaky tool keeps hitting', () => {
+    log('execute_command', 10, 5, "bash: syntax error near unexpected token `&&'");
+    const line = store.hints(WS).find((h) => h.includes('execute_command'));
+    expect(line).toBeTruthy();
+    expect(line).toContain('syntax error');
+  });
+
+  it('still says the rate — the shape is an addition, not a replacement', () => {
+    log('execute_command', 10, 5, 'bash: command not found: pnpm');
+    const line = store.hints(WS).find((h) => h.includes('execute_command'))!;
+    expect(line).toMatch(/50% of its 10 calls/);
+  });
+
+  it('keeps the alternative for a tool that has one', () => {
+    log('replace_in_file', 10, 5, 'Failed to match 1/1 block(s) — SEARCH not found.');
+    const line = store.hints(WS).find((h) => h.includes('replace_in_file'))!;
+    expect(line).toContain(ALTERNATIVES['replace_in_file']);
+    expect(line).toContain('SEARCH not found');
+  });
+
+  it('gives each tool its own failure, not the loudest one in the workspace', () => {
+    // Two flaky tools in one workspace is the common case once a run goes
+    // badly, and a model told replace_in_file's usual failure is a shell
+    // syntax error is worse off than one told nothing.
+    log('execute_command', 10, 6, "bash: syntax error near unexpected token `&&'");
+    log('replace_in_file', 10, 5, 'Failed to match 1/1 block(s) — SEARCH not found.');
+    const lines = store.hints(WS);
+    const exec = lines.find((h) => h.includes('execute_command'))!;
+    const edit = lines.find((h) => h.includes('replace_in_file'))!;
+    expect(exec).toContain('syntax error');
+    expect(exec).not.toContain('SEARCH not found');
+    expect(edit).toContain('SEARCH not found');
+    expect(edit).not.toContain('syntax error');
+  });
+
+  it('says nothing about a shape seen once — that is an accident, not a property', () => {
+    // MIN_FAULT_OCCURRENCES is 2: one occurrence is not yet a pattern, and
+    // naming it would teach the model to avoid a one-off.
+    for (let i = 0; i < 10; i++) store.record(WS, 'execute_command', 10, i < 5, 0, undefined, i < 5);
+    store.recordFault(WS, 'execute_command', 'a one-off failure nobody repeats');
+    const line = store.hints(WS).find((h) => h.includes('execute_command'))!;
+    expect(line).not.toContain('one-off');
+    expect(line).toContain('double-check inputs');
+  });
+
+  it('carries no content — a shape is normalised before it is stored', () => {
+    log('execute_command', 10, 5, "ENOENT: no such file 'C:/Users/oguz/secret/token.txt' at line 42");
+    const line = store.hints(WS).find((h) => h.includes('execute_command'))!;
+    expect(line).not.toContain('token.txt');
+    expect(line).not.toContain('oguz');
+  });
+});
+
 describe('ToolMetricsStore.hints — whose record answers', () => {
   /** n calls of `tool` by `model`, the first `faults` of them the tool's own fault. */
   function log(tool: string, model: string, n: number, faults: number): void {
