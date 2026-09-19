@@ -233,6 +233,16 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
   const agentMod = await import(urlForSrc('agent/agent.ts'));
   const { Agent } = agentMod as { Agent: new (deps: unknown) => unknown };
 
+  // The read-before-edit invariant needs somewhere to keep its snapshots, and
+  // the gate reads `ctx.fileStateTracker && !hasBeenRead(...)` — so with no
+  // tracker it does not fail, it does nothing. Both CLI paths shipped without
+  // one, which made the whole invariant a no-op in the process `npm run eval`
+  // drives.
+  const trackerMod = (await import(urlForSrc('agent/file-state-tracker.ts'))) as {
+    FileStateTracker: new () => unknown;
+  };
+  const fileStateTracker = new trackerMod.FileStateTracker();
+
   const modesMod = (await import(urlForSrc('agent/modes.ts'))) as ModesMod;
   const mode = modesMod.getMode(modeId);
   if (!mode) throw new Error(`Unknown mode: ${modeId}`);
@@ -492,6 +502,7 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
   }
 
   const agentDeps: Record<string, unknown> = {
+    fileStateTracker,
     provider,
     apiKey,
     model,
@@ -637,6 +648,11 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
       mainWindow: stubWindow,
       mode: () => modesMod.getMode(modeId),
       workspace,
+      // Without this `forgetPrunedReads` returns early, so compaction clips
+      // the file content the invariant stands on while the tracker goes on
+      // saying the file was read — and the model then builds a SEARCH block
+      // from memory. The desktop side fixed exactly that.
+      fileStateTracker,
     });
     agentDeps['compactor'] = compactor;
     // Refresh deps so auto-compact path on the agent picks it up too.

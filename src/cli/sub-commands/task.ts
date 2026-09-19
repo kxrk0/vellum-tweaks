@@ -71,6 +71,14 @@ export async function runTask(opts: TaskOptions): Promise<void> {
   const agentMod = await import(srcUrl('agent/agent.ts'));
   const { Agent } = agentMod;
 
+  // The read-before-edit invariant needs somewhere to keep its snapshots, and
+  // the gate reads `ctx.fileStateTracker && !hasBeenRead(...)` — so with no
+  // tracker it does not fail, it does nothing. Both CLI paths shipped without
+  // one, which made the whole invariant a no-op in the process `npm run eval`
+  // drives.
+  const trackerMod = await import(srcUrl('agent/file-state-tracker.ts'));
+  const fileStateTracker = new trackerMod.FileStateTracker();
+
   const modesMod = await import(srcUrl('agent/modes.ts'));
   const { getMode } = modesMod;
   const mode = getMode(modeId);
@@ -157,6 +165,7 @@ export async function runTask(opts: TaskOptions): Promise<void> {
   };
 
   const agentDeps = {
+    fileStateTracker,
     provider: providerInstance,
     apiKey,
     model: opts.model,

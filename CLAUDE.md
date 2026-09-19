@@ -589,6 +589,27 @@ Other stores: `chat-sessions` (multi-session list + active id), `editor` (multi-
 ### Read-before-edit invariant
 Both write tools (`write_to_file`, `replace_in_file`) call `ctx.fileStateTracker.hasBeenRead(path)`; if the file wasn't read first, returns `isError: true` with a refusal message. This stops the model from guessing at file contents.
 
+**`ToolContext.fileStateTracker` is OPTIONAL, and the gate reads
+`ctx.fileStateTracker && !hasBeenRead(…)` — so an absent tracker does not fail
+loudly, it makes the whole invariant a no-op.** Neither CLI path built one
+until 2026-09-19: not `bridge/agent-bridge.ts` (the interactive REPL) and not
+`sub-commands/task.ts`, whose `agentDeps` was nine keys with no tracker among
+them. Both shipped that way, and `npm run eval` drives `vellum task` — so every
+baseline in `evals/BASELINE.md` was measured against a harness missing one of
+the properties the desktop app is documented as having, including the
+partial-read gate that exists because a windowed read satisfies `hasBeenRead`
+and a whole-file write then destroys the lines the model never saw. The CLI's
+Compactor was missing it too, which makes `forgetPrunedReads` return early:
+compaction would clip the file content the invariant stands on while the
+tracker went on vouching for it. `read-before-edit.test.ts` holds both halves —
+a behaviour pair showing what the absence costs (with a tracker the write is
+refused and the file is untouched; without one it lands), and a source gate
+that resolves the object literal each `new Agent(` and `new Compactor(` is
+ACTUALLY handed, by brace matching, rather than grepping the file for the word.
+The first version did grep, and mutation walked three wiring mutants straight
+through it: the declaration and the comment explaining it both survive deleting
+the deps entry.
+
 ### Path traversal hardening
 `workspace.resolvePath()` normalises + checks the canonical resolved path stays inside `currentRoot` (with separator boundary so `/work` and `/workspace-extra` don't both pass). **Every file tool funnels through this** — closes the traversal vector at the chokepoint.
 
