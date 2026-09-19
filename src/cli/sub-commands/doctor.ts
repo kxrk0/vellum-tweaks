@@ -13,6 +13,7 @@ import { loadMcpHeadless } from '../bridge/mcp-loader';
 import { loadPluginsHeadless } from '../bridge/plugin-loader';
 import { listKeyStatus } from '../bridge/secret-store';
 import { parseCrashLog, summarizeCrashes } from '../../main/crash/crash-reporter';
+import { collapseTeardown, isDevReloadTransient } from '../../main/crash/teardown';
 import type { DoctorOptions } from '../types';
 
 /**
@@ -222,12 +223,25 @@ export async function runDoctor(opts: DoctorOptions): Promise<void> {
     } catch {
       continue;
     }
-    const summary = summarizeCrashes(parseCrashLog(raw));
+    // A process tree going down produces one row per service Electron
+    // loses — six in twenty-seven milliseconds on this machine, all
+    // `exitCode: -1`. Ranked by count that read as the app's dominant
+    // failure; it was a taskkill. Folded here rather than suppressed at
+    // write time, because the rows are evidence.
+    const rows = collapseTeardown(parseCrashLog(raw));
+    // An error against a hot-replaced module version cannot be reproduced —
+    // the module was superseded seconds later, and every import those rows
+    // name is present today. Counted separately so the report's top line is
+    // something someone can act on.
+    const live = rows.filter((r) => !isDevReloadTransient(r));
+    const transient = rows.length - live.length;
+    const summary = summarizeCrashes(live);
+    const aside = transient > 0 ? ` (+${transient} from hot reloads, not reproducible)` : '';
     if (summary.total === 0) {
-      lines.push(`crash   ${profile}: none in 7d`);
+      lines.push(`crash   ${profile}: none in 7d${aside}`);
       continue;
     }
-    lines.push(`crash   ${profile}: ${summary.total} in 7d`);
+    lines.push(`crash   ${profile}: ${summary.total} in 7d${aside}`);
     for (const c of summary.classes) {
       lines.push(`        ${String(c.count).padStart(3)}×  ${c.message}`);
     }
