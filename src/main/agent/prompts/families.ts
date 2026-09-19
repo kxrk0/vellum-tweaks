@@ -115,14 +115,16 @@ const OPENAI = (modelName?: string): string[] => [
   ...postamble(),
 ];
 
-const GENERIC = (modelName?: string): string[] => [
+const GENERIC = (modelName?: string, parallel = true): string[] => [
   ...preamble(modelName),
   '',
   '<working>',
   'Follow this order exactly:',
   '1. Say the approach in one or two sentences.',
   '2. Past three steps, call `update_plan` once with every step pending. Mark a step in_progress when you start it and completed when it lands, by calling `update_plan` again with the whole list — only at those moments, never between them, and never twice in a row.',
-  '3. **Batch what does not depend on a result.** Several `read_file` / `list_files` / `search_files` calls that do not depend on each other go in ONE message — three separate turns to read three files waste a full prompt evaluation each. Several changes to the SAME file are several items in ONE `replace_in_file` call, never one call each. Several NEW files go in ONE message, one `write_to_file` per file. `execute_command` goes alone: its output decides the next call, so read it, say in one sentence what it means, then choose.',
+  parallel
+    ? '3. **Batch what does not depend on a result.** Several `read_file` / `list_files` / `search_files` calls that do not depend on each other go in ONE message — three separate turns to read three files waste a full prompt evaluation each. Several changes to the SAME file are several items in ONE `replace_in_file` call, never one call each. Several NEW files go in ONE message, one `write_to_file` per file. `execute_command` goes alone: its output decides the next call, so read it, say in one sentence what it means, then choose.'
+    : '3. **One tool call per message** — this model cannot send more than one at a time. Several changes to the SAME file still go in ONE `replace_in_file` call, as several items in `edits`; that is one call. After each result, say in one sentence what it means, then choose the next.',
   '4. Read a file with `read_file` before editing it. An edit to an unread file is refused.',
   '5. After writing, verify with `execute_command` (`npx tsc --noEmit`, the test command) — then report.',
   '</working>',
@@ -147,13 +149,23 @@ const GENERIC = (modelName?: string): string[] => [
   ...postamble(),
 ];
 
-const FAMILIES: Record<PromptFamilyId, (modelName?: string) => string[]> = {
+const FAMILIES: Record<PromptFamilyId, (modelName?: string, parallel?: boolean) => string[]> = {
   anthropic: ANTHROPIC,
   openai: OPENAI,
   generic: GENERIC,
 };
 
 /** The behaviour contract for a family — everything before workspace context. */
-export function familyContract(family: PromptFamilyId, modelName?: string): string[] {
-  return FAMILIES[family](modelName);
+/**
+ * `parallel` is false only for a model whose catalogue entry says it cannot
+ * send more than one tool call at a time. `supportsParallelToolUse` has been
+ * declared per model since the catalogue existed and nothing read it, so a
+ * model that can only send one was told to batch anyway.
+ */
+export function familyContract(
+  family: PromptFamilyId,
+  modelName?: string,
+  parallel = true
+): string[] {
+  return FAMILIES[family](modelName, parallel);
 }

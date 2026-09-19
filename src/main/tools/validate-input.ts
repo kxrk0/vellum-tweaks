@@ -10,12 +10,18 @@
  * models, which otherwise reaches the tool body and fails as `String(undefined)`
  * or a deep crash instead of a clear, self-correctable error.
  *
- * Two additions on top of presence: a near-miss key is named explicitly
- * (`contents` when the schema says `content` — the single most common weak-model
- * slip, and unrecoverable from "missing field" alone), and a value that CANNOT
- * be coerced at all (an object or array where a string is declared) is refused
- * rather than reaching the tool as "[object Object]". Loose but coercible types
- * (a number for a string) still pass, exactly as before.
+ * Two additions on top of presence: a near-miss key is REPAIRED rather than
+ * only named, and a value that CANNOT be coerced at all (an object or array
+ * where a string is declared) is refused rather than reaching the tool as
+ * "[object Object]". Loose but coercible types (a number for a string) still
+ * pass, exactly as before.
+ *
+ * The repair is the same trade the tool-NAME aliases already make. Measured on
+ * an eval run: `attempt_completion` was called with `result_to_parse` instead
+ * of `result`, and the validator detected the near-miss, named it, and refused
+ * — so the model paid a whole round trip to re-send a long result string it
+ * had already written. A name that differs only by a prefix, where the real
+ * field is absent and the supplied one is in no schema, is not ambiguous.
  *
  * Pure + dependency-free so it can be unit-tested without the agent module.
  */
@@ -34,6 +40,43 @@ function nearMiss(missingKey: string, supplied: readonly string[]): string | und
     if (key === target) return false;
     return key.startsWith(target) || target.startsWith(key);
   });
+}
+
+/** What a repair moved, so the caller can say it happened. */
+export interface RenamedField {
+  from: string;
+  to: string;
+}
+
+/**
+ * Rename the near-misses a call can be saved by.
+ *
+ * Only a key the schema does not declare moves, and only onto a required key
+ * that is genuinely absent — so nothing real is ever overwritten and a tool
+ * that legitimately accepts `result_to_parse` would keep it. Mutates a copy.
+ */
+export function repairNearMissFields(
+  schema: ToolInputSchema | undefined,
+  input: Record<string, unknown>,
+): { input: Record<string, unknown>; renamed: RenamedField[] } {
+  const required = schema?.required;
+  if (!Array.isArray(required) || required.length === 0) return { input, renamed: [] };
+  const declared = schema?.properties ?? {};
+  const renamed: RenamedField[] = [];
+  const out = { ...input };
+  for (const key of required) {
+    if (typeof key !== 'string') continue;
+    if (out[key] !== undefined && out[key] !== null) continue;
+    const spare = Object.keys(out).filter((k) => !(k in declared));
+    const typo = nearMiss(key, spare);
+    if (!typo) continue;
+    // Two spare keys that both look like this one is a guess, not a repair.
+    if (spare.filter((k) => nearMiss(key, [k])).length !== 1) continue;
+    out[key] = out[typo];
+    delete out[typo];
+    renamed.push({ from: typo, to: key });
+  }
+  return { input: out, renamed };
 }
 
 /**

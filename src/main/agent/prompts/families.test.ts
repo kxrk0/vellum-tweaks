@@ -54,6 +54,17 @@ describe('familyContract', () => {
     expect(text('openai')).not.toContain('One tool call per message');
   });
 
+  it('tells a model that cannot batch to send one call', () => {
+    // `supportsParallelToolUse` has been declared per model since the
+    // catalogue existed and nothing read it, so a model that can only send one
+    // call at a time was told to batch anyway.
+    const single = familyContract('generic', undefined, false).join('\n');
+    expect(single).toContain('One tool call per message');
+    expect(single).not.toContain('Several NEW files go in ONE message');
+    // The one batching that is still a SINGLE call stays available to it.
+    expect(single).toContain('ONE `replace_in_file` call');
+  });
+
   it('names the invented tool name the transcripts actually carry', () => {
     // `Unknown tool: write_file` appears in the live history; the failing-alias
     // list did not mention it.

@@ -67,7 +67,7 @@ import { getTool as registryGetTool, getAllTools } from '../tools/registry';
 import { isToolParallelSafe, isToolIdempotent } from '../tools/tool-traits';
 import { truncateToolOutput } from '../tools/trim-output';
 import type { ToolOutputStore } from '../tools/output-store';
-import { validateToolInput } from '../tools/validate-input';
+import { validateToolInput, repairNearMissFields } from '../tools/validate-input';
 import { isTransientToolError } from '../tools/transient-error';
 import { streamWithRetry, MidStreamError, isRetryableProviderError } from '../providers/retry';
 import { salvageCompletionLeak } from './completion-leak';
@@ -1462,6 +1462,12 @@ export class Agent {
     // turn belongs in the volatile block below, NOT here.
     let system = buildSystemPrompt({
       modelName: this.deps.model,
+      // A model the catalogue says cannot send parallel calls is told to send
+      // one. Unknown models — a fetched OpenRouter slot — default to true,
+      // which is what the OpenAI-compatible API itself defaults to.
+      parallelToolCalls:
+        this.deps.provider.models.find((m) => m.id === this.deps.model)
+          ?.supportsParallelToolUse !== false,
       mode: this.deps.mode,
       family: familyForModel(this.deps.provider.id, this.deps.model),
       workspaceRoot: workspaceRoot ?? undefined,
@@ -2654,6 +2660,18 @@ export class Agent {
     // deep failure inside the tool body (a weaker model omitting `path` /
     // `command` would otherwise hit `String(undefined)`). Only required-field
     // presence is checked; types are left to each tool's own coercion.
+    // A key that differs from a required one only by a prefix, where the real
+    // field is absent and the supplied one is in no schema, is renamed rather
+    // than refused — the same trade the tool-NAME aliases make. Refusing it
+    // cost a whole round trip to re-send an argument the model had already
+    // written (`result_to_parse` for `result`, measured on an eval run).
+    const repaired = repairNearMissFields(tool.definition.input_schema, tu.input);
+    if (repaired.renamed.length > 0) {
+      tu.input = repaired.input;
+      for (const r of repaired.renamed) {
+        logger.info(`[tools] ${tu.name}: read "${r.from}" as "${r.to}"`);
+      }
+    }
     const validationError = validateToolInput(tool.definition.input_schema, tu.input);
     if (validationError) {
       this.emit({

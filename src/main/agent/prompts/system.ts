@@ -46,6 +46,13 @@ export interface BuildPromptArgs {
   /** The model answering, named in the opening line. Session-stable: changing
    *  the model drops the agent, so this never moves inside a cached prefix. */
   modelName?: string;
+  /**
+   * Whether this model can send more than one tool call in a message.
+   *
+   * Model-stable, like `modelName`: changing the model drops the agent, so
+   * this never moves inside a cached prefix.
+   */
+  parallelToolCalls?: boolean;
   workspaceRoot: string | undefined;
   /** Merged CLAUDE.md / AGENTS.md cascade for the current workspace. */
   claudemd?: ClaudeMdLoaded;
@@ -156,12 +163,12 @@ export interface VolatileContextArgs {
 }
 
 export function buildSystemPrompt(args: BuildPromptArgs): string {
-  const { mode, family, modelName, workspaceRoot, claudemd, memoryDigest, skills, dna, taste, brainMap, brainMapGeneratedOn, shell } =
+  const { mode, family, modelName, parallelToolCalls, workspaceRoot, claudemd, memoryDigest, skills, dna, taste, brainMap, brainMapGeneratedOn, shell } =
     args;
   const platform = `${os.platform()} ${os.release()}`;
 
   const parts: string[] = [
-    ...familyContract(family ?? 'generic', modelName),
+    ...familyContract(family ?? 'generic', modelName, parallelToolCalls !== false),
     '',
     `## Active mode: ${mode.label}`,
     '',
