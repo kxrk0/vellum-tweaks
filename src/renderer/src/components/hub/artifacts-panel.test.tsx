@@ -76,6 +76,31 @@ describe('a document', () => {
     render(<ArtifactsPanel />);
     await waitFor(() => expect(screen.getByText(/could not be read/)).toBeTruthy());
   });
+
+  it('re-reads the file when the agent rewrites it', async () => {
+    // The effect keyed on `path` alone, so an agent that rewrote the open
+    // document left the panel showing the version it had when the tab was
+    // opened — the transcript's own failure, one surface further on.
+    const openFile = vi
+      .fn()
+      .mockResolvedValueOnce({ content: '# First', language: 'md', path: 'spec.md' })
+      .mockResolvedValueOnce({ content: '# Second', language: 'md', path: 'spec.md' });
+    (window as unknown as { api: { editor: { openFile: unknown } } }).api.editor.openFile =
+      openFile;
+
+    setCalls(call({ finalInput: { path: 'spec.md' } }));
+    const { rerender } = render(<ArtifactsPanel />);
+    await waitFor(() => expect(screen.getByText('First')).toBeTruthy());
+
+    // A second successful write to the same path: the derivation's write count
+    // moves, which is what the body is keyed on.
+    setCalls(
+      call({ id: 'w1', finalInput: { path: 'spec.md' } }),
+      call({ id: 'w2', name: 'replace_in_file', finalInput: { path: 'spec.md' } })
+    );
+    rerender(<ArtifactsPanel />);
+    await waitFor(() => expect(screen.getByText('Second')).toBeTruthy());
+  });
 });
 
 describe('a page', () => {

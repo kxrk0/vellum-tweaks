@@ -47,7 +47,17 @@ function useLatestPlan(): Record<string, unknown> | null {
   }, [calls]);
 }
 
-function DocumentBody({ path }: { path: string }): ReactElement {
+/**
+ * `rev` is the artifact's write count, and it is what makes the tab live.
+ *
+ * The effect keyed on `path` alone, so an agent that rewrote the open document
+ * left the panel showing the version it had when the tab was opened — which is
+ * the exact failure the transcript already had, one surface further on. The
+ * count comes from the derivation, so there is no second watcher and no poll:
+ * a successful write lands in `toolCalls`, the count moves, the file is read
+ * again.
+ */
+function DocumentBody({ path, rev }: { path: string; rev: number }): ReactElement {
   const tt = useT();
   const [text, setText] = useState<string | null>(null);
   const [error, setError] = useState('');
@@ -67,7 +77,7 @@ function DocumentBody({ path }: { path: string }): ReactElement {
     return () => {
       live = false;
     };
-  }, [path]);
+  }, [path, rev]);
 
   if (error) {
     return (
@@ -164,7 +174,9 @@ export function ArtifactsPanel(): ReactElement {
 
       <div className="vlm-artifact-body" id="vlm-artifact-body" role="tabpanel">
         {active?.kind === 'plan' && <PlanChecklist input={plan} />}
-        {active?.kind === 'document' && active.path && <DocumentBody path={active.path} />}
+        {active?.kind === 'document' && active.path && (
+          <DocumentBody path={active.path} rev={active.writes} />
+        )}
         {active?.kind === 'page' && active.path && (
           <div className="vlm-artifact-empty">
             {tt('artifacts.pageLivesInBrowser')}
