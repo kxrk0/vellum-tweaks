@@ -114,8 +114,6 @@ export const ja: Record<TranslationKey, string> = {
   'review.commit': 'コミット',
   'review.committing': 'コミット中…',
   'review.commitPlaceholder': 'コミットメッセージ — 全てステージしてコミット (Ctrl+Enter)',
-  'review.addNote': 'メモを追加',
-  'review.removeNote': 'メモを削除',
   'review.notePlaceholder': 'ここは何を変えるべき？',
   'review.noteCount': 'メモ {count} 件',
   'review.clearNotes': 'クリア',
@@ -523,13 +521,6 @@ export const ja: Record<TranslationKey, string> = {
   'changelog.whatsNew': '新機能',
   'changelog.gotIt': '了解',
 
-  'psum.taskPlan': 'タスクプラン',
-  'psum.toggle': 'ピン留めサマリーを切替',
-  'psum.plan': 'プラン',
-  'psum.noPlan': 'プランはまだありません',
-  'psum.sources': 'ソース',
-  'psum.edited': '編集済み',
-  'psum.noSources': 'ソースはまだありません',
 
   'timeline.jumpLatestAria': '最新メッセージへ（ストリーミング中）',
   'timeline.scrollBottom': '一番下へスクロール',

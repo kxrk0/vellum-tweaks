@@ -122,8 +122,6 @@ export const en = {
   'review.commit': 'Commit',
   'review.committing': 'Committing…',
   'review.commitPlaceholder': 'Commit message — stages everything and commits (Ctrl+Enter)',
-  'review.addNote': 'Add a note',
-  'review.removeNote': 'Remove note',
   'review.notePlaceholder': 'What should change here?',
   'review.noteCount': '{count} note(s)',
   'review.clearNotes': 'Clear',
@@ -532,13 +530,6 @@ export const en = {
   'changelog.whatsNew': "What's new",
   'changelog.gotIt': 'Got it',
 
-  'psum.taskPlan': 'Task plan',
-  'psum.toggle': 'Toggle pinned summary',
-  'psum.plan': 'Plan',
-  'psum.noPlan': 'No plan yet',
-  'psum.sources': 'Sources',
-  'psum.edited': 'edited',
-  'psum.noSources': 'No sources yet',
 
   'timeline.jumpLatestAria': 'Jump to latest message (streaming)',
   'timeline.scrollBottom': 'Scroll to bottom',

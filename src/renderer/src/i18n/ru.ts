@@ -115,8 +115,6 @@ export const ru: Record<TranslationKey, string> = {
   'review.commit': 'Коммит',
   'review.committing': 'Коммит…',
   'review.commitPlaceholder': 'Сообщение коммита — индексирует всё и коммитит (Ctrl+Enter)',
-  'review.addNote': 'Добавить заметку',
-  'review.removeNote': 'Удалить заметку',
   'review.notePlaceholder': 'Что здесь изменить?',
   'review.noteCount': 'заметок: {count}',
   'review.clearNotes': 'Очистить',
@@ -525,13 +523,6 @@ export const ru: Record<TranslationKey, string> = {
   'changelog.whatsNew': 'Что нового',
   'changelog.gotIt': 'Понятно',
 
-  'psum.taskPlan': 'План задачи',
-  'psum.toggle': 'Переключить закреплённую сводку',
-  'psum.plan': 'План',
-  'psum.noPlan': 'Плана пока нет',
-  'psum.sources': 'Источники',
-  'psum.edited': 'изменён',
-  'psum.noSources': 'Источников пока нет',
 
   'timeline.jumpLatestAria': 'К последнему сообщению (стриминг)',
   'timeline.scrollBottom': 'Прокрутить вниз',

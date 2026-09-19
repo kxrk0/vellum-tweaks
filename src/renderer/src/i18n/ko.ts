@@ -114,8 +114,6 @@ export const ko: Record<TranslationKey, string> = {
   'review.commit': '커밋',
   'review.committing': '커밋 중…',
   'review.commitPlaceholder': '커밋 메시지 — 전체 스테이징 후 커밋 (Ctrl+Enter)',
-  'review.addNote': '메모 추가',
-  'review.removeNote': '메모 삭제',
   'review.notePlaceholder': '여기서 무엇을 바꿀까요?',
   'review.noteCount': '메모 {count}개',
   'review.clearNotes': '지우기',
@@ -523,13 +521,6 @@ export const ko: Record<TranslationKey, string> = {
   'changelog.whatsNew': '새로운 기능',
   'changelog.gotIt': '확인',
 
-  'psum.taskPlan': '작업 계획',
-  'psum.toggle': '고정 요약 전환',
-  'psum.plan': '계획',
-  'psum.noPlan': '아직 계획 없음',
-  'psum.sources': '소스',
-  'psum.edited': '편집됨',
-  'psum.noSources': '아직 소스 없음',
 
   'timeline.jumpLatestAria': '최신 메시지로 이동 (스트리밍 중)',
   'timeline.scrollBottom': '맨 아래로 스크롤',

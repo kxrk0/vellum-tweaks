@@ -115,8 +115,6 @@ export const tr: Record<TranslationKey, string> = {
   'review.commit': 'Commit',
   'review.committing': 'Commit ediliyor…',
   'review.commitPlaceholder': 'Commit mesajı — her şeyi stage edip commit eder (Ctrl+Enter)',
-  'review.addNote': 'Not ekle',
-  'review.removeNote': 'Notu kaldır',
   'review.notePlaceholder': 'Burada ne değişmeli?',
   'review.noteCount': '{count} not',
   'review.clearNotes': 'Temizle',
@@ -525,13 +523,6 @@ export const tr: Record<TranslationKey, string> = {
   'changelog.whatsNew': 'Yenilikler',
   'changelog.gotIt': 'Anladım',
 
-  'psum.taskPlan': 'Görev planı',
-  'psum.toggle': 'Sabit özeti aç/kapat',
-  'psum.plan': 'Plan',
-  'psum.noPlan': 'Henüz plan yok',
-  'psum.sources': 'Kaynaklar',
-  'psum.edited': 'düzenlendi',
-  'psum.noSources': 'Henüz kaynak yok',
 
   'timeline.jumpLatestAria': 'En son mesaja atla (akıyor)',
   'timeline.scrollBottom': 'En alta kaydır',

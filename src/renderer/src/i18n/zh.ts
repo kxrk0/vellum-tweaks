@@ -114,8 +114,6 @@ export const zh: Record<TranslationKey, string> = {
   'review.commit': '提交',
   'review.committing': '提交中…',
   'review.commitPlaceholder': '提交信息 — 暂存全部并提交（Ctrl+Enter）',
-  'review.addNote': '添加备注',
-  'review.removeNote': '删除备注',
   'review.notePlaceholder': '这里应该改什么？',
   'review.noteCount': '{count} 条备注',
   'review.clearNotes': '清除',
@@ -520,13 +518,6 @@ export const zh: Record<TranslationKey, string> = {
   'changelog.whatsNew': '新功能',
   'changelog.gotIt': '知道了',
 
-  'psum.taskPlan': '任务计划',
-  'psum.toggle': '切换固定摘要',
-  'psum.plan': '计划',
-  'psum.noPlan': '暂无计划',
-  'psum.sources': '来源',
-  'psum.edited': '已编辑',
-  'psum.noSources': '暂无来源',
 
   'timeline.jumpLatestAria': '跳到最新消息（流式传输中）',
   'timeline.scrollBottom': '滚动到底部',

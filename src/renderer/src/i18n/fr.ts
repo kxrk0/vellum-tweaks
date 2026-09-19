@@ -115,8 +115,6 @@ export const fr: Record<TranslationKey, string> = {
   'review.commit': 'Commit',
   'review.committing': 'Commit en cours…',
   'review.commitPlaceholder': 'Message de commit — indexe tout et committe (Ctrl+Entrée)',
-  'review.addNote': 'Ajouter une note',
-  'review.removeNote': 'Supprimer la note',
   'review.notePlaceholder': 'Que faut-il changer ici ?',
   'review.noteCount': '{count} note(s)',
   'review.clearNotes': 'Effacer',
@@ -525,13 +523,6 @@ export const fr: Record<TranslationKey, string> = {
   'changelog.whatsNew': 'Nouveautés',
   'changelog.gotIt': 'Compris',
 
-  'psum.taskPlan': 'Plan de tâche',
-  'psum.toggle': 'Basculer le résumé épinglé',
-  'psum.plan': 'Plan',
-  'psum.noPlan': 'Pas encore de plan',
-  'psum.sources': 'Sources',
-  'psum.edited': 'modifié',
-  'psum.noSources': 'Pas encore de sources',
 
   'timeline.jumpLatestAria': 'Aller au dernier message (en cours)',
   'timeline.scrollBottom': 'Défiler vers le bas',
