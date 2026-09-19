@@ -274,6 +274,104 @@ describe('CLAUDE.md agrees with the code about itself', () => {
     expect(missing, 'tools the guide never names').toEqual([]);
   });
 
+  /**
+   * Every file the guide names is a file that is there.
+   *
+   * This is the broadest of these checks and the one that pays for itself:
+   * the header's own example — a session sent to `vector_chunks` — is this
+   * failure with a table instead of a path. Measured when it was written, the
+   * guide named SIX source files that do not exist anywhere in the tree. Four
+   * were whole subsystems described in the present tense (`tab/engine.ts`,
+   * `inline-ai/engine.ts`, `browser/agent-browser.ts`, `hub/InspectPanel.tsx`)
+   * and two were modules deleted earlier the same day, which is how fast this
+   * rots when nothing watches it.
+   *
+   * CLAUDE.md is read into the system prompt every turn, so a path that
+   * resolves nowhere is not a stale comment — it is the model being told to
+   * go and look.
+   */
+  describe('every file the guide names', () => {
+    /** The prefixes the guide uses for paths created at RUNTIME, not in git. */
+    const RUNTIME = ['.vellum/', 'userData/', '~/', 'release/', 'out/'];
+
+    /** Paths written as illustrations, which is why they do not resolve. */
+    const ILLUSTRATIONS = new Set([
+      // The fuzzy path scorer's worked example: `compactor` scored against a
+      // path in a directory this repo does not have, which is the point.
+      'src/other/compactor.ts',
+    ]);
+
+    /**
+     * The roots the guide writes paths relative to. Each subsystem map drops
+     * its own prefix: `agent/agent.ts` under main, `chat/PlanDock.tsx` under
+     * the renderer's components.
+     */
+    const ROOTS = [
+      '',
+      'src/main',
+      'src/renderer/src',
+      'src/renderer/src/components',
+      'src',
+      'src/cli',
+    ];
+
+    const EXT = /\.(tsx?|mjs|cjs|jsx?|json|md|yaml|yml)$/;
+
+    /**
+     * Where something WENT is worth keeping, so a name the guide marks as
+     * gone is exempt. The mark has to be on the NAME and not on its line:
+     * several bullets here are one enormous line carrying dozens of paths,
+     * and a line-level rule would let one strikethrough excuse all of them.
+     * Either the name is struck through itself, or a REMOVED sits just
+     * before it.
+     */
+    const EPITAPH_REACH = 120;
+    const isEpitaph = (index: number, tok: string): boolean => {
+      if (DOC.includes('~~`' + tok + '`~~')) return true;
+      return /\bREMOVED\b/.test(DOC.slice(Math.max(0, index - EPITAPH_REACH), index));
+    };
+
+    it('resolves to something on disk', () => {
+      const named = new Set<string>();
+      for (const m of DOC.matchAll(/`([^`\n]+)`/g)) {
+        const tok = m[1]!.trim();
+        if (isEpitaph(m.index!, tok)) continue;
+        if (!tok.includes('/')) continue;
+        if (!EXT.test(tok)) continue;
+        // A command, a glob or an expression is not a path.
+        if (/[ (){}<>*$|]/.test(tok)) continue;
+        if (tok.startsWith('http')) continue;
+        if (RUNTIME.some((r) => tok.startsWith(r))) continue;
+        if (ILLUSTRATIONS.has(tok)) continue;
+        named.add(tok);
+      }
+      // A regex that matched nothing would pass this test silently.
+      expect(named.size).toBeGreaterThan(100);
+
+      const missing = [...named].filter(
+        (tok) => !ROOTS.some((r) => fs.existsSync(path.join(ROOT, r, tok)))
+      );
+      expect(missing, 'paths in CLAUDE.md that resolve nowhere').toEqual([]);
+    });
+  });
+
+  it('names every tab the rail actually has', () => {
+    // The union grew an `artifacts` tab and the guide listed four of five.
+    // A rail tab is a whole surface; the reader who does not know it is there
+    // cannot find it, and the model cannot mention it.
+    const layout = read('src/renderer/src/stores/layout.ts');
+    const union = /export type RailTab =([^;]+);/.exec(layout)?.[1] ?? '';
+    const tabs = [...union.matchAll(/'([a-z-]+)'/g)].map((m) => m[1]!);
+    expect(tabs.length).toBeGreaterThan(3);
+
+    const from = DOC.indexOf('`HubRightRail`');
+    expect(from).toBeGreaterThan(-1);
+    const section = DOC.slice(from, from + 4000);
+    for (const tab of tabs) {
+      expect(section, `the rail description never names \`${tab}\``).toContain(tab);
+    }
+  });
+
   it('has a section for the project brain, which is 24 modules', () => {
     // It was absent entirely, which is how a subsystem this size goes
     // unnoticed by the next reader.
