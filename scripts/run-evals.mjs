@@ -51,7 +51,12 @@ function faultShapeOf(text) {
     .replace(/[A-Za-z]:[\\/][^\s'"]+|(?:[\w.-]+[\\/]){2,}[\w.-]+/g, '<path>')
     .replace(/'[^']*'|"[^"]*"|`[^`]*`/g, '<value>')
     // A regex literal is a caller-supplied value too; errors embed it unquoted.
-    .replace(/\/(?:[^/\s\\]|\\.)*\//g, '<value>')
+    // Byte for byte the rule in tool-metrics.ts, including the length bound —
+    // this copy had `(?:[^/\s\\]|\\.)*`, which refuses a pattern containing a
+    // space and so left `/resolvePath(p: string)/` uncollapsed. That is the
+    // very input the rule was added for, and the mirror test's five-line
+    // corpus never reached this branch, so the drift sat here unseen.
+    .replace(/\/[^/\n]{1,80}\//g, '<value>')
     .replace(/\b\d+\b/g, '<n>')
     .slice(0, 160);
 }
