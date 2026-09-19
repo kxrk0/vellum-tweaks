@@ -439,6 +439,16 @@ export class Agent {
   /** The list the model last sent through update_plan — held across turns, the way a plan is. */
   private plan: PlanStep[] | null = null;
   private planNudged = false;
+  /** Which run wrote the current plan, and which run is running.
+   *
+   *  The nudge asserts something about the turn that just ran — "you called
+   *  attempt_completion and left these steps open". `planNudged` resets per
+   *  run but `this.plan` never did, so a plan left open at the end of one turn
+   *  nudged again at the end of the NEXT, unrelated one, listing work from a
+   *  conversation ago. The list still feeds `planProgress()` and the dock,
+   *  which describe rather than steer. */
+  private runSeq = 0;
+  private planRun = -1;
   /** Skills whose procedure this session has already been handed or refused
    *  once — the skill gate asks for each one exactly once. */
   private readonly skillsLoaded = new Set<string>();
@@ -464,6 +474,9 @@ export class Agent {
 
   /** One failover per run — a fallback that also fails surfaces its error. */
   private failoverDone = false;
+  /** Re-streams spent on a stream that said nothing at all. One: the same
+   *  bound `streamWithRetry` already applies before the stream starts. */
+  private silentRestreams = 0;
 
   constructor(private deps: AgentDeps) {}
 
@@ -604,6 +617,9 @@ export class Agent {
   /** Reset the conversation. Used when the user starts a new chat. */
   reset(): void {
     this.history = [];
+    // The plan belonged to the conversation that is being thrown away.
+    this.plan = null;
+    this.planRun = -1;
     this.deps.fileStateTracker?.clear();
     this.recentResults = [];
     this.stuck = false;
@@ -785,12 +801,14 @@ export class Agent {
     this.maxTokensContinues = 0;
     this.segmentsThisRun = 0;
     this.planNudged = false;
+    this.runSeq += 1;
     this.turnCalls = { total: 0, failed: 0 };
     this.turnInputTokens = 0;
     this.skillCheckRounds = 0;
     this.lastToolName = null;
     this.skillStartNudged = false;
     this.failoverDone = false;
+    this.silentRestreams = 0;
     // Cap reasoning-model dead-end nudges so a model that *only* ever reasons
     // can't spin the loop forever.
     const MAX_EMPTY_RETRIES = 2;
@@ -851,6 +869,8 @@ export class Agent {
                 ? 'you sent a new message first'
                 : stopReason === 'failover-retry'
                   ? 'the turn was retried against another provider'
+                  : stopReason === 'silent-retry'
+                    ? 'the stream stalled before it said anything and was retried'
                   : `the turn ended (${stopReason})`
         );
       }
@@ -954,6 +974,10 @@ export class Agent {
       // history is untouched; re-streaming against the swapped provider is a
       // clean retry of the same turn.
       if (stopReason === 'failover-retry') continue;
+
+      // Same shape, one provider: the stream said nothing at all, so the
+      // history is untouched and re-streaming is a clean retry of this turn.
+      if (stopReason === 'silent-retry') continue;
 
       // Auto-compact fires before the next iteration when context is full.
       // We only compact between turns (never mid-stream) and skip if the
@@ -1130,7 +1154,8 @@ export class Agent {
           stopReason === 'end_turn' &&
           !this.planNudged &&
           !this.abortRequested &&
-          this.plan
+          this.plan &&
+          this.planRun === this.runSeq
         ) {
           const open = openSteps(this.plan);
           if (open.length > 0) {
@@ -2033,10 +2058,29 @@ export class Agent {
         return 'steer-interrupt';
       }
       if (streamIdledOut) {
+        // Nothing arrived, so there is nothing a retry could duplicate — the
+        // same reason `streamWithRetry` may retry before the stream starts.
+        // The watchdog is armed BEFORE the first chunk, so this branch is also
+        // how a slow time-to-first-token looks: a queued free-tier route or a
+        // cold model. Ending the run there made the user resend the message by
+        // hand and paid for the whole prefix again.
+        const nothingArrived =
+          textParts.length === 0 && thinkingParts.length === 0 && toolUses.length === 0;
+        if (nothingArrived) {
+          if (this.silentRestreams < 1) {
+            this.silentRestreams += 1;
+            logger.warn(
+              `[agent] no stream data for ${Math.round(STREAM_IDLE_MS / 1000)}s and nothing had arrived — re-streaming the turn`
+            );
+            return 'silent-retry';
+          }
+          if (await this.swapToFallback()) return 'failover-retry';
+        }
         this.emit({
           type: 'error',
           message:
             `Stopped — model stopped responding (no stream data for ${Math.round(STREAM_IDLE_MS / 1000)}s). ` +
+            (nothingArrived ? 'Retried once and it stalled again. ' : '') +
             'The provider or connection stalled. Retry, or switch the model/server.',
         });
         return 'stream-idle';
@@ -2077,20 +2121,7 @@ export class Agent {
         !(err instanceof MidStreamError) &&
         isRetryableProviderError(err)
       ) {
-        const fb = await this.deps.failover().catch(() => null);
-        if (fb) {
-          this.failoverDone = true;
-          this.deps.provider = fb.provider;
-          this.deps.apiKey = fb.apiKey;
-          this.deps.model = fb.model;
-          this.emit({
-            type: 'failover',
-            provider: fb.provider.id,
-            providerName: fb.provider.displayName,
-            model: fb.model,
-          });
-          return 'failover-retry';
-        }
+        if (await this.swapToFallback()) return 'failover-retry';
       }
       // Fire-and-forget audit record for failed turns.
       if (this.deps.auditLog) {
@@ -2289,6 +2320,29 @@ export class Agent {
     });
     if (this.recentResults.length > 5) this.recentResults.shift();
     return { content: message, isError: true };
+  }
+
+  /**
+   * Swap to the configured fallback handle, once per run. Returns whether it
+   * happened, so a caller can re-stream the same turn against it. Safe only
+   * where the stream produced nothing: with output already visible, a second
+   * provider would repeat it.
+   */
+  private async swapToFallback(): Promise<boolean> {
+    if (this.failoverDone || !this.deps.failover) return false;
+    const fb = await this.deps.failover().catch(() => null);
+    if (!fb) return false;
+    this.failoverDone = true;
+    this.deps.provider = fb.provider;
+    this.deps.apiKey = fb.apiKey;
+    this.deps.model = fb.model;
+    this.emit({
+      type: 'failover',
+      provider: fb.provider.id,
+      providerName: fb.provider.displayName,
+      model: fb.model,
+    });
+    return true;
   }
 
   private async executeTool(tu: {
@@ -2874,6 +2928,7 @@ export class Agent {
           const steps = parsePlanSteps(raw);
           if (steps) this.plan = steps;
         }
+        this.planRun = this.runSeq;
       }
 
       return { content: finalContent, isError: !!r.isError };
