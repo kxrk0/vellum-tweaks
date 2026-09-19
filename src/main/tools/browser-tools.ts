@@ -141,6 +141,27 @@ export const takeScreenshotTool: Tool = {
         win.loadURL(url).catch(reject);
       });
 
+      // The URL was checked; the page that answered is a different fact.
+      // `loadURL` lets Chromium chase redirects wherever they lead, so a
+      // public host that 302s to the cloud-metadata endpoint or to an
+      // intranet box was captured, attached, and described as the URL that
+      // was asked for. Checked before the capture, so nothing is rendered
+      // into an image the model then reads.
+      const landedOn = win.webContents.getURL();
+      if (landedOn && landedOn !== url) {
+        try {
+          await assertAgentViewable(landedOn, ctx, await allowedHosts(ctx));
+        } catch (err) {
+          return {
+            content:
+              `${url} redirected to ${landedOn}, which this session may not open: ` +
+              `${err instanceof Error ? err.message : String(err)}\n\n` +
+              `Nothing was captured. Screenshot the final URL directly if it is one you meant.`,
+            isError: true,
+          };
+        }
+      }
+
       /**
        * `did-finish-load` means the bundle ARRIVED, not that it ran. Every dev
        * server the design loop points at mounts its UI in JavaScript after
@@ -229,6 +250,11 @@ The screenshot is attached — inspect it before claiming the page looks right.`
  * press, scroll, read, wait and history for ONE registry slot, and the
  * registry shrinks from 18 tools to 17.
  */
+/** The actions that carry something off the page — text, a value, an image.
+ *  `state`, the navigations and the input actions report only where the guest
+ *  is, which is how the model notices it moved. */
+const CONTENT_ACTIONS = new Set<string>(['read', 'eval', 'screenshot']);
+
 export const browserTool: Tool = {
   capability: 'execute',
   destructive: false,
@@ -311,6 +337,30 @@ export const browserTool: Tool = {
 
     if (!res.ok) {
       return { content: `browser ${action} failed: ${res.error ?? 'unknown error'}`, isError: true };
+    }
+
+    // The agent may read only what it may open.
+    //
+    // Checking `navigate` alone was one hop short: `eval` runs arbitrary
+    // JavaScript in the guest, and `location.href = …` from inside the page is
+    // not a navigate action. Three calls — navigate to the workspace's own
+    // index.html, eval a redirect to the cloud-metadata endpoint, read —
+    // walked the guard and handed the model the credentials document. A page
+    // that chases a redirect on its own does the same thing with no eval at
+    // all. So the rule is stated again where the content is handed over,
+    // against the page the guest actually ended up on.
+    if (CONTENT_ACTIONS.has(action) && res.url) {
+      try {
+        await assertAgentViewable(res.url, ctx, await allowedHosts(ctx));
+      } catch (err) {
+        return {
+          content:
+            `Refusing to return what is on ${res.url}: ` +
+            `${err instanceof Error ? err.message : String(err)}\n\n` +
+            `The page moved somewhere this session may not open. Navigate to an allowed URL first.`,
+          isError: true,
+        };
+      }
     }
 
     if (action === 'screenshot' && res.base64) {
