@@ -81,6 +81,27 @@ describe('readEvalOutcome', () => {
 });
 
 describe('describeEvalSyntaxFailure', () => {
+  /**
+   * The archive's own shape, which the first pass at this missed.
+   *
+   * Four of those six failures were `step(); step(); step();` and one was
+   * `step();` alone. A trailing semicolon is not a mistake in a console — it
+   * is how everyone types — but `(step();)` does not parse, so the wrapper
+   * turned a working call into a syntax error of its own making.
+   */
+  it('takes a trailing semicolon, which is how a console line is typed', () => {
+    expect(readEvalOutcome(run('1 + 1;'))).toEqual({ ok: true, value: '2' });
+  });
+
+  it('takes several of them, and the whitespace around them', () => {
+    expect(readEvalOutcome(run('  1 + 1 ;; '))).toEqual({ ok: true, value: '2' });
+  });
+
+  it('still refuses real statements rather than running half of them', () => {
+    // Two statements are two statements; only the caller's message can help.
+    expect(() => run('const a = 1; a + 1')).toThrow();
+  });
+
   it('names the fix when the model sent statements', () => {
     const msg = describeEvalSyntaxFailure(
       'const a = 1; JSON.stringify(a)',
@@ -89,6 +110,22 @@ describe('describeEvalSyntaxFailure', () => {
     expect(msg).toContain('ONE expression');
     expect(msg).toContain('(() => {');
     expect(msg).toContain('const a = 1');
+  });
+
+  it('recognises statements that use no keyword at all', () => {
+    // `step(); step();` has no const/let/return in it, so a keyword test says
+    // "your brackets are wrong" about brackets that are fine. It is the
+    // archive's most common eval failure.
+    const msg = describeEvalSyntaxFailure('step(); step(); step();', 'Script failed to execute');
+    expect(msg).toContain('statements');
+    expect(msg).not.toContain('brackets');
+  });
+
+  it('recognises a lone statement, which carries no separator to find', () => {
+    // One declaration and no semicolon: nothing separates it from anything,
+    // so only the keyword says what it is.
+    const msg = describeEvalSyntaxFailure('const total = 1 + 1', 'Script failed to execute');
+    expect(msg).toContain('statements');
   });
 
   it('does not blame statements for an expression with a bracket wrong', () => {

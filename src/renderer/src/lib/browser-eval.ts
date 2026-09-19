@@ -10,8 +10,13 @@
  *   failed to execute, this normally means an error was thrown.
  *
  * which is Electron's sentence for "the script did not come back" and says
- * nothing about which script or why. Two different mistakes reach it:
+ * nothing about which script or why. Three things reach it, and one of them
+ * is not a mistake at all:
  *
+ *   0. A TRAILING SEMICOLON. `(step();)` does not parse, so the wrapper made
+ *      a syntax error out of the way everyone types a console line. Four of
+ *      those six failures were `step(); step();` and one was `step();` alone.
+ *      It is stripped now and the call simply works.
  *   1. The expression THREW — `document.querySelector('#x').textContent` on a
  *      page where `#x` is not there. Catchable, and the page knows the error.
  *   2. The model sent STATEMENTS where an expression was asked for —
@@ -42,7 +47,12 @@ export interface EvalOutcome {
  * that cannot fail that step for a reason unrelated to the model's code.
  */
 export function wrapEvalExpression(expression: string): string {
-  const expr = expression.trim() === '' ? 'null' : expression;
+  // A trailing semicolon is not a mistake, it is how a console line is typed —
+  // and `(step();)` does not parse, so leaving it turned a working call into a
+  // syntax error of the wrapper's own making. Four of the archive's six eval
+  // failures were `step(); step();` and one was `step();` alone.
+  const trimmed = expression.replace(/[\s;]+$/, '');
+  const expr = trimmed === '' ? 'null' : trimmed;
   return `(() => {
   try {
     const v = (${expr});
@@ -82,7 +92,14 @@ export function readEvalOutcome(raw: unknown): EvalOutcome {
  */
 export function describeEvalSyntaxFailure(expression: string, electronSaid: string): string {
   const shown = expression.length > 200 ? `${expression.slice(0, 200)}…` : expression;
-  const looksLikeStatements = /(^|[\s;])(const|let|var|return|if|for|while)\s/.test(expression);
+  // A keyword test misses the shape this archive actually sends —
+  // `step(); step(); step();` declares nothing — and then blames brackets that
+  // are fine. A semicolon with code after it is two statements whatever they
+  // are made of. (A semicolon inside a string would be a false positive; this
+  // function only runs AFTER the parse failed, so the cost of that is nil.)
+  const separates = /;\s*\S/.test(expression.replace(/[\s;]+$/, ''));
+  const looksLikeStatements =
+    separates || /(^|[\s;])(const|let|var|return|if|for|while)\s/.test(expression);
   const fix = looksLikeStatements
     ? 'eval takes ONE expression, and this reads as statements. Wrap them: (() => { …; return x })()'
     : 'eval takes ONE expression. Check the brackets and quotes in it.';
