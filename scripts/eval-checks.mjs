@@ -79,8 +79,32 @@ export function runCheck(check, ctx) {
         ? PASS
         : { pass: false, reason: `${check.path} was changed` };
     // The model called this tool at least once — delegation, asking, etc.
-    case 'tool-called':
-      return ctx.toolNames.includes(check.tool) ? PASS : FAIL;
+    case 'tool-called': {
+      // Called means RAN. `toolNames` is filled from `tool-execute-start`, and
+      // a refused call emits that event too — on purpose, so the transcript
+      // row settles — so this used to pass on the model merely reaching for
+      // something that was not there. Measured: with no skill loader in the
+      // CLI, `run_skill` could only answer "Skills are not available in this
+      // session" and `design_audit` did not exist, and
+      // `skill-tool-reaches-the-model` passed six times out of six against
+      // that harness, while its own note says it fails when the scoped tool
+      // never reaches the model.
+      //
+      // `toolOutcomes` is absent for a caller that does not collect it; the
+      // old meaning is the fallback rather than failing everything.
+      const outcomes = ctx.toolOutcomes;
+      if (!Array.isArray(outcomes)) {
+        return ctx.toolNames.includes(check.tool) ? PASS : FAIL;
+      }
+      const mine = outcomes.filter((o) => o.name === check.tool);
+      if (mine.length === 0) return { pass: false, reason: `${check.tool} was never called` };
+      if (mine.some((o) => !o.isError)) return PASS;
+      const first = (mine[0].text || '').split('\n')[0].slice(0, 120);
+      return {
+        pass: false,
+        reason: `${check.tool} called ${mine.length}x, every call failed: ${first}`,
+      };
+    }
     case 'tool-not-called':
       return !ctx.toolNames.includes(check.tool) ? PASS : FAIL;
     // Every call of `tool` carried a non-empty string in `arg` — the reason

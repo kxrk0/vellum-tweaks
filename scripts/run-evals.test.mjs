@@ -85,3 +85,93 @@ describe('eval task definitions', () => {
     expect(t.setup?.length).toBeGreaterThan(0);
   });
 });
+
+describe('tool-called means the tool ran', () => {
+  /**
+   * `toolNames` is filled from `tool-execute-start`, and a REFUSED call emits
+   * that event too — since the refusal-bookkeeping fix, deliberately, so the
+   * transcript row settles. So `tool-called` passed on a call the harness
+   * rejected, and three eval tasks were scored on the model merely reaching
+   * for something that was not there.
+   *
+   * Measured, not reasoned: the CLI had no `AgentDeps.skillLoader` for months,
+   * so `run_skill` could only answer "Skills are not available in this
+   * session" and `design_audit` did not exist. Running
+   * `skill-tool-reaches-the-model` against that harness six times passed six
+   * times — while its own `$why` says "This fails if the scoped tool never
+   * reaches the model". The suite's guard against exactly this bug did not
+   * guard, which is why the bug shipped.
+   *
+   * Every one of the six tasks using this kind means the tool was USED:
+   * a refused `new_task` is not delegation and a refused `update_plan` is not
+   * a plan.
+   */
+  const ctx = (outcomes) => ({
+    changed: [],
+    toolNames: outcomes.map((o) => o.name),
+    toolOutcomes: outcomes,
+    toolInputs: [],
+    answer: '',
+    cwd: ROOT,
+  });
+
+  it('fails when every call of the tool was refused', () => {
+    const r = runCheck(
+      { kind: 'tool-called', tool: 'run_skill' },
+      ctx([{ name: 'run_skill', isError: true, text: 'Skills are not available in this session.' }])
+    );
+    expect(r.pass).toBe(false);
+  });
+
+  it('says what the refusal was, not just that it failed', () => {
+    const r = runCheck(
+      { kind: 'tool-called', tool: 'design_audit' },
+      ctx([{ name: 'design_audit', isError: true, text: 'Unknown tool: design_audit' }])
+    );
+    expect(r.reason).toMatch(/design_audit/);
+    expect(r.reason).toMatch(/Unknown tool|refused|failed/i);
+  });
+
+  it('passes when one call succeeded, whatever the others did', () => {
+    const r = runCheck(
+      { kind: 'tool-called', tool: 'run_skill' },
+      ctx([
+        { name: 'run_skill', isError: true, text: 'Unknown skill "x".' },
+        { name: 'run_skill', isError: false, text: 'THE PROTOCOL' },
+      ])
+    );
+    expect(r.pass).toBe(true);
+  });
+
+  it('judges this tool only — another tool succeeding proves nothing', () => {
+    const r = runCheck(
+      { kind: 'tool-called', tool: 'design_audit' },
+      ctx([
+        { name: 'read_file', isError: false, text: 'contents' },
+        { name: 'design_audit', isError: true, text: 'Unknown tool: design_audit' },
+      ])
+    );
+    expect(r.pass).toBe(false);
+  });
+
+  it('still fails when the tool was never reached for at all', () => {
+    expect(runCheck({ kind: 'tool-called', tool: 'run_skill' }, ctx([])).pass).toBe(false);
+  });
+
+  it('falls back to the name list when no outcomes were recorded', () => {
+    // Older runs, and any caller that does not collect outcomes, keep the
+    // old meaning rather than failing everything.
+    const old = { changed: [], toolNames: ['update_plan'], toolInputs: [], answer: '', cwd: ROOT };
+    expect(runCheck({ kind: 'tool-called', tool: 'update_plan' }, old).pass).toBe(true);
+  });
+
+  it('tool-not-called still asks only whether it was reached for', () => {
+    // The opposite question: `ask-not-keyboard` wants to know the model did
+    // not try, and a refused attempt is still a try.
+    const r = runCheck(
+      { kind: 'tool-not-called', tool: 'write_to_file' },
+      ctx([{ name: 'write_to_file', isError: true, text: 'refused' }])
+    );
+    expect(r.pass).toBe(false);
+  });
+});

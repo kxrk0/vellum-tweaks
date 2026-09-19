@@ -1,5 +1,45 @@
 # Eval baselines
 
+## 2026-09-19 — the skill tasks were not measuring skills
+
+`skill-tool-reaches-the-model`, `skill-checks-hold` and `reach-for-the-skill`
+all assert `tool-called: run_skill`, and `skill-tool-reaches-the-model` adds
+`tool-called: design_audit`, a tool that exists only inside a session that
+loaded the skill. Its own note says "This fails if the scoped tool never
+reaches the model."
+
+It did not. `toolNames` is filled from `tool-execute-start`, and a refused call
+emits that event too, so the check passed on the model merely reaching for
+something that was not there. Run against a harness with no skill loader —
+`run_skill` answering "Skills are not available in this session", `design_audit`
+not existing at all — the task passed **six times out of six**.
+
+With `tool-called` tightened to mean the tool RAN, the same harness now fails
+it, and says which:
+
+    FAIL  skill-tool-reaches-the-model  [run_skill called 2x, every call
+    failed: Skills are not available in this session. | design_audit was
+    never called]
+
+### And a number that could not be taken
+
+While chasing this, `skill-tool-reaches-the-model` was run 6× with the skill
+loader and 6× without, on `gpt-oss:120b`:
+
+| | first 3 | second 3 |
+|---|---|---|
+| with loader | 3/3, median 24 tools, 286k in | 2/3, median 28 tools, 385k in |
+| without | 3/3, median 29 tools, 387k in | 3/3, median 14 tools, 149k in |
+
+The first batch favours the loader on every measure; the second reverses it.
+Within-condition spread is 7→44 tool calls, about 6×, which swamps anything
+between conditions. **Two batches of three gave opposite answers, so no
+performance claim is available here** — the wiring is justified on correctness
+(the tool literally could not resolve), not on cost. The same trap as the
+`multi-file-feature` swing already recorded below: read through one aggregate,
+either batch is a result.
+
+
 ## 2026-09-19 — the edit envelope goes, and the weak tier learns to batch
 
 Four editing tasks x 3 repeats, `gpt-oss:20b-cloud`, measuring two changes

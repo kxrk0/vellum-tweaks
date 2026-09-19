@@ -134,19 +134,34 @@ describe('every Agent the CLI builds', () => {
     return out;
   };
 
+  /**
+   * Comments out, then a plain property search.
+   *
+   * Two weaker rules failed here in turn. Searching the object's text let
+   * a COMMENT inside it stand in for the property, so deleting the deps
+   * line left the gate green. Requiring the key at the START OF A LINE
+   * then missed `agent.updateDeps({ skillLoader: () => skillLoader })`,
+   * which is one line — and that miss is what reported `task.ts` bare and
+   * got a second skill loader added to a file that already had one.
+   * Stripping comments removes the loophole at its root and leaves the
+   * rule simple enough to be right.
+   */
+  const stripComments = (src: string): string =>
+    src.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, ' ');
+
   const missing = (ctor: RegExp, key = 'fileStateTracker'): string[] => {
     const bare: string[] = [];
-    // In PROPERTY POSITION, not merely present. Searching the object's
-    // text let a COMMENT inside it stand in for the property: mutation
-    // deleted the deps line, the comment above it still said the word, and
-    // the gate stayed green. Second time a version of this test measured
-    // its own prose rather than the code.
-    const wanted = new RegExp('^\\s*' + key + '\\s*[,:]', 'm');
+    const wanted = new RegExp('\\b' + key + '\\s*[,:]');
     for (const f of files) {
       const src = readFileSync(f, 'utf-8').replace(/\r\n/g, '\n');
+      // A dep can arrive after construction: `task.ts` attaches its skill
+      // loader with `agent.updateDeps({ skillLoader })` fifty lines below
+      // the literal. What an Agent is HANDED is the literal plus every
+      // later patch.
+      const later = argumentObjects(src, /\.updateDeps\(/g).map(stripComments);
       for (const obj of argumentObjects(src, ctor)) {
-        if (wanted.test(obj)) continue;
-        bare.push(f.split(/[\\/]/).slice(-2).join('/'));
+        if (wanted.test(stripComments(obj)) || later.some((o) => wanted.test(o))) continue;
+        bare.push(f.split(/[\\\/]/).slice(-2).join('/'));
       }
     }
     return bare;

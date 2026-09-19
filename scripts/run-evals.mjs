@@ -261,6 +261,10 @@ function runAgent(task, cwd, opts) {
       let answer = '';
       let toolCalls = 0;
       const toolNames = [];
+      /** One entry per settled call: the name, whether it errored, and
+       *  its first line. `tool-called` reads this so a refused call is
+       *  not scored as the tool having been used. */
+      const toolOutcomes = [];
       const toolInputs = [];
       let toolErrors = 0;
       // Errors the harness owns. A command that ran and returned non-zero
@@ -305,10 +309,14 @@ function runAgent(task, cwd, opts) {
           const arg = ANSWER_ARGS[ev.name];
           const said = arg && ev.input ? ev.input[arg] : null;
           if (typeof said === 'string') answer += (answer ? '\n' : '') + said;
-        } else if (ev.type === 'tool-execute-end' && ev.isError) {
+        } else if (ev.type === 'tool-execute-end') {
+          const first = String(ev.result ?? '').split('\n').find((l) => l.trim()) ?? '';
+          // Every settled call, success or not. `tool-called` reads this so a
+          // refused call is not scored as the tool having been used.
+          toolOutcomes.push({ name: ev.name, isError: !!ev.isError, text: first });
+          if (!ev.isError) continue;
           toolErrors++;
           if (ev.errorKind !== 'exit' && ev.errorKind !== 'refusal') toolFaults++;
-          const first = String(ev.result ?? '').split('\n').find((l) => l.trim()) ?? '';
           toolErrorTexts.push(`${ev.name} [${ev.errorKind ?? 'fault'}]: ${first.slice(0, 160)}`);
           // A fault is the harness rejecting what the model sent; without the
           // input the rejection cannot be judged. Exits carry no input: the
@@ -318,7 +326,7 @@ function runAgent(task, cwd, opts) {
           }
         }
       }
-      resolve({ answer, toolCalls, toolNames, toolInputs, toolErrors, toolFaults, toolFaultInputs, toolErrorTexts, inputTokens, outputTokens, cacheReadTokens, modelTurns, pricing, exitCode: code, timedOut, stderr: err.slice(-2000) });
+      resolve({ answer, toolCalls, toolNames, toolOutcomes, toolInputs, toolErrors, toolFaults, toolFaultInputs, toolErrorTexts, inputTokens, outputTokens, cacheReadTokens, modelTurns, pricing, exitCode: code, timedOut, stderr: err.slice(-2000) });
     });
   });
 }
@@ -417,6 +425,7 @@ async function main() {
         modelTurns: run.modelTurns,
         pricing: run.pricing,
         toolNames: run.toolNames,
+        toolOutcomes: run.toolOutcomes,
         toolErrors: run.toolErrors,
         toolFaults: run.toolFaults,
         toolErrorTexts: run.toolErrorTexts,

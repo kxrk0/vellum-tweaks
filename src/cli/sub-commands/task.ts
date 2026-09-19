@@ -174,13 +174,6 @@ export async function runTask(opts: TaskOptions): Promise<void> {
     },
   };
 
-  // The eval path runs skills too — `vellum task` is what `npm run eval`
-  // drives, and a skill that gates writes has to be reachable there or the
-  // gate refuses a write the model can never satisfy.
-  const skillMod = await import(srcUrl('skills/loader.ts'));
-  const skillLoader = new skillMod.SkillLoader(stubWindow);
-  await skillLoader.loadAll().catch(() => {});
-
   // `AgentDeps.claudemd` is the only thing that puts the CLAUDE.md / AGENTS.md
   // cascade in the system prompt. Without it the CLI ran with none of the
   // project's own instructions — while the welcome card printed
@@ -202,7 +195,6 @@ export async function runTask(opts: TaskOptions): Promise<void> {
   const agentDeps = {
     fileStateTracker,
     privacy,
-    skillLoader: () => skillLoader,
     claudemd,
     rules,
     provider: providerInstance,
