@@ -1430,6 +1430,63 @@ function missKind(failures: ReadonlyArray<MatchFailure>): string {
   return 'SEARCH not found, nothing in the file resembles it';
 }
 
+/** Where a SEARCH block and the region it nearly matched stop agreeing. */
+export interface SearchDivergence {
+  /** 1-based line within the SEARCH text. */
+  searchLine: number;
+  /** 1-based line in the file. */
+  fileLine: number;
+  /** What the model sent on that line. */
+  sent: string;
+  /** What the file has there. */
+  found: string;
+}
+
+/**
+ * The first line of a SEARCH that the file does not agree with.
+ *
+ * A miss whose first line IS in the file is a long block with one line of
+ * drift, and the answer to it was the whole nearest region — in the archive,
+ * a 4,158-character, 102-line dump for a ninety-five line SEARCH of a
+ * function whose opener was on line 57 exactly as sent. The model was left to
+ * diff a page by eye, and paid for the page.
+ *
+ * Aligning on the SEARCH's first line is what makes this safe to say. Without
+ * an anchor the two are unrelated texts and "line 1 differs" is true and
+ * useless, so this returns null and the region is shown as before.
+ */
+export function firstDivergence(
+  search: string,
+  nearest: NearestRegion | null | undefined
+): SearchDivergence | null {
+  if (!nearest || nearest.lines.length === 0) return null;
+  const wanted = normalizeEol(search).split('\n');
+  const head = wanted[0];
+  if (head === undefined) return null;
+
+  // The anchor is the first line of the SEARCH, found anywhere in the region:
+  // the region is a window around the match, so the block can start partway
+  // down it.
+  const anchor = nearest.lines.indexOf(head);
+  if (anchor === -1) return null;
+
+  for (let i = 1; i < wanted.length; i++) {
+    const there = nearest.lines[anchor + i];
+    // The region ran out before the SEARCH did. Nothing here disagrees; the
+    // window is simply too short to say, so let the region speak.
+    if (there === undefined) return null;
+    if (there !== wanted[i]) {
+      return {
+        searchLine: i + 1,
+        fileLine: nearest.startLine + anchor + i,
+        sent: wanted[i] ?? '',
+        found: there,
+      };
+    }
+  }
+  return null;
+}
+
 export function describeMatchFailures(failures: ReadonlyArray<MatchFailure>, total: number): string {
   const out: string[] = [
     `Failed to match ${failures.length}/${total} block(s) — ${missKind(failures)}.`,
@@ -1446,6 +1503,18 @@ export function describeMatchFailures(failures: ReadonlyArray<MatchFailure>, tot
       continue;
     }
     out.push(`${label} is not in the file.`);
+    // The block started where it should and drifted. Naming the one line that
+    // drifted is the edit; the region is a page to look for it in.
+    const drift = firstDivergence(f.search, f.nearest);
+    if (drift) {
+      out.push(
+        `It matches until line ${drift.searchLine} of your SEARCH, which is line ${drift.fileLine} of the file.`
+      );
+      out.push(`  you sent │ ${drift.sent}`);
+      out.push(`  the file │ ${drift.found}`);
+      out.push('Fix that line to what the file has, and send the block again.');
+      continue;
+    }
     if (f.nearest) {
       const width = String(f.nearest.startLine + f.nearest.lines.length - 1).length;
       out.push(`Closest region, lines ${f.nearest.startLine}-${f.nearest.startLine + f.nearest.lines.length - 1}:`);
