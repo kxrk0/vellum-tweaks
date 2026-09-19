@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { GitBranch, Globe, SquareTerminal, FileCode2, ChevronsLeft, ChevronsRight } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { GitBranch, Globe, SquareTerminal, FileCode2, FileText, ChevronsLeft, ChevronsRight } from 'lucide-react';
 import { useLayout, type RailTab } from '@/stores/layout';
 import { useEditorTabs } from '@/stores/editor-tabs';
 import { useChat } from '@/stores/chat';
@@ -12,6 +12,8 @@ import { ChangesPanel } from './ChangesPanel';
 import { RailEditorPane } from './RailEditorPane';
 import { PreviewPanel } from './PreviewPanel';
 import { RailTerminalPane } from './RailTerminalPane';
+import { ArtifactsPanel } from './ArtifactsPanel';
+import { artifactsFrom } from '@/lib/artifacts';
 import { getRailTerminalSessionId } from '@/lib/rail-terminal-session';
 import { useT } from '@/i18n';
 import { useWindowSize } from '@/hooks/useWindowSize';
@@ -27,7 +29,7 @@ import { RAIL_MIN, RAIL_MAX, effectiveRailWidth, maxRailWidth } from '@/lib/rail
  * rail — opening it never shifts message content.
  */
 
-type TabDef = { id: RailTab; icon: typeof GitBranch; labelKey: 'rail.git' | 'rail.browser' | 'rail.terminal' | 'rail.editor' };
+type TabDef = { id: RailTab; icon: typeof GitBranch; labelKey: 'rail.git' | 'rail.browser' | 'rail.terminal' | 'rail.editor' | 'rail.artifacts' };
 
 /**
  * The work surfaces an agent window needs: what changed, what it looks like,
@@ -48,6 +50,13 @@ const TABS: ReadonlyArray<TabDef> = [
  * an editor, which it is not.
  */
 const EDITOR_TAB: TabDef = { id: 'editor', icon: FileCode2, labelKey: 'rail.editor' };
+
+/**
+ * What this conversation produced — present only while it has produced
+ * something, for the same reason the file view is. An empty tab is a promise
+ * the window does not keep.
+ */
+const ARTIFACTS_TAB: TabDef = { id: 'artifacts', icon: FileText, labelKey: 'rail.artifacts' };
 
 const RAIL_W_LS = 'vlm-rail-width';
 // Auto-open target for Preview: comfortable page width without swallowing the
@@ -194,7 +203,15 @@ export function HubRightRail() {
   // Workspace-bound tabs show an empty state instead.
   const noWorkspace = !workspaceRoot;
   const editorOpen = useEditorTabs((st) => st.tabs.length > 0);
-  const visibleTabs = editorOpen ? [...TABS, EDITOR_TAB] : TABS;
+  // The artifacts tab appears the moment this conversation has produced
+  // something and goes with it, the same way the file view does.
+  const toolCalls = useChat((st) => st.toolCalls);
+  const hasArtifacts = useMemo(() => artifactsFrom(toolCalls).length > 0, [toolCalls]);
+  const visibleTabs = [
+    ...TABS,
+    ...(hasArtifacts ? [ARTIFACTS_TAB] : []),
+    ...(editorOpen ? [EDITOR_TAB] : []),
+  ];
 
   if (!open) {
     return (
@@ -351,6 +368,7 @@ export function HubRightRail() {
         {/* A DEDICATED session — the dock filters its id out of the reattach
             sweep, so the one-PTY-two-xterms output split can't happen. */}
         {tab === 'terminal' && <RailTerminalPane />}
+        {tab === 'artifacts' && <ArtifactsPanel />}
         {tab === 'editor' && <RailEditorPane />}
           </>
         )}
