@@ -1120,7 +1120,20 @@ export class TerminalManager {
       onData?: (chunk: string) => void;
       detachOnServe?: boolean;
     } = {}
-  ): Promise<{ id: string; code: number | null; output: string; timedOut?: boolean; detached?: boolean; urls?: string[] }> {
+  ): Promise<{
+    id: string;
+    code: number | null;
+    output: string;
+    timedOut?: boolean;
+    detached?: boolean;
+    urls?: string[];
+    /** The signal that ended it, when a signal did. A process killed without a
+     *  status reads as `code: null`, which a caller cannot tell apart from a
+     *  clean run unless it is told what actually happened. */
+    signal?: string;
+    /** Set when the SHELL itself could not be launched. */
+    spawnError?: string;
+  }> {
     // Resolve the shell BEFORE we enter the Promise constructor — the
     // constructor body is sync, so async resolution has to happen up here.
     const agentShell = await resolveAgentShell();
@@ -1253,7 +1266,9 @@ export class TerminalManager {
         timeoutHandle = setTimeout(() => killSession('timeout'), timeoutMs);
       }
 
-      const resolveOnExit = (code: number | null): void => {
+      let spawnError: string | undefined;
+
+      const resolveOnExit = (code: number | null, signal?: string): void => {
         // Idempotent: the natural exit event and the force-resolve fallback
         // can both fire — first one wins, the rest are no-ops.
         if (settled) return;
@@ -1265,7 +1280,7 @@ export class TerminalManager {
         if (forceResolveTimer) clearTimeout(forceResolveTimer);
         if (serveTimer) clearTimeout(serveTimer);
         if (opts.signal) opts.signal.removeEventListener('abort', onAbort);
-        resolve({ id, code, output: fullOutput, timedOut });
+        resolve({ id, code, output: fullOutput, timedOut, signal, spawnError });
       };
 
       session.onExitFns.push(resolveOnExit);
@@ -1302,6 +1317,9 @@ export class TerminalManager {
         });
 
         proc.on('error', (err) => {
+          // The SHELL could not be launched — a different failure from the
+          // command failing, and `code: null` alone cannot say which.
+          spawnError = err.message;
           wrappedSend(id, `\n[spawn error: ${err.message}]\n`);
           this.onSessionExit(id, null, undefined);
         });

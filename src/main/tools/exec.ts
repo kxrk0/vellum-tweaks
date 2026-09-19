@@ -260,7 +260,7 @@ export const executeCommandTool: Tool = {
       process.cwd();
     const timeoutMs = clampTimeoutMs(input['timeout_ms']);
 
-    const { id, code, output, timedOut, detached, urls } = await ctx.terminal.run(command, cwd, {
+    const { id, code, output, timedOut, detached, urls, signal, spawnError } = await ctx.terminal.run(command, cwd, {
       signal: ctx.signal,
       timeoutMs,
       onData: ctx.emitToolOutput,
@@ -294,6 +294,39 @@ export const executeCommandTool: Tool = {
         content:
           `Command exited with code ${code}.\n\n${output || '(no output)'}\n\n` +
           `Next: inspect the output above; fix the cause and retry, or call ask_followup_question if you need user input.`,
+        isError: true,
+        errorKind: 'exit',
+      };
+    }
+
+    // No exit code at all. A timeout and a detached server are handled above;
+    // what is left never completed, and the old guard (`code !== null`) let all
+    // of it through as success — a build the OOM-killer took down read as a
+    // build that passed, output simply stopping where the process died.
+    if (code === null) {
+      if (spawnError) {
+        return {
+          content:
+            `The command could not be started: ${spawnError}.\n\n${output || '(no output)'}\n\n` +
+            `Next: this is the SHELL failing to launch, not the command failing — check that the shell exists on this machine before retrying.`,
+          isError: true,
+          errorKind: 'exit',
+        };
+      }
+      if (ctx.signal?.aborted) {
+        return {
+          content: `The command was stopped: the turn that ran it was stopped.\n\n${output || '(no output)'}`,
+          isError: true,
+          errorKind: 'exit',
+        };
+      }
+      return {
+        content:
+          `Command was terminated without an exit code` +
+          `${signal ? ` (signal ${signal})` : ''} — it did not run to completion.\n\n` +
+          `${output || '(no output)'}\n\n` +
+          `Next: the output above stops where the process died, so do not read it as a result. ` +
+          `A kill with no status usually means the OS ended it (out of memory) or something outside this session did.`,
         isError: true,
         errorKind: 'exit',
       };

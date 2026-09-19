@@ -42,7 +42,19 @@ export interface TerminalRunner {
        *  process goes on as a background session under the same id. */
       detachOnServe?: boolean;
     }
-  ): Promise<{ id: string; code: number | null; output: string; timedOut?: boolean; detached?: boolean; urls?: string[] }>;
+  ): Promise<{
+    id: string;
+    code: number | null;
+    output: string;
+    timedOut?: boolean;
+    detached?: boolean;
+    urls?: string[];
+    /** The signal that ended it, when a signal did — `code: null` on its own
+     *  cannot tell a killed process from a clean one. */
+    signal?: string;
+    /** Set when the SHELL could not be launched at all. */
+    spawnError?: string;
+  }>;
   /** Start a process and return once it has had a moment to speak, leaving it
    *  running. Optional only for stubs and any future runner that genuinely
    *  cannot outlive a call — both real runners implement it (the desktop app

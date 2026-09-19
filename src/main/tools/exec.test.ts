@@ -112,6 +112,81 @@ describe('executeCommandTool.execute', () => {
     expect(result.content).toContain('timeout_ms'); // finite-but-slow → retry with a larger timeout
   });
 
+  /**
+   * `code === null` is not a zero.
+   *
+   * The success return was guarded by `code !== 0 && code !== null`, so every
+   * exit without a status fell through to "here is your output, no error".
+   * `TerminalManager.run` produces that for a process killed by a signal — the
+   * OS OOM-killer taking a build down mid-way — and for a shell that could not
+   * be spawned at all. The model reads a build log that simply stops, sees no
+   * error, and writes "build passed" into attempt_completion.
+   */
+  it('reports a signal-killed process as a failure, not as output', async () => {
+    const { ctx, terminalRun } = makeCtx();
+    terminalRun.mockResolvedValue({
+      id: '4',
+      code: null,
+      signal: 'SIGKILL',
+      output: 'webpack 5.91\n  building...',
+      timedOut: false,
+    });
+
+    const result = await executeCommandTool.execute({ command: 'npm run build' }, ctx);
+
+    expect(result.isError).toBe(true);
+    expect(result.errorKind).toBe('exit');
+    expect(result.content).toContain('SIGKILL');
+    expect(result.content).toContain('building...');
+  });
+
+  it('reports a shell that could not be started as a failure', async () => {
+    const { ctx, terminalRun } = makeCtx();
+    terminalRun.mockResolvedValue({
+      id: '5',
+      code: null,
+      output: '\n[spawn error: spawn C:\\PortableGit\\bin\\bash.exe ENOENT]\n',
+      spawnError: 'spawn C:\\PortableGit\\bin\\bash.exe ENOENT',
+      timedOut: false,
+    });
+
+    const result = await executeCommandTool.execute({ command: 'ls' }, ctx);
+
+    expect(result.isError).toBe(true);
+    expect(result.errorKind).toBe('exit');
+    expect(result.content).toMatch(/could not be started/i);
+    expect(result.content).toContain('ENOENT');
+  });
+
+  it('says a stopped turn stopped the command instead of reporting it clean', async () => {
+    const aborter = new AbortController();
+    const { ctx, terminalRun } = makeCtx();
+    (ctx as { signal: AbortSignal }).signal = aborter.signal;
+    aborter.abort();
+    terminalRun.mockResolvedValue({ id: '6', code: null, output: '', timedOut: false });
+
+    const result = await executeCommandTool.execute({ command: 'sleep 30' }, ctx);
+
+    expect(result.isError).toBe(true);
+    expect(result.content).toMatch(/stopped/i);
+  });
+
+  it('leaves a detached server alone — it has no exit code by design', async () => {
+    const { ctx, terminalRun } = makeCtx();
+    terminalRun.mockResolvedValue({
+      id: '7',
+      code: null,
+      output: 'Local: http://localhost:8080',
+      detached: true,
+      urls: ['http://localhost:8080'],
+    });
+
+    const result = await executeCommandTool.execute({ command: 'npx http-server' }, ctx);
+
+    expect(result.isError).toBeUndefined();
+    expect(result.content).toContain('session_id: 7');
+  });
+
   it('substitutes "(no output)" placeholder when output is empty', async () => {
     const { ctx, terminalRun } = makeCtx();
     terminalRun.mockResolvedValue({ id: '4', code: 0, output: '', timedOut: false });
@@ -142,15 +217,11 @@ describe('executeCommandTool.execute', () => {
     expect(result.content).toContain('Do not start it again');
   });
 
-  it('a killed-but-not-timed-out run (abort, code null) returns its output without erroring', async () => {
-    const { ctx, terminalRun } = makeCtx();
-    terminalRun.mockResolvedValue({ id: '4b', code: null, output: 'partial', timedOut: false });
-
-    const result = await executeCommandTool.execute({ command: 'sleep 1' }, ctx);
-
-    expect(result.isError).toBeUndefined();
-    expect(result.content).toBe('partial');
-  });
+  // A test that said "code null with no timeout returns its output without
+  // erroring" stood here. Its title claimed the abort case, but its context was
+  // never aborted, so what it actually pinned was the bug: a process killed
+  // without a status reported as a clean run. The abort case has its own test
+  // above, with the signal really aborted.
 
   it('uses workspace.getRoot() as cwd when input.cwd is absent, uses input.cwd when provided', async () => {
     const { ctx: ctx1, terminalRun: run1 } = makeCtx({ rootReturn: '/repo' });
