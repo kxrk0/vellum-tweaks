@@ -41,17 +41,14 @@ function contentKey(content: string): string {
 
 // ── Normalised result types (same shape the IPC layer already understands) ────
 
-export interface HostDefinition {
-  path: string;
-  line: number;
-  col: number;
-}
-
-export interface HostReference {
-  path: string;
-  line: number;
-  col: number;
-}
+// "Same shape the IPC layer already understands" is what the comment above
+// used to sit over: two hand-written copies of that shape. The names carry the
+// meaning — where a symbol is DEFINED against where it is USED — and the
+// definition comes from one place.
+export type {
+  LspLocation as HostDefinition,
+  LspLocation as HostReference,
+} from '@shared/types';
 
 export interface HostHover {
   displayString: string;

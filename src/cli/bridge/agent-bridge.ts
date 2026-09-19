@@ -70,13 +70,12 @@ export interface ContextStats {
   estTokens: number;
 }
 
-export interface CompactSummary {
-  beforeTokens: number;
-  afterTokens: number;
-  preservedTurns: number;
-  durationMs: number;
-  summary: string;
-}
+// The shared result type under the bridge's own name. The CLI reaches main
+// through dynamic imports and hand-written `*Like` mirrors, which is why those
+// exist — but `@shared/types` it imports outright, so a second copy of a DTO
+// was never the price of that.
+export type { CompactResult as CompactSummary } from '@shared/types';
+import type { CompactResult as CompactSummary } from '@shared/types';
 
 export interface AgentBridge {
   workspace: string;

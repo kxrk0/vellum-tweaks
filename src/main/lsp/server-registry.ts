@@ -108,11 +108,10 @@ function resolveBinary(binary: string): string | null {
 
 // ── Install-hint notification ─────────────────────────────────────────────────
 
-export interface MissingServerHint {
-  languageName: string;
-  extension: string;
-  installHint: string;
-}
+// The shared DTO under this file's name: this hint is broadcast to the
+// renderer, so it was always the shared one — written twice, documented once.
+export type { LspMissingServerHint as MissingServerHint } from '@shared/types';
+import type { LspMissingServerHint as MissingServerHint } from '@shared/types';
 
 type MissingServerListener = (hint: MissingServerHint) => void;
 

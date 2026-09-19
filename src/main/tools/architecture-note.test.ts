@@ -2,7 +2,12 @@ import { describe, it, expect } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { architectureNote } from './file-ops';
-import type { ArchRuleViolation } from '../architecture/validator';
+// From @shared/types, where `file-ops.ts` gets it. This said
+// `from '../architecture/validator'`, which has never exported that name —
+// a type-only import, so esbuild erased it and the test ran with the
+// annotation unchecked. Nothing told it, because `npm run typecheck`
+// EXCLUDES `src/**/*.test.ts`.
+import type { ArchRuleViolation } from '@shared/types';
 
 /**
  * Architecture rules were computed on every write and thrown away.

@@ -96,6 +96,33 @@ const KNOWN_SHADOWS: Record<string, string> = {
   AgentDef: 'main narrows mode to ModeId; shared keeps it a string'
 };
 
+/**
+ * `{name: normalisedBody}` for every `export interface` in a source.
+ *
+ * The body is stripped of comments, split on field boundaries and SORTED, so
+ * two declarations of the same fields in a different order and with different
+ * doc comments compare equal — which is the state a duplicate is actually
+ * found in. An empty body is skipped: a marker interface says nothing about
+ * duplication.
+ */
+function interfaceBodies(src: string): Map<string, string> {
+  const out = new Map<string, string>();
+  const re = /^export interface (\w+)\s*(?:extends [^{]+)?\{([\s\S]*?)^\}/gm;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(src))) {
+    const body = m[2]!
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/\/\/.*$/gm, '')
+      .split(/[;\n]/)
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .sort()
+      .join('|');
+    if (body) out.set(m[1]!, body);
+  }
+  return out;
+}
+
 describe('a shared DTO is defined once', () => {
   const sharedNames = new Set(
     [...read('src/shared/types.ts').matchAll(/^export (?:interface|type) (\w+)/gm)].map(
@@ -121,6 +148,76 @@ describe('a shared DTO is defined once', () => {
     expect(
       undocumented.map(([name, files]) => `${name} (${files.join(', ')})`)
     ).toEqual([]);
+  });
+
+  /**
+   * The shadow a name-keyed gate cannot see.
+   *
+   * Everything above matches on NAME, so a second copy under a different
+   * spelling is invisible to it — and `architecture/loader.ts` names that
+   * exact case in its own comment, where it collapsed "support types under
+   * names the shared layer spells differently (`LayerDef` vs
+   * `ArchLayerDef`)". It missed one file over: `validator.ts` still declared
+   * `RuleViolation`, field for field `ArchRuleViolation`, on the type that
+   * rides into the diff-approval payload and across the IPC boundary.
+   *
+   * Found 2026-09-20 by comparing BODIES rather than names. Five, and every
+   * one of them a second copy of a shared DTO the shared side documents and
+   * the copy does not:
+   *
+   *   RuleViolation       ≡ ArchRuleViolation
+   *   HostDefinition      ≡ LspLocation   (under a comment saying it is the
+   *   HostReference       ≡ LspLocation    shape the IPC layer understands)
+   *   MissingServerHint   ≡ LspMissingServerHint
+   *   CompactSummary      ≡ CompactResult
+   *
+   * All five are now aliases, which keeps every call site's name and leaves
+   * one definition — the `ArchLayerDef as LayerDef` shape the loader already
+   * uses. There is no exemption list because nothing needed one; if a genuine
+   * pair of same-shaped, different-meaning types ever appears, it belongs in
+   * `KNOWN_SHADOWS` with its reason, like `AgentDef`.
+   */
+  it('reads two declarations of the same fields as the same body', () => {
+    // The normaliser is what makes the gate above robust, and a duplicate
+    // that happens to reorder its fields or carry different doc comments is
+    // exactly the one a reader would miss. Asserted directly, because with
+    // no such pair in the tree today the gate itself never exercises it —
+    // mutation showed that by deleting the sort and staying green.
+    // Template literals, so the fixtures carry real newlines and no escape
+    // has to survive being written out — which is how this test first shipped
+    // a `\n` that became one.
+    const a = `export interface One {
+  /** the id. */
+  id: string;
+  line?: number;
+}`;
+    const b = `export interface Two {
+  line?: number;
+  // a different comment entirely
+  id: string;
+}`;
+    expect(interfaceBodies(a).get('One')).toBe(interfaceBodies(b).get('Two'));
+  });
+
+  it('redefines none of them under a different NAME either', () => {
+    const sharedBodies = new Map<string, string[]>();
+    for (const [name, body] of interfaceBodies(read('src/shared/types.ts'))) {
+      sharedBodies.set(body, [...(sharedBodies.get(body) ?? []), name]);
+    }
+    expect(sharedBodies.size).toBeGreaterThan(150);
+
+    const renamed: string[] = [];
+    for (const dir of ['src/main', 'src/renderer', 'src/preload', 'src/cli']) {
+      for (const file of walk(dir)) {
+        for (const [name, body] of interfaceBodies(read(file))) {
+          const twins = sharedBodies.get(body);
+          // A same-NAME shadow is the test above's business, documented or not.
+          if (!twins || twins.includes(name) || name in KNOWN_SHADOWS) continue;
+          renamed.push(`${name} (${file}) has the same body as ${twins.join(', ')}`);
+        }
+      }
+    }
+    expect(renamed).toEqual([]);
   });
 
   it('does not keep an entry for a shadow that is gone', () => {

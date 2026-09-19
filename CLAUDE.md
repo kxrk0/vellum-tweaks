@@ -84,7 +84,7 @@ Standard Electron split:
   preload's `typeof api` is exported but the renderer uses its own
   hand-written `VellumCodeApi` interface — **these can drift silently
   unless you update both.** Type-check won't catch it.
-- New shared DTO? Add to `shared/types.ts`, import on both sides.
+- New shared DTO? Add to `shared/types.ts`, import on both sides. `ipc-discipline.test.ts` holds it two ways, and the second was added 2026-09-20: the original matches on NAME, so a second copy under a different spelling was invisible to it — exactly the case `architecture/loader.ts` names in its own comment, where it collapsed types "under names the shared layer spells differently" and missed one file over. Comparing BODIES found five, every one a second copy of a shared DTO that the shared side documents and the copy did not: `RuleViolation` (≡ `ArchRuleViolation`, and it rides into the diff-approval payload), `HostDefinition` and `HostReference` (both ≡ `LspLocation`, under a comment saying they are the shape the IPC layer already understands), `MissingServerHint` (≡ `LspMissingServerHint`, broadcast to the renderer), and the CLI's `CompactSummary` (≡ `CompactResult`). All five are aliases now — `ArchLayerDef as LayerDef`, the shape the loader already used — so every call site keeps its name and there is one definition. The gate needs no exemption list; a genuine pair of same-shaped, different-meaning types goes in `KNOWN_SHADOWS` with its reason, like `AgentDef`.
 
 ## Main process — subsystem map
 
@@ -807,7 +807,7 @@ the deps entry.
 Decision flows through `PermissionEngine.decide(tool, input)` → result drives diff queue vs tool approval queue vs immediate execute.
 
 ### TS config
-`strict: true` + `noUncheckedIndexedAccess: true` but **not** `noUnusedLocals`/`noUnusedParameters` — unused-import cleanup is an ESLint warning, not a TS error.
+`strict: true` + `noUncheckedIndexedAccess: true` but **not** `noUnusedLocals`/`noUnusedParameters` — unused-import cleanup is an ESLint warning, not a TS error. **And `npm run typecheck` EXCLUDES `src/**/*.test.ts`**, which is easy to assume otherwise and costs something when you do: narrowing `saveUiMeta` to one scope on 2026-09-20 never reached the two tests still passing `'turn'`, and they stayed green asserting a capability the contract no longer had. Measured before changing it — including them raises 67 errors across ~30 files, and the sharpest ones sampled were NOT defects: `manager.list(true)` passing an argument to a zero-arg method that ignores it, `semantic-search.test.ts` omitting `indexedChunks` on the stubs whose path never reads it, a duplicate `os` import. Forcing all 67 would push authors toward looser casts, which is the opposite of the point. Two were real and are fixed; the rest is the price of a stub. Type-only imports are the one class with no such defence — esbuild erases them, so a test can annotate against a name that does not exist and run happily, which `architecture-note.test.ts` did with `ArchRuleViolation` imported from `architecture/validator`.
 
 ### The boot race, and why an early invoke waits
 

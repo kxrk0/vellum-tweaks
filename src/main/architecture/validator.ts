@@ -19,15 +19,15 @@ import { logger } from '../core/logger';
 
 // ── Shared public type ────────────────────────────────────────────────────────
 
-export interface RuleViolation {
-  ruleId: string;
-  ruleKind: ArchRuleKind;
-  severity: 'error' | 'warning' | 'info';
-  /** Workspace-relative POSIX path. */
-  path: string;
-  line?: number;
-  message: string;
-}
+// The shared definition under this file's own name, not a second copy of it.
+// It was declared here field for field — which is what `loader.ts` collapsed
+// one file over, for types "under names the shared layer spells differently",
+// and missed. This one rides into the diff-approval payload and across the
+// IPC boundary, so the next edit to either side would have passed every check
+// while the other kept travelling.
+export type { ArchRuleViolation as RuleViolation } from '@shared/types';
+// Re-exporting does not bind the name locally, and this file uses it throughout.
+import type { ArchRuleViolation as RuleViolation } from '@shared/types';
 
 // ── Glob matcher (same minimal impl as rules/loader.ts) ─────────────────────
 
