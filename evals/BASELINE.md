@@ -1,5 +1,40 @@
 # Eval baselines
 
+## 2026-09-19 — the plan trigger, and a number that says nothing
+
+`plan-the-work` fails on `gpt-oss:20b` with `update_plan was never called`.
+The instruction that governs it keyed on a step count the model has to derive
+("past three steps"), which is circular: counting the pieces means decomposing
+the work, and decomposing IS the plan. Reworded to key on what the request
+SHOWS — "three things", a numbered list, jobs separated by semicolons.
+
+Five repeats each way, `gpt-oss:20b`:
+
+| | before | after |
+|---|---|---|
+| passed | 0 / 5 | 1 / 5 |
+| reached for `update_plan` | 1 / 5 | 2 / 5 |
+
+**Neither move survives n=5.** Separating 0.2 from 0.4 on a binary outcome
+needs tens of runs per arm. Both moved the right way and that is all that can
+be said; the change is kept on the logic, not on the number. Recorded so the
+next person can retry it at a sample size that could settle it.
+
+The control ran clean: `small-edit` — one job, no list — called `update_plan`
+in **0 of 3** runs, so the wider trigger does not bring back the over-calling
+that was measured when the tool was introduced.
+
+What the ten runs DID show, deterministically, is in the harness rather than
+the prompt: in the one before-run where the model reached for the tool, the
+plan was rejected —
+
+    update_plan called 1x, every call failed:
+    update_plan: "steps" must be an array of { title, status } objects
+
+— so half of what the weak tier managed was thrown away on the envelope. Fixed
+in `unwrapSteps`; that one needed no statistics.
+
+
 ## 2026-09-19 — a full reading, once the instrument could be trusted
 
 Sixteen tasks, one pass each, after `tool-called` was made to mean the tool
