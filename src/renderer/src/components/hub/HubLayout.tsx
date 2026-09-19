@@ -23,6 +23,7 @@ import { HubRightRail } from './HubRightRail';
 import { PreviewWatcher } from './PreviewWatcher';
 import { RailBrowserListener } from '../listeners/RailBrowserListener';
 import { DiagnosticsListener } from '../listeners/DiagnosticsListener';
+import { LastSessionListener } from '../listeners/LastSessionListener';
 import { useLayout } from '@/stores/layout';
 
 interface Props {
@@ -58,6 +59,8 @@ export function HubLayout({ overlays }: Props) {
       <RailBrowserListener />
       {/* Answers `@problems` from the open editor models. */}
       <DiagnosticsListener />
+      {/* Reopens the conversation the user quit in. */}
+      <LastSessionListener />
       {overlays}
     </div>
   );

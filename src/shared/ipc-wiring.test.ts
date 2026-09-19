@@ -442,7 +442,6 @@ const KNOWN_DOORLESS = [
   'audit.exportSession',
   'audit.saveAs',
   'chat.getAIAuthorshipForFile',
-  'chatSessions.getLastActive',
   'claudemd.getLoaded',
   'claudemd.onChanged',
   'crash.clear',
