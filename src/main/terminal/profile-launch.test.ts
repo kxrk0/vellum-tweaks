@@ -72,6 +72,23 @@ const { TerminalManager } = await import('./manager');
  */
 const NO_SHELL = path.join(os.tmpdir(), 'vlm-no-such-shell.exe');
 
+/**
+ * Wait for a condition instead of for a number of milliseconds.
+ *
+ * Returns the first truthy value the probe produces, or throws when the
+ * deadline passes. A fixed sleep is a guess about how loaded the machine is,
+ * and under the full suite it guessed wrong.
+ */
+async function until<T>(probe: () => Promise<T | null>, timeoutMs = 5000): Promise<T> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const value = await probe();
+    if (value) return value;
+    if (Date.now() > deadline) throw new Error(`condition not met within ${timeoutMs}ms`);
+    await new Promise((r) => setImmediate(r));
+  }
+}
+
 let manager: InstanceType<typeof TerminalManager>;
 
 /**
@@ -143,9 +160,17 @@ describe('a shell that cannot start', () => {
    */
   it('says so in the session instead of taking the process down', async () => {
     const meta = await manager.create({ profileId: 'test-node-repl' });
-    // The spawn failure arrives on the next tick, not synchronously.
-    await new Promise((r) => setTimeout(r, 60));
-    const reattached = await manager.attach(meta.id, 80, 24);
+    // The spawn failure arrives on its own schedule, so WAIT FOR IT rather
+    // than for a duration. This slept 60ms, which is plenty on an idle
+    // machine and not enough under a 220-file suite: three tests in this file
+    // failed intermittently on a loaded run and passed alone every time. The
+    // repo's own rule — no sleeps in tests — is the fix.
+    const reattached = await until(async () => {
+      const gone = !manager.list(true).some((s) => s.id === meta.id);
+      const replay = await manager.attach(meta.id, 80, 24);
+      if (gone) return replay ?? { replay: '' };
+      return (replay?.replay ?? '').includes('failed to start') ? replay : null;
+    });
     // Either the session is already gone (exit was recorded) or its buffer
     // carries the reason — both are the failure being ACCOUNTED for. What
     // must never happen is an unhandled `error` event, which is what this
