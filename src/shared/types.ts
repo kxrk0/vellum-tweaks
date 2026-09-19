@@ -1461,13 +1461,37 @@ export interface SuggestedTask {
    Model council — parallel second opinions                    */
 /* ============================================================ */
 
-/** One gutter decoration entry returned by chat:get-ai-authorship-for-file. */
-export interface AIAuthorshipEntry {
-  line: number;
-  sessionId: string;
-  turnIndex: number;
-  model: string;
-  confidence?: number;
+/**
+ * One agent write that the transcripts recorded against a file.
+ *
+ * There is no line number here and there used to be one, always `1`, because
+ * nothing in a transcript says which lines a write landed on. A gutter built
+ * on that decorated every file at line 1 and called it authorship.
+ */
+export interface AIWrite {
+  chatId: string;
+  chatTitle: string;
+  /** The tool as the transcript recorded it — retired names included. */
+  tool: string;
+  /** Epoch ms of the assistant message that carried the call. */
+  ts: number;
+  /** The conversation's model. NOT the model at that turn — none is stored. */
+  model: string | null;
+}
+
+/** What the transcripts know about who wrote a file. */
+export interface FileAuthorship {
+  /** The workspace-relative path the answer is about. */
+  path: string;
+  /**
+   * Whether the transcripts could be searched at all. False when there is no
+   * workspace or no persistence — which is a different answer from "the agent
+   * never wrote this file", and the caller must not print the second when it
+   * means the first.
+   */
+  answered: boolean;
+  /** Newest first. */
+  writes: AIWrite[];
 }
 
 /* ============================================================

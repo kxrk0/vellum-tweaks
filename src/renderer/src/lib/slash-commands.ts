@@ -23,6 +23,9 @@ import { undoOnce, redoOnce } from './undo-redo';
 import { formatCrashes } from './crash-report';
 import { formatClaudeMd } from './claudemd-summary';
 import { formatArchitecture } from './architecture-summary';
+import { formatFileAuthorship } from './file-authorship';
+import { relativeTime } from './relative-time';
+import { useEditorTabs } from '@/stores/editor-tabs';
 import { estimateTokens, estimateInputCostUsd, formatUsd } from './token-estimate';
 import { sparkline } from './sparkline';
 import type { Turn } from '../stores/chat';
@@ -506,21 +509,6 @@ const helpCommand: SlashCommand = {
     });
   }
 };
-
-// ── Relative-time helper (used by /sessions) ───────────────────────────────
-
-function relativeTime(ts: number): string {
-  const diffMs = Date.now() - ts;
-  const diffSec = Math.floor(diffMs / 1000);
-  if (diffSec < 60) return 'just now';
-  const diffMin = Math.floor(diffSec / 60);
-  if (diffMin < 60) return `${diffMin}m ago`;
-  const diffHr = Math.floor(diffMin / 60);
-  if (diffHr < 24) return `${diffHr}h ago`;
-  const diffDay = Math.floor(diffHr / 24);
-  if (diffDay < 7) return `${diffDay}d ago`;
-  return new Date(ts).toISOString().slice(0, 10);
-}
 
 // /sessions — lists recent non-archived sessions in this workspace.
 const sessionsCommand: SlashCommand = {
@@ -1830,6 +1818,41 @@ const architectureCommand: SlashCommand = {
       );
       if (loaded.error) toast('error', 'architecture.yaml is not in effect — see the report.');
       else toast('info', `${loaded.config.rules.length} architecture rule(s).`);
+    } catch (err) {
+      toast('error', unwrapIpcError(err));
+    }
+  }
+};
+
+/**
+ * /authorship — which conversations wrote a file.
+ *
+ * The transcripts have always recorded every write and nothing could ask them.
+ * The bridge method that existed returned a gutter decoration per hit, each on
+ * line 1, because a transcript stores the path a write went to and never the
+ * lines. This asks the question the data can answer.
+ */
+const authorshipCommand: SlashCommand = {
+  id: 'authorship',
+  label: '/authorship',
+  description: 'Which conversations wrote a file (defaults to the open file)',
+  args: [{ name: 'path', description: 'Workspace-relative path' }],
+  visible: true,
+  aliases: ['who', 'wrote'],
+  async handler({ rawArgs, clearDraft }) {
+    const target = rawArgs.trim() || useEditorTabs.getState().activePath;
+    if (!target) {
+      toast('info', 'Name a file, or open one in the rail first.');
+      return;
+    }
+    try {
+      const view = await window.api.chat.getAIAuthorshipForFile(target);
+      clearDraft();
+      window.dispatchEvent(
+        new CustomEvent('vlm:fill-chat-input', {
+          detail: { text: formatFileAuthorship(view) }
+        })
+      );
     } catch (err) {
       toast('error', unwrapIpcError(err));
     }
@@ -4549,6 +4572,7 @@ export const slashCommands: SlashCommand[] = [
   crashesCommand,
   instructionsCommand,
   architectureCommand,
+  authorshipCommand,
   recipesCommand,
   dnaCommand,
   dnaRunCommand,

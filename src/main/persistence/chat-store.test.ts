@@ -330,70 +330,80 @@ describeIfSqlite('ChatPersistence', () => {
   });
 
 
-  describe('getAIAuthorshipForFile', () => {
-    it('finds write_to_file tool uses across sessions', () => {
-      const session = store.createChat('ws-1');
-      store.updateChat(session.id, { model: 'claude-sonnet-4-6' });
-      store.appendMessage(session.id, 'user', [{ type: 'text', text: 'edit foo.ts' }]);
-      store.appendMessage(session.id, 'assistant', [
-        { type: 'text', text: 'sure' },
-        {
-          type: 'tool_use',
-          id: 'tool_1',
-          name: 'write_to_file',
-          input: { path: 'src/foo.ts', content: '...' },
-        },
-      ]);
-
-      const entries = store.getAIAuthorshipForFile('src/foo.ts');
-      expect(entries).toHaveLength(1);
-      expect(entries[0]!.sessionId).toBe(session.id);
-      expect(entries[0]!.model).toBe('claude-sonnet-4-6');
+  describe('getFileWrites', () => {
+    const write = (path: string, tool = 'write_to_file'): Record<string, unknown> => ({
+      type: 'tool_use',
+      id: `t_${Math.random().toString(36).slice(2)}`,
+      name: tool,
+      input: { path, content: '...' },
     });
 
-    it('matches compose_changes batches and ignores unrelated paths', () => {
-      const session = store.createChat('ws-1');
-      store.appendMessage(session.id, 'assistant', [
-        {
-          type: 'tool_use',
-          id: 't',
-          name: 'compose_changes',
-          input: {
-            changes: [
-              { path: 'src/a.ts', content: '' },
-              { path: 'src/b.ts', content: '' },
-            ],
-          },
-        },
-      ]);
+    it('answers with the conversation that wrote the file, newest first', () => {
+      const older = store.createChat('ws-1', 'the first pass');
+      store.updateChat(older.id, { model: 'claude-sonnet-4-6' });
+      store.appendMessage(older.id, 'assistant', [write('src/foo.ts')] as never);
+      const newer = store.createChat('ws-1', 'the fix');
+      store.appendMessage(newer.id, 'assistant', [write('src/foo.ts', 'replace_in_file')] as never);
 
-      const aHits = store.getAIAuthorshipForFile('src/a.ts');
-      const cHits = store.getAIAuthorshipForFile('src/c.ts');
-      expect(aHits).toHaveLength(1);
-      expect(cHits).toHaveLength(0);
+      const writes = store.getFileWrites('ws-1', 'src/foo.ts');
+      expect(writes.map((w) => w.chatTitle)).toEqual(['the fix', 'the first pass']);
+      expect(writes[0]!.tool).toBe('replace_in_file');
+      expect(writes[1]!.model).toBe('claude-sonnet-4-6');
+      // A real timestamp, not a turn ordinal standing in for one.
+      expect(writes[0]!.ts).toBeGreaterThan(0);
     });
 
-    it('deduplicates identical (line, session, turn) entries', () => {
-      const session = store.createChat('ws-1');
-      // Two compose_changes blocks both touching the same path in one turn.
-      store.appendMessage(session.id, 'assistant', [
+    it('does not answer for another workspace', () => {
+      const mine = store.createChat('ws-1');
+      store.appendMessage(mine.id, 'assistant', [write('src/app/page.tsx')] as never);
+      const theirs = store.createChat('ws-2');
+      store.appendMessage(theirs.id, 'assistant', [write('src/app/page.tsx')] as never);
+
+      expect(store.getFileWrites('ws-1', 'src/app/page.tsx')).toHaveLength(1);
+      expect(store.getFileWrites('ws-1', 'src/app/page.tsx')[0]!.chatId).toBe(mine.id);
+    });
+
+    it('anchors the suffix on a separator', () => {
+      const chat = store.createChat('ws-1');
+      store.appendMessage(chat.id, 'assistant', [write('a.ts')] as never);
+      // `'src/a.ts'.endsWith('a.ts')` is true and these are different files.
+      expect(store.getFileWrites('ws-1', 'src/a.ts')).toHaveLength(0);
+      expect(store.getFileWrites('ws-1', 'a.ts')).toHaveLength(1);
+    });
+
+    it('matches an absolute query against a recorded relative path', () => {
+      const chat = store.createChat('ws-1');
+      store.appendMessage(chat.id, 'assistant', [write('src/foo.ts')] as never);
+      // What a peek passes on Windows. Backslashes used to make this empty.
+      expect(store.getFileWrites('ws-1', 'C:/repo/src/foo.ts')).toHaveLength(1);
+    });
+
+    it('counts one call once however many times it names the path', () => {
+      const chat = store.createChat('ws-1');
+      store.appendMessage(chat.id, 'assistant', [
         {
           type: 'tool_use',
           id: 't1',
           name: 'compose_changes',
-          input: { changes: [{ path: 'src/x.ts', content: '' }] },
+          input: { changes: [{ path: 'src/x.ts' }, { path: 'src/x.ts' }] },
         },
-        {
-          type: 'tool_use',
-          id: 't2',
-          name: 'compose_changes',
-          input: { changes: [{ path: 'src/x.ts', content: '' }] },
-        },
-      ]);
+      ] as never);
+      expect(store.getFileWrites('ws-1', 'src/x.ts')).toHaveLength(1);
+    });
 
-      expect(store.getAIAuthorshipForFile('src/x.ts')).toHaveLength(1);
+    it('reads the retired write tool names archived transcripts carry', () => {
+      const chat = store.createChat('ws-1');
+      store.appendMessage(chat.id, 'assistant', [write('legacy.ts', 'write_file')] as never);
+      expect(store.getFileWrites('ws-1', 'legacy.ts')).toHaveLength(1);
+    });
+
+    it('is empty for a file no conversation wrote', () => {
+      const chat = store.createChat('ws-1');
+      store.appendMessage(chat.id, 'assistant', [write('src/foo.ts')] as never);
+      expect(store.getFileWrites('ws-1', 'src/bar.ts')).toEqual([]);
     });
   });
+
 });
 
 describeIfSqlite('searchChats (FTS5)', () => {

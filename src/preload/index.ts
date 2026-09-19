@@ -75,7 +75,7 @@ import type {
   BackgroundDispatchRequest,
   SnapshotSummary,
   FileChangeSummary,
-  AIAuthorshipEntry,
+  FileAuthorship,
   DependencyGraph,
   VerifyConfig,
   VerifyResult,
@@ -217,7 +217,7 @@ export const api = {
     rewindTo: (userTurnIndex: number): Promise<CheckpointRewindResult> =>
       ipcRenderer.invoke(IPC.Chat.RewindTo, userTurnIndex),
     /** Walk all persisted sessions for AI tool calls that touched filePath. */
-    getAIAuthorshipForFile: (filePath: string): Promise<AIAuthorshipEntry[]> =>
+    getAIAuthorshipForFile: (filePath: string): Promise<FileAuthorship> =>
       ipcRenderer.invoke(IPC.Chat.GetAIAuthorshipForFile, filePath)
   },
   fs: {

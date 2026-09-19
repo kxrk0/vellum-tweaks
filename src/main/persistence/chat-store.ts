@@ -1,6 +1,7 @@
 import Database from 'better-sqlite3';
 import * as crypto from 'node:crypto';
 import type { Message } from '../providers/types';
+import type { AIWrite } from '@shared/types';
 import { extractTextFromBlocks } from './db';
 
 /**
@@ -30,13 +31,7 @@ export interface ChatSession {
   archived: boolean;
 }
 
-export interface AIAuthorshipEntry {
-  line: number;
-  sessionId: string;
-  turnIndex: number;
-  model: string;
-  confidence?: number;
-}
+
 
 interface ChatRow {
   id: string;
@@ -57,6 +52,65 @@ interface MessageRow {
   role: string;
   content_blocks: string;
   ts: number;
+}
+
+/**
+ * The tools that have ever written a file, current and retired.
+ *
+ * Archived transcripts replay through this the way the renderer's tool-name
+ * sets do: `write_file` is from the 118-tool era and appears in real history,
+ * while `compose_changes` appears in none of it and is kept for the same
+ * reason — a transcript that has one is still a transcript.
+ */
+const WRITE_TOOL_NAMES = new Set([
+  'write_to_file',
+  'replace_in_file',
+  'compose_changes',
+  'write_file'
+]);
+
+/** Forward slashes, no `./`, no trailing slash, case-folded on Windows. */
+function normalizeRecordedPath(raw: string): string {
+  const flat = raw.replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '');
+  return process.platform === 'win32' ? flat.toLowerCase() : flat;
+}
+
+/**
+ * Whether two paths name the same file.
+ *
+ * A recorded path is workspace-relative; a query may be absolute when it came
+ * from a peek. The suffix is therefore allowed, but ANCHORED on a separator —
+ * `a.ts` does not answer for `src/a.ts`, which the old unanchored `endsWith`
+ * could not tell apart.
+ */
+function samePath(recorded: string, wanted: string): boolean {
+  if (recorded === wanted) return true;
+  // Only an ABSOLUTE path may be matched by its tail. Allowing it in both
+  // directions let a write to `a.ts` answer a query for `src/a.ts`, which is
+  // the same false positive the unanchored `endsWith` made, one separator in.
+  if (isAbsolutePath(wanted)) return wanted.endsWith('/' + recorded);
+  if (isAbsolutePath(recorded)) return recorded.endsWith('/' + wanted);
+  return false;
+}
+
+function isAbsolutePath(p: string): boolean {
+  return p.startsWith('/') || /^[a-z]:\//i.test(p);
+}
+
+/** Whether one write call touched the wanted path, counted once per call. */
+function callTouches(input: unknown, wanted: string): boolean {
+  if (typeof input !== 'object' || input === null) return false;
+  const i = input as Record<string, unknown>;
+  const direct = i['path'];
+  if (typeof direct === 'string' && samePath(normalizeRecordedPath(direct), wanted)) return true;
+  // compose_changes: { changes: Array<{ path }> }
+  const changes = i['changes'];
+  if (!Array.isArray(changes)) return false;
+  return changes.some((c) => {
+    if (typeof c !== 'object' || c === null) return false;
+    const p = (c as Record<string, unknown>)['path'];
+    return typeof p === 'string' && samePath(normalizeRecordedPath(p), wanted);
+  });
 }
 
 /** True when a stored `content_blocks` JSON array contains any tool_use block. */
@@ -510,108 +564,69 @@ export class ChatPersistence {
   }
 
   /**
-   * Walk all messages across all sessions to find tool calls that touched
-   * the given file path. Recognises write_to_file, replace_in_file, and
-   * compose_changes tool uses. Returns one entry per line mentioned; when
-   * line-number information is unavailable the entry is emitted on line 1.
+   * Which conversations wrote this file, newest first.
+   *
+   * Three things were wrong with the version this replaces. It matched with
+   * `filePath.endsWith(toolPath)`, so a query for `src/a.ts` was answered by a
+   * write to any `a.ts` — and, on Windows, an absolute query never matched a
+   * recorded relative path at all, because one side has backslashes. It
+   * searched EVERY workspace, so another project's `src/app/page.tsx` counted
+   * as this one's. And it emitted a `line: 1` for every hit, which is not a
+   * line number, it is the absence of one.
+   *
+   * `relPath` is workspace-relative and forward-slashed; the caller owns that
+   * conversion because it is the side that knows the root.
    */
-  getAIAuthorshipForFile(filePath: string): AIAuthorshipEntry[] {
-    const results: AIAuthorshipEntry[] = [];
+  getFileWrites(workspaceId: string, relPath: string): AIWrite[] {
+    const wanted = normalizeRecordedPath(relPath);
+    if (!wanted) return [];
 
-    // Load every session that might have touched this file.
-    const allSessions = this.db
-      .prepare(`SELECT id, model FROM chats`)
-      .all() as Array<{ id: string; model: string | null }>;
+    const rows = this.db
+      .prepare(
+        `SELECT m.id AS id, m.chat_id AS chatId, m.content_blocks AS blocks, m.ts AS ts,
+                c.title AS title, c.model AS model
+           FROM messages m
+           JOIN chats c ON c.id = m.chat_id
+          WHERE m.role = 'assistant' AND c.workspace_id = ?
+          ORDER BY m.ts DESC, m.id DESC`
+      )
+      .all(workspaceId) as Array<{
+      id: number;
+      chatId: string;
+      blocks: string;
+      ts: number;
+      title: string;
+      model: string | null;
+    }>;
 
-    for (const session of allSessions) {
-      const messages = this.stmtLoadHistory.all(session.id) as MessageRow[];
-      let turnIndex = 0;
+    const writes: AIWrite[] = [];
+    for (const row of rows) {
+      let blocks: unknown;
+      try {
+        blocks = JSON.parse(row.blocks);
+      } catch {
+        continue;
+      }
+      if (!Array.isArray(blocks)) continue;
 
-      for (const msg of messages) {
-        if (msg.role !== 'assistant') continue;
-
-        let blocks: unknown;
-        try {
-          blocks = JSON.parse(msg.content_blocks);
-        } catch {
-          turnIndex++;
-          continue;
-        }
-
-        if (!Array.isArray(blocks)) {
-          turnIndex++;
-          continue;
-        }
-
-        for (const block of blocks as unknown[]) {
-          if (
-            typeof block !== 'object' ||
-            block === null ||
-            !('type' in block)
-          ) continue;
-
-          const b = block as Record<string, unknown>;
-          if (b['type'] !== 'tool_use') continue;
-
-          const toolName = b['name'];
-          if (
-            toolName !== 'write_to_file' &&
-            toolName !== 'replace_in_file' &&
-            toolName !== 'compose_changes'
-          ) continue;
-
-          const input = b['input'] as Record<string, unknown> | undefined;
-          if (!input) continue;
-
-          // write_to_file / replace_in_file: { path: string, ... }
-          if (toolName === 'write_to_file' || toolName === 'replace_in_file') {
-            const toolPath = input['path'];
-            if (typeof toolPath !== 'string') continue;
-            if (!filePath.endsWith(toolPath) && toolPath !== filePath) continue;
-
-            // replace_in_file may carry line numbers via old_str context —
-            // we don't have exact lines, so we emit line 1.
-            const line = typeof input['line'] === 'number' ? (input['line'] as number) : 1;
-            results.push({
-              line,
-              sessionId: session.id,
-              turnIndex,
-              model: session.model ?? 'unknown',
-              confidence: undefined
-            });
-          } else if (toolName === 'compose_changes') {
-            // compose_changes: { changes: Array<{ path, content }> }
-            const changes = input['changes'];
-            if (!Array.isArray(changes)) continue;
-            for (const change of changes as unknown[]) {
-              if (typeof change !== 'object' || change === null) continue;
-              const c = change as Record<string, unknown>;
-              const toolPath = c['path'];
-              if (typeof toolPath !== 'string') continue;
-              if (!filePath.endsWith(toolPath) && toolPath !== filePath) continue;
-              results.push({
-                line: 1,
-                sessionId: session.id,
-                turnIndex,
-                model: session.model ?? 'unknown',
-                confidence: undefined
-              });
-            }
-          }
-        }
-
-        turnIndex++;
+      for (const block of blocks as unknown[]) {
+        if (typeof block !== 'object' || block === null) continue;
+        const b = block as Record<string, unknown>;
+        if (b['type'] !== 'tool_use') continue;
+        const tool = b['name'];
+        if (typeof tool !== 'string' || !WRITE_TOOL_NAMES.has(tool)) continue;
+        // One call is one write even when it names the path twice.
+        if (!callTouches(b['input'], wanted)) continue;
+        writes.push({
+          chatId: row.chatId,
+          chatTitle: row.title,
+          tool,
+          ts: row.ts,
+          model: row.model
+        });
       }
     }
-
-    // Deduplicate by (line, sessionId, turnIndex) — multiple passes may emit dupes.
-    const seen = new Set<string>();
-    return results.filter((e) => {
-      const key = `${e.line}:${e.sessionId}:${e.turnIndex}`;
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
+    return writes;
   }
 
   /**

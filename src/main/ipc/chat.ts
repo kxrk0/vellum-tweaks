@@ -52,7 +52,7 @@ import { projectForWorkspaceId, setProjectChatSweeper } from './projects';
 import { existsSync } from 'node:fs';
 import * as path from 'node:path';
 import type { SessionControl } from '../tools/types';
-import type { ChatSession } from '@shared/types';
+import type { ChatSession, FileAuthorship } from '@shared/types';
 import type { VectorStore } from '../index/vector-store';
 import type { IndexingPipeline } from '../index/pipeline';
 import { SubagentManager } from '../agent/subagent-manager';
@@ -2336,9 +2336,22 @@ export function registerChatHandlers(
 
   ipcMain.handle(
     IPC.Chat.GetAIAuthorshipForFile,
-    (_e, filePath: string) => {
-      if (!chatPersistence) return [];
-      return chatPersistence.getAIAuthorshipForFile(filePath);
+    (_e, filePath: string): FileAuthorship => {
+      const root = workspace.getRoot();
+      // No root means no workspace id to scope by, and searching every
+      // workspace is what made this answer wrong. Say nothing rather than
+      // say another project's writes.
+      if (!chatPersistence || !root) {
+        return { path: filePath, answered: false, writes: [] };
+      }
+      const relPath = path.isAbsolute(filePath)
+        ? path.relative(root, filePath).replace(/\\/g, '/')
+        : filePath.replace(/\\/g, '/');
+      return {
+        path: relPath,
+        answered: true,
+        writes: chatPersistence.getFileWrites(workspaceIdFromPath(root), relPath)
+      };
     }
   );
 

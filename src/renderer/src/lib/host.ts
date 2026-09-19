@@ -80,7 +80,7 @@ import type {
   SnapshotSummary,
   FileChangeSummary,
   DependencyGraph,
-  AIAuthorshipEntry,
+  FileAuthorship,
   VerifyConfig,
   VerifyResult,
   WatcherErrorEvent,
@@ -179,7 +179,7 @@ export interface VellumCodeApi {
     /** Checkpoint rewind: restore files to a turn AND cut the transcript there. */
     rewindTo(userTurnIndex: number): Promise<import('@shared/types').CheckpointRewindResult>;
     /** Walk all persisted sessions for AI tool calls that touched filePath. */
-    getAIAuthorshipForFile(filePath: string): Promise<AIAuthorshipEntry[]>;
+    getAIAuthorshipForFile(filePath: string): Promise<FileAuthorship>;
   };
   fs: {
     saveFileDialog(defaultName: string, content: string): Promise<{ saved: boolean; filePath?: string }>;

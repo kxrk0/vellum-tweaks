@@ -432,7 +432,6 @@ describe('renderer subscriptions', () => {
 const KNOWN_DOORLESS = [
   'architecture.setConfig',
   'audit.exportSession',
-  'chat.getAIAuthorshipForFile',
   'crash.send',
   'dna.save',
   'extensions.importFromVSCode',
