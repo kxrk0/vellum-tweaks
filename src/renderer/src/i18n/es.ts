@@ -1386,6 +1386,7 @@ export const es: Record<TranslationKey, string> = {
   'topbar.toggleSidebar': 'Alternar barra lateral',
   'rail.uncommitted': '{count} cambios sin commit',
   'rail.cleanTree': 'Árbol de trabajo limpio',
+  'rail.diffFailed': 'Could not read the diff — git did not answer. Retry, or check the repository.',
   'rail.noRepo': 'No hay repositorio git aquí: no se pueden seguir los cambios.',
   'rail.initRepo': 'Inicializar repositorio',
   'rail.initRepoBusy': 'Inicializando…',

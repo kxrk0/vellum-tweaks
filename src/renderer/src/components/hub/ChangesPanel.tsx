@@ -758,7 +758,16 @@ export function ChangesPanel() {
   // files under this project's name, with this project's count above them
   // (user screenshot 2026-09-15). A diff is only ever read under the root it
   // was fetched for; under any other root it is simply not there.
-  const [diff, setDiff] = useState<{ root: string; unstaged: string; staged: string }>({
+  const [diff, setDiff] = useState<{
+    root: string;
+    unstaged: string;
+    staged: string;
+    /** The fetch itself failed. Distinct from an empty diff: git not
+     *  answering and a working tree with nothing in it look identical once
+     *  both become `''`, and the panel then renders a clean repository over a
+     *  `git diff` that never ran. */
+    failed?: boolean;
+  }>({
     root: '',
     unstaged: '',
     staged: '',
@@ -787,6 +796,7 @@ export function ChangesPanel() {
   const statusKey = `${root}:${status?.branch ?? ''}:${status?.files.length ?? 0}:${refreshTick}`;
   const raw = diff.root === root ? diff.unstaged : '';
   const stagedRaw = diff.root === root ? diff.staged : '';
+  const diffFailed = diff.root === root && diff.failed === true;
   useEffect(() => {
     let cancelled = false;
     // Both sides land together, tagged with the root they describe. Two
@@ -798,7 +808,10 @@ export function ChangesPanel() {
         if (!cancelled) setDiff({ root: forRoot, unstaged, staged });
       })
       .catch(() => {
-        if (!cancelled) setDiff({ root: forRoot, unstaged: '', staged: '' });
+        // Not a clean tree — a diff that could not be read. The status poller
+        // still reports N changed files above, so swallowing this rendered a
+        // count with nothing under it.
+        if (!cancelled) setDiff({ root: forRoot, unstaged: '', staged: '', failed: true });
       });
     return () => { cancelled = true; };
     // `root` is inside statusKey; naming it again would refetch on the same value.
@@ -928,6 +941,11 @@ export function ChangesPanel() {
         changeCount={changeCount}
         onCommitted={() => setRefreshTick((n) => n + 1)}
       />
+      {diffFailed && (
+        <div className="vlm-rail-empty" role="status">
+          {tt('rail.diffFailed')}
+        </div>
+      )}
       <div className="vlm-changes-summary">
         <button
           type="button"

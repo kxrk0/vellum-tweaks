@@ -6,6 +6,7 @@ import { app } from 'electron';
 import type { WorkspaceService } from '../workspace/service';
 import { sameWorkspaceRoot, workspaceMismatchMessage } from '@shared/workspace-root';
 import { orphanedHashes } from './blob-gc';
+import { logger } from '../core/logger';
 
 /**
  * What a snapshot marks.
@@ -32,6 +33,16 @@ export interface Snapshot {
   /** Bytes consumed by manifest's blobs (for stats). */
   size: number;
   /**
+   * Paths the walk listed and the capture could not READ.
+   *
+   * They are not absences. `restore` deletes everything the manifest does not
+   * hold, on the reasoning that such a file did not exist when the snapshot
+   * was taken — false for these, and on Windows this is ordinary: a database
+   * the app under development holds open, a log a dev server is writing, an
+   * antivirus scan mid-file. Recorded so the restore can leave them alone.
+   */
+  skipped: string[];
+  /**
    * The workspace root the manifest's relative paths were captured against.
    * `null` on rows written before this column existed — see `restore`.
    */
@@ -47,6 +58,17 @@ interface SnapshotRow {
   manifest: string;
   size: number;
   workspace_root?: string | null;
+  skipped?: string | null;
+}
+
+function parseSkipped(raw: string | null | undefined): string[] {
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((p): p is string => typeof p === 'string') : [];
+  } catch {
+    return [];
+  }
 }
 
 function rowToSnapshot(row: SnapshotRow): Snapshot {
@@ -58,7 +80,8 @@ function rowToSnapshot(row: SnapshotRow): Snapshot {
     ts: row.ts,
     manifest: JSON.parse(row.manifest) as Record<string, string>,
     size: row.size,
-    workspaceRoot: row.workspace_root ?? null
+    workspaceRoot: row.workspace_root ?? null,
+    skipped: parseSkipped(row.skipped)
   };
 }
 
@@ -104,10 +127,15 @@ export class SnapshotStore {
     if (!cols.some((c) => c.name === 'workspace_root')) {
       db.exec(`ALTER TABLE snapshots ADD COLUMN workspace_root TEXT`);
     }
+    // JSON array; absent on rows written before it existed, which read as
+    // "nothing was skipped" — the behaviour those rows were captured under.
+    if (!cols.some((c) => c.name === 'skipped')) {
+      db.exec(`ALTER TABLE snapshots ADD COLUMN skipped TEXT`);
+    }
 
     this.stmtInsert = db.prepare(`
-      INSERT INTO snapshots (id, chat_id, turn_index, kind, ts, manifest, size, workspace_root)
-      VALUES (@id, @chatId, @turnIndex, @kind, @ts, @manifest, @size, @workspaceRoot)
+      INSERT INTO snapshots (id, chat_id, turn_index, kind, ts, manifest, size, workspace_root, skipped)
+      VALUES (@id, @chatId, @turnIndex, @kind, @ts, @manifest, @size, @workspaceRoot, @skipped)
     `);
 
     this.stmtListByChat = db.prepare(
@@ -150,11 +178,17 @@ export class SnapshotStore {
 
     await fs.mkdir(this.blobsDir, { recursive: true });
 
+    const skipped: string[] = [];
+
     for (const entry of files) {
       let content: Buffer;
       try {
         content = await fs.readFile(path.join(root, entry.path));
       } catch {
+        // Listed by the walk, unreadable right now. Remembered rather than
+        // forgotten: restore deletes what the manifest lacks, and this file
+        // is on disk.
+        skipped.push(entry.path);
         continue;
       }
 
@@ -183,10 +217,17 @@ export class SnapshotStore {
       ts,
       manifest: JSON.stringify(manifest),
       size,
-      workspaceRoot: root
+      workspaceRoot: root,
+      skipped: skipped.length > 0 ? JSON.stringify(skipped) : null
     });
 
-    return { id, chatId, turnIndex, kind, ts, manifest, size, workspaceRoot: root };
+    if (skipped.length > 0) {
+      logger.warn(
+        `[snapshots] ${skipped.length} file(s) could not be read at capture and are excluded from this snapshot: ${skipped.slice(0, 5).join(', ')}${skipped.length > 5 ? ', …' : ''}`
+      );
+    }
+
+    return { id, chatId, turnIndex, kind, ts, manifest, size, workspaceRoot: root, skipped };
   }
 
   list(chatId: string): Snapshot[] {
@@ -205,7 +246,9 @@ export class SnapshotStore {
   }
 
   /** Restore workspace files to a snapshot. Returns count of files changed. */
-  async restore(snapshotId: string): Promise<{ restored: number; deleted: number; missing: number }> {
+  async restore(
+    snapshotId: string
+  ): Promise<{ restored: number; deleted: number; missing: number; skipped: number }> {
     const snapshot = this.get(snapshotId);
     if (!snapshot) throw new Error(`Snapshot ${snapshotId} not found`);
 
@@ -231,6 +274,8 @@ export class SnapshotStore {
     let restored = 0;
     let deleted = 0;
     let missing = 0;
+    // What the capture could not read is not what the capture did not have.
+    const untouchable = new Set(snapshot.skipped);
 
     // Restore or write each file in the manifest.
     for (const [relPath, hash] of Object.entries(snapshot.manifest)) {
@@ -266,6 +311,7 @@ export class SnapshotStore {
     // (not `in`) so a file literally named `constructor`/`__proto__` isn't
     // treated as present via the prototype chain and wrongly kept.
     for (const relPath of currentPaths) {
+      if (untouchable.has(relPath)) continue;
       if (!Object.prototype.hasOwnProperty.call(snapshot.manifest, relPath)) {
         const absPath = path.join(root, relPath);
         try {
@@ -287,7 +333,7 @@ export class SnapshotStore {
       try { cb(); } catch { /* a listener must never break the restore */ }
     }
 
-    return { restored, deleted, missing };
+    return { restored, deleted, missing, skipped: untouchable.size };
   }
 
   private restoreListeners: Array<() => void> = [];

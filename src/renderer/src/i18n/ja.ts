@@ -1384,6 +1384,7 @@ export const ja: Record<TranslationKey, string> = {
   'topbar.toggleSidebar': 'サイドバーを切り替え',
   'rail.uncommitted': '未コミットの変更 {count} 件',
   'rail.cleanTree': '作業ツリーはクリーン',
+  'rail.diffFailed': 'Could not read the diff — git did not answer. Retry, or check the repository.',
   'rail.noRepo': 'ここには git リポジトリがありません。変更を追跡できません。',
   'rail.initRepo': 'リポジトリを初期化',
   'rail.initRepoBusy': '初期化しています…',

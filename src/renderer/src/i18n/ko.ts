@@ -1384,6 +1384,7 @@ export const ko: Record<TranslationKey, string> = {
   'topbar.toggleSidebar': '사이드바 전환',
   'rail.uncommitted': '커밋되지 않은 변경 {count}개',
   'rail.cleanTree': '작업 트리 깨끗함',
+  'rail.diffFailed': 'Could not read the diff — git did not answer. Retry, or check the repository.',
   'rail.noRepo': '여기에는 git 저장소가 없어 변경 사항을 추적할 수 없습니다.',
   'rail.initRepo': '저장소 초기화',
   'rail.initRepoBusy': '초기화하는 중…',

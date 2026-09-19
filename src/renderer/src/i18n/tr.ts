@@ -1386,6 +1386,7 @@ export const tr: Record<TranslationKey, string> = {
   'topbar.toggleSidebar': 'Kenar çubuğunu aç/kapat',
   'rail.uncommitted': '{count} commitlenmemiş değişiklik',
   'rail.cleanTree': 'Working tree temiz',
+  'rail.diffFailed': 'Could not read the diff — git did not answer. Retry, or check the repository.',
   'rail.noRepo': 'Burada git deposu yok — değişiklikler izlenemiyor.',
   'rail.initRepo': 'Depoyu başlat',
   'rail.initRepoBusy': 'Başlatılıyor…',

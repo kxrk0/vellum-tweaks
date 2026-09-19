@@ -1380,6 +1380,7 @@ export const zh: Record<TranslationKey, string> = {
   'topbar.toggleSidebar': '切换侧边栏',
   'rail.uncommitted': '{count} 个未提交更改',
   'rail.cleanTree': '工作树干净',
+  'rail.diffFailed': 'Could not read the diff — git did not answer. Retry, or check the repository.',
   'rail.noRepo': '这里没有 git 仓库，无法跟踪更改。',
   'rail.initRepo': '初始化仓库',
   'rail.initRepoBusy': '正在初始化…',

@@ -1393,6 +1393,7 @@ export const en = {
   'topbar.toggleSidebar': 'Toggle sidebar',
   'rail.uncommitted': '{count} uncommitted changes',
   'rail.cleanTree': 'Working tree clean',
+  'rail.diffFailed': 'Could not read the diff — git did not answer. Retry, or check the repository.',
   'rail.noRepo': 'No git repository here — changes can\'t be tracked.',
   'rail.initRepo': 'Initialize repository',
   'rail.initRepoBusy': 'Initializing…',

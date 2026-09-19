@@ -1386,6 +1386,7 @@ export const ru: Record<TranslationKey, string> = {
   'topbar.toggleSidebar': 'Переключить боковую панель',
   'rail.uncommitted': 'Незакоммиченных изменений: {count}',
   'rail.cleanTree': 'Рабочее дерево чистое',
+  'rail.diffFailed': 'Could not read the diff — git did not answer. Retry, or check the repository.',
   'rail.noRepo': 'Здесь нет git-репозитория — изменения не отслеживаются.',
   'rail.initRepo': 'Создать репозиторий',
   'rail.initRepoBusy': 'Создаётся…',

@@ -81,7 +81,7 @@ export class SpendManager {
       if (!b) continue;
       b.input += r.inputTokens ?? 0;
       b.output += r.outputTokens ?? 0;
-      b.usd += this.estimateUsd(r);
+      b.usd += this.estimateUsd(r) ?? 0;
     }
 
     for (const [date, b] of buckets) {
@@ -109,33 +109,50 @@ export class SpendManager {
     };
     let todayUsd = 0;
     let monthUsd = 0;
+    // Tokens this table cannot price, and which models they were. An unpriced
+    // model costs an UNKNOWN amount; folding it in as zero turned a day of
+    // real spending on Ollama Cloud and OpenRouter into "$0.00 today".
+    let unpricedTokens = 0;
+    const unpricedModels = new Set<string>();
     for (const r of records) {
       const i = r.inputTokens ?? 0;
       const o = r.outputTokens ?? 0;
       const usd = this.estimateUsd(r);
+      if (usd === undefined && (i > 0 || o > 0)) {
+        unpricedTokens += i + o;
+        unpricedModels.add(r.model);
+      }
       if (r.ts >= today) {
         usage.today.input += i;
         usage.today.output += o;
         usage.today.total += i + o;
-        todayUsd += usd;
+        todayUsd += usd ?? 0;
       }
       if (r.ts >= monthStart) {
         usage.month.input += i;
         usage.month.output += o;
         usage.month.total += i + o;
-        monthUsd += usd;
+        monthUsd += usd ?? 0;
       }
     }
     if (this.limits.priceTable) {
       usage.todayUsd = Math.round(todayUsd * 100) / 100;
       usage.monthUsd = Math.round(monthUsd * 100) / 100;
+      // Published beside the number so a partial total can be read as one.
+      // The figure is not wrong — it is the priced part — but on its own it
+      // reads as the whole bill.
+      usage.unpricedTokens = unpricedTokens;
+      if (unpricedModels.size > 0) usage.unpricedModels = [...unpricedModels].sort();
     }
     return usage;
   }
 
-  private estimateUsd(r: AuditLLMRequest): number {
+  /** USD for one request, or undefined when this model has no price. Zero is
+   *  a price; "not in the table" is not, and the two used to be the same
+   *  value. `breakdownByModel` has always made this distinction. */
+  private estimateUsd(r: AuditLLMRequest): number | undefined {
     const price = this.limits.priceTable?.[r.model];
-    if (!price) return 0;
+    if (!price) return undefined;
     const inUsd = ((r.inputTokens ?? 0) / 1_000_000) * price.input;
     const outUsd = ((r.outputTokens ?? 0) / 1_000_000) * price.output;
     return inUsd + outUsd;
@@ -211,7 +228,7 @@ export class SpendManager {
       if (!r.chatId) continue;
       const existing = map.get(r.chatId);
       const tokens = (r.inputTokens ?? 0) + (r.outputTokens ?? 0);
-      const usd = this.estimateUsd(r);
+      const usd = this.estimateUsd(r) ?? 0;
       if (existing) {
         existing.tokens += tokens;
         existing.usd += usd;

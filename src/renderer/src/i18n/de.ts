@@ -1386,6 +1386,7 @@ export const de: Record<TranslationKey, string> = {
   'topbar.toggleSidebar': 'Seitenleiste umschalten',
   'rail.uncommitted': '{count} nicht committete Änderungen',
   'rail.cleanTree': 'Working Tree sauber',
+  'rail.diffFailed': 'Could not read the diff — git did not answer. Retry, or check the repository.',
   'rail.noRepo': 'Kein Git-Repository hier — Änderungen lassen sich nicht verfolgen.',
   'rail.initRepo': 'Repository initialisieren',
   'rail.initRepoBusy': 'Wird initialisiert…',

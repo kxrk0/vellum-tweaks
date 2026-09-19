@@ -2362,9 +2362,15 @@ export interface SpendLimits {
 export interface SpendUsage {
   today: { input: number; output: number; total: number };
   month: { input: number; output: number; total: number };
-  /** Estimated USD spend (uses priceTable). */
+  /** Estimated USD spend for the PRICED part of the window (uses priceTable). */
   todayUsd?: number;
   monthUsd?: number;
+  /** Tokens in the month window whose model is absent from the price table.
+   *  The USD figures above exclude them, so a surface showing a total has to
+   *  show this too or it is presenting a partial sum as the bill. */
+  unpricedTokens?: number;
+  /** Which models those were, so the fix is one edit away. */
+  unpricedModels?: string[];
 }
 
 export interface SpendStatus {

@@ -1162,9 +1162,17 @@ const usageCommand: SlashCommand = {
     const { today, month } = status.usage;
     const { dailyTokens, monthlyTokens } = status.limits;
 
+    // A dollar figure that excludes the models it could not price is a
+    // partial sum, and on its own it reads as the bill — which is how a day of
+    // work on unpriced models showed up as $0.00. Say what it left out.
+    const unpriced = status.usage.unpricedTokens ?? 0;
+    const unpricedNote =
+      unpriced > 0
+        ? ` + ${fmt.format(unpriced)} unpriced tokens (${(status.usage.unpricedModels ?? []).join(', ')})`
+        : '';
     const todayUsd =
       status.usage.todayUsd != null
-        ? ` ($${status.usage.todayUsd.toFixed(2)})`
+        ? ` ($${status.usage.todayUsd.toFixed(2)}${unpricedNote})`
         : '';
     const monthUsd =
       status.usage.monthUsd != null

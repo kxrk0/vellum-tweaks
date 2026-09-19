@@ -244,8 +244,17 @@ export function registerGitHandlers(
         .catch(() => false);
       return await git.diff(hasHead ? ['HEAD'] : []);
     } catch (err) {
+      // The empty string above is the honest answer for a folder with no
+      // repository. It is NOT the answer for a git that failed: returning it
+      // here rendered a clean working tree over a diff that never ran, and
+      // the way that happens in this app is ordinary — the agent drives git
+      // through execute_command, holds `.git/index.lock` during a commit, and
+      // this handler's own `git add -N` / `git diff` races it. Every caller
+      // already has a catch; give them something to catch.
       logger.warn('GetDiff failed:', err);
-      return '';
+      throw new Error(
+        `Could not read the diff: ${err instanceof Error ? err.message : String(err)}`
+      );
     }
   });
 
