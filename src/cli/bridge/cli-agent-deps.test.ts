@@ -318,7 +318,11 @@ describe('run_skill without a loader', () => {
     const { runSkillTool } = await import('../../main/tools/skill-tool');
     const r = await runSkillTool.execute({ skill: 'vellum-design' }, {} as never);
     expect(r.isError).toBe(true);
-    expect(r.content).toMatch(/not available/i);
+    // The intent, not the wording: the harness is declining a capability it
+    // does not have here, which is a refusal and not the tool failing, and it
+    // says what to do instead rather than stopping at "no".
+    expect(r.errorKind).toBe('refusal');
+    expect(r.content).toMatch(/normal tools/i);
   });
 
   it('resolves one when it is there', async () => {

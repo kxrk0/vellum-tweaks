@@ -256,7 +256,14 @@ export const webSearchTool: Tool = {
     const query = (input['query'] as string | undefined)?.trim();
     const maxResults = Math.min((input['maxResults'] as number | undefined) ?? 10, 20);
     if (!query) {
-      return { content: 'Query is required.', isError: true };
+      // The message, not the kind: a malformed call is a fault here, the way
+      // `sessions` and `update_plan` treat theirs. What it said before was
+      // 'Query is required.' — four words that name neither the tool nor what
+      // a query looks like, while its neighbour `search_code` does both.
+      return {
+        content: 'web_search needs a query — the words you would type into a search box.',
+        isError: true,
+      };
     }
 
     const tavilyKey = (await ctx.secrets?.getKey('tavily')) ?? null;

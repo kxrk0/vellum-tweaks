@@ -102,7 +102,13 @@ export const runSkillTool: Tool = {
   async execute(input: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult> {
     const loader = ctx.skillLoader;
     if (!loader) {
-      return { content: 'Skills are not available in this session.', isError: true };
+      return {
+        content:
+          'run_skill is part of the desktop app and no skill loader is wired here. ' +
+          'Do the work with your normal tools.',
+        isError: true,
+        errorKind: 'refusal',
+      };
     }
     const id = typeof input['skill'] === 'string' ? input['skill'].trim() : '';
     if (!id) {

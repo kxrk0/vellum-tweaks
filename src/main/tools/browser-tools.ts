@@ -83,10 +83,13 @@ export const takeScreenshotTool: Tool = {
       await assertAgentViewable(url, ctx, await allowedHosts(ctx));
     } catch (err) {
       // A refusal the model can act on. Returned rather than thrown so the
-      // reason reaches the transcript instead of a bare "failed" row.
+      // reason reaches the transcript instead of a bare "failed" row — and
+      // MARKED as one, or the guard doing its job is counted against the tool
+      // that obeyed it.
       return {
         content: `Cannot screenshot ${url}: ${err instanceof Error ? err.message : String(err)}`,
-        isError: true
+        isError: true,
+        errorKind: 'refusal',
       };
     }
     const viewportWidth = Math.max(100, Number(input['viewportWidth'] ?? 1280));
@@ -158,6 +161,7 @@ export const takeScreenshotTool: Tool = {
               `${err instanceof Error ? err.message : String(err)}\n\n` +
               `Nothing was captured. Screenshot the final URL directly if it is one you meant.`,
             isError: true,
+            errorKind: 'refusal',
           };
         }
       }
@@ -307,6 +311,7 @@ export const browserTool: Tool = {
         content:
           'The browser is part of the desktop app and there is no window here. Use take_screenshot for a one-shot capture, or execute_command with curl to read a URL.',
         isError: true,
+        errorKind: 'refusal',
       };
     }
 
@@ -319,6 +324,7 @@ export const browserTool: Tool = {
         return {
           content: `Cannot open ${url}: ${err instanceof Error ? err.message : String(err)}`,
           isError: true,
+          errorKind: 'refusal',
         };
       }
     }
@@ -363,6 +369,7 @@ export const browserTool: Tool = {
             `${err instanceof Error ? err.message : String(err)}\n\n` +
             `The page moved somewhere this session may not open. Navigate to an allowed URL first.`,
           isError: true,
+          errorKind: 'refusal',
         };
       }
     }
