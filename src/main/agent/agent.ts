@@ -2733,13 +2733,22 @@ export class Agent {
                       limit,
                       embedder.modelId
                     );
-                    if (hits.length > 0) return { mode: 'meaning', hits: toHits(hits) };
+                    if (hits.length > 0) {
+                      return { mode: 'meaning', hits: toHits(hits), indexedChunks: store.count() };
+                    }
                   }
                 } catch (err) {
                   logger.warn('[search_code] embedder failed, falling back to text:', err);
                 }
               }
-              return { mode: 'text', hits: toHits(store.searchLexical(query, limit)) };
+              return {
+                mode: 'text',
+                hits: toHits(store.searchLexical(query, limit)),
+                // Counted here, where the store is: the tool cannot otherwise
+                // tell an index that holds nothing from a question that
+                // matched nothing, and it used to report both as unbuilt.
+                indexedChunks: store.count(),
+              };
             }
           : undefined,
         secrets: this.deps.secrets,

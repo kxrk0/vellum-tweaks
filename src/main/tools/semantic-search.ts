@@ -83,8 +83,27 @@ export const searchCodeTool: Tool = {
     const limit = Number.isFinite(raw) ? Math.min(Math.max(Math.trunc(raw), 1), 20) : 8;
 
     try {
-      const { mode, hits } = await ctx.semanticSearch(query, limit, ctx.signal);
-      if (hits.length === 0) return { content: unavailable('not-built'), isError: true };
+      const { mode, hits, indexedChunks } = await ctx.semanticSearch(query, limit, ctx.signal);
+      if (hits.length === 0) {
+        // An index that holds nothing and an index that matched nothing are
+        // different answers. Reporting the second as the first sent the model
+        // — and the user it was told to repeat this to — off to build
+        // something that already existed, while the real recovery went
+        // unsaid. The lexical fallback makes the miss routine: it drops every
+        // chunk scoring zero, so a question phrased in behaviour rather than
+        // identifiers misses often.
+        if (!indexedChunks) return { content: unavailable('not-built'), isError: true };
+        const termNote =
+          mode === 'text'
+            ? ' Only TERMS were matched — no embedding model answered, so this was a smarter grep, not a meaning search.'
+            : '';
+        return {
+          content:
+            `No block matched "${query}". The index holds ${indexedChunks} chunk(s), so it is built — ` +
+            `this question did not land in it.${termNote} ` +
+            `Next: ask in different words, or use search_files for the literal string if you know one.`,
+        };
+      }
 
       const blocks = hits.map((h) => {
         const where = `${h.path}:${h.startLine}-${h.endLine}`;

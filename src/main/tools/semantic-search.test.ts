@@ -52,14 +52,49 @@ describe('search_code', () => {
     expect(res.content).toContain('search_files');
   });
 
-  it('points at search_files when the index is empty', async () => {
+  it('points at search_files when the index really is empty', async () => {
     const res = await searchCodeTool.execute(
       { query: 'auth' },
-      ctx({ semanticSearch: async () => ({ mode: 'meaning' as const, hits: [] }) })
+      ctx({
+        semanticSearch: async () => ({ mode: 'meaning' as const, hits: [], indexedChunks: 0 }),
+      })
     );
     expect(res.isError).toBe(true);
     expect(res.content).toContain('search_files');
     expect(res.content).toMatch(/not been built/i);
+  });
+
+  /**
+   * A populated index that matched nothing is the world answering, not the
+   * tool failing. Reporting it as "no index for this workspace — it has not
+   * been built yet" sent the model, and the user it repeats this to, off to
+   * build something that was already there — while the real recovery (other
+   * words, or `search_files` for the literal string) went unsaid. The lexical
+   * fallback makes it routine: `searchLexical` drops every chunk scoring zero,
+   * so a question phrased in behaviour rather than identifiers misses often.
+   */
+  it('does not call a miss an unbuilt index', async () => {
+    const res = await searchCodeTool.execute(
+      { query: 'where are uploads validated' },
+      ctx({
+        semanticSearch: async () => ({ mode: 'meaning' as const, hits: [], indexedChunks: 1843 }),
+      })
+    );
+    expect(res.isError).toBeFalsy();
+    expect(res.content).not.toMatch(/not been built/i);
+    expect(res.content).toContain('1843');
+    expect(res.content).toContain('search_files');
+  });
+
+  it('says a term-only miss was a term search', async () => {
+    const res = await searchCodeTool.execute(
+      { query: 'where are uploads validated' },
+      ctx({
+        semanticSearch: async () => ({ mode: 'text' as const, hits: [], indexedChunks: 12 }),
+      })
+    );
+    expect(res.isError).toBeFalsy();
+    expect(res.content).toMatch(/TERMS|terms/);
   });
 
   it('survives an embedder that throws, and still names the fallback', async () => {

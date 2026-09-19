@@ -212,7 +212,14 @@ export interface ToolContext {
     /** The turn's abort. Embedding the query is an HTTP call, and without
      *  this the user pressing stop left it running to its own deadline. */
     signal?: AbortSignal
-  ) => Promise<{ mode: 'meaning' | 'text'; hits: SemanticHit[] }>;
+  ) => Promise<{
+    mode: 'meaning' | 'text';
+    hits: SemanticHit[];
+    /** How many chunks the workspace's index holds. Zero is "never built";
+     *  a number with no hits is a question that did not land, which is a
+     *  different answer and a different recovery. */
+    indexedChunks: number;
+  }>;
   /**
    * Skill catalogue — packaged procedures from ~/.vellum/skills,
    * .vellum/skills, and plugin skill dirs. `run_skill` resolves through it.
