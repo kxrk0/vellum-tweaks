@@ -455,6 +455,14 @@ describe('renderer subscriptions', () => {
 // snippets. The marketplace half stays on this list: offering to install
 // what cannot load is the lie the install button exists to avoid.
 const KNOWN_DOORLESS = [
+  // The three WRITERS whose readers all have doors: the renderer calls
+  // `architecture.getConfig`, `verify.getConfig` and `dna.get`, and none
+  // of the three setters. That is the shape of a file-backed setting
+  // rather than a missing surface — `.vellum/architecture.yaml` is edited
+  // in the editor, `.vellum/dna.json` is WRITTEN BY the scan `dna.run`
+  // triggers, and the verify config has no settings tab at all (its
+  // reader is the diff overlay). An in-app editor for any of them is a
+  // feature, not a repair, so they stay here until someone wants one.
   'architecture.setConfig',
   'audit.exportSession',
   'crash.send',

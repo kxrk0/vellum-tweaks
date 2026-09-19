@@ -372,6 +372,38 @@ describe('CLAUDE.md agrees with the code about itself', () => {
     }
   });
 
+  it('names every settings tab there is, and none there is not', () => {
+    // The guide claimed "20+ tabs" and listed eighteen names, NINE of which
+    // were not tabs — models, snapshots, verify, audit, marketplace, themes,
+    // accessibility, license, theme — while omitting six that are: account,
+    // general, memory, rules, skills, recipes. There are sixteen.
+    //
+    // Both halves cost the same thing. A reader sent to a Verify tab looks
+    // for a surface that was never built; a reader who never hears of the
+    // Skills tab does not know skills can be managed at all. And this file
+    // is read into the system prompt every turn, so the model pays for it on
+    // every one.
+    const settings = read('src/renderer/src/components/Settings.tsx');
+    const list = /export const ALL_SECTION_IDS: SettingsTab\[\] = \[([\s\S]*?)\];/.exec(settings);
+    expect(list, 'ALL_SECTION_IDS not found in Settings.tsx').toBeTruthy();
+    const ids = [...list![1]!.matchAll(/'([a-z-]+)'/g)].map((m) => m[1]!);
+    expect(ids.length).toBeGreaterThan(10);
+
+    const from = DOC.indexOf('- `settings/`');
+    expect(from, 'no settings bullet in CLAUDE.md').toBeGreaterThan(-1);
+    const bullet = DOC.slice(from, DOC.indexOf('\n- ', from + 1));
+
+    const named = [...bullet.matchAll(/`([a-z-]+)`/g)].map((m) => m[1]!);
+    const missing = ids.filter((id) => !named.includes(id));
+    expect(missing, `settings tabs the guide never names: ${missing.join(', ')}`).toEqual([]);
+
+    // The other direction, which is the half that sends a reader looking for
+    // a surface that does not exist. Only backticked lower-case tokens are
+    // taken as tab claims; ordinary prose is not.
+    const invented = named.filter((n) => !ids.includes(n));
+    expect(invented, `the guide names tabs that are not tabs: ${invented.join(', ')}`).toEqual([]);
+  });
+
   it('has a section for the project brain, which is 24 modules', () => {
     // It was absent entirely, which is how a subsystem this size goes
     // unnoticed by the next reader.
