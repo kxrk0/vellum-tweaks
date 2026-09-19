@@ -18,14 +18,6 @@ function maskKey(key: string | null): string | null {
 }
 
 export function registerSecretsHandlers(store: SecretStore): void {
-  ipcMain.handle(IPC.Secrets.GetKey, async (_e, provider: ProviderId) => {
-    try {
-      return maskKey(await store.getApiKey(provider));
-    } catch (err) {
-      logger.error(`GetKey failed for ${provider}:`, err);
-      return null;
-    }
-  });
 
   ipcMain.handle(IPC.Secrets.SetKey, async (_e, provider: ProviderId, key: string) => {
     try {
@@ -56,48 +48,11 @@ export function registerSecretsHandlers(store: SecretStore): void {
     }
   });
 
-  ipcMain.handle(IPC.Secrets.GetGeneric, async (_e, key: string) => {
-    try {
-      return await store.getKey(key);
-    } catch (err) {
-      logger.error(`GetGeneric failed for ${key}:`, err);
-      return null;
-    }
-  });
 
-  ipcMain.handle(IPC.Secrets.SetGeneric, async (_e, key: string, value: string) => {
-    try {
-      await store.setKey(key, value);
-      return true;
-    } catch (err) {
-      logger.error(`SetGeneric failed for ${key}:`, err);
-      return false;
-    }
-  });
 
-  ipcMain.handle(IPC.Secrets.DeleteGeneric, async (_e, key: string) => {
-    try {
-      await store.deleteKey(key);
-      return true;
-    } catch (err) {
-      logger.error(`DeleteGeneric failed for ${key}:`, err);
-      return false;
-    }
-  });
 
   // ── Workspace-scoped key variants ─────────────────────────────────────────
 
-  ipcMain.handle(
-    IPC.Secrets.GetWorkspaceKey,
-    async (_e, provider: ProviderId, workspacePath: string) => {
-      try {
-        return maskKey(await store.getApiKey(provider, workspacePath));
-      } catch (err) {
-        logger.error(`GetWorkspaceKey failed for ${provider}:`, err);
-        return null;
-      }
-    }
-  );
 
   ipcMain.handle(
     IPC.Secrets.SetWorkspaceKey,

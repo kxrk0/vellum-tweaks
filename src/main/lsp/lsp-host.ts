@@ -146,119 +146,15 @@ export class LspHost {
 
   // ── Definition (F12) ──────────────────────────────────────────────────────
 
-  async definition(filePath: string, line: number, col: number): Promise<HostDefinition[]> {
-    if (this._isTsFile(filePath)) {
-      const defs = await this.ts.definition(filePath, line, col);
-      return defs.map((d: DefinitionInfo) => ({ path: d.file, line: d.start.line, col: d.start.offset }));
-    }
-
-    const client = await this.registry.clientForFile(filePath);
-    if (!client) return [];
-
-    const results = await client.definition(
-      this._toUri(filePath),
-      this._lspLine(line),
-      this._lspChar(col)
-    );
-
-    return results.map((r): HostDefinition => {
-      if ('targetUri' in r) {
-        const link = r as LspLocationLink;
-        return {
-          path: url.fileURLToPath(link.targetUri),
-          line: link.targetSelectionRange.start.line + 1,
-          col: link.targetSelectionRange.start.character + 1
-        };
-      }
-      const loc = r as LspLocation;
-      return {
-        path: url.fileURLToPath(loc.uri),
-        line: loc.range.start.line + 1,
-        col: loc.range.start.character + 1
-      };
-    });
-  }
 
   // ── References (Shift+F12) ────────────────────────────────────────────────
 
-  async references(filePath: string, line: number, col: number): Promise<HostReference[]> {
-    if (this._isTsFile(filePath)) {
-      const refs = await this.ts.references(filePath, line, col);
-      return refs.map((r: ReferenceInfo) => ({ path: r.file, line: r.start.line, col: r.start.offset }));
-    }
-
-    const client = await this.registry.clientForFile(filePath);
-    if (!client) return [];
-
-    const results = await client.references(
-      this._toUri(filePath),
-      this._lspLine(line),
-      this._lspChar(col)
-    );
-
-    return results.map((r: LspLocation): HostReference => ({
-      path: url.fileURLToPath(r.uri),
-      line: r.range.start.line + 1,
-      col: r.range.start.character + 1
-    }));
-  }
 
   // ── Hover / quickInfo ─────────────────────────────────────────────────────
 
-  async hover(filePath: string, line: number, col: number): Promise<HostHover | null> {
-    if (this._isTsFile(filePath)) {
-      const info = await this.ts.quickInfo(filePath, line, col);
-      if (!info) return null;
-      const documentation = (info as QuickInfo).documentation?.map((d) => d.text).join('').trim();
-      return {
-        displayString: (info as QuickInfo).displayString,
-        ...(documentation ? { documentation } : {})
-      };
-    }
-
-    const client = await this.registry.clientForFile(filePath);
-    if (!client) return null;
-
-    const result = await client.hover(
-      this._toUri(filePath),
-      this._lspLine(line),
-      this._lspChar(col)
-    );
-    if (!result) return null;
-
-    const rawContents = result.contents;
-    const displayString =
-      typeof rawContents === 'string'
-        ? rawContents
-        : rawContents.value;
-
-    return { displayString };
-  }
 
   // ── Rename (F2) ───────────────────────────────────────────────────────────
 
-  async renameLocations(filePath: string, line: number, col: number): Promise<HostRenameResult> {
-    if (this._isTsFile(filePath)) {
-      const result = await this.ts.renameLocations(filePath, line, col);
-      if (!result?.info?.canRename) return { canRename: false, locations: [] };
-      const locations: HostRenameResult['locations'] = [];
-      for (const fileLocs of result.locs as RenameLocation[]) {
-        for (const loc of fileLocs.locs) {
-          locations.push({
-            path: fileLocs.file,
-            line: loc.start.line,
-            col: loc.start.offset,
-            length: loc.end.offset - loc.start.offset
-          });
-        }
-      }
-      return { canRename: true, locations };
-    }
-
-    // Standard LSP doesn't have a pre-rename check in the same way;
-    // return canRename: true and empty locations as a no-op.
-    return { canRename: false, locations: [] };
-  }
 
   // ── Workspace symbol search (Cmd+T) ───────────────────────────────────────
 
@@ -276,14 +172,6 @@ export class LspHost {
 
   // ── Nav tree (breadcrumbs / outline) ─────────────────────────────────────
 
-  async navTree(filePath: string): Promise<NavigationTree | null> {
-    if (this._isTsFile(filePath)) {
-      return this.ts.navTree(filePath);
-    }
-    // Non-TS files: documentSymbol via LSP; navTree is tsserver-specific.
-    // Returning null lets the renderer fall back to filename-only breadcrumbs.
-    return null;
-  }
 
   // ── Outline ───────────────────────────────────────────────────────────────
 

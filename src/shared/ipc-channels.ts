@@ -68,15 +68,10 @@ export const IPC = {
     SaveFileDialog: 'fs:save-file-dialog'
   },
   Secrets: {
-    GetKey: 'secrets:get-key',
     SetKey: 'secrets:set-key',
     DeleteKey: 'secrets:delete-key',
     ListConfigured: 'secrets:list-configured',
-    GetGeneric: 'secrets:get-generic',
-    SetGeneric: 'secrets:set-generic',
-    DeleteGeneric: 'secrets:delete-generic',
     /** Workspace-scoped key variants — pass workspacePath as extra arg. */
-    GetWorkspaceKey: 'secrets:get-workspace-key',
     SetWorkspaceKey: 'secrets:set-workspace-key',
     DeleteWorkspaceKey: 'secrets:delete-workspace-key',
     ListWorkspaceKeys: 'secrets:list-workspace-keys'
@@ -428,12 +423,7 @@ export const IPC = {
    * All channels are renderer-invoke → main-handle.
    */
   Lsp: {
-    Definition: 'lsp:definition',
-    References: 'lsp:references',
-    Hover: 'lsp:hover',
-    Rename: 'lsp:rename',
     WorkspaceSymbol: 'lsp:workspace-symbol',
-    NavTree: 'lsp:nav-tree',
     /**
      * main → renderer push (ipcRenderer.on).
      * Fired once per missing server per session so the editor can show an
@@ -529,9 +519,7 @@ export const IPC = {
     /** invoke(name: string): void */
     DeleteServer: 'mcp:delete-server',
     /** invoke(name: string): void — connect and load tools. */
-    StartServer: 'mcp:start-server',
     /** invoke(name: string): void — disconnect. */
-    StopServer: 'mcp:stop-server',
     /** invoke(name: string): void — stop then start. */
     RestartServer: 'mcp:restart-server',
     /** invoke(): MCPServerStatus[] — every configured server's live state.

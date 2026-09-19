@@ -18,16 +18,26 @@ import type { Provider, StreamChunk, StreamRequest } from '../providers/types';
  * behaviour stands: a retry there would duplicate what the reader can see.
  */
 
-/** A stream that yields nothing and ends when the turn's signal aborts. */
+/**
+ * A stream that yields nothing and ends when the turn's signal aborts.
+ *
+ * Written as a manual iterator rather than an async generator: a generator
+ * with no `yield` is what this has to be, and it is also what `require-yield`
+ * exists to catch. The shape here says the same thing without the exception.
+ */
 function silentStream(req: StreamRequest): AsyncIterable<StreamChunk> {
   return {
-    async *[Symbol.asyncIterator](): AsyncIterator<StreamChunk> {
-      await new Promise<void>((_resolve, reject) => {
-        const signal = (req as unknown as { signal?: AbortSignal }).signal;
-        const fail = (): void => reject(Object.assign(new Error('aborted'), { name: 'AbortError' }));
-        if (signal?.aborted) return fail();
-        signal?.addEventListener('abort', fail, { once: true });
-      });
+    [Symbol.asyncIterator](): AsyncIterator<StreamChunk> {
+      return {
+        next: () =>
+          new Promise<IteratorResult<StreamChunk>>((_resolve, reject) => {
+            const signal = (req as unknown as { signal?: AbortSignal }).signal;
+            const fail = (): void =>
+              reject(Object.assign(new Error('aborted'), { name: 'AbortError' }));
+            if (signal?.aborted) return fail();
+            signal?.addEventListener('abort', fail, { once: true });
+          }),
+      };
     },
   };
 }

@@ -230,23 +230,13 @@ export const api = {
   },
 
   secrets: {
-    getKey: (provider: ProviderId): Promise<string | null> =>
-      ipcRenderer.invoke(IPC.Secrets.GetKey, provider),
     setKey: (provider: ProviderId, key: string): Promise<boolean> =>
       ipcRenderer.invoke(IPC.Secrets.SetKey, provider, key),
     deleteKey: (provider: ProviderId): Promise<boolean> =>
       ipcRenderer.invoke(IPC.Secrets.DeleteKey, provider),
     listConfigured: (): Promise<ProviderId[]> =>
       ipcRenderer.invoke(IPC.Secrets.ListConfigured),
-    getGeneric: (key: string): Promise<string | null> =>
-      ipcRenderer.invoke(IPC.Secrets.GetGeneric, key),
-    setGeneric: (key: string, value: string): Promise<boolean> =>
-      ipcRenderer.invoke(IPC.Secrets.SetGeneric, key, value),
-    deleteGeneric: (key: string): Promise<boolean> =>
-      ipcRenderer.invoke(IPC.Secrets.DeleteGeneric, key),
     /** Workspace-scoped key variants — stored under workspace:<wid>:<provider>. */
-    getWorkspaceKey: (provider: ProviderId, workspacePath: string): Promise<string | null> =>
-      ipcRenderer.invoke(IPC.Secrets.GetWorkspaceKey, provider, workspacePath),
     setWorkspaceKey: (provider: ProviderId, key: string, workspacePath: string): Promise<boolean> =>
       ipcRenderer.invoke(IPC.Secrets.SetWorkspaceKey, provider, key, workspacePath),
     deleteWorkspaceKey: (provider: ProviderId, workspacePath: string): Promise<boolean> =>
@@ -718,23 +708,8 @@ export const api = {
    * gracefully when tsserver is unavailable.
    */
   lsp: {
-    definition: (filePath: string, line: number, col: number): Promise<LspLocation[]> =>
-      ipcRenderer.invoke(IPC.Lsp.Definition, filePath, line, col),
-    references: (filePath: string, line: number, col: number): Promise<LspLocation[]> =>
-      ipcRenderer.invoke(IPC.Lsp.References, filePath, line, col),
-    hover: (filePath: string, line: number, col: number): Promise<LspHover | null> =>
-      ipcRenderer.invoke(IPC.Lsp.Hover, filePath, line, col),
-    rename: (
-      filePath: string,
-      line: number,
-      col: number,
-      newName: string
-    ): Promise<LspRenameLocation[]> =>
-      ipcRenderer.invoke(IPC.Lsp.Rename, filePath, line, col, newName),
     workspaceSymbol: (query: string): Promise<LspWorkspaceSymbol[]> =>
       ipcRenderer.invoke(IPC.Lsp.WorkspaceSymbol, query),
-    navTree: (filePath: string): Promise<LspNavTreeNode | null> =>
-      ipcRenderer.invoke(IPC.Lsp.NavTree, filePath),
     /**
      * Subscribe to missing-server hints pushed from main.  Returns an
      * unsubscribe function.  The callback fires at most once per extension
@@ -857,10 +832,6 @@ export const api = {
       ipcRenderer.invoke(IPC.Mcp.SaveServer, config),
     deleteServer: (name: string): Promise<void> =>
       ipcRenderer.invoke(IPC.Mcp.DeleteServer, name),
-    start: (name: string): Promise<void> =>
-      ipcRenderer.invoke(IPC.Mcp.StartServer, name),
-    stop: (name: string): Promise<void> =>
-      ipcRenderer.invoke(IPC.Mcp.StopServer, name),
     restart: (name: string): Promise<void> =>
       ipcRenderer.invoke(IPC.Mcp.RestartServer, name),
     /** Live state of every configured server (not an assumption). */

@@ -464,21 +464,9 @@ const KNOWN_DOORLESS = [
   'llmAudit.exportCsv',
   'llmAudit.list',
   'llmAudit.onRecorded',
-  'lsp.definition',
-  'lsp.hover',
-  'lsp.navTree',
-  'lsp.references',
-  'lsp.rename',
-  'mcp.start',
-  'mcp.stop',
   'pr.checks',
   'pr.currentUser',
   'pr.ship',
-  'secrets.deleteGeneric',
-  'secrets.getGeneric',
-  'secrets.getKey',
-  'secrets.getWorkspaceKey',
-  'secrets.setGeneric',
   'snippets.delete',
   'snippets.onChanged',
   'snippets.save',
@@ -520,7 +508,7 @@ describe('bridged capabilities have a way in', () => {
     // The hole, stated as a fact rather than as prose: each of these is a
     // bridged method with no caller whose NAME the renderer says all the time
     // about something else. A bare-name match cannot report any of them.
-    for (const pair of ['crash.list', 'graph.build', 'mcp.start', 'dna.save']) {
+    for (const pair of ['crash.list', 'graph.build', 'extensions.list', 'dna.save']) {
       expect(KNOWN_DOORLESS).toContain(pair);
       expect(words.has(pair.split('.')[1]!)).toBe(true);
       expect(calls.has(pair)).toBe(false);

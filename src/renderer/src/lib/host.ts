@@ -50,9 +50,7 @@ import type {
   McpToolSummary,
   LspLocation,
   LspHover,
-  LspRenameLocation,
   LspWorkspaceSymbol,
-  LspNavTreeNode,
   LspMissingServerHint,
   ChatSession,
   ChatSearchHit,
@@ -186,15 +184,10 @@ export interface VellumCodeApi {
     saveFileDialog(defaultName: string, content: string): Promise<{ saved: boolean; filePath?: string }>;
   };
   secrets: {
-    getKey(provider: ProviderId): Promise<string | null>;
     setKey(provider: ProviderId, key: string): Promise<boolean>;
     deleteKey(provider: ProviderId): Promise<boolean>;
     listConfigured(): Promise<ProviderId[]>;
-    getGeneric(key: string): Promise<string | null>;
-    setGeneric(key: string, value: string): Promise<boolean>;
-    deleteGeneric(key: string): Promise<boolean>;
     /** Workspace-scoped key variants — stored under workspace:<wid>:<provider>. */
-    getWorkspaceKey(provider: ProviderId, workspacePath: string): Promise<string | null>;
     setWorkspaceKey(provider: ProviderId, key: string, workspacePath: string): Promise<boolean>;
     deleteWorkspaceKey(provider: ProviderId, workspacePath: string): Promise<boolean>;
     listWorkspaceKeys(workspacePath: string): Promise<ProviderId[]>;
@@ -370,12 +363,7 @@ export interface VellumCodeApi {
     stop(): Promise<ApiServerStatus>;
   };
   lsp: {
-    definition(filePath: string, line: number, col: number): Promise<LspLocation[]>;
-    references(filePath: string, line: number, col: number): Promise<LspLocation[]>;
-    hover(filePath: string, line: number, col: number): Promise<LspHover | null>;
-    rename(filePath: string, line: number, col: number, newName: string): Promise<LspRenameLocation[]>;
     workspaceSymbol(query: string): Promise<LspWorkspaceSymbol[]>;
-    navTree(filePath: string): Promise<LspNavTreeNode | null>;
     /** Subscribe to "missing language server" hints (Pyright not installed,
      *  gopls absent, etc). Returns unsubscribe fn. */
     onMissingServer(cb: (hint: LspMissingServerHint) => void): () => void;
@@ -440,8 +428,6 @@ export interface VellumCodeApi {
     listServers(): Promise<MCPServerConfig[]>;
     saveServer(config: MCPServerConfig): Promise<void>;
     deleteServer(name: string): Promise<void>;
-    start(name: string): Promise<void>;
-    stop(name: string): Promise<void>;
     restart(name: string): Promise<void>;
     /** Live state of every configured server. */
     statuses(): Promise<MCPServerStatus[]>;

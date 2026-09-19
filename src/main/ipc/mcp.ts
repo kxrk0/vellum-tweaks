@@ -26,13 +26,7 @@ export function registerMcpHandlers(manager: MCPManager): void {
     await manager.saveConfig(manager.getConfigs());
   });
 
-  ipcMain.handle(IPC.Mcp.StartServer, async (_e, name: string) => {
-    await manager.start(name);
-  });
 
-  ipcMain.handle(IPC.Mcp.StopServer, async (_e, name: string) => {
-    await manager.stop(name);
-  });
 
   ipcMain.handle(IPC.Mcp.RestartServer, async (_e, name: string) => {
     await manager.restart(name);
