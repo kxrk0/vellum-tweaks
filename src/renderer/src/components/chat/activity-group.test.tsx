@@ -136,7 +136,17 @@ describe('the lines', () => {
     const metas = container.querySelectorAll('.vlm-run-meta');
     expect(metas[0]!.textContent).toBe('+3');
     expect(metas[1]!.textContent).toBe('+2 −1');
-    expect(metas[0]!.className).toMatch(/is-add/);
+  });
+
+  it('paints the two halves of a stat apart', () => {
+    // One span carried `+0 −7` with `is-add` on it, and that class is
+    // `var(--success)` — so the removal count was green (user screenshot,
+    // 2026-09-19).
+    const { container } = render(<ExploreGroup members={[tool('r')]} />);
+    const meta = container.querySelector('.vlm-run-meta')!;
+    expect(meta.className).not.toMatch(/is-add/);
+    expect(meta.querySelector('.vlm-run-diffstat-add')!.textContent).toBe('+2');
+    expect(meta.querySelector('.vlm-run-diffstat-del')!.textContent).toBe('−1');
   });
 
   it('a command carries its exit code', () => {

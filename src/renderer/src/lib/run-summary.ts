@@ -147,16 +147,27 @@ export function summarizeRun(tools: ToolCallView[], tt: Translate): string {
   return line.charAt(0).toUpperCase() + line.slice(1);
 }
 
-/** What rides at the end of a step's line: its diff stat, its exit code, or nothing. */
-export function stepMetaOf(tool: ToolCallView): { text: string; tone: 'add' | 'fail' | 'plain' } | null {
+/**
+ * What rides at the end of a step's line: its diff stat, its exit code, or
+ * nothing.
+ *
+ * A diff stat comes back as two numbers rather than one string. It used to be
+ * `+0 −7` in a single span with `tone: 'add'`, and `.vlm-run-meta.is-add` is
+ * `var(--success)` — so the removal count was painted green (user screenshot,
+ * 2026-09-19). The caller draws them apart.
+ */
+export type StepMeta =
+  | { tone: 'fail' | 'plain'; text: string }
+  | { tone: 'diff'; added: number; removed: number };
+
+export function stepMetaOf(tool: ToolCallView): StepMeta | null {
   if (tool.isError || tool.status === 'error') {
     const code = /exited with code (\d+)/.exec(tool.result ?? '');
     return { text: code ? `exit ${code[1]}` : 'failed', tone: 'fail' };
   }
   if (tool.name === 'write_to_file' || tool.name === 'replace_in_file') {
     const d = diffMetaOf(tool);
-    if (d && (d.added || d.removed))
-      return { text: `+${d.added}${d.removed ? ` −${d.removed}` : ''}`, tone: 'add' };
+    if (d && (d.added || d.removed)) return { tone: 'diff', added: d.added, removed: d.removed };
   }
   if (tool.name === 'execute_command' && tool.result !== undefined) return { text: 'exit 0', tone: 'plain' };
   return null;

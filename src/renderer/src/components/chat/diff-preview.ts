@@ -8,6 +8,12 @@
  *     blocks as additions (green); multiple hunks stacked with a separator.
  */
 
+import {
+  parseSearchReplace,
+  recoverSearchReplace,
+  type SearchReplaceBlock
+} from '@shared/search-replace';
+
 export interface DiffLine {
   /** 1-based line number within its block; null for separator rows. */
   no: number | null;
@@ -74,61 +80,115 @@ function buildAddLines(content: string): DiffLine[] {
   return content.split('\n').map((text, idx) => ({ no: idx + 1, kind: 'add' as const, text }));
 }
 
-/** Parse a Cline-style SEARCH/REPLACE diff into a red/green line buffer.
- *  Permissive about the marker fences so partial streams render incrementally. */
-function buildReplaceLines(diff: string): DiffLine[] {
+/**
+ * Render parsed blocks as a red/green line buffer.
+ *
+ * The parsing itself is `@shared/search-replace` — the same function the edit
+ * tool applies with. This module used to carry its own, which required exactly
+ * seven marker characters while the tool accepts five or more and takes
+ * `<<<<<<< REPLACE` as a divider. A six-character diff therefore applied
+ * cleanly and previewed as one long deletion with no additions at all: the
+ * `+0 -10` under "Add background music loading" in the 2026-09-19 screenshots.
+ */
+function linesFromBlocks(blocks: readonly SearchReplaceBlock[]): DiffLine[] {
   const out: DiffLine[] = [];
-  const hunks = diff.split(/^>>>>>>>\s*REPLACE\s*$/m);
-  let hunkIdx = 0;
-  for (const hunk of hunks) {
-    if (!hunk.trim()) continue;
-    if (hunkIdx > 0) {
-      out.push({ no: null, kind: 'sep', text: '' });
-    }
-    hunkIdx++;
+  blocks.forEach((b, i) => {
+    if (i > 0) out.push({ no: null, kind: 'sep', text: '' });
+    let no = 1;
+    // An empty search is an insertion and an empty replace is a deletion;
+    // neither has a line to draw, and `''.split('\n')` would draw one.
+    if (b.search !== '') for (const t of b.search.split('\n')) out.push({ no: no++, kind: 'del', text: t });
+    no = 1;
+    if (b.replace !== '') for (const t of b.replace.split('\n')) out.push({ no: no++, kind: 'add', text: t });
+  });
+  return out;
+}
 
-    const startMatch = hunk.match(/^<<<<<<<\s*SEARCH\s*\n?/m);
-    const fenceIdx = hunk.search(/^=======\s*$/m);
-    let searchPart = '';
-    let replacePart = '';
+/**
+ * Blocks from whichever shape the call carries.
+ *
+ * `edits: [{search, replace}]` is the structured form; `diff` is the marker
+ * envelope. Mid-stream there is neither yet, only a partial JSON buffer, and
+ * the markers can still be read out of it incrementally.
+ */
+function blocksOf(
+  finalInput: Record<string, unknown> | undefined,
+  partialJson: string | undefined
+): SearchReplaceBlock[] {
+  const structured = finalInput?.['edits'];
+  if (Array.isArray(structured)) {
+    return structured.flatMap((e): SearchReplaceBlock[] => {
+      if (typeof e !== 'object' || e === null) return [];
+      const o = e as Record<string, unknown>;
+      const search = typeof o['search'] === 'string' ? o['search'] : null;
+      const replace = typeof o['replace'] === 'string' ? o['replace'] : '';
+      return search === null ? [] : [{ search, replace }];
+    });
+  }
+  // Mid-stream there is no parsed input yet. `edits` is an array, so the
+  // single-field extractor cannot reach it — without this the live preview of
+  // a structured edit stays blank until the call completes, which is exactly
+  // the streaming view the card exists for.
+  if (!finalInput && partialJson && partialJson.includes('"edits"')) {
+    const streaming = partialEditBlocks(partialJson);
+    if (streaming.length > 0) return streaming;
+  }
+  const diff = finalInput
+    ? String(finalInput['diff'] ?? '')
+    : (extractStringField(partialJson ?? '', 'diff') ?? '');
+  if (!diff) return [];
+  const parsed = parseSearchReplace(diff);
+  if (parsed.length > 0) return parsed;
+  // Mid-stream the closing marker has not arrived, so nothing parses yet —
+  // show the SEARCH side that HAS arrived rather than an empty panel.
+  const recovered = recoverSearchReplace(diff);
+  if (recovered.blocks.length > 0) return recovered.blocks;
+  return partialBlocks(diff);
+}
 
-    if (startMatch && fenceIdx >= 0) {
-      const after = hunk.slice((startMatch.index ?? 0) + startMatch[0].length);
-      const fenceLocal = after.search(/^=======\s*$/m);
-      if (fenceLocal >= 0) {
-        searchPart = after.slice(0, fenceLocal).replace(/\n$/, '');
-        const restStart =
-          fenceLocal + after.slice(fenceLocal).match(/^=======\s*\n?/m)![0].length;
-        replacePart = after.slice(restStart);
-      } else {
-        searchPart = after;
-      }
-    } else if (startMatch) {
-      // Mid-stream: only SEARCH started, no fence yet.
-      searchPart = hunk.slice((startMatch.index ?? 0) + startMatch[0].length);
-    } else {
-      // Free text outside any block — render as context.
-      out.push(...hunk.split('\n').map((text, i) => ({ no: i + 1, kind: 'ctx' as const, text })));
-      continue;
-    }
-
-    const searchLines = searchPart.split('\n');
-    const replaceLines = replacePart.split('\n');
-
-    let lineNo = 1;
-    for (const t of searchLines) {
-      out.push({ no: lineNo++, kind: 'del', text: t });
-    }
-    lineNo = 1;
-    for (const t of replaceLines) {
-      if (!t && replaceLines.length > 0 && replaceLines[replaceLines.length - 1] === t) {
-        // Trailing empty line from a trailing newline — skip the blank row.
-        continue;
-      }
-      out.push({ no: lineNo++, kind: 'add', text: t });
-    }
+/**
+ * `edits` as far as the stream has written it.
+ *
+ * Each `"search"` is paired with the next `"replace"` that follows it, so a
+ * block whose replacement has not arrived yet renders as its search side
+ * alone — the same way a half-written marker diff does.
+ */
+function partialEditBlocks(partial: string): SearchReplaceBlock[] {
+  const out: SearchReplaceBlock[] = [];
+  let from = partial.indexOf('"edits"');
+  if (from < 0) return out;
+  for (;;) {
+    const sIdx = partial.indexOf('"search"', from);
+    if (sIdx < 0) break;
+    const search = extractStringField(partial.slice(sIdx), 'search');
+    if (search === null) break;
+    const rIdx = partial.indexOf('"replace"', sIdx);
+    const nextS = partial.indexOf('"search"', sIdx + 1);
+    // A `"replace"` that sits past the NEXT block belongs to that one.
+    const replace =
+      rIdx >= 0 && (nextS < 0 || rIdx < nextS)
+        ? (extractStringField(partial.slice(rIdx), 'replace') ?? '')
+        : '';
+    out.push({ search, replace });
+    if (nextS < 0) break;
+    from = nextS;
   }
   return out;
+}
+
+/** The half-written block at the end of a stream, as far as it has come. */
+function partialBlocks(diff: string): SearchReplaceBlock[] {
+  const open = /<{5,}[ \t]*SEARCH[ \t]*\n/.exec(diff);
+  if (!open) return [];
+  const after = diff.slice(open.index + open[0].length);
+  const divider = /\n(?:={5,}|<{5,}[ \t]*REPLACE)[ \t]*\n/.exec(after);
+  if (!divider) return [{ search: after.replace(/\n$/, ''), replace: '' }];
+  return [
+    {
+      search: after.slice(0, divider.index),
+      replace: after.slice(divider.index + divider[0].length)
+    }
+  ];
 }
 
 /** Resolve `{ filePath, lines }` from whichever input source is current —
@@ -139,17 +199,17 @@ export function parseDiffPreview(
   finalInput: Record<string, unknown> | undefined,
   partialJson: string | undefined
 ): { filePath: string; lines: DiffLine[] } {
-  let filePath = '';
-  let body = '';
-  if (finalInput) {
-    filePath = (finalInput['path'] as string | undefined) ?? '';
-    body = String(finalInput[toolName === 'write_to_file' ? 'content' : 'diff'] ?? '');
-  } else if (partialJson) {
-    filePath = extractStringField(partialJson, 'path') ?? '';
-    body = extractStringField(partialJson, toolName === 'write_to_file' ? 'content' : 'diff') ?? '';
+  const filePath = finalInput
+    ? ((finalInput['path'] as string | undefined) ?? '')
+    : (extractStringField(partialJson ?? '', 'path') ?? '');
+
+  if (toolName === 'write_to_file') {
+    const body = finalInput
+      ? String(finalInput['content'] ?? '')
+      : (extractStringField(partialJson ?? '', 'content') ?? '');
+    return { filePath, lines: body ? buildAddLines(body) : [] };
   }
-  if (!body) return { filePath, lines: [] };
-  return { filePath, lines: toolName === 'write_to_file' ? buildAddLines(body) : buildReplaceLines(body) };
+  return { filePath, lines: linesFromBlocks(blocksOf(finalInput, partialJson)) };
 }
 
 /** Count added / removed lines in a parsed diff. */

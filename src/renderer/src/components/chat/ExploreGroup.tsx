@@ -305,7 +305,15 @@ const StepRow = memo(function StepRow({
             {thoughtSecs}s
           </span>
         )}
-        {meta && <span className={cn('vlm-run-meta', `is-${meta.tone}`)}>{meta.text}</span>}
+        {meta?.tone === 'diff' ? (
+          <span className="vlm-run-meta">
+            {meta.added > 0 && <span className="vlm-run-diffstat-add">+{meta.added}</span>}
+            {meta.added > 0 && meta.removed > 0 && ' '}
+            {meta.removed > 0 && <span className="vlm-run-diffstat-del">−{meta.removed}</span>}
+          </span>
+        ) : (
+          meta && <span className={cn('vlm-run-meta', `is-${meta.tone}`)}>{meta.text}</span>
+        )}
         {openable && (
           <ChevronRight
             className={cn('vlm-run-open-chev', isOpen && 'is-open')}
