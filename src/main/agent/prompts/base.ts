@@ -145,10 +145,20 @@ export function citingCode(): string[] {
   ];
 }
 
+/**
+ * The trigger is what the REQUEST shows, not a step count the model derives.
+ *
+ * "More than about three steps" asks the model to decompose the work, count
+ * the pieces and compare — but decomposing IS the plan, so a model that has
+ * not planned yet has nothing to count. The strong tier infers its way out;
+ * `gpt-oss:20b` does not, and `plan-the-work` failed on it twice with
+ * `update_plan was never called` against a prompt that opens "Three things,
+ * please:". Three named jobs is visible without any decomposition at all.
+ */
 export function taskManagement(): string[] {
   return [
     '<task_management>',
-    'Use `update_plan` for a task with more than about three steps. Send the COMPLETE list each time, with one step `in_progress` and the rest `pending` or `completed`. Call it when a step actually changes state — never twice in a row, never to restate the list in prose.',
+    'Use `update_plan` when the request enumerates several jobs — "three things", a numbered list, jobs separated by semicolons — or when the work runs past about three steps. Send the COMPLETE list each time, with one step `in_progress` and the rest `pending` or `completed`. Call it when a step actually changes state — never twice in a row, never to restate the list in prose.',
     'Skip it for a simple task. A two-step job with a plan on top of it is ceremony.',
     'IMPORTANT: do not end your turn with steps still open. The harness hands an unfinished list back to you once; the second time is the user reading a summary of work that did not happen.',
     '</task_management>',

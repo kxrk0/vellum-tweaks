@@ -104,7 +104,7 @@ const OPENAI = (modelName?: string): string[] => [
   '<working>',
   'Follow this order:',
   '1. **Say the approach in one or two sentences** before the first non-trivial tool call.',
-  '2. **Past three steps, put them in `update_plan` once** — every step pending — then work through it, marking a step in_progress as you start it and completed as it lands.',
+  '2. **When the request enumerates several jobs, or the work runs past three steps, put them in `update_plan` once** — every step pending — then work through it, marking a step in_progress as you start it and completed as it lands.',
   '3. **Read before you write.** Never edit a file you have not read in this conversation.',
   '4. **Act.** Batch tool calls that do not depend on each other; sequence the ones that do.',
   '5. **State the takeaway after each tool** in one sentence. Do not re-quote the output.',
@@ -121,7 +121,7 @@ const GENERIC = (modelName?: string, parallel = true): string[] => [
   '<working>',
   'Follow this order exactly:',
   '1. Say the approach in one or two sentences.',
-  '2. Past three steps, call `update_plan` once with every step pending. Mark a step in_progress when you start it and completed when it lands, by calling `update_plan` again with the whole list — only at those moments, never between them, and never twice in a row.',
+  '2. When the request enumerates several jobs ("three things", a numbered list), or the work runs past three steps, call `update_plan` once with every step pending. Mark a step in_progress when you start it and completed when it lands, by calling `update_plan` again with the whole list — only at those moments, never between them, and never twice in a row.',
   parallel
     ? '3. **Batch what does not depend on a result.** Several `read_file` / `list_files` / `search_files` calls that do not depend on each other go in ONE message — three separate turns to read three files waste a full prompt evaluation each. Several changes to the SAME file are several items in ONE `replace_in_file` call, never one call each. Several NEW files go in ONE message, one `write_to_file` per file. `execute_command` goes alone: its output decides the next call, so read it, say in one sentence what it means, then choose.'
     : '3. **One tool call per message** — this model cannot send more than one at a time. Several changes to the SAME file still go in ONE `replace_in_file` call, as several items in `edits`; that is one call. After each result, say in one sentence what it means, then choose the next.',
