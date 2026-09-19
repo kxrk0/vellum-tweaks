@@ -77,6 +77,7 @@ import type {
   BackgroundTaskSummary,
   BackgroundDispatchRequest,
   RemoteRunner,
+  RemoteOutcome,
   SubagentSummary,
   SnapshotSummary,
   FileChangeSummary,
@@ -483,6 +484,9 @@ export interface VellumCodeApi {
     save(payload: { name: string; url: string; token: string }): Promise<void>;
     remove(name: string): Promise<void>;
     run(name: string, prompt: string): Promise<{ queued: boolean }>;
+    /** Dispatch and follow the turn: subscribes to the runner's event
+     *  stream BEFORE sending, then reads it to the end. */
+    watch(name: string, prompt: string): Promise<RemoteOutcome>;
     peek(name: string): Promise<{ title: string; updated: number; messageCount: number; lastAssistant: string | null }>;
   };
   /** Welcome-screen suggested tasks (churn + git status templates). */

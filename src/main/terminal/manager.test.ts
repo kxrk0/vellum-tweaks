@@ -281,7 +281,10 @@ describe('TerminalManager background commands', () => {
     const started = await mgr.startBackground(
       nodeEval('process.stdout.write("crashed on boot"); process.exit(1)'),
       undefined,
-      2500
+      // An upper bound, not the runtime: the settle returns the moment the
+      // session ends. At 2500 this was a race with node's startup under a
+      // saturated parallel suite, the same one its neighbour lost.
+      20_000
     );
 
     expect(mgr.backgroundTail(started.id)).toContain('crashed on boot');

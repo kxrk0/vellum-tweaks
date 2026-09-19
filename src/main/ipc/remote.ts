@@ -1,6 +1,7 @@
 import { ipcMain } from 'electron';
 import { IPC } from '@shared/ipc-channels';
-import type { RemoteRunner } from '@shared/types';
+import type { RemoteRunner, RemoteOutcome } from '@shared/types';
+import { SseFrames, RemoteTurn } from './remote-events';
 import type { SecretStore } from '../secrets';
 import { loadAppSettingsSync, saveAppSettings } from '../settings/app-settings';
 import { logger } from '../core/logger';
@@ -20,6 +21,10 @@ import { logger } from '../core/logger';
 
 const TOKEN_KEY_PREFIX = 'remote-runner:';
 const RUN_TIMEOUT_MS = 15_000;
+/** How long a watch will follow a turn before reporting what it has.
+ *  A remote turn is a whole agent run, so this is minutes, not the
+ *  fifteen seconds a dispatch gets. */
+const WATCH_TIMEOUT_MS = 10 * 60_000;
 
 function runners(): RemoteRunner[] {
   return loadAppSettingsSync().remoteRunners ?? [];
@@ -136,6 +141,81 @@ export function registerRemoteHandlers(secrets: SecretStore): void {
         // Older remote versions don't send lastAssistant — degrade to null.
         lastAssistant: typeof detail.lastAssistant === 'string' ? detail.lastAssistant : null,
       };
+    },
+  );
+
+  /**
+   * Dispatch and WATCH, rather than dispatch and ask again.
+   *
+   * The subscription is opened BEFORE the POST. SSE has no replay, so a
+   * watcher that connects afterwards misses whatever already happened — and
+   * on a fast turn that can be the whole thing.
+   *
+   * The stream is read to the end of the turn or to `WATCH_TIMEOUT_MS`,
+   * whichever comes first, and either way the caller gets what arrived. A
+   * watch that times out is not an error: it is a turn still running, and
+   * `done: false` says exactly that.
+   */
+  ipcMain.handle(
+    IPC.Remote.Watch,
+    async (_e, name: unknown, prompt: unknown): Promise<RemoteOutcome> => {
+      const n = typeof name === 'string' ? name : '';
+      const p = typeof prompt === 'string' ? prompt.trim() : '';
+      const runner = runners().find((r) => r.name === n);
+      if (!runner) throw new Error(`No remote runner named "${n}".`);
+      if (!p) throw new Error('Remote run needs a prompt.');
+      const token = await secrets.getKey(`${TOKEN_KEY_PREFIX}${n}`);
+      if (!token) throw new Error(`No stored token for runner "${n}" — re-save it.`);
+
+      const headers = { authorization: `Bearer ${token}` };
+      const stop = new AbortController();
+      const deadline = setTimeout(() => stop.abort(), WATCH_TIMEOUT_MS);
+
+      let stream: Response;
+      try {
+        stream = await fetch(`${runner.url}/v1/events`, { headers, signal: stop.signal });
+      } catch (err) {
+        clearTimeout(deadline);
+        logger.warn('[remote] could not open the event stream:', err);
+        throw new Error(
+          `Could not reach ${runner.url} — is the tunnel up and \`vellum serve\` running?`
+        );
+      }
+      if (stream.status === 503) {
+        clearTimeout(deadline);
+        throw new Error(`Runner "${n}" has no agent to watch — it is serving read routes only.`);
+      }
+      if (!stream.ok || !stream.body) {
+        clearTimeout(deadline);
+        throw new Error(`Runner responded ${stream.status} to the event stream.`);
+      }
+
+      try {
+        const dispatch = await fetch(`${runner.url}/v1/chat/send`, {
+          method: 'POST',
+          headers: { ...headers, 'content-type': 'application/json' },
+          body: JSON.stringify({ message: p }),
+          signal: AbortSignal.timeout(RUN_TIMEOUT_MS),
+        });
+        if (!dispatch.ok) {
+          throw new Error(`Runner responded ${dispatch.status} to the dispatch.`);
+        }
+
+        const frames = new SseFrames();
+        const turn = new RemoteTurn();
+        const reader = stream.body.getReader();
+        const decode = new TextDecoder();
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          turn.take(...frames.push(decode.decode(value, { stream: true })));
+          if (turn.outcome().done) break;
+        }
+        return turn.outcome();
+      } finally {
+        clearTimeout(deadline);
+        stop.abort();
+      }
     },
   );
 }

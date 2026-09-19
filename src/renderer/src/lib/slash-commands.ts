@@ -653,6 +653,58 @@ const remotePeekCommand: SlashCommand = {
   },
 };
 
+// /remote-watch — dispatch to a remote runner and follow the turn to its end.
+const remoteWatchCommand: SlashCommand = {
+  id: 'remote-watch',
+  label: '/remote-watch',
+  description: 'Run on a remote runner and wait for the answer (usage: /remote-watch <name> <task>)',
+  args: [
+    { name: 'name', description: 'Runner name from Settings', required: true },
+    { name: 'task', description: 'What to run there', required: true },
+  ],
+  visible: true,
+  async handler({ rawArgs, clearDraft }) {
+    const cut = rawArgs.trim().indexOf(' ');
+    const name = cut > 0 ? rawArgs.trim().slice(0, cut) : '';
+    const task = cut > 0 ? rawArgs.trim().slice(cut + 1).trim() : '';
+    if (!name || !task) {
+      toast('error', 'Usage: /remote-watch <name> <task>');
+      return;
+    }
+    clearDraft();
+    // `/remote` returns the moment the runner accepts the work and
+    // `/remote-peek` then has to be typed until something shows up. This
+    // one subscribes to the runner's event stream first, dispatches, and
+    // stays until the turn ends — so the wait is the command's, not the
+    // user's.
+    toast('info', `Running on "${name}" — watching until it finishes…`);
+    try {
+      const out = await window.api.remote.watch(name, task);
+      if (out.error) {
+        toast('error', `"${name}" failed: ${out.error}`);
+        return;
+      }
+      if (!out.done) {
+        toast(
+          'info',
+          `"${name}" is still running after 10 minutes — ${out.events} events, ` +
+            `${out.tools.length} tool(s). Use /remote-peek to check on it.`
+        );
+        return;
+      }
+      if (out.text) {
+        await navigator.clipboard.writeText(out.text);
+        const ran = out.tools.length > 0 ? `, ran ${out.tools.join(', ')}` : '';
+        toast('success', `"${name}" finished${ran} — reply copied (${out.text.length} chars).`);
+      } else {
+        toast('info', `"${name}" finished with no prose — ${out.events} events.`);
+      }
+    } catch (err) {
+      toast('error', unwrapIpcError(err));
+    }
+  },
+};
+
 /** The PR-review agent brief — quality lives here. Exported so the PR panel's
  *  "AI Review" button reuses the exact same instructions. */
 export function buildPrReviewPrompt(prNumber: number): string {
@@ -4554,6 +4606,7 @@ export const slashCommands: SlashCommand[] = [
   continueBgCommand,
   remoteCommand,
   remotePeekCommand,
+  remoteWatchCommand,
   designModeCommand,
   askModeCommand,
   agentModeCommand,

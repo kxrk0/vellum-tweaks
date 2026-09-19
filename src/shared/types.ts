@@ -2634,6 +2634,20 @@ export type ReasoningEffort = 'low' | 'medium' | 'high';
 /** A remote `vellum serve` endpoint reachable from this machine (typically
  *  127.0.0.1:<port> through an SSH tunnel — the API server itself binds
  *  loopback-only by design). The bearer token lives in the SecretStore. */
+/** Where a watched remote turn got to. See `ipc/remote-events.ts`. */
+export interface RemoteOutcome {
+  /** The prose the remote model produced. */
+  text: string;
+  /** Tool names in the order they first ran. */
+  tools: string[];
+  /** The failure that ended the turn, when one did. */
+  error: string | null;
+  /** Whether the turn ended, as opposed to the watch timing out. */
+  done: boolean;
+  /** Events seen — zero separates a silent turn from a dead connection. */
+  events: number;
+}
+
 export interface RemoteRunner {
   name: string;
   url: string;

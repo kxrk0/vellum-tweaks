@@ -716,7 +716,13 @@ export const IPC = {
     Run: 'remote:run',
     /** invoke(name: string): { title; updated; messageCount; lastAssistant } —
      *  reads the runner's most recent chat's last assistant reply. */
-    Peek: 'remote:peek'
+    Peek: 'remote:peek',
+    /** invoke(name: string, prompt: string): RemoteOutcome — subscribes to
+     *  the runner's /v1/events FIRST, then dispatches, then reads the stream
+     *  to the end of the turn. Subscribing first is what removes the race:
+     *  SSE has no replay, so a watcher that connects after the POST misses
+     *  whatever already happened. */
+    Watch: 'remote:watch'
   },
 
   /**
