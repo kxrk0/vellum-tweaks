@@ -44,10 +44,16 @@ export class SpendManager {
     this.notify();
   }
 
+  /**
+   * Persist first, then adopt. The other order left a failed write enforcing a
+   * ceiling the file had never heard of, which the next boot silently reverts —
+   * the limit works until it doesn't and nothing says when.
+   */
   async setLimits(patch: Partial<SpendLimits>): Promise<void> {
-    this.limits = { ...this.limits, ...patch };
+    const next = { ...this.limits, ...patch };
     const file = path.join(app.getPath('userData'), FILE);
-    await fs.writeFile(file, JSON.stringify(this.limits, null, 2), 'utf8');
+    await fs.writeFile(file, JSON.stringify(next, null, 2), 'utf8');
+    this.limits = next;
     this.notify();
   }
 

@@ -1,6 +1,16 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterAll } from 'vitest';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
 
-vi.mock('electron', () => ({ app: { getPath: () => '/tmp/vellum-spend-test' } }));
+// A real directory. `/tmp/...` resolves to `C:	mp\...` on Windows and the
+// subdirectory was never created, so every `setLimits` here rejected — into
+// nothing, because the call was not awaited — and the price table under test
+// was never actually applied.
+const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'vellum-spend-'));
+afterAll(() => fs.rmSync(userData, { recursive: true, force: true }));
+
+vi.mock('electron', () => ({ app: { getPath: () => userData } }));
 
 import { SpendManager } from './spend-manager';
 import type { LLMAuditLog } from '../privacy/llm-audit-log';
@@ -37,10 +47,10 @@ function record(model: string, input: number, output: number): AuditLLMRequest {
   } as AuditLLMRequest;
 }
 
-function managerOver(records: AuditLLMRequest[]): SpendManager {
+async function managerOver(records: AuditLLMRequest[]): Promise<SpendManager> {
   const log = { list: async () => records } as unknown as LLMAuditLog;
   const m = new SpendManager(log);
-  m.setLimits({
+  await m.setLimits({
     warnThreshold: 0.8,
     priceTable: { [PRICED]: { input: 10, output: 30 } },
   });
@@ -49,16 +59,17 @@ function managerOver(records: AuditLLMRequest[]): SpendManager {
 
 describe('spend in USD', () => {
   it('counts what it can price', async () => {
-    const usage = await managerOver([record(PRICED, 1_000_000, 0)]).computeUsage();
+    const usage = await (await managerOver([record(PRICED, 1_000_000, 0)])).computeUsage();
     expect(usage.todayUsd).toBe(10);
     expect(usage.unpricedTokens).toBe(0);
   });
 
   it('does not price an unpriced model at zero', async () => {
-    const usage = await managerOver([
+    const m = await managerOver([
       record(PRICED, 1_000_000, 0),
       record(UNPRICED, 400_000, 100_000),
-    ]).computeUsage();
+    ]);
+    const usage = await m.computeUsage();
 
     // The priced half still reads as itself...
     expect(usage.todayUsd).toBe(10);
@@ -69,7 +80,7 @@ describe('spend in USD', () => {
 
   it('says nothing about dollars when nothing is priced', async () => {
     const m = new SpendManager({ list: async () => [record(UNPRICED, 10, 10)] } as unknown as LLMAuditLog);
-    m.setLimits({ warnThreshold: 0.8 });
+    await m.setLimits({ warnThreshold: 0.8 });
     const usage = await m.computeUsage();
     expect(usage.todayUsd).toBeUndefined();
     expect(usage.unpricedTokens).toBeUndefined();

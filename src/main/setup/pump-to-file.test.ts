@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { EventEmitter } from 'node:events';
 import { pumpToFile, type ReaderLike, type WritableLike } from './pump-to-file';
 
@@ -105,6 +105,9 @@ describe('pumpToFile', () => {
   });
 
   it('measures SILENCE, not total time — a slow download that keeps arriving finishes', async () => {
+    // Fake time only here: a hook on the describe would also have silenced
+    // the 20ms stall above, which needs its timer to actually fire.
+    vi.useFakeTimers();
     const out = new FakeOut();
     // Four chunks, each landing just inside the window. Total elapsed runs
     // well past it, which a total deadline would kill and this must not.
@@ -119,8 +122,17 @@ describe('pumpToFile', () => {
           }, 25);
         }),
     };
-    expect(await pumpToFile(reader, asWritable(out), () => {}, 60)).toBe(4);
-    expect(out.ended).toBe(true);
+    try {
+      const done = pumpToFile(reader, asWritable(out), () => {}, 60);
+      // Real time made this a coin toss: 25ms of margin against a 60ms window
+      // is nothing on a loaded machine, and the suite runs 216 files at once.
+      // It failed there and nowhere else.
+      await vi.advanceTimersByTimeAsync(500);
+      expect(await done).toBe(4);
+      expect(out.ended).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('leaves no timer armed after a normal finish', async () => {
