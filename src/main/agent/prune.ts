@@ -96,6 +96,59 @@ export function skillIds(messages: readonly Message[]): string[] {
   return [...new Set(skillIdsById(messages).values())];
 }
 
+/**
+ * What a history says this session's skills are.
+ *
+ * `skillsRun` and `skillsLoaded` are fields on the Agent, so a REBUILT agent
+ * starts with both empty while the replayed transcript still holds the
+ * `run_skill` call and its body — and an agent is rebuilt on a model change,
+ * a key change, eviction from the parked-session cache, and resuming a chat
+ * after a restart. The skill's tools then vanish (`activeSkillTools` returns
+ * nothing on an empty set, so the model is told a tool from its own
+ * transcript does not exist), its turn-end checks stop running, and the write
+ * gate asks again for a body that is right there.
+ *
+ * The two halves are not the same question, which is why they are returned
+ * apart:
+ *
+ *   ran       the model ran the skill. That is what earns it the extra TOOLS
+ *             and the turn-end checks, and clipping a transcript is no reason
+ *             to revoke a capability.
+ *
+ *   legible   the body is still in the history, which is what the write gate
+ *             stands on. A clipped result means the model no longer holds the
+ *             protocol, so the gate must ask again — exactly the case
+ *             `forgetSkill` exists for.
+ *
+ * "Legible" is read off the wrapper `formatSkillBody` puts around every body:
+ * a clipped result keeps the opening tag and loses the close. A skill loaded
+ * twice and clipped once is still legible, the same survivor rule the pruner
+ * applies to a file read in two places.
+ */
+export function skillsVisibleIn(messages: readonly Message[]): {
+  ran: string[];
+  legible: string[];
+} {
+  const byId = skillIdsById(messages);
+  if (byId.size === 0) return { ran: [], legible: [] };
+
+  const legible = new Set<string>();
+  for (const m of messages) {
+    if (typeof m.content === 'string') continue;
+    for (const b of m.content as ContentBlock[]) {
+      if (b.type !== 'tool_result') continue;
+      const id = byId.get(b.tool_use_id);
+      if (!id) continue;
+      const text =
+        typeof b.content === 'string'
+          ? b.content
+          : b.content.map((c) => ('text' in c ? c.text : '')).join('');
+      if (text.includes('</skill>')) legible.add(id);
+    }
+  }
+  return { ran: [...new Set(byId.values())], legible: [...legible] };
+}
+
 /** Every path this slice of history read with `read_file`. Used to subtract
  *  the files that are still legible somewhere else before forgetting any. */
 export function readFilePaths(messages: readonly Message[]): string[] {

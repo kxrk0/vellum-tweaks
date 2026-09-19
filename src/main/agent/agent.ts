@@ -34,6 +34,7 @@ import { parsePlanSteps, openSteps, type PlanStep } from '../tools/plan-tool';
 import { StreamTiming, describeShape, looksBuffered } from './stream-timing';
 import { RunawayDetector } from './runaway-stream';
 import { logger } from '../core/logger';
+import { skillsVisibleIn } from './prune';
 import { buildCodeSearch } from '../index/code-search';
 import { faultShapeOf } from '../telemetry/tool-metrics';
 import { buildSystemPrompt, buildVolatileContext } from './prompts/system';
@@ -664,6 +665,24 @@ export class Agent {
   /** Replace the full history array. Called by Compactor after summarisation. */
   replaceHistory(messages: Message[]): void {
     this.history = messages;
+    // The skill state is a FUNCTION of the history, not a thing a caller
+    // restores. Nine call sites install a history — the compactor, the
+    // truncating paths, the CLI's resume, and `ensureAgent` replaying a chat
+    // off disk — and a rebuilt agent used to come back with both sets empty
+    // while the transcript in front of it still held the skill and its body.
+    const { ran, legible } = skillsVisibleIn(messages);
+    // `skillsRun` is UNIONED, never cleared: it is what gives the session the
+    // skill's extra tools and its turn-end checks, and a compaction replaces
+    // the history with a summary that mentions no skill at all. Clearing it
+    // there would revoke a capability for having tidied a transcript — the
+    // same reason the Compactor leaves this set alone when it forgets a body.
+    for (const id of ran) this.skillsRun.add(id);
+    // `skillsLoaded` is exact, because it answers a question about THIS
+    // history: is the body still in front of the model. The Compactor clears
+    // it through `forgetSkill` on the summarising path, where the call it was
+    // derived from is gone from the messages entirely.
+    this.skillsLoaded.clear();
+    for (const id of legible) this.skillsLoaded.add(id);
   }
 
   getProviderId(): ProviderId {
