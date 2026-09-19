@@ -118,10 +118,11 @@ const memoryCommand: SlashCommand = {
 const exportMarkdownCommand: SlashCommand = {
   id: 'export',
   label: '/export',
-  description: 'Export this conversation to disk (default Markdown; `/export json` for raw turns)',
-  args: [{ name: 'format', description: '"md" (default) or "json"' }],
+  description:
+    'Export this conversation to disk — `md` (default), `json`, `audit` (every tool call and diff approval), `requests` (the LLM request log as CSV)',
+  args: [{ name: 'format', description: '"md" (default), "json", "audit" or "requests"' }],
   visible: true,
-  handler({ rawArgs, clearDraft }) {
+  async handler({ rawArgs, clearDraft }) {
     clearDraft();
     const { turns } = useChat.getState();
     if (turns.length === 0) {
@@ -130,13 +131,42 @@ const exportMarkdownCommand: SlashCommand = {
     }
     const fmt = rawArgs.trim().toLowerCase();
     const date = new Date().toISOString().slice(0, 10);
+
+    /**
+     * The two exports main was already able to produce and nobody could ask
+     * for. `audit.saveAs` walks the PERSISTED session — every tool call and
+     * every diff approval, which the renderer's own `turns` do not carry —
+     * and writes it through a native save dialog; `llmAudit.exportCsv` is the
+     * request log, one row per outbound call. Both were handled, bridged and
+     * typed with no caller, while `/export` wrote the weaker transcript and
+     * said nothing about either.
+     */
+    if (fmt === 'audit') {
+      try {
+        const { saved, filePath } = await window.api.audit.saveAs();
+        toast(saved ? 'success' : 'info', saved ? `Audit written to ${filePath}` : 'Export cancelled.');
+      } catch (err) {
+        toast('error', unwrapIpcError(err));
+      }
+      return;
+    }
+    if (fmt === 'requests') {
+      try {
+        const csv = await window.api.llmAudit.exportCsv();
+        void window.api.fs.saveFileDialog(`llm-requests-${date}.csv`, csv);
+      } catch (err) {
+        toast('error', unwrapIpcError(err));
+      }
+      return;
+    }
+
     if (fmt === 'json') {
       const body = JSON.stringify(turns, null, 2);
       void window.api.fs.saveFileDialog(`chat-${date}.json`, body);
       return;
     }
     if (fmt && fmt !== 'md' && fmt !== 'markdown') {
-      toast('error', `Unknown export format "${fmt}". Use "md" or "json".`);
+      toast('error', `Unknown export format "${fmt}". Use "md", "json", "audit" or "requests".`);
       return;
     }
     const md = serializeTurnsToMarkdown(turns);
