@@ -6,7 +6,7 @@ import { detectSecret } from '@/lib/secret-detect';
 import { planFirstPrompt } from '@/lib/plan-prompt';
 import { usePendingQuestion } from '@/lib/pending-question';
 import { ImageLightbox } from './message/ImageLightbox';
-import { isVisionCapable } from '@/lib/vision-gate';
+import { visionRefusal } from '@/lib/vision-gate';
 import { usePermissions } from '@/stores/permissions';
 import { confirm as confirmDialog } from '@/components/ConfirmDialog';
 import { useChat, draftStorageKey, lsRemove } from '@/stores/chat';
@@ -1065,6 +1065,24 @@ export function ChatInput() {
     const hasContent = !!text || attachments.length > 0;
     if (!hasContent) return;
 
+    // Vision guard — the provider's own statement about the model, not a
+    // guess from its id. Read at send time: the list arrives asynchronously
+    // and a composer opened before it landed would capture nothing.
+    //
+    // ABOVE the busy branch, because that branch is a send too. It used to sit
+    // below, so a screenshot attached while the agent was working went out
+    // unchecked — and so did every message the `{queued:false}` fallback sends
+    // when the turn ends between the check and the queue call.
+    const refusal = visionRefusal(
+      attachments.map((a) => ({ type: a.kind })),
+      model,
+      useChat.getState().modelsByProvider[provider]?.find((m) => m.id === model)
+    );
+    if (refusal) {
+      flashError(refusal);
+      return;
+    }
+
     // Mid-run steering: while the agent is working, Enter queues the message —
     // main injects it at the next iteration boundary and the timeline gets the
     // bubble via the 'user-injected' event (so no local appendUserTurn here).
@@ -1090,11 +1108,14 @@ export function ChatInput() {
         }
         payload = blocks;
       }
-      void window.api.chat.queueUserMessage(payload).then(({ queued }) => {
+      void window.api.chat.queueUserMessage(payload).then(({ queued, refused }) => {
         if (queued) {
           incrementQueuedSteering();
           return;
         }
+        // Main refused it. Falling back to a normal send would only earn the
+        // same refusal a second time.
+        if (refused) return;
         // The turn ended between the busy check and the queue call — fall
         // back to a normal send so the message isn't dropped.
         appendUserTurn(text || '[attachment]');
@@ -1119,21 +1140,6 @@ export function ChatInput() {
       flashError(`Add a ${provider} API key in Settings to start chatting.`);
       window.dispatchEvent(new CustomEvent('vlm:open-settings', { detail: { tab: 'providers' } }));
       return;
-    }
-
-    // Vision guard — the provider's own statement about the model, not a
-    // guess from its id. Read at send time: the list arrives asynchronously
-    // and a composer opened before it landed would capture nothing.
-    const hasImages = attachments.some((a) => a.kind === 'image');
-    if (hasImages) {
-      const { modelsByProvider } = useChat.getState();
-      const meta = modelsByProvider[provider]?.find((m) => m.id === model);
-      if (!isVisionCapable(model, meta)) {
-        flashError(
-          `${meta?.displayName ?? model} doesn't accept image input. Pick a model that does, or send the message without the attachment.`
-        );
-        return;
-      }
     }
 
     // Build display text for user turn. An image goes to the bubble as an

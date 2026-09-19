@@ -165,7 +165,9 @@ export interface VellumCodeApi {
     sendRichMessage(blocks: RichContentBlock[]): Promise<void>;
     /** Queue a steering message while a turn runs; { queued: false } → send
      *  normally. Accepts plain text or RichContentBlock[] for attachments. */
-    queueUserMessage(input: string | RichContentBlock[]): Promise<{ queued: boolean }>;
+    queueUserMessage(
+      input: string | RichContentBlock[]
+    ): Promise<{ queued: boolean; refused?: boolean }>;
     /** Drop all queued (not yet injected) steering messages. */
     cancelQueuedMessages(): Promise<{ cancelled: number }>;
     abort(): Promise<void>;

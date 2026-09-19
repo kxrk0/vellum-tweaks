@@ -8,6 +8,7 @@ import { extractCatchUpTail } from './catch-up';
 import { Agent } from '../agent/agent';
 import { getMode } from '../agent/modes';
 import { getProvider } from '../providers/registry';
+import { visionRefusal } from '@shared/vision';
 import { resolveFastModel as resolveCheapModel } from '../providers/fast-model';
 import {
   parseDocsMentions,
@@ -551,6 +552,13 @@ export function registerChatHandlers(
   const sessionListeners = new Set<(info: SessionInfo) => void>();
   // Tiny pub-sub for tool-execute-end notifications (feeds Pulse audit card).
   const toolListeners = new Set<(toolName: string) => void>();
+  /** What the provider says about the model this chat sends to. The live list
+   *  when there is one, else the static table — `metaFor` is the provider's
+   *  own answer and `models` is the floor beneath it. */
+  const currentModelMeta = (): { supportsVision?: boolean; displayName?: string } | undefined => {
+    const p = getProvider(currentProvider);
+    return p?.metaFor?.(currentModel) ?? p?.models.find((m) => m.id === currentModel);
+  };
   const fireSessionChanged = (): void => {
     const info: SessionInfo = {
       provider: currentProvider,
@@ -1290,6 +1298,13 @@ export function registerChatHandlers(
   // covers the race where the turn ended between the renderer's busy check
   // and this call — so the renderer falls back to a normal send.
   ipcMain.handle(IPC.Chat.QueueUserMessage, (_e, input: string | RichContentBlock[]) => {
+    if (Array.isArray(input)) {
+      const refusal = visionRefusal(input, currentModel, currentModelMeta());
+      if (refusal) {
+        broadcast({ type: 'error', message: refusal });
+        return { queued: false, refused: true };
+      }
+    }
     const steering = typeof input === 'string'
       ? input
       : (input as import('../providers/types').ContentBlock[]);
@@ -1304,6 +1319,16 @@ export function registerChatHandlers(
   });
 
   ipcMain.handle(IPC.Chat.SendRichMessage, async (_e, blocks: RichContentBlock[]) => {
+    // The backstop. The composer refuses first, but it is one of several
+    // callers and the provider's substitution is silent: an image handed to a
+    // text-only model becomes a line of prose inside the user's own message,
+    // and until this guard existed the only thing that ever mentioned it was
+    // the model's reply (user report 2026-09-19, four times over).
+    const refusal = visionRefusal(blocks, currentModel, currentModelMeta());
+    if (refusal) {
+      broadcast({ type: 'error', message: refusal });
+      return;
+    }
     ensureChatSession();
     // @codebase eager retrieval — rewrite text blocks that contain @codebase tokens.
     // Non-text blocks (images) are passed through unchanged.

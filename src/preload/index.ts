@@ -188,7 +188,9 @@ export const api = {
       ipcRenderer.invoke(IPC.Chat.SendMessage, text),
     sendRichMessage: (blocks: RichContentBlock[]): Promise<void> =>
       ipcRenderer.invoke(IPC.Chat.SendRichMessage, blocks),
-    queueUserMessage: (input: string | RichContentBlock[]): Promise<{ queued: boolean }> =>
+    queueUserMessage: (
+      input: string | RichContentBlock[]
+    ): Promise<{ queued: boolean; refused?: boolean }> =>
       ipcRenderer.invoke(IPC.Chat.QueueUserMessage, input),
     cancelQueuedMessages: (): Promise<{ cancelled: number }> =>
       ipcRenderer.invoke(IPC.Chat.CancelQueuedMessages),

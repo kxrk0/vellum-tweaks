@@ -179,6 +179,12 @@ export interface Provider {
    * this after a key is configured to populate a searchable list.
    */
   fetchAvailableModels?(apiKey: string): Promise<ModelMetadata[]>;
+  /** What this provider knows about ONE model — the live list when a fetch has
+   *  happened, else the static table. `models` alone answers for a provider
+   *  whose catalogue is hand-written and says nothing for one whose ids only
+   *  exist after enrichment, which is how a send decided vision from a row
+   *  that did not describe the model in play. Absent → caller reads `models`. */
+  metaFor?(modelId: string): ModelMetadata | undefined;
   /** Cheap auth probe — returns whether the key actually authenticates. Distinct
    *  from fetchAvailableModels, which falls back to a static list and so can't
    *  tell a bad key from a network blip. Absent → caller treats as unverifiable. */
