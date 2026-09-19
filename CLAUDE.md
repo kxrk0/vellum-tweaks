@@ -11,9 +11,10 @@ traps. It deliberately does not repeat the map below.
 ## What this is
 
 **Vellum Code** — agentic AI coding companion. Standalone Electron app
-(no VSCode dependency despite the stale README). `package.json` v0.1.62,
-MIT licensed, single-instance, frameless 1480×940 dark window
-(`#0e0e0e`), HashRouter renderer. Bin alias `vellum` → `bin/vellum-cli.mjs`.
+(no VSCode dependency despite the stale README). `package.json` v0.4.3,
+MIT licensed, single-instance, frameless 1320×860 dark window
+(`#101010`, the pre-paint colour `theme-mirror.test.ts` holds against
+`--bg-base`), HashRouter renderer. Bin alias `vellum` → `bin/vellum-cli.mjs`.
 
 Two distribution targets: Electron desktop app (Hub UI) **and** the
 Vellum Code CLI (the bin alias) — a full interactive ink TUI
@@ -25,7 +26,8 @@ sub-commands. See the **CLI** section at the bottom.
 | Script | What it does |
 |---|---|
 | `npm run dev` | electron-vite dev — renderer on `:5173`, devtools detached |
-| `npm run typecheck` | `tsc --noEmit` × 2 (`tsconfig.node.json` then `tsconfig.web.json`) — authoritative correctness check |
+| `npm run typecheck` | `tsc --noEmit` × 2 (`tsconfig.node.json` then `tsconfig.web.json`) — the type half of correctness, not the whole of it |
+| `npm run check:bundle` / `:i18n` / `:changelog` / `:contract` / `:deps` | The five gates CI runs beside the tests: renderer bundle budget, i18n key parity across the 11 locales, changelog freshness, the preload↔host.ts contract, and dependency hygiene. A green typecheck with a red `check:contract` still breaks at runtime |
 | `npm run lint` / `lint:fix` | ESLint on `.ts,.tsx` (working `.eslintrc.cjs`) |
 | `npm test` | Vitest node env — picks up `src/main/**` + `src/shared/**` tests. Goes through `scripts/run-tests.mjs` (hard wall clock + survivor sweep, see below) |
 | `npm run test:web` | Vitest jsdom — `src/renderer/**` tests (the node config doesn't have `localStorage`) |
@@ -50,7 +52,7 @@ Standard Electron split:
   callbacks via `workspace.setRoot()`. **All boot logic lives in this
   file** — if a handler isn't registering, this is where to look.
 - **`src/preload/index.ts`** — `contextBridge.exposeInMainWorld('api', { ... })`.
-  `nodeIntegration: false`, `contextIsolation: true`, `sandbox: false`,
+  `nodeIntegration: false`, `contextIsolation: true`, `sandbox: true`,
   `webSecurity: true`. The renderer reaches main **exclusively** through
   `window.api.*`. 1.5 K lines, mirrors the IPC namespaces.
 - **`src/shared/`** — `ipc-channels.ts` (the `IPC` constant: 64
@@ -82,7 +84,7 @@ know where to look.
 - `agent/agent.ts` — `Agent` class, the single-session controller. `runLoop()` has NO step cap (user call 2026-09-06) — a 60-minute wall-clock watchdog, the stuck-detector, spend limits, the 120s stream-idle watchdog and `runaway-stream.ts` (a channel whose 240-char tail already streamed twice before is a model repeating itself — the turn ends with an error, since chunks that keep arriving never trip the idle watchdog and an unannotated model has no `max_tokens`; a free OpenRouter route sat four minutes in Thinking… this way, 2026-09-06) are the guards. Per-iter: `singleTurn()` → provider.stream → emit AgentEvents → if `stop_reason==='tool_use'` execute tools → recurse. Stuck-detector aborts after 3 identical-input failures. (`agent.ts:195`, deps `AgentDeps:90`)
 - `agent/agent-defs.ts` — `AgentDef` static catalogue + custom-agent loading (frontmatter + body parser).
 - `agent/claudemd-loader.ts` — global + ancestor + project + local cascade for `CLAUDE.md` **and** `AGENTS.md`; chokidar watcher; emits to system prompt.
-- `agent/compactor.ts` — auto-compact when context fills (≥75% by default). Tier-1 prune fires at 60% fill OR `PRUNE_FLOOR_TOKENS` (20k) absolute — the ratio gate alone was structurally dead: every Ollama model reports a 131k window, so 60% = 78k while the heaviest chat in 1,057 audited requests peaked at 51k, and late-chat requests carried 25-36k of stale tool bodies nothing ever clipped. Fill ratio measures capacity; the bill measures tokens. Replaces `agent.history` in place. `splitPriorSummary` lifts the PREVIOUS summary out before building the transcript and passes it to `buildCompactionPrompt` separately — left in place it got summarised again every pass, decaying the original goal. Writer and reader share `COMPACTION_MARKER`. `capSummary` bounds the summariser's output at `MAX_SUMMARY_RATIO` (0.5) of the block it replaces, floor `MIN_SUMMARY_TOKENS` — nothing checked this before, and a verbose local model can return a "summary" the size of the transcript, leaving the fill ratio where it was so the next turn compacts again forever. The cut lands on a paragraph or line boundary and says it was truncated. In `agent.ts`, two consecutive auto-compact failures stop the loop retrying (`MAX_AUTO_COMPACT_FAILURES`) and surface one visible error instead of burning a model call per turn in silence.
+- `agent/compactor.ts` — auto-compact when context fills, at `min(0.75, 150000/window)` (`AUTO_COMPACT_CEILING_TOKENS`): 0.75 is the ratio, and the 150k ceiling is what it already means on the largest window anyone ships — so on a 1M-context model the real threshold is 15%, not 75%, and on 128k the ratio still decides. Tier-1 prune fires at 60% fill OR `PRUNE_FLOOR_TOKENS` (20k) absolute — the ratio gate alone was structurally dead: every Ollama model reports a 131k window, so 60% = 78k while the heaviest chat in 1,057 audited requests peaked at 51k, and late-chat requests carried 25-36k of stale tool bodies nothing ever clipped. Fill ratio measures capacity; the bill measures tokens. Replaces `agent.history` in place. `splitPriorSummary` lifts the PREVIOUS summary out before building the transcript and passes it to `buildCompactionPrompt` separately — left in place it got summarised again every pass, decaying the original goal. Writer and reader share `COMPACTION_MARKER`. `capSummary` bounds the summariser's output at `MAX_SUMMARY_RATIO` (0.5) of the block it replaces, floor `MIN_SUMMARY_TOKENS` — nothing checked this before, and a verbose local model can return a "summary" the size of the transcript, leaving the fill ratio where it was so the next turn compacts again forever. The cut lands on a paragraph or line boundary and says it was truncated. In `agent.ts`, two consecutive auto-compact failures stop the loop retrying (`MAX_AUTO_COMPACT_FAILURES`) and surface one visible error instead of burning a model call per turn in silence.
   Both tiers now hand their casualties to the file-state tracker: `pruneToolResults`
   returns `forgottenReads` (the paths whose `read_file` body it clipped) and the
   summarising path forgets every read in the block it replaced, minus anything still
@@ -96,7 +98,7 @@ know where to look.
   drops it so `hasBeenRead` goes false. The refusal that follows returns the file, so
   forgetting costs a re-read at most, never a wrong edit.
 - `agent/file-watcher.ts` — `FileStateWatcher` for the external-change guard in the diff overlay.
-- `agent/modes.ts` — the `MODES` map, 13 modes: core `agent` / `design` / `plan` / `debug` / `multitask` / `ask` + personas (`architect`/`reviewer`/`tester`/`investigator`/`implementer`) + tones (`slow`/`story`). `design` = the seeing-agent loop as a hard protocol (screenshot after every UI change, judge vs taste.md, iterate). `toolsForMode()` capability filter. **ModeId is hand-mirrored in THREE places**: modes.ts + shared/types.ts + renderer lib/types.ts.
+- `agent/modes.ts` — the `MODES` map, THREE modes: `ask` / `agent` / `design`. The personas and tones (`plan`, `debug`, `multitask`, `architect`, `reviewer`, `tester`, `investigator`, `implementer`, `slow`, `story`) are gone as modes — what survives of them lives in `.vellum/agents/` definitions, which `new_task` dispatches. `design` = the seeing-agent loop as a hard protocol (screenshot after every UI change, judge vs taste.md, iterate). `toolsForMode()` capability filter. **ModeId is hand-mirrored in THREE places**: modes.ts + shared/types.ts + renderer lib/types.ts.
 - `agent/subagent-manager.ts` — multitask-mode parallel child agents. `new_task` tool spawns them; `SubagentRow` renders inline in timeline. `narrowToolsForAgent` applies a def's `tools:` allowlist but always keeps `interact` tools, the same exemption `toolsForMode` makes: `attempt_completion` and `ask_followup_question` are how a turn ENDS. A plain name filter removed them, so built-in `explore` — four read tools, instructions that say "finish with attempt_completion" — was told to call a tool it had not been given, as was every custom agent in `.vellum/agents/` naming `tools:`. **The child's report is the `result` ARGUMENT of its `attempt_completion` call**, captured from the `tool-execute-start` event; the tool's own return value is the stub's `(handled by agent core)`, and until 2026-09-02 that placeholder was what every parent received as its child's report. `joinReport` sends the child's final prose along with a sign-off that only describes it ("Listed all source files") — handed the sentence alone, gemma4 re-dispatched the same survey fifty times.
 - `agent/prompts/families.ts` — the behaviour contract, written THREE ways. `familyForModel()` (providers/model-profile.ts) picks `anthropic` (terse, no worked examples, no tool-name warnings — Claude degrades when over-specified), `openai` (explicit step order, shown output shape), or `generic` (everything spelled out + exact tool names + one call per message — the open-weights tier). Keyed on the MODEL id first so `anthropic/claude-*` over OpenRouter still gets the Anthropic contract; unknown → `generic`.
 - `agent/prompts/base.ts` — blocks every family shares verbatim so they cannot drift: identity, shell-is-a-tool, read-before-edit, honesty contract, completion discipline, stop conditions, explore delegation, and durable memory via `AGENTS.md`.
@@ -287,6 +289,47 @@ replay through those sets, so a chat from before this change still renders.
 - `index/embedders/ollama.ts` — local daemon OR ollama.com. The two speak different dialects and an API key is what selects: native `/api/embeddings` + `{embedding}` + no auth for a local daemon, OpenAI-compatible `/v1/embeddings` + bearer + `{data:[{embedding}]}` + batching for the cloud. Knowing only the first is why an Ollama-Cloud-only setup had no reachable embedder at all.
 - `index/index-watcher.ts` — chokidar watcher → incremental re-index on file changes.
 
+### Project brain — Marginalia (`.vellum/brain/`)
+
+Twenty-four modules under `src/main/brain/`, its own IPC namespace
+(`ipc/brain.ts`), its own CLI sub-command (`cli/sub-commands/brain.ts`), and
+one block injected into the CACHEABLE half of the system prompt. It was absent
+from this guide entirely until 2026-09-19, which is how a subsystem this size
+goes unnoticed by the next reader.
+
+What it is: five markdown sections the repository carries with it —
+`map`, `seams`, `decisions`, `pitfalls`, `symbols` (`BRAIN_SECTIONS`) — written
+into `.vellum/brain/<section>.md` so they travel in a diff like anything else.
+Writing is a deliberate act routed through the diff queue; nothing here commits
+and nothing writes outside that one directory.
+
+- `brain/brain-store.ts` — the store and the build. Picks distill targets
+  (`MAX_DISTILL_TARGETS` 10 — the ceiling is attention, not cost: a model asked
+  about forty files answers about four), falls back to a bounded scan
+  (`MAX_FALLBACK_SCAN` 60) only for a project with no git history AND no
+  parsable imports, and refuses a section below `MIN_CLAIMS_PER_SECTION` as a
+  bad sample rather than an empty repository.
+- `brain/brain-doc.ts` — the on-disk format: sections, claims, and the
+  frontmatter that survives a round trip.
+- `brain/anchors.ts` — every claim carries `path`, `line`, and a hash of that
+  line's trimmed content, so a claim can say whether the code it was drawn from
+  has moved under it. That is what keeps the document from becoming folklore.
+- `brain/symbols.ts` / `survey.ts` / `purposes.ts` / `distiller.ts` — the four
+  passes that turn the import graph, git churn and the files themselves into
+  claims; `distiller.ts` is the only one that spends a model call, on the
+  model the user is actually working with.
+- `brain/notes.ts` — the per-file notes and pitfalls the turn reads;
+  `read-for-turn.ts` is what `agent.ts` calls, `refresh-touched.ts` re-checks
+  the claims a turn's own writes may have invalidated.
+- `brain/enrich.ts`, `workspace-facts.ts`, `model-call.ts`, `map-age.ts` — the
+  supporting cast: context the prompt builder folds in, the age gate that stops
+  a stale map being presented as current, and the model handle.
+
+Measured when it landed: median tool calls per task fell 2 → 0 on
+`gpt-oss:120b` over 27 tasks, because the questions those calls were asking are
+answered in the prompt. The gain is larger on weaker models, which is the point
+— it buys a small model the orientation a large one infers.
+
 ### Verify + architecture + DNA + dependency graph
 - `verify/runner.ts` — `VerificationRunner`. Staged verification — `typecheck`, `lint`, `tests`, `custom` — runs via terminal. Driven by the diff-approval overlay and the `/verify` command. The agent does NOT call it: end-of-turn auto-verify, the plan-stall nudge and self-review were all removed (2026-08-17) — they steered the model after it had finished and made it write its closing summary a second time.
 - `architecture/loader.ts` — `ArchitectureLoader`. Reads `.vellum/architecture.yaml`; defines layers, naming rules, forbidden/required imports.
@@ -465,7 +508,7 @@ Other stores: `chat-sessions` (multi-session list + active id), `editor` (multi-
 ### Styling
 
 - Tailwind via `tailwind.config.mjs`. Font stack: `sans` → Geist Variable, `mono` → Geist Mono Variable, `editorial` → Newsreader Variable (italic serif for thinking blocks).
-- Color tokens in `globals.css` (dark, 2026-09-02 NEUTRAL two-level — user swatches, Claude Code's register; the brown cast tried earlier the same day was withdrawn by user call; the canvas value #151515 is the user's own): `--bg-base #151515` (chat canvas, the darkest surface), `--bg-sidebar #1A1A1A` (the sidebar, one step above it), `--bg-surface #1A1A1A`, `--bg-elevated #212121`, `--bg-overlay #2A2A2A`, `--border-faint #222222`, `--border-default #2C2C2C`, `--border-strong #444444`, `--text-primary #E9E7E3` (= `--accent`), `--text-secondary #ABABA8` (7.9:1 on base), `--text-tertiary #8A8A88` (5.3:1), `--text-muted #5F5F5D` (2.8:1, decorative), `--success #86AD95`, `--warning #CDAD72`, `--danger #CF7069`. Nothing is #000. Light and hc define their own `--bg-sidebar`. The frameless window's pre-paint colour in `main/index.ts`, the Monaco/xterm fallbacks and the onboarding swatch carry the base.
+- Color tokens in `globals.css` (dark, NEUTRAL two-level — user swatches, Claude Code's register; the brown cast tried on 2026-09-02 was withdrawn by user call). The canvas and sidebar were darkened again on 2026-09-14: `--bg-base #101010` (chat canvas, the darkest surface), `--bg-sidebar #161616` (the sidebar, one step above it), `--bg-surface #1A1A1A`, `--bg-elevated #212121`, `--bg-overlay #2A2A2A`, `--border-faint #222222`, `--border-default #2C2C2C`, `--border-strong #444444`, `--text-primary #E9E7E3` (= `--accent`), `--text-secondary #ABABA8` (7.9:1 on base), `--text-tertiary #8A8A88` (5.3:1), `--text-muted #5F5F5D` (2.8:1, decorative), `--success #86AD95`, `--warning #CDAD72`, `--danger #CF7069`. Nothing is #000. Light and hc define their own `--bg-sidebar`. The frameless window's pre-paint colour in `main/index.ts`, the Monaco/xterm fallbacks and the onboarding swatch carry the base. **Every token is written twice** — the hex, and an RGB channel triple Tailwind resolves through — and `theme-mirror.test.ts` holds the two in step: the 2026-09-14 darkening updated `--bg-sidebar-rgb` and forgot `--bg-base-rgb`, so for four days the app rendered `#101010` wherever a stylesheet read `var(--bg-base)` and `#151515` wherever a component used the Tailwind class, which eighteen files do.
 - Helper classes: `vlm-mono-caps` (Geist Mono 10.5px caps + tracking 0.18em + muted), `vlm-h1` / `vlm-h2` / `vlm-h3`, `vlm-rise` keyframe (8px slide-up + fade in 320ms), `vlm-toast-success/error/info`, `vlm-chat-status-cost-pill`, `vlm-quickfile-*`, `vlm-shortcut-overlay-*`.
 - **Design language: full monochrome** (user call 2026-07-05): warm graphite surfaces, `--accent` = the strongest ink of each theme (dark `#ECE7DC` / light `#1A1916` / hc `#FFFFFF`) — the old gilt `#C0A062` is retired. Functional status colours (success/warning/danger) stay. Light + high-contrast `[data-theme]` variants exist; trust `globals.css :root` over any doc.
 

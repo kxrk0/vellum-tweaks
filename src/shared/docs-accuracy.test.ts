@@ -136,3 +136,90 @@ describe('CLAUDE.md agrees with the registry about how many tools there are', ()
     }
   });
 });
+
+/**
+ * The facts a reader acts on without checking.
+ *
+ * Every one of these was wrong on 2026-09-19, and each in the same way: the
+ * code moved and the sentence did not. The guide said thirteen agent modes
+ * (there are three, and nine of the names it listed are not ModeIds any more),
+ * `sandbox: false` for a window created with `sandbox: true`, a version four
+ * minor releases old, window dimensions the code had abandoned, and an
+ * auto-compact threshold of 75% that the 150k ceiling makes 15% on a
+ * 1M-context model.
+ *
+ * Held against the code that defines them, the same way the tool count is.
+ */
+describe('CLAUDE.md agrees with the code about itself', () => {
+  it('states the version in package.json', () => {
+    const version = JSON.parse(read('package.json')).version as string;
+    expect(DOC).toContain(`\`package.json\` v${version}`);
+  });
+
+  it('states the window size and pre-paint colour the main process uses', () => {
+    const main = read('src/main/index.ts');
+    const width = /^\s*width: (\d+),/m.exec(main)?.[1];
+    const height = /^\s*height: (\d+),/m.exec(main)?.[1];
+    const colour = /backgroundColor:\s*'(#[0-9A-Fa-f]{6})'/.exec(main)?.[1];
+    expect(width, 'could not read the window width').toBeTruthy();
+    expect(DOC).toContain(`frameless ${width}×${height} dark window`);
+    expect(DOC).toContain(`(\`${colour}\``);
+  });
+
+  it('states the sandbox flag the window is actually created with', () => {
+    const main = read('src/main/index.ts');
+    const sandbox = /^\s*sandbox: (true|false),/m.exec(main)?.[1];
+    expect(sandbox, 'could not read the sandbox flag').toBeTruthy();
+    expect(DOC).toContain(`\`sandbox: ${sandbox}\``);
+    expect(DOC).not.toContain(`\`sandbox: ${sandbox === 'true' ? 'false' : 'true'}\``);
+  });
+
+  it('names every mode the MODES map has, and none it does not', () => {
+    const modes = read('src/main/agent/modes.ts');
+    const ids = /export type ModeId =([^;]+);/.exec(modes)?.[1] ?? '';
+    const names = [...ids.matchAll(/'([a-z-]+)'/g)].map((m) => m[1]!);
+    expect(names.length).toBeGreaterThan(0);
+
+    const from = DOC.indexOf('- `agent/modes.ts`');
+    const line = DOC.slice(from, DOC.indexOf('\n- `', from + 5));
+    for (const name of names) {
+      expect(line, `the modes line does not name \`${name}\``).toContain(`\`${name}\``);
+    }
+    // The count is stated in words, and thirteen of anything is the old claim.
+    expect(line).not.toMatch(/\b13 modes\b/);
+  });
+
+  it('states the auto-compact rule, ceiling included', () => {
+    const compactor = read('src/main/agent/compactor.ts');
+    const ratio = /const AUTO_COMPACT_THRESHOLD = ([\d.]+);/.exec(compactor)?.[1];
+    const ceiling = /const AUTO_COMPACT_CEILING_TOKENS = ([\d_]+);/.exec(compactor)?.[1];
+    expect(ratio).toBeTruthy();
+    expect(ceiling).toBeTruthy();
+    const from = DOC.indexOf('- `agent/compactor.ts`');
+    const line = DOC.slice(from, DOC.indexOf('\n- `', from + 5));
+    expect(line).toContain(ratio!);
+    expect(line).toContain(ceiling!.replace(/_/g, ''));
+    // A bare "75%" with no ceiling beside it is the sentence that was wrong.
+    expect(line).not.toMatch(/fills \(≥75% by default\)/);
+  });
+
+  it('names the five check scripts CI gates on', () => {
+    const scripts = JSON.parse(read('package.json')).scripts as Record<string, string>;
+    const checks = Object.keys(scripts).filter((k) => k.startsWith('check:'));
+    expect(checks.length).toBeGreaterThan(0);
+    for (const c of checks) {
+      const suffix = c.slice('check:'.length);
+      expect(DOC, `the commands table never mentions ${c}`).toMatch(
+        new RegExp(`check:bundle|:${suffix}`)
+      );
+    }
+  });
+
+  it('has a section for the project brain, which is 24 modules', () => {
+    // It was absent entirely, which is how a subsystem this size goes
+    // unnoticed by the next reader.
+    expect(DOC).toContain('### Project brain');
+    expect(DOC).toContain('`.vellum/brain/`');
+    expect(DOC).toContain('brain/brain-store.ts');
+  });
+});

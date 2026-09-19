@@ -178,7 +178,7 @@
      modifiers keep working AND the whole app re-themes when a [data-theme]
      block redefines them. The hex vars above stay for raw var() consumers. */
   --bg-sidebar-rgb: 22 22 22;
-  --bg-base-rgb: 21 21 21;
+  --bg-base-rgb: 16 16 16;
   --bg-surface-rgb: 26 26 26;
   --bg-elevated-rgb: 33 33 33;
   --bg-overlay-rgb: 42 42 42;
