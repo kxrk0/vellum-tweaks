@@ -191,11 +191,20 @@ export async function runTask(opts: TaskOptions): Promise<void> {
   const claudemd = new claudemdMod.ClaudeMdLoader(stubWindow);
   await claudemd.load(workspace.getRoot()).catch(() => {});
 
+  // `vellum init` scaffolds `.vellum/rules/` with a README that opens "Path-
+  // scoped rules the agent picks up via the system prompt." Nothing in the CLI
+  // constructed a loader, so nothing picked them up. `setWorkspace` does the
+  // load and starts the watcher.
+  const rulesMod = await import(srcUrl('rules/loader.ts'));
+  const rules = new rulesMod.RulesLoader(stubWindow);
+  rules.setWorkspace(workspace.getRoot());
+
   const agentDeps = {
     fileStateTracker,
     privacy,
     skillLoader: () => skillLoader,
     claudemd,
+    rules,
     provider: providerInstance,
     apiKey,
     model: opts.model,

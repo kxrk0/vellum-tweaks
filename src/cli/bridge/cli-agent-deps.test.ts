@@ -209,6 +209,23 @@ describe('every Agent the CLI builds', () => {
     expect(bare, `CLI agents with no CLAUDE.md loader: ${bare.join(', ')}`).toEqual([]);
   });
 
+  /**
+   * The rules `vellum init` tells the user to write.
+   *
+   * `init.ts` scaffolds `.vellum/rules/` with a README whose first line reads
+   * "Path-scoped rules the agent picks up via the system prompt." Nothing in
+   * the CLI constructed a `RulesLoader`, so nothing picked them up — the same
+   * shape as the CLAUDE.md cascade, and from the same command.
+   *
+   * (`.vellum/taste.md`, scaffolded by the same `init`, is read straight off
+   * disk by `agent.ts` from `workspaceRoot` and needs no dep. That promise was
+   * already kept.)
+   */
+  it('is given the path-scoped rules loader, or `vellum init` writes into a void', () => {
+    const bare = missing(/new Agent\(/g, 'rules');
+    expect(bare, `CLI agents with no rules loader: ${bare.join(', ')}`).toEqual([]);
+  });
+
   it('hands the same tracker to the Compactor, or pruned reads are never forgotten', () => {
     // `forgetPrunedReads` returns early without one, so compaction would clip
     // the file content the invariant stands on while the tracker went on
@@ -372,5 +389,69 @@ describe('what reaches the system prompt', () => {
       }),
     };
     expect(await systemFor(loaded)).toContain(MARKER);
+  });
+});
+
+describe('a workspace rule reaching a turn', () => {
+  /**
+   * Rules ride in the VOLATILE half — appended to the last message rather
+   * than stored in the system prompt, because the working set changes every
+   * turn and `prefix-stability.test.ts` fails if a per-turn signal goes into
+   * the cacheable prefix. So this looks at the messages, not the system.
+   *
+   * A rule with no `paths` is unconditionally active, which is what makes it
+   * the honest minimum to assert: no touched file, no glob, still applied.
+   */
+  const RULE = 'ALL TIMESTAMPS IN THIS REPOSITORY ARE UTC';
+
+  const messagesFor = async (rules?: unknown): Promise<string> => {
+    const seen: unknown[] = [];
+    const provider = {
+      id: 'anthropic',
+      displayName: 'Stub',
+      models: [],
+      stream(req: { messages: unknown }) {
+        seen.push(req.messages);
+        return {
+          async *[Symbol.asyncIterator]() {
+            yield {
+              type: 'message-stop',
+              stopReason: 'end_turn',
+              usage: { inputTokens: 0, outputTokens: 0 },
+            };
+          },
+        };
+      },
+    } as never;
+    const { Agent } = await import('../../main/agent/agent');
+    const { MODES } = await import('../../main/agent/modes');
+    const agent = new Agent({
+      provider,
+      apiKey: 'test',
+      model: 'stub-model',
+      mode: MODES.agent,
+      tools: [],
+      workspace: { getRoot: () => null, resolvePath: (p: string) => p } as never,
+      mainWindow: null,
+      diffQueue: { request: async () => ({ decision: 'apply', content: '' }) } as never,
+      terminal: { run: async () => ({ id: 't', code: 0, output: '' }) } as never,
+      ...(rules ? { rules } : {}),
+    } as never);
+    await agent.sendMessage('hello');
+    return JSON.stringify(seen[0] ?? '');
+  };
+
+  it('does not reach the turn with no loader — what both CLI paths shipped', async () => {
+    expect(await messagesFor(undefined)).not.toContain(RULE);
+  });
+
+  it('reaches it when one is wired', async () => {
+    const loader = {
+      active: () => [
+        { id: 'utc', name: 'utc', description: 'time', body: RULE, paths: [], active: true },
+      ],
+      markTouched: () => {},
+    };
+    expect(await messagesFor(loader)).toContain(RULE);
   });
 });

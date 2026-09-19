@@ -318,7 +318,17 @@ replay through those sets, so a chat from before this change still renders.
 
 ### Memory + rules + hooks
 - `memory/store.ts` — `MemoryStore` — per-workspace memory entries (`type: user|feedback|project|reference`). Persisted under `userData/memory-<workspace-hash>/`.
-- `rules/loader.ts` — `RulesLoader` — `.vellum/rules/*.md` with frontmatter `paths: ['**/*.ts']` for glob-scoped activation.
+- `rules/loader.ts` — `RulesLoader` — `.vellum/rules/*.md` with frontmatter `paths: ['**/*.ts']` for glob-scoped activation. **Neither CLI path constructed one
+  until 2026-09-19**, and `vellum init` scaffolds that very directory with a
+  README opening "Path-scoped rules the agent picks up via the system prompt."
+  Nothing picked them up — the same shape as the CLAUDE.md cascade, from the
+  same command. Rules ride in the VOLATILE half, appended to the last message,
+  which is why the test for them reads the messages and not the system prompt.
+  Proved end to end: given a `.vellum/rules/units.md` banning miles,
+  `gpt-oss:120b` through `vellum task` reasoned "however workspace has a rule:
+  metric-only" and answered in kilometres with the rule's own marker.
+  `.vellum/taste.md`, scaffolded by the same `init`, was never affected — it is
+  read straight off disk from `workspaceRoot` and needs no dep.
 - `hooks/manager.ts` — `HookManager`. Event-driven user automation. Events: `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `SessionStart`, etc. Hooks run shell commands; outputs `outcome: block|continue` (block halts the event).
 
 ### Permissions + privacy

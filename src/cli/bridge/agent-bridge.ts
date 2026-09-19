@@ -368,6 +368,16 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
   await claudemd.load(workspace.getRoot()).catch(() => {});
   claudemd.watch(workspace.getRoot());
 
+  // `vellum init` scaffolds `.vellum/rules/` with a README that opens "Path-
+  // scoped rules the agent picks up via the system prompt." Nothing in the CLI
+  // constructed a loader, so nothing picked them up. `setWorkspace` does the
+  // load and starts the watcher.
+  const rulesMod = (await import(urlForSrc('rules/loader.ts'))) as {
+    RulesLoader: new (win: unknown) => { setWorkspace(root: string | null): void };
+  };
+  const rules = new rulesMod.RulesLoader(stubWindow);
+  rules.setWorkspace(workspace.getRoot());
+
   let snapshotStore: SnapshotStoreLike | null = null;
   if (persistence) {
     try {
@@ -540,6 +550,7 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     // and its turn-end checks never run — while `/skills` listed them.
     skillLoader: () => skillLoader ?? undefined,
     claudemd,
+    rules,
     provider,
     apiKey,
     model,
