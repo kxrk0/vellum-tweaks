@@ -85,6 +85,7 @@ import type {
   VerifyResult,
   WatcherErrorEvent,
   ArchitectureConfig,
+  ArchitectureLoaded,
   ArchRuleViolation,
   Recipe,
   WorkspaceSettings,
@@ -540,10 +541,10 @@ export interface VellumCodeApi {
   };
   /** Architecture rules engine — Phase 25A. */
   architecture: {
-    getConfig(): Promise<ArchitectureConfig>;
+    getConfig(): Promise<ArchitectureLoaded>;
     setConfig(config: ArchitectureConfig): Promise<void>;
     validate(paths?: string[]): Promise<ArchRuleViolation[]>;
-    onChanged(cb: (config: ArchitectureConfig) => void): () => void;
+    onChanged(cb: (loaded: ArchitectureLoaded) => void): () => void;
   };
   /** GitHub Pull Requests — Phase 26B. Backed by gh CLI. */
   pr: {

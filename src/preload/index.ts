@@ -82,6 +82,7 @@ import type {
   Project,
   WatcherErrorEvent,
   ArchitectureConfig,
+  ArchitectureLoaded,
   ArchRuleViolation,
   GhPR,
   Recipe,
@@ -1161,15 +1162,15 @@ export const api = {
    * onChanged subscribes to file-watcher broadcasts.
    */
   architecture: {
-    getConfig: (): Promise<ArchitectureConfig> =>
+    getConfig: (): Promise<ArchitectureLoaded> =>
       ipcRenderer.invoke(IPC.Architecture.GetConfig),
     setConfig: (config: ArchitectureConfig): Promise<void> =>
       ipcRenderer.invoke(IPC.Architecture.SetConfig, config),
     validate: (paths?: string[]): Promise<ArchRuleViolation[]> =>
       ipcRenderer.invoke(IPC.Architecture.Validate, paths),
-    onChanged: (cb: (config: ArchitectureConfig) => void): (() => void) => {
-      const handler = (_e: Electron.IpcRendererEvent, config: ArchitectureConfig): void =>
-        cb(config);
+    onChanged: (cb: (loaded: ArchitectureLoaded) => void): (() => void) => {
+      const handler = (_e: Electron.IpcRendererEvent, loaded: ArchitectureLoaded): void =>
+        cb(loaded);
       ipcRenderer.on(IPC.Architecture.Changed, handler);
       return () => ipcRenderer.off(IPC.Architecture.Changed, handler);
     }

@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { toast } from '@/lib/toast';
 import { claudeMdReloadLine } from '@/lib/claudemd-summary';
+import { architectureReloadLine } from '@/lib/architecture-summary';
 
 /**
  * Two broadcasts main was paying to produce, into a room with no listener.
@@ -28,9 +29,17 @@ export function WorkspaceSignalsListener() {
         `Project DNA rescanned — ${dna.naming.files} file names, ${dna.tests.framework} tests.`
       );
     });
+    // The only channel that can say a typo in architecture.yaml has switched
+    // every rule off. It broadcast into an empty room until now.
+    const offArch = window.api.architecture.onChanged(({ config, error }) => {
+      const line = architectureReloadLine(config, error);
+      if (error) toast.error(line);
+      else toast.info(line);
+    });
     return () => {
       offClaudeMd();
       offDna();
+      offArch();
     };
   }, []);
 

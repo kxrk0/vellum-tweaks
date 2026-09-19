@@ -355,10 +355,8 @@ function rendererIdentifiers(): Set<string> {
 
 /**
  * Broadcasts main pays to produce that nothing on screen receives — named, so
- * the list can be worked down and so a FOURTH does not slip in beside them.
+ * the list can be worked down and so a THIRD does not slip in beside them.
  *
- *   architecture.onChanged  a reloaded architecture.yaml. The only channel that
- *                           could say a typo disabled every rule.
  *   llmAudit.onRecorded     every outbound request, live. `/pulse` reads the
  *                           audit log for totals; nothing follows the feed.
  *   snippets.onChanged      the saved-snippet list, after a save nothing sees.
@@ -373,12 +371,12 @@ function rendererIdentifiers(): Set<string> {
  * Five of the six this list held were invisible while the check matched on the
  * member name alone: one `onChanged` prop on a React component vouched for
  * every `onChanged` on the bridge. Two of them have listeners now —
- * `claudemd.onChanged` and `dna.onChanged` reach a toast, which makes
- * `/dna-run`'s own promise that "the broadcast will land" true for the first
- * time.
+ * `claudemd.onChanged`, `dna.onChanged` and `architecture.onChanged` reach a
+ * toast — which makes `/dna-run`'s own promise that "the broadcast will land"
+ * true for the first time, and gives a typo in architecture.yaml the one
+ * channel that can report it.
  */
 const KNOWN_DARK_BROADCASTS = [
-  'architecture.onChanged',
   'llmAudit.onRecorded',
   'snippets.onChanged',
 ];
@@ -432,10 +430,7 @@ describe('renderer subscriptions', () => {
  * before it was written down.
  */
 const KNOWN_DOORLESS = [
-  'architecture.getConfig',
-  'architecture.onChanged',
   'architecture.setConfig',
-  'architecture.validate',
   'audit.exportSession',
   'chat.getAIAuthorshipForFile',
   'crash.send',

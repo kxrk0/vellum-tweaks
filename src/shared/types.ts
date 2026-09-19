@@ -703,6 +703,18 @@ export interface ArchitectureConfig {
   rules: ArchRule[];
 }
 
+/**
+ * The rules AND why they are off, when they are.
+ *
+ * An empty rule set means two different things — a project that declares none,
+ * and a file that failed to parse, which switches every rule off in silence.
+ * The config alone cannot tell them apart, so nothing that carries it does.
+ */
+export interface ArchitectureLoaded {
+  config: ArchitectureConfig;
+  error: string | null;
+}
+
 export interface DiffRequestPayload {
   /** Correlation id — renderer echoes in DiffResponse so main can
    *  resolve the right pending tool promise. */

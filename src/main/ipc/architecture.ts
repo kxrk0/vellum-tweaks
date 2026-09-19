@@ -14,7 +14,15 @@ export function registerArchitectureHandlers(
   loader: ArchitectureLoader,
   validator: ArchitectureValidator
 ): void {
-  ipcMain.handle(IPC.Architecture.GetConfig, () => loader.current());
+  ipcMain.handle(
+    IPC.Architecture.GetConfig,
+    (): import('@shared/types').ArchitectureLoaded => ({
+      config: loader.current(),
+      // Without this the caller cannot tell "no rules declared" from "the
+      // file did not parse, so every rule is off".
+      error: loader.lastError()
+    })
+  );
 
   ipcMain.handle(
     IPC.Architecture.SetConfig,

@@ -10,6 +10,7 @@ import { BrowserWindow } from 'electron';
 import * as yaml from 'js-yaml';
 import chokidar, { FSWatcher } from 'chokidar';
 import { IPC } from '@shared/ipc-channels';
+import { logger } from '../core/logger';
 
 // ── Shared types re-exported for convenience ─────────────────────────────────
 
@@ -68,6 +69,17 @@ export class ArchitectureLoader {
   private config: ArchitectureConfig = EMPTY_CONFIG;
   private watcher: FSWatcher | null = null;
   private workspaceRoot: string | null = null;
+  /**
+   * Why the rules are not loaded, when that is the case.
+   *
+   * Four situations used to collapse into `EMPTY_CONFIG` with nothing to tell
+   * them apart: no file, a file that is not YAML, a file whose top-level key
+   * is not `rules`, and a genuinely empty rule set. The first is a project
+   * that never had rules; the middle two are a project whose rules are ALL
+   * SWITCHED OFF by a typo, with the agent writing on regardless — and the one
+   * channel that could have said so broadcast the empty config to nobody.
+   */
+  private parseError: string | null = null;
 
   constructor(private mainWindow: BrowserWindow) {}
 
@@ -75,6 +87,7 @@ export class ArchitectureLoader {
     this.dispose();
     this.workspaceRoot = root;
     this.config = EMPTY_CONFIG;
+    this.parseError = null;
 
     if (!root) return;
 
@@ -91,8 +104,14 @@ export class ArchitectureLoader {
       .on('change', () => this.reload(configPath))
       .on('unlink', () => {
         this.config = EMPTY_CONFIG;
+        this.parseError = null;
         this.broadcast();
       });
+  }
+
+  /** Why the rules are off, or null when they are simply not declared. */
+  lastError(): string | null {
+    return this.parseError;
   }
 
   async load(): Promise<ArchitectureConfig> {
@@ -146,7 +165,9 @@ export class ArchitectureLoader {
     try {
       raw = await fs.readFile(configPath, 'utf-8');
     } catch {
+      // No file is not a fault: most projects declare no architecture rules.
       this.config = EMPTY_CONFIG;
+      this.parseError = null;
       return;
     }
 
@@ -154,11 +175,19 @@ export class ArchitectureLoader {
       const parsed = yaml.load(raw);
       if (parsed && typeof parsed === 'object' && 'rules' in parsed) {
         this.config = parsed as ArchitectureConfig;
+        this.parseError = null;
       } else {
         this.config = EMPTY_CONFIG;
+        this.parseError =
+          `architecture.yaml declares no top-level \`rules:\` key, so no rule is in effect (${configPath}).`;
+        logger.warn(`[architecture] ${this.parseError}`);
       }
-    } catch {
+    } catch (err) {
       this.config = EMPTY_CONFIG;
+      this.parseError =
+        `architecture.yaml could not be parsed, so no rule is in effect: ` +
+        `${err instanceof Error ? err.message.split('\n')[0] : String(err)} (${configPath}).`;
+      logger.warn(`[architecture] ${this.parseError}`);
     }
   }
 
@@ -169,7 +198,13 @@ export class ArchitectureLoader {
 
   private broadcast(): void {
     if (!this.mainWindow.isDestroyed()) {
-      this.mainWindow.webContents.send(IPC.Architecture.Changed, this.config);
+      // The config alone cannot say whether an empty rule set is a project
+      // without rules or a file that failed to parse, and that difference is
+      // the whole reason to send anything.
+      this.mainWindow.webContents.send(IPC.Architecture.Changed, {
+        config: this.config,
+        error: this.parseError
+      });
     }
   }
 }

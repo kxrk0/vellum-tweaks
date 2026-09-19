@@ -22,6 +22,7 @@ import { toFileUrl, basename, looksLikeHtmlPath } from './preview-url';
 import { undoOnce, redoOnce } from './undo-redo';
 import { formatCrashes } from './crash-report';
 import { formatClaudeMd } from './claudemd-summary';
+import { formatArchitecture } from './architecture-summary';
 import { estimateTokens, estimateInputCostUsd, formatUsd } from './token-estimate';
 import { sparkline } from './sparkline';
 import type { Turn } from '../stores/chat';
@@ -1791,6 +1792,44 @@ const instructionsCommand: SlashCommand = {
         new CustomEvent('vlm:fill-chat-input', { detail: { text: formatClaudeMd(loaded, root) } })
       );
       toast('info', `${loaded.fragments.length} instruction file(s) in effect.`);
+    } catch (err) {
+      toast('error', unwrapIpcError(err));
+    }
+  }
+};
+
+/**
+ * /architecture — the project's own rules, and whether the repo obeys them.
+ *
+ * `ArchitectureValidator` runs on every agent write and its violations ride
+ * into the write's result, so the rules are live. What nothing could answer is
+ * the question a user asks first: are my rules even ON? A YAML typo switched
+ * every one of them off in silence until the loader learned to say so, and all
+ * four of this namespace's bridge methods had no caller at all.
+ */
+const architectureCommand: SlashCommand = {
+  id: 'architecture',
+  label: '/architecture',
+  description: 'Show the project architecture rules and check the workspace against them',
+  visible: true,
+  aliases: ['arch'],
+  async handler({ clearDraft }) {
+    try {
+      const loaded = await window.api.architecture.getConfig();
+      // Validating a whole workspace is the expensive half, so it is skipped
+      // when there is nothing to validate against.
+      const violations =
+        loaded.error || loaded.config.rules.length === 0
+          ? []
+          : await window.api.architecture.validate();
+      clearDraft();
+      window.dispatchEvent(
+        new CustomEvent('vlm:fill-chat-input', {
+          detail: { text: formatArchitecture({ ...loaded, violations }) }
+        })
+      );
+      if (loaded.error) toast('error', 'architecture.yaml is not in effect — see the report.');
+      else toast('info', `${loaded.config.rules.length} architecture rule(s).`);
     } catch (err) {
       toast('error', unwrapIpcError(err));
     }
@@ -4509,6 +4548,7 @@ export const slashCommands: SlashCommand[] = [
   pulseCommand,
   crashesCommand,
   instructionsCommand,
+  architectureCommand,
   recipesCommand,
   dnaCommand,
   dnaRunCommand,
