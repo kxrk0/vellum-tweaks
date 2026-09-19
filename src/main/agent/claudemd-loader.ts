@@ -17,6 +17,7 @@
  */
 
 import * as fs from 'node:fs/promises';
+import { guardWatcher } from '../core/watch-guard';
 import * as path from 'node:path';
 import * as os from 'node:os';
 import type { BrowserWindow } from 'electron';
@@ -237,10 +238,13 @@ export class ClaudeMdLoader {
       return;
     }
 
-    this.watcher = chokidar.watch(paths, {
+    this.watcher = guardWatcher(
+      chokidar.watch(paths, {
       ignoreInitial: true,
       persistent: false
-    });
+    }),
+      'claude.md cascade'
+    );
 
     const onChange = (): void => {
       if (this.debounceTimer !== null) clearTimeout(this.debounceTimer);

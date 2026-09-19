@@ -19,6 +19,7 @@
  */
 
 import * as fs from 'node:fs/promises';
+import { guardWatcher } from '../core/watch-guard';
 import * as path from 'node:path';
 import * as nodefs from 'node:fs';
 import { BrowserWindow } from 'electron';
@@ -137,11 +138,14 @@ export class RulesLoader {
     this.loadAll(rulesDir).catch(() => {});
 
     // Watch for changes.
-    this.watcher = chokidar.watch(rulesDir, {
+    this.watcher = guardWatcher(
+      chokidar.watch(rulesDir, {
       ignoreInitial: true,
       persistent: false,
       depth: 0
-    });
+    }),
+      'path-scoped rules'
+    );
 
     this.watcher
       .on('add', () => this.reload(rulesDir))

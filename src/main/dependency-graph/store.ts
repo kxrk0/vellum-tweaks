@@ -1,4 +1,5 @@
 import chokidar from 'chokidar';
+import { guardWatcher } from '../core/watch-guard';
 import * as path from 'node:path';
 import type { BrowserWindow } from 'electron';
 import { IPC } from '@shared/ipc-channels';
@@ -124,7 +125,8 @@ export class DependencyGraphStore {
 
     this.watcher?.close().catch(() => undefined);
 
-    this.watcher = chokidar.watch(root, {
+    this.watcher = guardWatcher(
+      chokidar.watch(root, {
       ignored: [
         /(^|[/\\])\../,                    // dotfiles
         /node_modules/,
@@ -132,7 +134,9 @@ export class DependencyGraphStore {
       ],
       ignoreInitial: true,
       depth: 12,
-    });
+    }),
+      'dependency graph'
+    );
 
     const handleChange = (filePath: string): void => {
       this.enqueue((g) => this.parser.updateFile(filePath, g));

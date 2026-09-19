@@ -5,6 +5,7 @@
  */
 
 import * as fs from 'node:fs/promises';
+import { guardWatcher } from '../core/watch-guard';
 import * as path from 'node:path';
 import { BrowserWindow } from 'electron';
 import * as yaml from 'js-yaml';
@@ -67,10 +68,13 @@ export class ArchitectureLoader {
     const configPath = this.configPath(root);
     this.loadFromDisk(configPath).catch(() => {});
 
-    this.watcher = chokidar.watch(configPath, {
+    this.watcher = guardWatcher(
+      chokidar.watch(configPath, {
       ignoreInitial: true,
       persistent: false
-    });
+    }),
+      'architecture config'
+    );
 
     this.watcher
       .on('add',    () => this.reload(configPath))

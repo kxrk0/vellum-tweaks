@@ -1,0 +1,44 @@
+import { logger } from './logger';
+
+/**
+ * A file watcher that loses its ground must not take the main process with it.
+ *
+ * An unlistened `error` on an EventEmitter throws, and every chokidar watcher
+ * in main had no listener: the CLAUDE.md cascade, the diff overlay's external
+ * change guard, the architecture config, the dependency graph, the
+ * package.json reload. Seven watchers, none guarded.
+ *
+ * Measured by `vellum doctor` against this machine's crash log — 200 crashes
+ * in seven days, 167 of them one line:
+ *
+ *   {"source":"main","type":"uncaught",
+ *    "message":"EPERM: operation not permitted, watch",
+ *    "stack":"Error: EPERM …\n    at FSWatcher._handle.onchange"}
+ *
+ * On Windows, deleting a watched directory is enough — a per-session sandbox
+ * being cleaned up, or a repository closed while the app holds it open.
+ *
+ * Losing a watcher is not a crash. It is a watcher with nothing to watch, and
+ * every feature behind one degrades to "you will see this on the next read"
+ * rather than to a dead window. It is logged at warn because it IS worth
+ * seeing — a watcher that dies silently is how a stale cache becomes folklore.
+ */
+
+/** Marked on a guarded watcher so wrapping one twice adds one handler. */
+const GUARDED = Symbol.for('vellum.watcher.guarded');
+
+type MaybeEmitter = { on?: (event: string, fn: (err: unknown) => void) => unknown } | undefined;
+
+export function watcherFailure(label: string, err: unknown): string {
+  const said = err instanceof Error ? err.message : String(err);
+  return `[watch] no longer watching ${label}: ${said}. The feature behind it falls back to reading on demand.`;
+}
+
+export function guardWatcher<T extends MaybeEmitter>(watcher: T, label: string): T {
+  if (!watcher || typeof watcher.on !== 'function') return watcher;
+  const marked = watcher as unknown as Record<symbol, boolean>;
+  if (marked[GUARDED]) return watcher;
+  marked[GUARDED] = true;
+  watcher.on('error', (err: unknown) => logger.warn(watcherFailure(label, err)));
+  return watcher;
+}

@@ -1,4 +1,5 @@
 import { app, BrowserWindow, shell, ipcMain, session, dialog, clipboard, powerMonitor, Menu } from 'electron';
+import { guardWatcher } from './core/watch-guard';
 import { isWorkspaceTrusted, setWorkspaceTrusted } from './core/workspace-trust';
 import path from 'node:path';
 import chokidar from 'chokidar';
@@ -678,7 +679,10 @@ if (!gotLock) {
     let pkgWatcher: ReturnType<typeof chokidar.watch> | null = null;
     function watchPackageJson(root: string): void {
       pkgWatcher?.close().catch(() => undefined);
-      pkgWatcher = chokidar.watch(path.join(root, 'package.json'), { ignoreInitial: true });
+      pkgWatcher = guardWatcher(
+        chokidar.watch(path.join(root, 'package.json'), { ignoreInitial: true }),
+        'package.json'
+      );
       pkgWatcher.on('change', () => {
         lsp.restart().catch((err) => warnLspOnce('LSP restart (pkg change) failed', err));
       });

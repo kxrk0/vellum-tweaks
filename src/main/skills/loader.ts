@@ -11,6 +11,7 @@
  */
 
 import * as fs from 'node:fs/promises';
+import { guardWatcher } from '../core/watch-guard';
 import * as nodefs from 'node:fs';
 import * as path from 'node:path';
 import * as child_process from 'node:child_process';
@@ -596,11 +597,14 @@ export class SkillLoader {
     for (const dir of dirs) {
       if (!nodefs.existsSync(dir)) continue;
 
-      const watcher = chokidar.watch(dir, {
+      const watcher = guardWatcher(
+      chokidar.watch(dir, {
         ignoreInitial: true,
         persistent: false,
         depth: 1
-      });
+      }),
+      'skills directory'
+    );
 
       watcher
         .on('add', () => this.reload())

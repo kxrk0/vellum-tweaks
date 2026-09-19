@@ -1,4 +1,5 @@
 import * as path from 'node:path';
+import { guardWatcher } from '../core/watch-guard';
 import chokidar, { type FSWatcher } from 'chokidar';
 import type { FileStateTracker } from './file-state-tracker';
 
@@ -52,7 +53,8 @@ export class FileStateWatcher {
   start(workspaceRoot: string): void {
     this.stop();
 
-    this.watcher = chokidar.watch(workspaceRoot, {
+    this.watcher = guardWatcher(
+      chokidar.watch(workspaceRoot, {
       ignored: [
         /(^|[/\\])\../,     // dotfiles / dotdirs
         /node_modules/,
@@ -64,7 +66,9 @@ export class FileStateWatcher {
       persistent: false,
       // Avoid EMFILE on large repos — only notify, don't accumulate all paths.
       awaitWriteFinish: { stabilityThreshold: 80, pollInterval: 50 },
-    });
+    }),
+      'external file changes'
+    );
 
     const handle = (filePath: string): void => {
       // Normalise to the same absolute form the tracker stores (forward
