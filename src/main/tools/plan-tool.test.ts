@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { updatePlanTool, parsePlanSteps, renderPlan, openSteps, planLine, MAX_PLAN_STEPS } from './plan-tool';
+import { updatePlanTool, describePlanInput, parsePlanSteps, renderPlan, openSteps, planLine, MAX_PLAN_STEPS } from './plan-tool';
 import type { ToolContext } from './types';
 
 const ctx = {} as ToolContext;
@@ -97,9 +97,98 @@ describe('update_plan tool', () => {
     expect(r.content).toContain('Plan cleared: All steps completed');
   });
 
+  it('the refusal says what arrived, or the model resends the same thing', async () => {
+    const r = await updatePlanTool.execute({ steps: { todo: [] } }, {} as ToolContext);
+    expect(r.isError).toBe(true);
+    expect(r.content).toContain('todo');
+  });
+
   it('a list that is not a list is still a fault', async () => {
     const r = await updatePlanTool.execute({ steps: 'do the thing' }, ctx);
     expect(r.isError).toBe(true);
     expect(r.errorKind).toBe('fault');
+  });
+});
+
+describe('a plan the model sent in the wrong wrapper', () => {
+  /**
+   * Measured on `gpt-oss:20b`, eval `plan-the-work`, 2026-09-19:
+   *
+   *     update_plan called 1x, every call failed:
+   *     update_plan: "steps" must be an array of { title, status } objects
+   *
+   * The model reached for the plan tool — the thing the whole task is asking
+   * it to do — and the harness threw the plan away. `parsePlanSteps` is
+   * already generous about what a STEP looks like (bare strings, seven keys
+   * for the title, a coerced status); it was rigid about the WRAPPER, and a
+   * weak model gets the wrapper wrong in exactly three ways.
+   *
+   * And the refusal never said what had arrived, which is the same defect
+   * `diagnoseSearchReplace` was written for: a model told "the markers are
+   * wrong" without being shown the markers sent the same broken block three
+   * times.
+   */
+  it('takes a plan the model quoted into a JSON string', () => {
+    const steps = parsePlanSteps('[{"title":"Add clamp","status":"pending"}]');
+    expect(steps).toEqual([{ title: 'Add clamp', status: 'pending' }]);
+  });
+
+  it('takes a single step sent without its array', () => {
+    expect(parsePlanSteps({ title: 'Add clamp', status: 'in_progress' })).toEqual([
+      { title: 'Add clamp', status: 'in_progress' },
+    ]);
+  });
+
+  it('takes a list wrapped one layer deeper, under any name it might use', () => {
+    for (const key of ['steps', 'plan', 'items', 'tasks']) {
+      expect(parsePlanSteps({ [key]: ['Add clamp'] }), key).toEqual([
+        { title: 'Add clamp', status: 'pending' },
+      ]);
+    }
+  });
+
+  it('takes a quoted list of bare strings', () => {
+    expect(parsePlanSteps('["Add clamp", "Add capitalize"]')).toHaveLength(2);
+  });
+
+  it('still refuses something that is not a plan at all', () => {
+    expect(parsePlanSteps(42)).toBeNull();
+    expect(parsePlanSteps('not json')).toBeNull();
+    expect(parsePlanSteps({ nothing: 'useful' })).toBeNull();
+    expect(parsePlanSteps([{ status: 'pending' }])).toBeNull();
+  });
+
+  it('does not unwrap forever — a plan is not nested three deep', () => {
+    expect(parsePlanSteps({ steps: { steps: { steps: ['x'] } } })).toBeNull();
+  });
+});
+
+describe('describePlanInput', () => {
+  /** The refusal has to say what arrived, or the model resends it. */
+  it('names a string that was not JSON', () => {
+    expect(describePlanInput('do the thing')).toMatch(/string/i);
+  });
+
+  it('names the keys an object actually had', () => {
+    const said = describePlanInput({ todo: [], note: 'x' });
+    expect(said).toContain('todo');
+    expect(said).toContain('note');
+  });
+
+  it('says how many entries had no title, and which keys it looks for', () => {
+    // Three of five, so the count cannot be read off the array length.
+    const said = describePlanInput([
+      { title: 'real' },
+      { status: 'pending' },
+      { status: 'done' },
+      'also real',
+      {},
+    ]);
+    expect(said).toMatch(/3 of which/);
+    expect(said).toContain('title');
+  });
+
+  it('names a bare number for what it is', () => {
+    expect(describePlanInput(42)).toMatch(/number/i);
   });
 });

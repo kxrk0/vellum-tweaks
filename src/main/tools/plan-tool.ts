@@ -37,9 +37,43 @@ function coerceStatus(raw: unknown): PlanStepStatus {
   return raw === 'in_progress' || raw === 'completed' || raw === 'done' ? (raw === 'done' ? 'completed' : raw) : 'pending';
 }
 
+/** The keys a model reaches for when it means the LIST. */
+const LIST_KEYS = ['steps', 'plan', 'items', 'tasks', 'todos'] as const;
+
+/**
+ * Find the list inside whatever wrapper the model put it in.
+ *
+ * `parsePlanSteps` was already generous about what a STEP looks like and
+ * rigid about the wrapper, so a model that got the plan right and the
+ * envelope wrong had the whole plan thrown away — measured on `gpt-oss:20b`
+ * in eval `plan-the-work`, where it reached for the tool the task is about
+ * and was refused. Three wrappers, and the bound matters: a plan is not
+ * nested three deep, so unwrapping stops rather than chasing shapes.
+ */
+function unwrapSteps(raw: unknown, depth = 0): unknown[] | null {
+  if (Array.isArray(raw)) return raw;
+  if (depth >= 2) return null;
+  if (typeof raw === 'string') {
+    try {
+      return unwrapSteps(JSON.parse(raw), depth + 1);
+    } catch {
+      return null;
+    }
+  }
+  if (!raw || typeof raw !== 'object') return null;
+  const rec = raw as Record<string, unknown>;
+  for (const key of LIST_KEYS) {
+    if (key in rec) return unwrapSteps(rec[key], depth + 1);
+  }
+  // A single step, sent without its array.
+  if (TITLE_KEYS.some((k) => typeof rec[k] === 'string' && rec[k].trim())) return [rec];
+  return null;
+}
+
 /** The cleaned list, or null when there is not one usable step. */
-export function parsePlanSteps(raw: unknown): PlanStep[] | null {
-  if (!Array.isArray(raw)) return null;
+export function parsePlanSteps(input: unknown): PlanStep[] | null {
+  const raw = unwrapSteps(input);
+  if (!raw) return null;
   const steps: PlanStep[] = [];
   for (const item of raw) {
     if (steps.length >= MAX_PLAN_STEPS) break;
@@ -59,6 +93,40 @@ export function parsePlanSteps(raw: unknown): PlanStep[] | null {
     steps.push({ title, status: coerceStatus(rec['status']) });
   }
   return steps.length > 0 ? steps : null;
+}
+
+/**
+ * What actually arrived, for a refusal that teaches instead of repeating the
+ * rule. The same reason `diagnoseSearchReplace` exists: a model told "the
+ * markers are wrong" without being shown its own markers sent the identical
+ * broken block three times.
+ */
+export function describePlanInput(raw: unknown): string {
+  if (raw === undefined) return 'nothing';
+  if (raw === null) return 'null';
+  if (typeof raw === 'string') {
+    return `a string (${JSON.stringify(raw.slice(0, 60))}) that is not a JSON list`;
+  }
+  if (typeof raw !== 'object') return `a ${typeof raw}`;
+  if (Array.isArray(raw)) {
+    // Counted the way the parser reads them, or the refusal describes a
+    // stricter tool than the one that refused: a bare non-empty string IS a
+    // step.
+    const untitled = raw.filter((item) => {
+      if (typeof item === 'string') return !item.trim();
+      if (!item || typeof item !== 'object') return true;
+      return !TITLE_KEYS.some((k) => {
+        const v = (item as Record<string, unknown>)[k];
+        return typeof v === 'string' && v.trim();
+      });
+    }).length;
+    return (
+      `an array of ${raw.length}, ${untitled} of which carry no step text ` +
+      `under any of ${TITLE_KEYS.join(', ')}`
+    );
+  }
+  const keys = Object.keys(raw as Record<string, unknown>);
+  return `an object with keys ${keys.join(', ') || '(none)'}`;
 }
 
 /** Steps not yet completed, in order. */
@@ -128,7 +196,9 @@ export const updatePlanTool: Tool = {
     const steps = parsePlanSteps(input['steps']);
     if (!steps) {
       return {
-        content: 'update_plan: "steps" must be an array of { title, status } objects (an empty array clears the plan).',
+        content:
+          'update_plan: "steps" must be an array of { title, status } objects ' +
+          `(an empty array clears the plan). Got ${describePlanInput(input['steps'])}.`,
         isError: true,
         errorKind: 'fault',
       };
