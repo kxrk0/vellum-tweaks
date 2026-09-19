@@ -302,6 +302,19 @@ replay through those sets, so a chat from before this change still renders.
 - `permissions/rules-store.ts` — `PermissionRulesStore` — per-tool allow/deny rules in TWO tiers: `userData/permissions.json` (global) and `.vellum/permissions.json` (workspace). Shape is `{rules: [{pattern, effect}]}`; a deny in EITHER tier outranks an allow in either. (Three lines of this file used to say `.vellum/permissions.yaml` — a filename nothing in the codebase has ever read or written but one stray CLI command, now corrected.)
 - `permissions/tool-approval-queue.ts` — `ToolApprovalQueue` — non-edit tool approval surface (edits go through diff queue).
 - `privacy/privacy-manager.ts` — `PrivacyManager`. `localOnly` flag, redaction toggles, allowed-host list. Applies org policy.
+- **The CLI had none of this until 2026-09-19.** `redactSecrets` DEFAULTS to
+  true and `agent.ts` guards the whole redaction step behind
+  `if (this.deps.privacy)` — so an absent PrivacyManager does not turn
+  redaction off, it removes it. Both CLI paths sent every outbound prompt
+  exactly as the model had read it, and `vellum serve` is the
+  network-reachable one. Proved end to end by the model's own reasoning: asked
+  to count the characters in a `.env` API key, `gpt-oss:120b` reported reading
+  `API_KEY=[REDACTED:api-key]`. The egress gate stays desktop-only — it is
+  Electron's `session.webRequest` — and `setWorkspaceRoot` is not wired
+  either, since nothing in the redaction path reads it. `cli-agent-deps.test.ts`
+  holds the pair: what a secret looks like leaving an agent with and without a
+  manager, and a source gate over the object literal each `new Agent(` is
+  handed.
 - `privacy/redactor.ts` — `Redactor`. Strips API keys (`sk-…`, `sk-ant-…`), AWS keys (`AKIA…`), GitHub tokens (`ghp_…`, `glpat-…`), private keys, env-var values, emails, phone numbers.
 - `privacy/egress-gate.ts` — `installEgressGate(privacyManager)` — Electron `session.webRequest.onBeforeRequest` filter blocking outbound HTTP that isn't allowlisted.
 - `privacy/llm-audit-log.ts` — `LLMAuditLog`. Records every outbound LLM request (metadata only: id, ts, provider, model, chatId, in/out tokens, **cacheReadTokens**, redactionCount, promptSha256, durationMs, status). **`inputTokens` and `outputTokens` follow the same rule since 2026-09-19.** They were initialised to 0 in the stream loop, so a turn whose usage chunk never arrived — a route drops it, a proxy truncates, a local daemon answers without one — was recorded as free, and `agent.ts` then guarded the input with `> 0`, a workaround for the assertion. Measured over the whole audit log, 3,380 successful requests: 235 carry no input count and every one of them carries `outputTokens: 0`, 22 of them from September. Anthropic's `message-stop` used to send `inputTokens: 0` ("already emitted at message_start") and now omits it — with the guard gone, a literal zero would have overwritten the real prompt count and audited every Claude turn as free. Measured at scale on the same log: 99.7M input against 1.8M output, **55:1**, and 77% of that input was read from a provider cache — 97% on `deepseek-flash` across 1,146 requests, which is the byte-stable prefix earning its keep. `cacheReadTokens` is `undefined` when the provider said nothing about caching — deliberately NOT 0, because "no hit" and "no answer" are different facts and only the second explains a bill. About half of a median agent turn (~6,600 of 13,600 tokens) is the system prompt plus tool definitions; that prefix is byte-stable on purpose and until this field existed nothing had ever checked whether a provider caches it. Surfaced as PROMPT CACHE in the Pulse audit card and in `/pulse`. **`errorShape`** is what the provider actually said, normalised — first line, paths and numbers and quoted values replaced by `faultShapeOf`, credentials stripped BEFORE that because a provider echoing a request header is the one way a secret reaches this path and the normaliser only blanks quoted strings. `errorKind` is classified from the HTTP status alone, so an error carrying none — a socket reset, a stream that died, a local daemon answering outside HTTP — lands in `unknown`: measured, **40 of the 80 failures** in this machine's log, half of them saying only that something went wrong. Eight models in that same log sit at a 100% failure rate with no way to tell a missing model from a refused key. A shape GROUPS, which is the point: forty sockets resetting is one fact, and the log still holds no content. 10 K record cap; auto-trim past 5 MB.
@@ -601,7 +614,7 @@ partial-read gate that exists because a windowed read satisfies `hasBeenRead`
 and a whole-file write then destroys the lines the model never saw. The CLI's
 Compactor was missing it too, which makes `forgetPrunedReads` return early:
 compaction would clip the file content the invariant stands on while the
-tracker went on vouching for it. `read-before-edit.test.ts` holds both halves —
+tracker went on vouching for it. `cli-agent-deps.test.ts` holds both halves —
 a behaviour pair showing what the absence costs (with a tracker the write is
 refused and the file is untouched; without one it lands), and a source gate
 that resolves the object literal each `new Agent(` and `new Compactor(` is

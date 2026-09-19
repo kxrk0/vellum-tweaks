@@ -243,6 +243,18 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
   };
   const fileStateTracker = new trackerMod.FileStateTracker();
 
+  // `redactSecrets` defaults to TRUE, and agent.ts guards the whole redaction
+  // step behind `if (this.deps.privacy)` — so an absent manager does not turn
+  // redaction off, it removes it. Every outbound prompt carried whatever the
+  // model had read: `sk-…`, `AKIA…`, `ghp_…`, private keys, env values.
+  // Settings load from the CLI home in the background; DEFAULTS apply until
+  // they land, which is the safe direction to be wrong in.
+  const privacyMod = (await import(urlForSrc('privacy/privacy-manager.ts'))) as {
+    PrivacyManager: new () => { load(): Promise<void> };
+  };
+  const privacy = new privacyMod.PrivacyManager();
+  void privacy.load().catch(() => {});
+
   const modesMod = (await import(urlForSrc('agent/modes.ts'))) as ModesMod;
   const mode = modesMod.getMode(modeId);
   if (!mode) throw new Error(`Unknown mode: ${modeId}`);
@@ -503,6 +515,7 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
 
   const agentDeps: Record<string, unknown> = {
     fileStateTracker,
+    privacy,
     provider,
     apiKey,
     model,

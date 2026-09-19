@@ -79,6 +79,16 @@ export async function runTask(opts: TaskOptions): Promise<void> {
   const trackerMod = await import(srcUrl('agent/file-state-tracker.ts'));
   const fileStateTracker = new trackerMod.FileStateTracker();
 
+  // `redactSecrets` defaults to TRUE, and agent.ts guards the whole redaction
+  // step behind `if (this.deps.privacy)` — so an absent manager does not turn
+  // redaction off, it removes it. Every outbound prompt carried whatever the
+  // model had read: `sk-…`, `AKIA…`, `ghp_…`, private keys, env values.
+  // Settings load from the CLI home in the background; DEFAULTS apply until
+  // they land, which is the safe direction to be wrong in.
+  const privacyMod = await import(srcUrl('privacy/privacy-manager.ts'));
+  const privacy = new privacyMod.PrivacyManager();
+  await privacy.load().catch(() => {});
+
   const modesMod = await import(srcUrl('agent/modes.ts'));
   const { getMode } = modesMod;
   const mode = getMode(modeId);
@@ -166,6 +176,7 @@ export async function runTask(opts: TaskOptions): Promise<void> {
 
   const agentDeps = {
     fileStateTracker,
+    privacy,
     provider: providerInstance,
     apiKey,
     model: opts.model,

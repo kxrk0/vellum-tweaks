@@ -134,12 +134,13 @@ describe('every Agent the CLI builds', () => {
     return out;
   };
 
-  const missing = (ctor: RegExp): string[] => {
+  const missing = (ctor: RegExp, key = 'fileStateTracker'): string[] => {
     const bare: string[] = [];
+    const wanted = new RegExp('\\b' + key + '\\b');
     for (const f of files) {
       const src = readFileSync(f, 'utf-8').replace(/\r\n/g, '\n');
       for (const obj of argumentObjects(src, ctor)) {
-        if (/\bfileStateTracker\b/.test(obj)) continue;
+        if (wanted.test(obj)) continue;
         bare.push(f.split(/[\\/]/).slice(-2).join('/'));
       }
     }
@@ -151,11 +152,88 @@ describe('every Agent the CLI builds', () => {
     expect(bare, `CLI agents with no file-state tracker: ${bare.join(', ')}`).toEqual([]);
   });
 
+  /**
+   * Redaction is ON by default and the CLI had none.
+   *
+   * `PrivacySettings.redactSecrets` defaults to true, and `agent.ts` guards
+   * the whole redaction step behind `if (this.deps.privacy)` — so an absent
+   * PrivacyManager does not turn redaction off, it removes it. The desktop
+   * strips `sk-…`, `sk-ant-…`, `AKIA…`, `ghp_…`, `glpat-…`, private keys and
+   * env-var values out of every outbound prompt; both CLI paths sent the file
+   * bytes as they were. `vellum serve` is the network-reachable one.
+   */
+  it('is given a privacy manager, or nothing redacts what leaves the machine', () => {
+    const bare = missing(/new Agent\(/g, 'privacy');
+    expect(bare, `CLI agents with no redaction: ${bare.join(', ')}`).toEqual([]);
+  });
+
   it('hands the same tracker to the Compactor, or pruned reads are never forgotten', () => {
     // `forgetPrunedReads` returns early without one, so compaction would clip
     // the file content the invariant stands on while the tracker went on
     // saying the file was read - the exact failure the desktop side fixed.
     const bare = missing(/new (?:Compactor|CompactorClass)\(/g);
     expect(bare, `CLI compactors with no file-state tracker: ${bare.join(', ')}`).toEqual([]);
+  });
+});
+
+describe('what the CLI sends a provider', () => {
+  /**
+   * The gate above proves a PrivacyManager is wired. This proves what one is
+   * for, against the real `Redactor` and the real default settings — because
+   * "a dep is present" is not the property anyone cares about.
+   */
+  const captured: Array<{ system: string; messages: unknown }> = [];
+
+  const capturingProvider = () =>
+    ({
+      id: 'anthropic',
+      displayName: 'Stub',
+      models: [],
+      stream(req: { system: string; messages: unknown }) {
+        captured.push({ system: req.system, messages: req.messages });
+        return {
+          async *[Symbol.asyncIterator]() {
+            yield {
+              type: 'message-stop',
+              stopReason: 'end_turn',
+              usage: { inputTokens: 0, outputTokens: 0 },
+            };
+          },
+        };
+      },
+    }) as never;
+
+  const SECRET = 'sk-ant-api03-AAAABBBBCCCCDDDDEEEEFFFFGGGGHHHHIIIIJJJJKKKKLLLL';
+
+  const runWith = async (privacy?: unknown): Promise<string> => {
+    captured.length = 0;
+    const { Agent } = await import('../../main/agent/agent');
+    const { MODES } = await import('../../main/agent/modes');
+    const agent = new Agent({
+      provider: capturingProvider(),
+      apiKey: 'test',
+      model: 'stub-model',
+      mode: MODES.agent,
+      tools: [],
+      workspace: { getRoot: () => null, resolvePath: (p: string) => p } as never,
+      mainWindow: null,
+      diffQueue: { request: async () => ({ decision: 'apply', content: '' }) } as never,
+      terminal: { run: async () => ({ id: 't', code: 0, output: '' }) } as never,
+      ...(privacy ? { privacy } : {}),
+    } as never);
+    await agent.sendMessage(`here is the key: ${SECRET}`);
+    return JSON.stringify(captured[0]?.messages ?? '');
+  };
+
+  it('sends a secret verbatim with no privacy manager — what both paths shipped', async () => {
+    expect(await runWith(undefined)).toContain(SECRET);
+  });
+
+  it('strips it when one is wired, with nobody changing a setting', async () => {
+    const { PrivacyManager } = await import('../../main/privacy/privacy-manager');
+    const out = await runWith(new PrivacyManager());
+    expect(out).not.toContain(SECRET);
+    // Redacted, not dropped: the model still sees that something was there.
+    expect(out).toMatch(/REDACTED|redacted/);
   });
 });
