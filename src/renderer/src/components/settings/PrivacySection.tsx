@@ -6,6 +6,7 @@ import { SettingsPanel } from './SettingsPanel';
 import type { PrivacySettings, RedactionResult } from '@shared/types';
 import { cn } from '@/lib/cn';
 import { t } from '@/i18n';
+import { useOrgLock } from '@/hooks/useOrgLock';
 
 function usePrivacySettings() {
   const [settings, setSettings] = useState<PrivacySettings | null>(null);
@@ -24,6 +25,10 @@ function usePrivacySettings() {
 
 export function PrivacySection() {
   const { settings, patch } = usePrivacySettings();
+  // An org policy can force either of these; main merges the override over
+  // the saved setting, so without this the toggle moved and came back.
+  const localOnlyLock = useOrgLock('localOnly');
+  const redactLock = useOrgLock('redactSecrets');
   const [hostInput, setHostInput] = useState('');
   const [testInput, setTestInput] = useState('');
   const [testResult, setTestResult] = useState<RedactionResult | null>(null);
@@ -88,6 +93,7 @@ export function PrivacySection() {
             label={t('privtab.localOnly')}
             checked={settings.localOnly}
             onChange={() => toggle('localOnly')}
+            lock={localOnlyLock}
           />
           {settings.localOnly && (
             <div className="mt-3 flex items-start gap-2 rounded-lg border border-amber-500/25 bg-amber-500/8 px-3 py-2">
@@ -105,6 +111,7 @@ export function PrivacySection() {
             label={t('privtab.redactSecrets')}
             checked={settings.redactSecrets}
             onChange={() => toggle('redactSecrets')}
+            lock={redactLock}
           />
           <SettingsRow
             variant="toggle"

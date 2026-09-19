@@ -1,5 +1,6 @@
 import { cn } from '@/lib/cn';
 import { Select } from '@/components/Select';
+import type { OrgPolicyLock } from '@shared/types';
 
 interface RowBase {
   label: string;
@@ -10,6 +11,8 @@ interface ToggleVariant extends RowBase {
   variant: 'toggle';
   checked: boolean;
   onChange: (v: boolean) => void;
+  /** An org policy forcing this field, from `useOrgLock`. */
+  lock?: OrgPolicyLock | null;
 }
 
 interface InputVariant extends RowBase {
@@ -54,10 +57,16 @@ export function SettingsRow(props: SettingsRowProps) {
         {props.description && (
           <div className="vlm-settings-row-desc">{props.description}</div>
         )}
+        {props.variant === 'toggle' && props.lock && (
+          <div className="vlm-settings-row-desc mt-1 text-[var(--warning)]">
+            {props.lock.reason}
+            {props.lock.contact ? ` — ${props.lock.contact}` : ''}
+          </div>
+        )}
       </div>
       <div className="shrink-0">
         {props.variant === 'toggle' && (
-          <Toggle checked={props.checked} onChange={props.onChange} />
+          <Toggle checked={props.checked} onChange={props.onChange} lock={props.lock} />
         )}
         {props.variant === 'input' && (
           <input
@@ -86,15 +95,32 @@ export function SettingsRow(props: SettingsRowProps) {
   );
 }
 
-export function Toggle({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
+export function Toggle({
+  checked,
+  onChange,
+  lock,
+}: {
+  checked: boolean;
+  onChange: (v: boolean) => void;
+  /** Set when an org policy forces this field. See `useOrgLock`. */
+  lock?: OrgPolicyLock | null;
+}) {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={checked}
+      // Disabled, not merely unresponsive: main enforces the policy either
+      // way, so a click that saves a setting which cannot take effect is a
+      // control that moves and comes back with no explanation. `disabled`
+      // is the whole guard — a second check inside onClick changed no
+      // outcome, by mutation, and a line that changes nothing is decoration.
+      disabled={!!lock}
+      title={lock?.reason}
       onClick={() => onChange(!checked)}
       className="vlm-toggle"
       data-checked={checked ? 'true' : 'false'}
+      data-locked={lock ? 'true' : undefined}
     >
       <span className="vlm-toggle-thumb" data-checked={checked ? 'true' : 'false'} />
     </button>
