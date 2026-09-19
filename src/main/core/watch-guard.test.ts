@@ -88,6 +88,19 @@ describe('watcherFailure', () => {
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
+/** Every non-test source file under `src/main`, walked once for both gates. */
+const files: string[] = [];
+const walkMain = (dir: string): void => {
+  for (const name of readdirSync(dir)) {
+    if (name === 'node_modules') continue;
+    const full = join(dir, name);
+    if (statSync(full).isDirectory()) walkMain(full);
+    else if (name.endsWith('.ts') && !name.endsWith('.test.ts')) files.push(full);
+  }
+};
+walkMain(join(__dirname, '..'));
+
+
 describe('every watcher in main', () => {
   /**
    * The count is the reason this is a source test. Nine watchers were built
@@ -96,17 +109,6 @@ describe('every watcher in main', () => {
    * uncaught exception in the main process — is not one a missing case should
    * be allowed to reach twice.
    */
-  const files: string[] = [];
-  const walk = (dir: string): void => {
-    for (const name of readdirSync(dir)) {
-      if (name === 'node_modules') continue;
-      const full = join(dir, name);
-      if (statSync(full).isDirectory()) walk(full);
-      else if (name.endsWith('.ts') && !name.endsWith('.test.ts')) files.push(full);
-    }
-  };
-  walk(join(__dirname, '..'));
-
   it('is wrapped in guardWatcher', () => {
     const bare: string[] = [];
     for (const f of files) {
@@ -126,5 +128,93 @@ describe('every watcher in main', () => {
       0
     );
     expect(total).toBeGreaterThanOrEqual(7);
+  });
+});
+
+import { guardChild, childFailure } from './watch-guard';
+
+/**
+ * A child process whose `error` nobody listened for.
+ *
+ * The packaged app's crash log holds exactly one crash in seven days, and it
+ * is this shape:
+ *
+ *   {"source":"main","type":"uncaught",
+ *    "message":"spawn C:\Program Files\Git\bin\bash.exe ENOENT",
+ *    "stack":"… at ChildProcess._handle.onexit … at onErrorNT"}
+ *
+ * `onErrorNT` is Node delivering an `error` event, and an unlistened one on an
+ * EventEmitter throws — the same defect the file watchers had, in the same
+ * process, one API over.
+ *
+ * Auditing every spawn in main: the terminal's two are guarded, the hook
+ * runner uses a callback, the portable-git installer and `git init` are
+ * guarded — and the two language-server spawns listen for `exit` and not for
+ * `error`. A configured `pyright` that is not installed is enough, which is
+ * the normal state of a machine that has the setting and not the tool.
+ */
+describe('guardChild', () => {
+  it('swallows the throw an unlistened spawn error would have been', () => {
+    const c = new EventEmitter();
+    guardChild(c, 'pyright');
+    expect(() => c.emit('error', new Error('spawn pyright ENOENT'))).not.toThrow();
+  });
+
+  it('names the process, because a stack only says onErrorNT', () => {
+    const c = new EventEmitter();
+    guardChild(c, 'tsserver');
+    c.emit('error', new Error('spawn ENOENT'));
+    expect(String((logger.warn as ReturnType<typeof vi.fn>).mock.calls[0]![0])).toContain(
+      'tsserver'
+    );
+  });
+
+  it('returns the child, so it can wrap a spawn in place', () => {
+    const c = new EventEmitter();
+    expect(guardChild(c, 'x')).toBe(c);
+  });
+
+  it('adds one handler however many times it is called', () => {
+    const c = new EventEmitter();
+    guardChild(c, 'x');
+    guardChild(c, 'x');
+    c.emit('error', new Error('boom'));
+    expect(logger.warn).toHaveBeenCalledOnce();
+  });
+
+  it('is safe on something that is not an emitter', () => {
+    expect(() => guardChild(undefined, 'x')).not.toThrow();
+  });
+});
+
+describe('childFailure', () => {
+  it('says the tool did not start, which is the actionable half', () => {
+    const msg = childFailure('pyright', new Error('spawn pyright ENOENT'));
+    expect(msg).toContain('pyright');
+    expect(msg).toMatch(/could not start|did not start/i);
+  });
+
+  it('keeps what the platform said', () => {
+    expect(childFailure('x', new Error('spawn x EACCES'))).toContain('EACCES');
+  });
+});
+
+describe('every spawn in main', () => {
+  it('has somebody listening for its error', () => {
+    const bare: string[] = [];
+    for (const f of files) {
+      const src = readFileSync(f, 'utf-8').replace(/\r\n/g, '\n');
+      const lines = src.split('\n');
+      lines.forEach((line, i) => {
+        if (!/(?:^|[^.\w])(?:cp\.)?spawn\(/.test(line)) return;
+        if (/spawnSync/.test(line)) return;
+        // Wrapped in guardChild, or listening within the block that follows.
+        const before = lines.slice(Math.max(0, i - 2), i + 1).join('\n');
+        const after = lines.slice(i, i + 40).join('\n');
+        if (before.includes('guardChild(') || /\.(?:on|once)\('error'/.test(after)) return;
+        bare.push(`${f.split(/[\/]/).slice(-2).join('/')}:${i + 1}`);
+      });
+    }
+    expect(bare, `spawns with no error listener: ${bare.join(', ')}`).toEqual([]);
   });
 });

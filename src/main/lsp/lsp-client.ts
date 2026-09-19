@@ -9,6 +9,7 @@
  */
 
 import { spawn } from 'node:child_process';
+import { guardChild } from '../core/watch-guard';
 import type { ChildProcess } from 'node:child_process';
 import * as path from 'node:path';
 
@@ -231,11 +232,14 @@ export class LspClient {
   private async _spawn(): Promise<void> {
     this.initialized = false;
 
-    this.proc = spawn(this.command, this.args as string[], {
+    this.proc = guardChild(
+      spawn(this.command, this.args as string[], {
       cwd: this.workspaceRoot,
       stdio: ['pipe', 'pipe', 'pipe'],
       env: process.env
-    });
+    }),
+      'language server'
+    );
 
     this.proc.stdout?.on('data', (chunk: Buffer) => this._onData(chunk));
     this.proc.stderr?.on('data', () => {

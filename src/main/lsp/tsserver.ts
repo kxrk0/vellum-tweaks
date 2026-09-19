@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { guardChild } from '../core/watch-guard';
 import type { ChildProcess } from 'node:child_process';
 import * as path from 'node:path';
 import * as fs from 'node:fs';
@@ -137,14 +138,17 @@ export class TsServerHost {
       throw new Error('tsserver not found — install typescript in the project.');
     }
 
-    this.proc = spawn(process.execPath, [tsserverPath, '--useInferredProjectPerProjectRoot'], {
+    this.proc = guardChild(
+      spawn(process.execPath, [tsserverPath, '--useInferredProjectPerProjectRoot'], {
       cwd: workspaceRoot,
       stdio: ['pipe', 'pipe', 'pipe'],
       // process.execPath is Electron here, not node — without
       // ELECTRON_RUN_AS_NODE it boots as a GUI app (single-instance lock
       // kicks in) and exits immediately instead of running tsserver.
       env: { ...process.env, TSS_LOG: '', ELECTRON_RUN_AS_NODE: '1' }
-    });
+    }),
+      'tsserver'
+    );
 
     this.proc.stdout?.setEncoding('utf-8');
     this.proc.stdout?.on('data', (chunk: string) => this.onData(chunk));

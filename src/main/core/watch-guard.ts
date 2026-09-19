@@ -42,3 +42,32 @@ export function guardWatcher<T extends MaybeEmitter>(watcher: T, label: string):
   watcher.on('error', (err: unknown) => logger.warn(watcherFailure(label, err)));
   return watcher;
 }
+
+/**
+ * The same rule, one API over: a child process whose `error` nobody hears.
+ *
+ * The packaged app's only crash in a week was this —
+ * `spawn C:\Program Files\Git\bin\bash.exe ENOENT`,
+ * with `onErrorNT` in the stack, which is Node delivering an `error` event to
+ * nobody. Auditing every spawn in main found two: both language servers listen
+ * for `exit` and not for `error`, so a configured `pyright` that is not
+ * installed takes the main process instead of the feature.
+ *
+ * A tool that will not start is not a crash. It is a tool that is not there,
+ * and everything behind it — hover, definition, the edit-time diagnostics —
+ * already has a path for that.
+ */
+export function childFailure(label: string, err: unknown): string {
+  const said = err instanceof Error ? err.message : String(err);
+  return `[spawn] ${label} could not start: ${said}. The feature behind it is unavailable this session.`;
+}
+
+export function guardChild<T extends MaybeEmitter>(child: T, label: string): T {
+  if (!child || typeof child.on !== 'function') return child;
+  const marked = child as unknown as Record<symbol, boolean>;
+  if (marked[GUARDED]) return child;
+  marked[GUARDED] = true;
+  child.on('error', (err: unknown) => logger.warn(childFailure(label, err)));
+  return child;
+}
+
