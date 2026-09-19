@@ -1,4 +1,5 @@
 import type { ApiServerStatus } from '@shared/types';
+import type { ServeAgent } from './serve-agent';
 
 /**
  * The lines `vellum serve` prints once it is listening.
@@ -12,9 +13,26 @@ import type { ApiServerStatus } from '@shared/types';
  * persistence bridge, which loads `better-sqlite3` at import time, and the
  * banner has nothing to do with a native binding.
  */
-export function serveBanner(status: ApiServerStatus, workspaceRoot: string): string {
+export function serveBanner(
+  status: ApiServerStatus,
+  workspaceRoot: string,
+  agent?: ServeAgent
+): string {
   const url = `http://127.0.0.1:${status.port}`;
   const lines = [`vellum serve listening on ${url}`, `  workspace: ${workspaceRoot}`];
+
+  // Whether this server can be GIVEN work is the first thing a remote
+  // runner's operator needs, and it is the half that used to answer 503
+  // unconditionally. Say which it is rather than leaving it to a POST.
+  if (agent?.ok) {
+    lines.push(
+      `  agent:     ${agent.label} — POST /v1/chat/send runs a turn` +
+        (agent.chatId ? ` (chat ${agent.chatId.slice(0, 8)})` : '')
+    );
+  } else if (agent) {
+    lines.push(`  agent:     unavailable — ${agent.reason}`);
+    lines.push(`             POST /v1/chat/send will answer 503; read routes work`);
+  }
 
   if (status.token) {
     lines.push(

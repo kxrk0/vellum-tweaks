@@ -25,9 +25,9 @@ import { ErrorBoundary } from '../repl/ErrorBoundary';
 import { createAgentBridge, type AgentBridge } from '../bridge/agent-bridge';
 import { loadMcpHeadless } from '../bridge/mcp-loader';
 import { loadPluginsHeadless } from '../bridge/plugin-loader';
-import { hasKey, listKeyStatus } from '../bridge/secret-store';
-import { PROVIDERS, getProviderInfo } from '../bridge/provider-catalog';
-import type { ChatOptions, ProviderId } from '../types';
+import { listKeyStatus, resolveProviderModel } from '../bridge/secret-store';
+import { getProviderInfo } from '../bridge/provider-catalog';
+import type { ChatOptions } from '../types';
 
 function readPkgVersion(rootDir: string): string {
   try {
@@ -83,22 +83,6 @@ function recentCommits(cwd: string): string[] | undefined {
   }
 }
 
-/**
- * Pick the best (provider, model) tuple we can resolve without user
- * intervention. Returns null when the user has no usable key.
- */
-function autoConfig(opts: ChatOptions): { provider: ProviderId; model: string } | null {
-  if (opts.provider && opts.model) return { provider: opts.provider, model: opts.model };
-
-  // No CLI flags — pick the first provider with a usable key.
-  for (const provider of PROVIDERS) {
-    if (hasKey(provider.id) && provider.models[0]) {
-      return { provider: provider.id, model: provider.models[0] };
-    }
-  }
-  return null;
-}
-
 export async function runChat(opts: ChatOptions): Promise<void> {
   if (!process.stdin.isTTY || !process.stdout.isTTY) {
     process.stderr.write(
@@ -150,7 +134,7 @@ export async function runChat(opts: ChatOptions): Promise<void> {
   // ── Initial bridge attempt ──────────────────────────────────
   let bridge: AgentBridge | undefined;
   let bridgeError: string | undefined;
-  const auto = autoConfig(opts);
+  const auto = resolveProviderModel(opts);
   if (auto) {
     try {
       bridge = await bridgeFactory({

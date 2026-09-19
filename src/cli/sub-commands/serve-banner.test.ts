@@ -81,3 +81,36 @@ describe('the banner vellum serve prints', () => {
     expect(out).toMatch(/could not|no token/i);
   });
 });
+
+describe('what the banner says about the agent', () => {
+  /**
+   * Whether this server can be GIVEN work is the first thing a remote
+   * runner's operator needs, and it is the half that answered 503
+   * unconditionally before there was an agent behind it.
+   */
+  const running = {
+    ok: true as const,
+    dispatch: async () => {},
+    chatId: '0123456789abcdef',
+    label: 'anthropic/claude-x (agent mode)',
+    shutdown: () => {},
+  };
+
+  it('names the model a task will run on, and the chat to peek at', () => {
+    const out = serveBanner(status(), '/w', running);
+    expect(out).toContain('anthropic/claude-x');
+    expect(out).toContain('/v1/chat/send');
+    expect(out).toContain('01234567');
+  });
+
+  it('says why there is no agent, and that the read routes still work', () => {
+    const out = serveBanner(status(), '/w', { ok: false, reason: 'no provider resolved' });
+    expect(out).toContain('no provider resolved');
+    expect(out).toMatch(/503/);
+    expect(out).toMatch(/read routes/i);
+  });
+
+  it('says nothing about an agent when it was not asked to', () => {
+    expect(serveBanner(status(), '/w')).not.toMatch(/agent:/);
+  });
+});

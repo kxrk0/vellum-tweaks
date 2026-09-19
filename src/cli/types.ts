@@ -44,9 +44,8 @@ export interface ChatOptions extends CliGlobalOptions {
   newChat?: boolean;
 }
 
-export interface ServeOptions {
+export interface ServeOptions extends CliGlobalOptions {
   port: number;
-  workspace: string;
 }
 
 export interface DoctorOptions {

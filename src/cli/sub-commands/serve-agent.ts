@@ -1,0 +1,84 @@
+import type { ProviderId, ModeId } from '../types';
+
+/**
+ * The agent `vellum serve` dispatches into.
+ *
+ * A remote runner exists to be given work: `/remote <name> <task>` POSTs
+ * `/v1/chat/send`, and `/remote-peek` reads the newest chat back. The CLI
+ * passed `chatDispatcher: () => null`, so the send half answered
+ * `503 chat dispatcher not ready` on every call — permanently, while the
+ * peek half worked and had nothing to find.
+ *
+ * The agent was already built. `createAgentBridge` is what `vellum chat`
+ * runs on; it carries `submit`, a persisted chat id and a shutdown. This is
+ * the wrapper around it: pick a provider the way the REPL does, serialise
+ * the turns, and let a server with no key still serve its read routes.
+ */
+
+/** The slice of `AgentBridge` a server needs. Narrow on purpose — the REPL's
+ *  interface carries forty members and a dispatcher uses three. */
+export interface ServeBridge {
+  submit(text: string): Promise<void>;
+  chatId: string | null;
+  shutdown(): void;
+}
+
+export interface ServeAgentOptions {
+  workspace: string;
+  provider?: ProviderId;
+  model?: string;
+  mode?: ModeId;
+}
+
+export type ServeAgent =
+  | {
+      ok: true;
+      /** Run one turn. Resolves when the turn ends, or when it failed. */
+      dispatch(text: string): Promise<void>;
+      /** The persisted chat `/remote-peek` will read back. */
+      chatId: string | null;
+      /** What the banner says this server runs on. */
+      label: string;
+      shutdown(): void;
+    }
+  | { ok: false; reason: string };
+
+export async function createServeAgent(
+  opts: ServeAgentOptions,
+  makeBridge: (o: ServeAgentOptions & { provider: ProviderId; model: string }) => Promise<ServeBridge>
+): Promise<ServeAgent> {
+  if (!opts.provider || !opts.model) {
+    return {
+      ok: false,
+      reason:
+        'no provider resolved — pass --provider <id> --model <id>, or store a key with `vellum keys set`',
+    };
+  }
+
+  let bridge: ServeBridge;
+  try {
+    bridge = await makeBridge({ ...opts, provider: opts.provider, model: opts.model });
+  } catch (err) {
+    return { ok: false, reason: err instanceof Error ? err.message : String(err) };
+  }
+
+  // One bridge is one Agent, and `Agent.sendMessage` appends to one history.
+  // The route answers 202 and drops the promise, so two clients can POST
+  // inside a single turn; unserialised the second would interleave with the
+  // first. The catch keeps a failed turn from poisoning the chain — it is one
+  // failed request, not a dead server.
+  let tail: Promise<void> = Promise.resolve();
+  const dispatch = (text: string): Promise<void> => {
+    const next = tail.then(() => bridge.submit(text)).catch(() => {});
+    tail = next;
+    return next;
+  };
+
+  return {
+    ok: true,
+    dispatch,
+    chatId: bridge.chatId,
+    label: `${opts.provider}/${opts.model}${opts.mode ? ` (${opts.mode} mode)` : ''}`,
+    shutdown: () => bridge.shutdown(),
+  };
+}

@@ -151,6 +151,12 @@ export async function main(): Promise<void> {
       await runServe({
         port: Number(options['port']) || 3839,
         workspace: (options['workspace'] as string) ?? process.cwd(),
+        // The server runs an agent for POST /v1/chat/send. With no flags it
+        // picks the first provider holding a usable key, the same rule the
+        // REPL follows.
+        provider: options['provider'] as ProviderId | undefined,
+        model: options['model'] as string | undefined,
+        mode: options['mode'] as ModeId | undefined,
       });
     });
 

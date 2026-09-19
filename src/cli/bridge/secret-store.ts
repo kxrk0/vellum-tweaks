@@ -106,3 +106,28 @@ export function maskKey(key: string): string {
   if (key.length <= 8) return '*'.repeat(key.length);
   return '*'.repeat(key.length - 4) + key.slice(-4);
 }
+
+/**
+ * The (provider, model) a command can run on without asking anyone.
+ *
+ * Explicit flags win; otherwise the first provider holding a usable key
+ * does. Null means the user has no key at all — which `vellum chat`
+ * answers with its setup wizard and `vellum serve` answers by starting
+ * anyway and serving its read routes.
+ *
+ * It lived inside `chat.ts` as `autoConfig`, and that module builds the ink
+ * REPL: importing it to reuse one lookup would have pulled a terminal UI
+ * into a server process.
+ */
+export function resolveProviderModel(opts: {
+  provider?: ProviderId;
+  model?: string;
+}): { provider: ProviderId; model: string } | null {
+  if (opts.provider && opts.model) return { provider: opts.provider, model: opts.model };
+  for (const provider of PROVIDERS) {
+    if (hasKey(provider.id) && provider.models[0]) {
+      return { provider: provider.id, model: provider.models[0] };
+    }
+  }
+  return null;
+}
