@@ -1,7 +1,17 @@
 import { describe, it, expect, afterEach } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
+import { killTree } from '../../../scripts/proc-tree.mjs';
 import { createShellRunner, agentShell, type ShellRunner } from './shell-runner';
 
 const isWin = process.platform === 'win32';
+
+// `&` chains in cmd.exe and `;` in sh — both print, then block.
+const printThenBlock = (text: string): string =>
+  isWin ? `echo ${text} & ping -n 11 127.0.0.1` : `printf '${text}\n'; sleep 10`;
 
 describe('shell-runner', () => {
   it('captures stdout from a simple command', async () => {
@@ -105,10 +115,6 @@ describe('shell-runner background', () => {
     return id;
   }
 
-  // `&` chains in cmd.exe and `;` in sh — both print, then block.
-  const printThenBlock = (text: string): string =>
-    isWin ? `echo ${text} & ping -n 11 127.0.0.1` : `printf '${text}\n'; sleep 10`;
-
   it('a foreground run that prints a URL and stays up becomes a background session', async () => {
     const runner = createShellRunner(process.cwd());
     const result = await runner.run(printThenBlock('http://127.0.0.1:8124'), undefined, {
@@ -174,6 +180,39 @@ describe('shell-runner background', () => {
   }, 15000);
 
   // The URL is how design mode finds the app it is supposed to screenshot.
+  /**
+   * The one-shot path's way out.
+   *
+   * A background session is a spawned child with two piped streams, and
+   * nothing ever unrefs any of the three, so libuv will not let the loop
+   * drain while one is alive. `vellum task` is one shot: it sets
+   * `process.exitCode` and returns, and a comment above that line claimed
+   * "the task path holds no long-lived handles". Measured 2026-09-19 by
+   * running the real module in a child process — it started a session,
+   * printed its id, had nothing left to do, and was still alive twelve
+   * seconds later.
+   *
+   * A headless command owns the processes it started. This is how it gives
+   * them back.
+   */
+  it('stops every live session at once, and settles when they are gone', async () => {
+    const runner = createShellRunner(process.cwd());
+    // Two, because the one thing a caller gets from this over a loop of
+    // `stopBackground` is that it takes the whole set.
+    await runner.startBackground(printThenBlock('one'), undefined, 1200);
+    await runner.startBackground(printThenBlock('two'), undefined, 1200);
+    expect(runner.listBackground()).toHaveLength(2);
+
+    await runner.stopAllBackground();
+
+    expect(runner.listBackground()).toEqual([]);
+  }, 20000);
+
+  it('is safe to call with nothing running', async () => {
+    const runner = createShellRunner(process.cwd());
+    await expect(runner.stopAllBackground()).resolves.toBeUndefined();
+  });
+
   it('sniffs a dev-server URL out of the output', async () => {
     const runner = createShellRunner(process.cwd());
     const started = await runner.startBackground(
@@ -186,4 +225,86 @@ describe('shell-runner background', () => {
     expect(started.newUrls).toContain('http://localhost:5173');
     expect(runner.getDevServers()).toContain('http://localhost:5173');
   }, 15000);
+});
+
+/**
+ * The property the unit test above stands in for: a process that started a
+ * background session can still EXIT.
+ *
+ * `listBackground()` going empty is a statement about a map. What `vellum
+ * task` needs is that libuv has nothing left to hold, and the only honest way
+ * to see that is to run it in a real process and watch the exit. The fixture
+ * does exactly what the task path does — start a session, hand it back, stop
+ * — through the same loader hook the CLI installs, so the import graph is the
+ * real one.
+ */
+describe('a one-shot run can exit', () => {
+  const ROOT = path.resolve(__dirname, '..', '..', '..');
+  const asUrl = (rel: string): string => pathToFileURL(path.join(ROOT, rel)).href;
+  /** Long enough for a 1.2s settle plus a taskkill; short enough that a
+   *  regression reports in seconds rather than holding the suite. */
+  const WALL_MS = 25_000;
+
+  let scratch: string | null = null;
+  afterEach(() => {
+    if (scratch) fs.rmSync(scratch, { recursive: true, force: true });
+    scratch = null;
+  });
+
+  it('exits once its background sessions are stopped', async () => {
+    scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'vlm-oneshot-'));
+    const fixture = path.join(scratch, 'one-shot.ts');
+    fs.writeFileSync(
+      fixture,
+      [
+        `const stub = await import(${JSON.stringify(asUrl('src/cli/stubs/electron-stub.mjs'))});`,
+        'await stub.installElectronStub();',
+        `const mod = await import(${JSON.stringify(asUrl('src/cli/bridge/shell-runner.ts'))});`,
+        'const runner = mod.createShellRunner(process.cwd());',
+        `const s = await runner.startBackground(${JSON.stringify(printThenBlock('serving'))}, process.cwd(), 1200);`,
+        // console.log, not process.stdout.write: the fixture is source code
+        // inside a string, and an escape here has to survive being written
+        // out before it means anything. One that does not need escaping
+        // cannot be got wrong.
+        "console.log('STARTED ' + s.id);",
+        'await runner.stopAllBackground();',
+        'process.exitCode = 0;',
+        '// Nothing below: if this process exits, nothing was left referenced.',
+      ].join('\n'),
+      'utf8'
+    );
+
+    const child = spawn(
+      process.execPath,
+      ['--experimental-transform-types', '--no-warnings', fixture],
+      { stdio: ['ignore', 'pipe', 'pipe'], cwd: ROOT }
+    );
+    let said = '';
+    child.stdout.on('data', (b) => { said += String(b); });
+    child.stderr.on('data', (b) => { said += String(b); });
+
+    const outcome = await new Promise<string>((resolve) => {
+      const timer = setTimeout(() => resolve('HUNG'), WALL_MS);
+      child.on('close', (code) => {
+        clearTimeout(timer);
+        resolve(`exit ${code}`);
+      });
+    });
+    if (outcome === 'HUNG') killTree(child.pid!);
+
+    expect(said, 'the fixture never got its session started').toContain('STARTED');
+    expect(outcome, `the process did not exit — it said: ${said}`).toBe('exit 0');
+  }, 40000);
+
+  /**
+   * Whether `task.ts` actually calls it. The turn-end path needs a provider
+   * and a model, so there is no unit seam to hold it; the source is the seam.
+   * The same reason `tool-runner.test.ts` gates `serve.ts` by reading it.
+   */
+  it('vellum task hands its sessions back before it returns', () => {
+    const src = fs.readFileSync(path.join(ROOT, 'src/cli/sub-commands/task.ts'), 'utf8');
+    expect(src, 'task.ts no longer stops the shells it started').toMatch(
+      /await\s+terminal\.stopAllBackground\(\)/
+    );
+  });
 });

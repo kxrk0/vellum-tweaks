@@ -120,6 +120,17 @@ export interface ShellRunner {
    *  process. Callers that must not race it (a test tearing down, a caller
    *  about to rebind the port) await this; the tool path ignores it. */
   stopBackground(id: string): { stopped: boolean; output: string; closed: Promise<void> };
+  /** Every live session at once, for a host that is about to end.
+   *
+   *  A session is a spawned child with two piped streams and nothing unrefs
+   *  any of the three, so libuv will not let the loop drain while one is
+   *  alive. `vellum task` is one shot — it sets `process.exitCode` and
+   *  returns — and measured 2026-09-19 it simply did not exit: the fixture
+   *  started a session, printed its id, had nothing left to do, and was still
+   *  alive twelve seconds later. A headless run owns the processes it
+   *  started; this is how it gives them back. The REPL and `vellum serve`
+   *  outlive a turn on purpose and do not call it. */
+  stopAllBackground(): Promise<void>;
   listBackground(): BackgroundEntry[];
   getDevServers(): string[];
 }
@@ -440,6 +451,16 @@ export function createShellRunner(defaultCwd: string): ShellRunner {
       }
       sessions.delete(id);
       return { stopped: wasRunning, output, closed: session.closed };
+    },
+
+    stopAllBackground(): Promise<void> {
+      // Awaiting `closed` is not politeness here, it is the guarantee: Node
+      // emits 'close' once the process is gone AND its stdio streams are, so
+      // a settled `closed` IS the statement that nothing of ours is still
+      // referenced. Returning after firing the kill would leave the caller
+      // exactly where it started.
+      const closing = [...sessions.keys()].map((id) => this.stopBackground(id).closed);
+      return Promise.all(closing).then(() => undefined);
     },
 
     listBackground(): BackgroundEntry[] {

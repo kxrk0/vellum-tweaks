@@ -296,7 +296,7 @@ export async function runTask(opts: TaskOptions): Promise<void> {
     }
   });
 
-  await new Promise<void>((resolve, reject) => {
+  const turn = new Promise<void>((resolve, reject) => {
     const off = agent.on((event: { type: string; final?: boolean }) => {
       // `turn-end` fires after EVERY loop iteration, not just the last one —
       // agent.ts emits it with `final: false` when the stop reason was
@@ -322,6 +322,19 @@ export async function runTask(opts: TaskOptions): Promise<void> {
     });
   });
 
+  try {
+    await turn;
+  } finally {
+    // The one long-lived handle this path really does hold. A background
+    // session is a spawned child with two piped streams, none of them
+    // unref'd, so a run that started one could not exit whatever its exit
+    // code said — and `execute_command` reaches background mode two ways:
+    // the model asking for it, and a foreground command that printed a local
+    // URL and was still up two seconds later, which detaches on its own. A
+    // headless command owns the processes it started, so they go with it.
+    await terminal.stopAllBackground();
+  }
+
   if (!jsonMode && fullText && !fullText.endsWith('\n')) {
     process.stdout.write('\n');
   }
@@ -335,7 +348,9 @@ export async function runTask(opts: TaskOptions): Promise<void> {
   // failed run told whatever read the code (the eval harness does) the wrong
   // thing. Measured: deferring exit by a tick did nothing, awaiting the agent
   // did nothing, a 3s sleep removed it — so the handle is real and short-lived.
-  // Letting the loop drain is the fix that does not guess at the duration: the
-  // task path holds no long-lived handles, and both paths now settle in ~2s.
+  // Letting the loop drain is the fix that does not guess at the duration, and
+  // both paths settle in ~2s. It stands on the loop having nothing left to
+  // hold, which is a claim about every handle this path opens: the one that
+  // broke it was a background shell, stopped above.
   process.exitCode = errorMessage ? 1 : 0;
 }
