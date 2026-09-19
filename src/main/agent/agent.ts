@@ -1421,8 +1421,10 @@ export class Agent {
       logger.info(`[brain] turn — ${parts.join(', ') || 'nothing matched'}`);
     }
 
-    // Workspace map — getAllFiles is cached (24h + watcher invalidation), so
-    // this is a pure-CPU summarise on all but the first turn.
+    // Workspace map — getAllFiles is cached for a minute, and dropped by the
+    // write tools, a snapshot restore and every execute_command. There is no
+    // file watcher behind it, whatever the old comment here said; the minute
+    // is what bounds a change made outside the app entirely.
     const fileMap = workspaceRoot
       ? await this.deps.workspace
           .getAllFiles()

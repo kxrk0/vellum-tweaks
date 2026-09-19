@@ -168,6 +168,38 @@ describe('WorkspaceService.writeFile cache invalidation', () => {
     }
   });
 
+  /**
+   * The cache used to hold for 24 hours, and the only things that dropped it
+   * were the service's own FS methods. Everything else that changes a tree —
+   * `git checkout` through execute_command, an npm install, the user's own
+   * editor — was invisible until the next launch: `search_files` walks this
+   * list, so the model was told, definitively, that the repository does not
+   * contain a symbol that is sitting in forty files on the branch it just
+   * checked out. Two comments claimed a file watcher kept it honest; no
+   * watcher has ever called `invalidateAllFilesCache`.
+   */
+  it('re-walks after the TTL, so a change made outside the write tools appears', async () => {
+    const root = await mkTempRoot('ttl');
+    vi.useFakeTimers();
+    try {
+      const s = new WorkspaceService();
+      s.setRoot(root);
+      await fs.writeFile(path.join(root, 'a.ts'), 'v1', 'utf-8');
+      expect((await s.getAllFiles()).map((f) => f.path)).toEqual(['a.ts']);
+
+      // Something outside this service creates a file — a checkout, a build,
+      // the user's editor.
+      await fs.writeFile(path.join(root, 'b.ts'), 'v1', 'utf-8');
+      expect((await s.getAllFiles()).map((f) => f.path)).toEqual(['a.ts']);
+
+      vi.setSystemTime(Date.now() + 61_000);
+      expect((await s.getAllFiles()).map((f) => f.path).sort()).toEqual(['a.ts', 'b.ts']);
+    } finally {
+      vi.useRealTimers();
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+
   it('does not invalidate the cache on a plain overwrite of a known file', async () => {
     const root = await mkTempRoot('overwrite');
     try {

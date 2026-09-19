@@ -22,6 +22,7 @@ function makeCtx(overrides: { cwdInput?: string; rootReturn?: string | null } = 
 
   const workspace = {
     getRoot: vi.fn(() => overrides.rootReturn ?? '/repo'),
+    invalidateAllFilesCache: vi.fn(),
   } as unknown as WorkspaceService;
 
   const ctx = {
@@ -169,6 +170,21 @@ describe('executeCommandTool.execute', () => {
 
     expect(result.isError).toBe(true);
     expect(result.content).toMatch(/stopped/i);
+  });
+
+  /**
+   * The shell is how the agent changes a tree outside the write tools — it is
+   * the documented replacement for every removed git/npm wrapper. The file
+   * list `search_files` and the system-prompt map walk is cached, and nothing
+   * told it a command had just rewritten the working tree.
+   */
+  it('drops the workspace file list after a command runs', async () => {
+    const { ctx, terminalRun } = makeCtx();
+    terminalRun.mockResolvedValue({ id: '8', code: 0, output: 'Switched to branch', timedOut: false });
+
+    await executeCommandTool.execute({ command: 'git checkout feature-x' }, ctx);
+
+    expect(ctx.workspace.invalidateAllFilesCache).toHaveBeenCalled();
   });
 
   it('leaves a detached server alone — it has no exit code by design', async () => {

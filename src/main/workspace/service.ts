@@ -293,20 +293,38 @@ export class WorkspaceService {
     }));
   }
 
-  // ── getAllFiles: flat recursive walk with gitignore + binary skip + 24h cache ──
+  // ── getAllFiles: flat recursive walk with gitignore + binary skip + cache ──
 
   private allFilesCache: { files: FlatFileEntry[]; ts: number; root: string } | null = null;
-  private readonly CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 h
+  /**
+   * A minute, not a day.
+   *
+   * This was 24 hours, on the strength of a comment promising a file watcher
+   * would keep it honest. No watcher has ever called `invalidateAllFilesCache`
+   * — only this service's own FS methods do, plus a snapshot restore. So
+   * anything that changed the tree from outside (a `git checkout` through
+   * execute_command, an install, the user's own editor) stayed invisible until
+   * the app restarted, and `search_files` walks this list: the model was told,
+   * definitively, that the repository does not contain a symbol sitting in
+   * forty files on the branch it had just checked out.
+   *
+   * Measured on this repo, a cold walk is 1,286 files in ~150 ms. Once a
+   * minute is a price worth paying for a list that is true; every turn is not,
+   * which is why the cache stays.
+   */
+  private readonly CACHE_TTL_MS = 60 * 1000;
 
-  /** Invalidate the getAllFiles cache (e.g. called by file-watcher). */
+  /** Drop the getAllFiles cache. Called by this service's own FS mutators, by
+   *  a snapshot restore, and by `execute_command` — the shell is how a tree
+   *  changes without going through a write tool. */
   invalidateAllFilesCache(): void {
     this.allFilesCache = null;
   }
 
   /**
    * Returns a flat, gitignore-respected list of all non-binary files under the
-   * current workspace root. Result is cached for 24 h (or until
-   * `invalidateAllFilesCache()` is called).
+   * current workspace root. Cached for `CACHE_TTL_MS`, or until
+   * `invalidateAllFilesCache()` is called.
    */
   async getAllFiles(): Promise<FlatFileEntry[]> {
     const root = this.currentRoot;
@@ -524,7 +542,7 @@ export class WorkspaceService {
     // The other FS mutators (createFile/rename/delete/copy) invalidate the
     // getAllFiles cache, but writeFile — the path the agent's write_to_file
     // takes — did not, so an agent-created file stayed invisible to getAllFiles
-    // until the 24h TTL: snapshots captured an incomplete manifest (the new file
+    // until the cache expired: snapshots captured an incomplete manifest (the new file
     // couldn't be restored, and a rewind left it as an orphan), and @-mentions /
     // the index missed it too. Detect "new" against the cache (a missing/empty
     // cache or a path-shape mismatch falls to the safe side — invalidate) and

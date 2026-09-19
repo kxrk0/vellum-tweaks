@@ -267,6 +267,11 @@ export const executeCommandTool: Tool = {
       detachOnServe: true,
     });
 
+    // A command is how the agent changes a tree without a write tool — a
+    // checkout, an install, a generator, a rename. The workspace file list is
+    // cached and nothing else would tell it.
+    ctx.workspace.invalidateAllFilesCache();
+
     if (detached) {
       const urlLine = urls && urls.length > 0 ? `\nURL: ${urls.join(', ')}` : '';
       return {
