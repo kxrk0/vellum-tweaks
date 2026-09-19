@@ -2260,6 +2260,37 @@ export class Agent {
     });
   }
 
+  /**
+   * Refuse a call the way a tool failure is refused.
+   *
+   * Three rejections used to `return { content, isError: true }` and nothing
+   * else: unparseable arguments, arguments truncated mid-value, and the skill
+   * gate. Both halves of that matter. The transcript row was announced by
+   * `tool-use-start` during the stream and never settled, so it sat open; and
+   * `recentResults` never learned the call had failed, so `tail3` stayed empty
+   * and NO stuck tier could fire — a model whose arguments never parse re-sent
+   * the same call until the 60-minute wall clock, since there is no iteration
+   * cap by design.
+   *
+   * Every refusal now lands here: the row settles, the result is recorded
+   * under the same fingerprint the tiers compare, and three identical
+   * refusals stop the loop like three identical failures do.
+   */
+  private refuseCall(
+    tu: { id: string; name: string; input: Record<string, unknown> },
+    resolvedName: string,
+    message: string
+  ): { content: string; isError: boolean } {
+    this.emit({ type: 'tool-execute-start', id: tu.id, name: tu.name, input: tu.input });
+    this.emit({ type: 'tool-execute-end', id: tu.id, name: tu.name, result: message, isError: true });
+    this.recentResults.push({
+      fp: `${resolvedName}::${stableStringify(tu.input)}`,
+      isError: true,
+    });
+    if (this.recentResults.length > 5) this.recentResults.shift();
+    return { content: message, isError: true };
+  }
+
   private async executeTool(tu: {
     id: string;
     name: string;
@@ -2288,6 +2319,44 @@ export class Agent {
     // (`replace_in_file`, `read_file`, `execute_command`). We accept both.
     const resolvedName = TOOL_ALIASES[tu.name] ?? tu.name;
 
+    // Two-tier self-correction guard.
+    //   Tier 1 — SOFT: last 2 same fp → 3rd identical call returns hint.
+    //   Tier 2 — HARD: last 3 same fp + all isError → sets `stuck`, runLoop
+    //                  exits with 'tool-stuck' after this turn.
+    const fingerprint = `${resolvedName}::${stableStringify(tu.input)}`;
+    const exempt =
+      resolvedName === 'ask_followup_question' ||
+      resolvedName === 'attempt_completion';
+    const tail3 = this.recentResults.slice(-3);
+    const tail2 = this.recentResults.slice(-2);
+
+    if (!exempt) {
+      // Tier 2 — persistent failure: kill the loop.
+      if (
+        tail3.length === 3 &&
+        tail3.every((r) => r.fp === fingerprint && r.isError)
+      ) {
+        this.stuck = true;
+        const msg =
+          `Stopped: "${resolvedName}" failed three times in a row with the same ` +
+          `input. The agent loop will end. Reassess the approach — read different ` +
+          `files, change arguments, or ask the user before retrying.`;
+        return this.refuseCall(tu, resolvedName, msg);
+      }
+
+      // Tier 1 — identical-call repeat: nudge the model, keep looping.
+      if (
+        tail2.length === 2 &&
+        tail2.every((r) => r.fp === fingerprint)
+      ) {
+        const msg =
+          `Tool "${resolvedName}" was just invoked twice with identical input. ` +
+          `Skipping the third identical call — try different arguments, a ` +
+          `different tool, or summarise what you've learned.`;
+        return this.refuseCall(tu, resolvedName, msg);
+      }
+    }
+
     // Unparseable arguments that even the JSON-repair pass refused — tell
     // the model exactly what went wrong instead of letting the tool throw a
     // misleading "missing required field" error. new_task is exempt: it
@@ -2295,12 +2364,12 @@ export class Agent {
     // concatenated JSON objects by design).
     if ('__invalidJson' in tu.input && resolvedName !== 'new_task') {
       const raw = String(tu.input['__invalidJson']).slice(0, 500);
-      return {
-        content:
-          `Your arguments for "${resolvedName}" were not valid JSON and could not be repaired. ` +
-          `Re-issue the tool call with a single well-formed JSON object. Received: ${raw}`,
-        isError: true,
-      };
+      return this.refuseCall(
+        tu,
+        resolvedName,
+        `Your arguments for "${resolvedName}" were not valid JSON and could not be repaired. ` +
+          `Re-issue the tool call with a single well-formed JSON object. Received: ${raw}`
+      );
     }
 
     // Arguments that parsed ONLY because a cut-off value was closed for them.
@@ -2309,12 +2378,12 @@ export class Agent {
     // `content` would be written to disk as a whole file. new_task is exempt
     // for the same reason as above.
     if (TRUNCATED_ARGS_KEY in tu.input && resolvedName !== 'new_task') {
-      return {
-        content:
-          `Your arguments for "${resolvedName}" were cut off before they ended, so the call was not run — ` +
-          `nothing changed. Re-issue it. If the argument is large, make the edit smaller or split it across calls.`,
-        isError: true,
-      };
+      return this.refuseCall(
+        tu,
+        resolvedName,
+        `Your arguments for "${resolvedName}" were cut off before they ended, so the call was not run — ` +
+          `nothing changed. Re-issue it. If the argument is large, make the edit smaller or split it across calls.`
+      );
     }
 
     this.lastToolName = resolvedName;
@@ -2342,7 +2411,7 @@ export class Agent {
           // skill does not apply and write anyway, and a gate that re-fires
           // on that decision is a loop, not a rule.
           this.skillsLoaded.add(id);
-          return { content: gateRefusal(id, target), isError: true };
+          return this.refuseCall(tu, resolvedName, gateRefusal(id, target));
         }
       }
     }
@@ -2360,55 +2429,7 @@ export class Agent {
       const msg =
         `"${resolvedName}" is not available. This turn is over — say what you tried ` +
         `and what you need, and stop.`;
-      this.emit({ type: 'tool-execute-start', id: tu.id, name: tu.name, input: tu.input });
-      this.emit({ type: 'tool-execute-end', id: tu.id, name: tu.name, result: msg, isError: true });
-      return { content: msg, isError: true };
-    }
-
-    // Two-tier self-correction guard.
-    //   Tier 1 — SOFT: last 2 same fp → 3rd identical call returns hint.
-    //   Tier 2 — HARD: last 3 same fp + all isError → sets `stuck`, runLoop
-    //                  exits with 'tool-stuck' after this turn.
-    const fingerprint = `${resolvedName}::${stableStringify(tu.input)}`;
-    const exempt =
-      resolvedName === 'ask_followup_question' ||
-      resolvedName === 'attempt_completion';
-    const tail3 = this.recentResults.slice(-3);
-    const tail2 = this.recentResults.slice(-2);
-
-    if (!exempt) {
-      // Tier 2 — persistent failure: kill the loop.
-      if (
-        tail3.length === 3 &&
-        tail3.every((r) => r.fp === fingerprint && r.isError)
-      ) {
-        this.stuck = true;
-        const msg =
-          `Stopped: "${resolvedName}" failed three times in a row with the same ` +
-          `input. The agent loop will end. Reassess the approach — read different ` +
-          `files, change arguments, or ask the user before retrying.`;
-        this.emit({ type: 'tool-execute-start', id: tu.id, name: tu.name, input: tu.input });
-        this.emit({ type: 'tool-execute-end', id: tu.id, name: tu.name, result: msg, isError: true });
-        this.recentResults.push({ fp: fingerprint, isError: true });
-        if (this.recentResults.length > 5) this.recentResults.shift();
-        return { content: msg, isError: true };
-      }
-
-      // Tier 1 — identical-call repeat: nudge the model, keep looping.
-      if (
-        tail2.length === 2 &&
-        tail2.every((r) => r.fp === fingerprint)
-      ) {
-        const msg =
-          `Tool "${resolvedName}" was just invoked twice with identical input. ` +
-          `Skipping the third identical call — try different arguments, a ` +
-          `different tool, or summarise what you've learned.`;
-        this.emit({ type: 'tool-execute-start', id: tu.id, name: tu.name, input: tu.input });
-        this.emit({ type: 'tool-execute-end', id: tu.id, name: tu.name, result: msg, isError: true });
-        this.recentResults.push({ fp: fingerprint, isError: true });
-        if (this.recentResults.length > 5) this.recentResults.shift();
-        return { content: msg, isError: true };
-      }
+      return this.refuseCall(tu, resolvedName, msg);
     }
 
     const tool = this.deps.tools.find((t) => t.definition.name === resolvedName) ??
