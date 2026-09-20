@@ -998,6 +998,23 @@ All five did it with the same two regexes, and that pair is wrong in the directi
   anything still standing — including orphans whose intermediate parent is gone,
   which a live parent-chain walk cannot find. Four vitest runs once sat burning a
   core each for fourteen hours; the wrapper is why that fails loudly now.
+- **The README is held to the code too (2026-09-20).** This guide is
+  checked because it is read into the system prompt every turn; the
+  README has the same problem facing outward — it is the repository’s
+  landing page AND it ships inside the npm package, so it is what a user
+  reads before they have any way to check it. Three claims were wrong:
+  **"semantic code index (tree-sitter + embeddings)"** — `index/chunker.ts`
+  has never imported tree-sitter, and this guide corrected the identical
+  line on its own page while the README kept it; **"a deterministic
+  Create Branch & Commit"** in the Changes panel, a control removed
+  2026-09-14 by user call with the reason left in a comment where it used
+  to be; and a rail listed as three tabs plus Editor when `RailTab` has
+  five — Artifacts was missing. `readme-accuracy.test.ts` holds the
+  checkable part: every `/command` it names exists in the registry, every
+  live `RailTab` is mentioned under its on-screen label, the product is
+  not called an IDE (the same rule as the installer words, one mechanism
+  for both), and a short retired list keeps a claim that was true once
+  from coming back — the shape `brand.test.ts` uses for a retired domain.
 - **The installer called the product an IDE (2026-09-20).** `brand.ts`
   exists because the domain was a literal in three files and all three
   were wrong at once; `electron-builder.yml` is the fourth place, and it

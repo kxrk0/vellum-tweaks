@@ -10,14 +10,15 @@ A chat-first agent that reads your project, makes the change, verifies it,
 and reports back — with the whole operation visible:
 
 - **Agents Window layout** — collapsible left sidebar, centered chat column,
-  and a right tool rail (Changes / Browser / Terminal, plus Editor only while a
-  file is open) that collapses to a 40px icon strip. The composer's context bar
+  and a right tool rail (Changes / Browser / Terminal / Artifacts, plus Editor
+  only while a file is open) that collapses to a 40px icon strip. The composer's context bar
   pins the branch (guarded checkout) and remote runners; the repository is
   chosen in the sidebar.
 - **Changes panel** — the working tree as a reviewable surface: staged /
   unstaged groups, per-hunk stage · unstage · discard, untracked previews,
-  hunk-or-file "send to chat" as a diff block, and a deterministic Create
-  Branch & Commit that respects your staged selection.
+  hunk-or-file "send to chat" as a diff block, ahead/behind sync chips, and
+  the unpushed commits listed rather than counted. Committing is the
+  composer’s own action, not the panel’s — the panel reviews the diff.
 - **Parallel sessions** — switching chats never kills a running turn; it
   keeps streaming in the background with an amber dot + live-tail hover on
   its sidebar row. `/tell` steers it without switching; returning catches
@@ -49,7 +50,7 @@ and reports back — with the whole operation visible:
   welcome-screen suggested tasks from churn + git status, OS notifications
   when you're tabbed away, one-click memory suggestions distilled from
   your corrections.
-- **Context engine** — semantic code index (tree-sitter + embeddings),
+- **Context engine** — semantic code index (brace-matched chunks + embeddings),
   opt-in auto-context retrieval, `@codebase` / `@docs` / `@terminal`
   mentions, CLAUDE.md/AGENTS.md cascade, project DNA, high-churn risk
   signal in the system prompt, per-workspace memory.
