@@ -468,14 +468,25 @@ const KNOWN_DOORLESS = [
   // reader is the diff overlay). An in-app editor for any of them is a
   // feature, not a repair, so they stay here until someone wants one.
   'architecture.setConfig',
+  // The audit FEATURE has a door: `/export audit` calls `audit.saveAs`,
+  // which writes the markdown through a native save dialog. This one
+  // returns the same markdown as a STRING, and nothing wants it — a
+  // redundant bridge method rather than a missing surface.
   'audit.exportSession',
   'crash.send',
   'dna.save',
+  // The marketplace half of the .vsix loader, doorless on purpose: only
+  // themes, grammars and snippets can load at all, so offering to install
+  // what cannot run is the lie the install button exists to avoid. The
+  // file-install half DOES have a door, beside the theme picker.
   'extensions.importFromVSCode',
   'extensions.installFromMarketplace',
   'extensions.searchMarketplace',
   'extensions.setEnabled',
   'git.addRemote',
+  // Both have handlers in `ipc/git.ts`; what they lack is a surface. Blame
+  // has never been drawn anywhere, and the diff panel reads its own hunks
+  // rather than fetching a file at HEAD. Checked 2026-09-20.
   'git.blameLine',
   'git.getFileAtHead',
   'graph.build',
