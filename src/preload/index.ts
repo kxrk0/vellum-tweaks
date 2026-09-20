@@ -17,6 +17,7 @@ import type {
   ModelMetadataMsg,
   EditorOpenedFile,
   DiffRequestPayload,
+  DiffExternalChangePayload,
   DiffResponsePayload,
   ToolApprovalRequest,
   ToolApprovalDecision,
@@ -311,7 +312,7 @@ export const api = {
       ipcRenderer.invoke(IPC.Diff.Response, response),
     /** Subscribe to external-change notifications. Returns unsubscribe fn.
      *  Main fires this when the file under review changes on disk. */
-    onExternalChange: (cb: (payload: { id: string; path: string }) => void): (() => void) => {
+    onExternalChange: (cb: (payload: DiffExternalChangePayload) => void): (() => void) => {
       const handler = (_e: Electron.IpcRendererEvent, payload: { id: string; path: string }): void =>
         cb(payload);
       ipcRenderer.on(IPC.Diff.ExternalChange, handler);

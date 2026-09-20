@@ -592,27 +592,6 @@ export type RichContentBlock =
   | { type: 'text'; text: string }
   | { type: 'image'; source: { type: 'base64'; media_type: string; data: string } };
 
-/** webview-ui → main messages (mirrored in preload/index.ts api shape) */
-export type RendererMessage =
-  | { type: 'send-message'; text: string }
-  | { type: 'abort' }
-  | { type: 'reset-chat' }
-  | { type: 'change-mode'; mode: ModeId }
-  | { type: 'change-model'; provider: ProviderId; model: string }
-  | { type: 'set-api-key'; provider: ProviderId; key: string }
-  | { type: 'delete-api-key'; provider: ProviderId }
-  | { type: 'list-models'; provider: ProviderId }
-  | { type: 'open-folder' }
-  | { type: 'request-init' };
-
-/** main → renderer messages */
-export type MainMessage =
-  | { type: 'init'; state: InitState }
-  | { type: 'agent-event'; event: AgentEvent }
-  | { type: 'state-patch'; patch: Partial<UiState> }
-  | { type: 'models-list'; provider: ProviderId; models: ModelMetadataMsg[] }
-  | { type: 'toast'; tone: 'info' | 'success' | 'error'; message: string };
-
 /* ============================================================
    Workspace / file tree                                         */
 /* ============================================================ */
@@ -1381,11 +1360,6 @@ export interface ChatSession {
   archived: boolean;
 }
 
-export interface ChatSessionsChangedPayload {
-  workspaceId: string | null;
-  sessions: ChatSession[];
-}
-
 /**
  * One row of a FTS5 chat-search result. `snippet` already contains <mark>
  * delimiters around the matched terms (16-token context window).
@@ -1743,22 +1717,6 @@ export interface CheckpointRewindResult {
 
 /* ── Self-review — the agent's read of its own diff ───────────────── */
 
-export interface ReviewFinding {
-  /** blocker = wrong or unsafe as written; note = worth knowing, stands. */
-  severity: 'blocker' | 'note';
-  /** Repo-relative path, '' when the reviewer named no file. */
-  file: string;
-  line?: number;
-  note: string;
-}
-
-export interface SelfReviewResult {
-  findings: ReviewFinding[];
-  /** Set when the review could not run (no cheap model, no diff, error) —
-   *  the UI stays quiet rather than claiming a clean review. */
-  skipped?: boolean;
-}
-
 export interface VerifyStageConfig {
   stage: VerifyStage;
   enabled: boolean;
@@ -1917,31 +1875,6 @@ export interface Recipe {
 /* ============================================================
    Codemod — regex-based workspace codemods (Phase 27B)
    ============================================================ */
-
-export interface CodemodRule {
-  id: string;
-  name: string;
-  pattern: string;
-  flags: string;
-  replacement: string;
-  scope: string;
-}
-
-export interface CodemodMatch {
-  line: number;
-  before: string;
-  after: string;
-}
-
-export interface CodemodFilePreview {
-  path: string;
-  matches: CodemodMatch[];
-}
-
-export interface CodemodApplyResult {
-  filesChanged: number;
-  replacements: number;
-}
 
 /* ============================================================
    Workspace settings — .vellum/settings.json per-workspace overrides
