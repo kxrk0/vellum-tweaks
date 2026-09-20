@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { ToolMetricsStore, MIN_CALLS_FOR_HINT, ALTERNATIVES, TOKENS_PER_CALL_FOR_HINT } from './tool-metrics';
@@ -368,5 +368,50 @@ describe('ToolMetricsStore faults vs errors', () => {
     const store = fresh();
     for (let i = 0; i < MIN_CALLS_FOR_HINT + 4; i++) store.record('/ws', 'read_file', 10, true);
     expect(store.hints('/ws').join(' ')).toMatch(/read_file/);
+  });
+});
+
+/**
+ * What a host that ENDS needs, and the desktop never noticed.
+ *
+ * The flush is debounced and the timer is unref'd, deliberately: a window
+ * must not stay open for a statistics write, and over a session of hours the
+ * timer always gets its turn. A one-shot run has no hours. Measured against
+ * this class in a child process: ten recorded calls, `process.exitCode` set,
+ * loop drained — and no file at all. Wiring `toolMetrics` into `vellum task`
+ * without a flush would record and discard on every run, forever.
+ */
+describe('ToolMetricsStore.flush', () => {
+  const freshPath = (): string =>
+    path.join(mkdtempSync(path.join(tmpdir(), 'vlm-flush-')), 'tool-metrics.json');
+
+  it('writes what was recorded, without waiting for the debounce', () => {
+    const file = freshPath();
+    const s = new ToolMetricsStore(file);
+    for (let i = 0; i < MIN_CALLS_FOR_HINT + 2; i++) {
+      s.record(WS, 'execute_command', 10, i < 4, 100, 'model-a', i < 4);
+    }
+    // Nothing on disk yet — this is the state a short run exits in.
+    expect(existsSync(file), 'the debounce wrote early, so this proves nothing').toBe(false);
+
+    s.flush();
+
+    expect(existsSync(file)).toBe(true);
+    // And a fresh store reads the counters back, which is what makes the
+    // hints accumulate across runs rather than starting over each time.
+    const reloaded = new ToolMetricsStore(file);
+    expect(reloaded.snapshot(WS).find((r) => r.tool === 'execute_command')?.calls).toBe(
+      MIN_CALLS_FOR_HINT + 2
+    );
+  });
+
+  it('is safe with nothing pending, and safe twice', () => {
+    const file = freshPath();
+    const s = new ToolMetricsStore(file);
+    expect(() => s.flush()).not.toThrow();
+    s.record(WS, 'read_file', 5, false, 10, 'model-a', false);
+    s.flush();
+    expect(() => s.flush()).not.toThrow();
+    expect(new ToolMetricsStore(file).snapshot(WS).length).toBe(1);
   });
 });

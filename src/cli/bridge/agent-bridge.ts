@@ -454,6 +454,31 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     skillLoader = null;
   }
 
+  // Which tools fail HERE, and the line that tells the model so.
+  //
+  // `hints()` turns a fault rate past 30% into a system-prompt line naming
+  // the shape that tool keeps hitting — the module's own argument is that a
+  // rate alone teaches hesitation while a shape teaches the model to stop
+  // writing the thing that fails. Both halves reach the model only through
+  // `deps.toolHints`, and nothing accumulates without `deps.toolMetrics`, so
+  // the CLI adapted to no workspace at all.
+  //
+  // `record()` is in-memory and the constructor is one small JSON read.
+  let toolMetrics: {
+    record: (...a: unknown[]) => void;
+    hints: (root: string | null, model?: string) => string[];
+    flush: () => void;
+  } | null = null;
+  try {
+    const metricsMod = await import(urlForSrc('telemetry/tool-metrics.ts'));
+    const electron = await import('electron');
+    toolMetrics = new metricsMod.ToolMetricsStore(
+      path.join(electron.app.getPath('userData'), 'tool-metrics.json')
+    );
+  } catch {
+    toolMetrics = null;
+  }
+
   // The hidden middle of an overflowing tool result.
   //
   // `agent.ts` reads `store ? (await store.bound(…)).content :
@@ -688,6 +713,12 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     claudemd,
     rules,
     ...(toolOutputStore ? { toolOutputStore } : {}),
+    ...(toolMetrics
+      ? {
+          toolMetrics,
+          toolHints: (model?: string) => toolMetrics!.hints(workspace.getRoot(), model),
+        }
+      : {}),
     provider,
     apiKey,
     model,

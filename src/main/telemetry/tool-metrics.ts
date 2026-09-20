@@ -424,17 +424,51 @@ export class ToolMetricsStore {
       .slice(0, limit);
   }
 
+  /**
+   * Write now, for a host that is about to end.
+   *
+   * The debounce is unref'd on purpose — a desktop session must not be held
+   * open for a statistics write, and over hours the timer always gets its
+   * turn. A one-shot run has no hours: measured, a process that recorded ten
+   * calls and then let its loop drain wrote NOTHING, because the 2s timer
+   * never fired. Wiring `toolMetrics` into `vellum task` without this would
+   * record and discard on every run, forever, which is worse than not wiring
+   * it — the hints would never accumulate and nobody would know why.
+   *
+   * Idempotent and safe to call with nothing pending. Cancelling the pending
+   * timer is tidiness rather than correctness, and the mutation sweep says so:
+   * dropping the `clearTimeout` changes nothing observable, because the timer
+   * is unref'd and would write the same state again. It stays because leaving
+   * a timer armed after an explicit flush is a claim this class should not
+   * make.
+   */
+  flush(): void {
+    if (this.flushTimer) {
+      clearTimeout(this.flushTimer);
+      this.flushTimer = null;
+    }
+    this.writeNow();
+  }
+
+  private writeNow(): void {
+    try {
+      fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
+      const shaped: PersistedShape = {
+        byWorkspace: this.data,
+        byModel: this.byModel,
+        faults: this.faults,
+      };
+      fs.writeFileSync(this.filePath, JSON.stringify(shaped));
+    } catch {
+      /* statistics — losing them is fine */
+    }
+  }
+
   private scheduleFlush(): void {
     if (this.flushTimer) return;
     this.flushTimer = setTimeout(() => {
       this.flushTimer = null;
-      try {
-        fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
-        const shaped: PersistedShape = { byWorkspace: this.data, byModel: this.byModel, faults: this.faults };
-        fs.writeFileSync(this.filePath, JSON.stringify(shaped));
-      } catch {
-        /* statistics — losing them is fine */
-      }
+      this.writeNow();
     }, FLUSH_DEBOUNCE_MS);
     // Don't hold the process open for a metrics flush.
     this.flushTimer.unref?.();

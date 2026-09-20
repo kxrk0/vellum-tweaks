@@ -631,6 +631,64 @@ describe('every Agent the CLI builds', () => {
     ).toEqual([]);
   });
 
+  /**
+   * Which tools fail HERE, and the line that says so.
+   *
+   * `hints()` turns a fault rate past 30% into a system-prompt line naming
+   * the shape the tool keeps hitting — its own doc argues the rate alone
+   * teaches a model to hesitate, while the shape teaches it to stop writing
+   * the thing that fails. Both halves reach the model only through
+   * `deps.toolHints`, and nothing accumulates without `deps.toolMetrics`, so
+   * the CLI adapted to no workspace at all. The eval harness drives
+   * `vellum task`, which means the feature was never once measured.
+   *
+   * Cheap: `record()` is in-memory and the constructor is one small JSON
+   * read. The cost that matters is the flush, below.
+   */
+  it('is given the tool-metrics recorder, or nothing is learned here', () => {
+    const bare = missing(/new Agent\(/g, 'toolMetrics');
+    expect(bare, `CLI agents that record no tool reliability: ${bare.join(', ')}`).toEqual([]);
+  });
+
+  it('is given the hints, or what it learned never reaches the model', () => {
+    const bare = missing(/new Agent\(/g, 'toolHints');
+    expect(bare, `CLI agents whose prompt carries no reliability line: ${bare.join(', ')}`).toEqual(
+      []
+    );
+
+    // And asked about THIS model. `hints(root, model)` prefers the model's
+    // own record over the pooled one, and a lambda that drops the argument
+    // silently downgrades every hint to the pool — the CLI runs ten models in
+    // rotation, which is exactly when that distinction is the whole value.
+    for (const f of files.filter((x) => /toolHints:/.test(stripComments(readFileSync(x, 'utf8'))))) {
+      expect(
+        stripComments(readFileSync(f, 'utf8')),
+        `${f.split(/[\\/]/).slice(-2).join('/')} asks for pooled hints, not this model's`
+      ).toMatch(/toolHints:\s*\(model[^)]*\)\s*=>[^\n]*\bmodel\b/);
+    }
+  });
+
+  /**
+   * And the one-shot path writes them down before it goes.
+   *
+   * The flush is debounced 2s and the timer is unref'd, which is right for a
+   * window and fatal for a command: measured in a child process, ten
+   * recorded calls and a drained loop wrote NO file. Without this, wiring the
+   * recorder into `vellum task` would record and discard on every run, and
+   * the hints would never accumulate.
+   */
+  it('flushes the metrics on the path that ends', () => {
+    const src = stripComments(
+      readFileSync(
+        files.find((f) => f.endsWith('task.ts') && f.includes('sub-commands'))!,
+        'utf8'
+      )
+    );
+    expect(src, 'vellum task records metrics it never writes down').toMatch(
+      /toolMetrics\??\.flush\(\)/
+    );
+  });
+
   it('gives the REPL the git connection, and the one-shot path none', () => {
     const bare = missing(/new Agent\(/g, 'gitConnection');
     expect(bare).toEqual(['sub-commands/task.ts']);
@@ -866,6 +924,76 @@ describe('recovering an overflowing tool result', () => {
     expect(bound.outputPath).toBeUndefined();
     // Nothing was even created.
     await expect(fsp.stat(dir)).rejects.toThrow();
+  });
+});
+
+/**
+ * What the hints are FOR, against the real prompt builder.
+ *
+ * The gate proves the dep is passed; this proves what one does. The hints
+ * ride in the VOLATILE half — appended to the last message rather than kept
+ * in the cacheable system prompt — so the messages are where to read them,
+ * the same place the rules loader's test looks.
+ */
+describe('tool reliability reaching the model', () => {
+  const sent: Array<{ system: string; messages: unknown }> = [];
+
+  const capturingProvider = () =>
+    ({
+      id: 'anthropic',
+      displayName: 'Stub',
+      models: [],
+      stream(req: { system: string; messages: unknown }) {
+        sent.push({ system: req.system, messages: req.messages });
+        return {
+          async *[Symbol.asyncIterator]() {
+            yield {
+              type: 'message-stop',
+              stopReason: 'end_turn',
+              usage: { inputTokens: 0, outputTokens: 0 },
+            };
+          },
+        };
+      },
+    }) as never;
+
+  const HINT = 'execute_command fails often here: `&&` is not a chain in this shell';
+
+  const runWith = async (toolHints?: unknown): Promise<string> => {
+    sent.length = 0;
+    const { Agent } = await import('../../main/agent/agent');
+    const { MODES } = await import('../../main/agent/modes');
+    const agent = new Agent({
+      provider: capturingProvider(),
+      apiKey: 'test',
+      model: 'stub-model',
+      mode: MODES.agent,
+      tools: [],
+      workspace: { getRoot: () => null, resolvePath: (p: string) => p } as never,
+      mainWindow: null,
+      diffQueue: { request: async () => ({ decision: 'apply', content: '' }) } as never,
+      terminal: { run: async () => ({ id: 't', code: 0, output: '' }) } as never,
+      ...(toolHints ? { toolHints } : {}),
+    } as never);
+    await agent.sendMessage('hi');
+    return JSON.stringify(sent[0] ?? '');
+  };
+
+  it('says nothing about tool reliability with no hints \u2014 what the CLI shipped', async () => {
+    expect(await runWith(undefined)).not.toContain('is not a chain in this shell');
+  });
+
+  it('carries the line when a recorder has something to say', async () => {
+    expect(await runWith(() => [HINT])).toContain('is not a chain in this shell');
+  });
+
+  it('asks the hints for THIS model, since its own record outranks the pooled one', async () => {
+    const asked: Array<string | undefined> = [];
+    await runWith((model?: string) => {
+      asked.push(model);
+      return [];
+    });
+    expect(asked).toContain('stub-model');
   });
 });
 
