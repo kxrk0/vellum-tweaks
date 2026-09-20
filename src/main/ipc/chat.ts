@@ -76,6 +76,7 @@ import type { ToolOutputStore } from '../tools/output-store';
 import type { SpendManager } from '../spend/spend-manager';
 import { FileStateTracker } from '../agent/file-state-tracker';
 import { FileStateWatcher } from '../agent/file-watcher';
+import { announceForeignChanges } from '../hooks/file-change-hook';
 import { WorkspaceSettingsLoader } from '../settings/workspace-settings';
 import { getActivePreview } from './preview';
 import { reportAgentActivity } from '../core/agent-activity';
@@ -491,6 +492,19 @@ export function registerChatHandlers(
   // Passed into every Agent so read_file can detect stale content.
   const fileStateTracker = new FileStateTracker();
   const fileStateWatcher = new FileStateWatcher(fileStateTracker);
+  // FileChanged — announce the changes the agent did NOT make. The
+  // watcher already fires only for paths the agent has read, debounced;
+  // `contentDiffersFromLastRead` is what separates somebody else's write
+  // from the agent's own. See hooks/file-change-hook.ts.
+  announceForeignChanges({
+    watcher: fileStateWatcher,
+    tracker: fileStateTracker,
+    hooks,
+    get root() {
+      return workspace.getRoot();
+    },
+    readFile: (p) => fs.readFile(p, 'utf-8'),
+  });
   // Start watching immediately if a workspace is already open.
   const _initialRoot = workspace.getRoot();
   if (_initialRoot) fileStateWatcher.start(_initialRoot);

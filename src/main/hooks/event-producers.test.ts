@@ -10,13 +10,12 @@ import { stripComments } from '@shared/strip-comments';
  * with no `fire` call anywhere is an automation a user can configure and never
  * see run — with nothing on screen saying so. That was true of four of the
  * twenty-one for as long as the union existed, and each was found by reading
- * the list rather than by anything failing. Three were answered on
- * 2026-09-20; this gate caught the second and third itself, by still
- * listing them as unproduced after they were wired.
+ * the list rather than by anything failing. All four were answered on
+ * 2026-09-20, and this gate caught three of them itself by still listing
+ * them as unproduced after they were wired.
  *
- * The one that remains is a decision recorded in CLAUDE.md, so it is listed
- * by name with the reason. What this catches is the NEXT one: an event added
- * to the union and to the dropdown and wired nowhere.
+ * None remain. What this catches is the NEXT one: an event added to the
+ * union and to the dropdown and wired nowhere.
  *
  * Comments come out of the sources first — a gate a sentence can satisfy is
  * not a gate, and several of these events are named in prose beside the code
@@ -46,16 +45,14 @@ describe('every hook event the dropdown offers', () => {
   /**
    * Declared, offered, and deliberately not produced.
    *
-   * One left, and it is the only one of the original four that is a
-   * DESIGN problem rather than plumbing: the file watcher fires on the
-   * agent's own writes, so a naive producer would run a user's hook once
-   * per write during a build. Whatever answers it has to decide whose
-   * write it was first.
+   * Empty, as of 2026-09-20. All twenty-one events the dropdown offers now
+   * have a producer; the four that did not were answered in one day, and
+   * this gate caught three of them itself by still listing them afterwards.
+   * A member added to the union and to the dropdown and wired nowhere goes
+   * here WITH ITS REASON or the suite goes red — which is the point: the
+   * original four were each found by reading the list, months late.
    */
-  const KNOWN_PRODUCERLESS: Record<string, string> = {
-    FileChanged:
-      "the watcher fires on the agent's own writes; a producer has to tell them apart first",
-  };
+  const KNOWN_PRODUCERLESS: Record<string, string> = {};
 
   it('is either produced or listed here with its reason', () => {
     expect(events.length, 'HookEvent stopped being a readable union').toBeGreaterThan(15);
