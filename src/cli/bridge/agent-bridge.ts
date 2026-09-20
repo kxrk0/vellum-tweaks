@@ -454,6 +454,33 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     skillLoader = null;
   }
 
+  // The hidden middle of an overflowing tool result.
+  //
+  // `agent.ts` reads `store ? (await store.bound(…)).content :
+  // truncateToolOutput(r.content)` — so an absent store is not "no overflow
+  // handling", it is trimming with nothing kept: a 500 KB build log comes back
+  // as head and tail and the part that mattered is gone for good.
+  //
+  // The mount is half the fix. The preview the model reads says
+  // `read_file "//tool-output/<file>"`, and that path resolves only through
+  // `setManagedReadDir` — saving without registering it would be worse than
+  // not saving, since the model would be told to open a file it cannot.
+  //
+  // Costs nothing until something overflows: `bound()` hands short output
+  // straight back and writes only when trimming would really remove something.
+  // The sweep is the 7-day retention the desktop runs on boot.
+  let toolOutputStore: { bound: (c: string, id: string) => Promise<{ content: string }> } | null =
+    null;
+  try {
+    const outMod = await import(urlForSrc('tools/output-store.ts'));
+    const store = outMod.ToolOutputStore.default();
+    workspace.setManagedReadDir(outMod.MOUNT, store.directory);
+    void store.sweep().catch(() => {});
+    toolOutputStore = store;
+  } catch {
+    toolOutputStore = null;
+  }
+
   // MCPManager — loaded here too (in addition to the welcome-card
   // boot path) so /mcp-status and /mcp-restart slashes have a live
   // reference to query.
@@ -660,6 +687,7 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     skillLoader: () => skillLoader ?? undefined,
     claudemd,
     rules,
+    ...(toolOutputStore ? { toolOutputStore } : {}),
     provider,
     apiKey,
     model,

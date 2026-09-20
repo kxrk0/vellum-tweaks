@@ -588,6 +588,49 @@ describe('every Agent the CLI builds', () => {
     ).toEqual([]);
   });
 
+  /**
+   * The hidden middle of an overflowing tool result.
+   *
+   * `agent.ts` reads
+   * `store ? (await store.bound(…)).content : truncateToolOutput(r.content)`
+   * — so an absent store is not "no overflow handling", it is trimming with
+   * nothing kept. A 500 KB build log comes back as head and tail and the part
+   * that matters is gone for good, on the two paths where a build log is most
+   * likely: a scripted run and a long REPL session.
+   *
+   * It costs nothing until something overflows: `bound()` returns the content
+   * untouched when it fits, and writes a file only when trimming would
+   * actually remove something.
+   */
+  it('is given the tool-output store, or an overflow is lost rather than parked', () => {
+    const bare = missing(/new Agent\(/g, 'toolOutputStore');
+    expect(bare, `CLI agents that discard overflowing output: ${bare.join(', ')}`).toEqual([]);
+  });
+
+  /**
+   * And the mount, or the file it parks is unreachable.
+   *
+   * The preview says `read_file "//tool-output/<file>"`, and that path
+   * resolves ONLY through `WorkspaceService.setManagedReadDir`. Saving
+   * without registering it is worse than not saving: the model is told to
+   * read a file it cannot open.
+   */
+  it('registers the mount wherever it builds a store', () => {
+    const built = files.filter((f) =>
+      /ToolOutputStore\.default\(\)|new\s+\w*ToolOutputStore\(/.test(
+        stripComments(readFileSync(f, 'utf8'))
+      )
+    );
+    expect(built.length, 'no CLI path builds a tool-output store').toBeGreaterThan(0);
+    const unmounted = built.filter(
+      (f) => !/setManagedReadDir\(/.test(stripComments(readFileSync(f, 'utf8')))
+    );
+    expect(
+      unmounted.map((f) => f.split(/[\\/]/).slice(-2).join('/')),
+      'CLI stores whose parked output cannot be read back'
+    ).toEqual([]);
+  });
+
   it('gives the REPL the git connection, and the one-shot path none', () => {
     const bare = missing(/new Agent\(/g, 'gitConnection');
     expect(bare).toEqual(['sub-commands/task.ts']);
@@ -767,6 +810,62 @@ describe('the memory digest reaching the model', () => {
   it('carries the digest when one is wired', async () => {
     const store = { getAutoLoadedDigest: async () => `- ${NOTE}` };
     expect(await runWith(store)).toContain(NOTE);
+  });
+});
+
+/**
+ * What the store is FOR, end to end: the model can read back what was cut.
+ *
+ * The gate above proves one is wired. This proves the round trip against the
+ * real store and the real path resolver, because "a dep is present" is not
+ * the property anyone cares about — the preview names a path, and that path
+ * has to open.
+ */
+describe('recovering an overflowing tool result', () => {
+  it('parks the full text and hands back a path that resolves', async () => {
+    const { ToolOutputStore, MOUNT } = await import('../../main/tools/output-store');
+    const { WorkspaceService } = await import('../../main/workspace/service');
+    const fsp = await import('node:fs/promises');
+    const osm = await import('node:os');
+    const pathm = await import('node:path');
+
+    const dir = await fsp.mkdtemp(pathm.join(osm.tmpdir(), 'vlm-out-'));
+    const store = new ToolOutputStore(pathm.join(dir, 'tool-output'));
+    const workspace = new WorkspaceService();
+    workspace.setRoot(dir);
+    workspace.setManagedReadDir(MOUNT, store.directory);
+
+    // Well past the 32 KB / 2000-line budget, with a needle in the middle
+    // that head-and-tail trimming cannot keep.
+    const needle = 'THE-LINE-THAT-MATTERS';
+    const body = Array.from({ length: 4000 }, (_, i) =>
+      i === 2000 ? needle : `line ${i} ${'x'.repeat(40)}`
+    ).join('\n');
+
+    const bound = await store.bound(body, 'tool_use_42');
+    expect(bound.content).not.toContain(needle);
+    expect(bound.outputPath, 'nothing was parked').toBeTruthy();
+    expect(bound.content).toContain(bound.outputPath!);
+
+    // The path the preview names is one the read side actually resolves.
+    const resolved = workspace.resolveReadPath(bound.outputPath!);
+    expect(await fsp.readFile(resolved, 'utf-8')).toContain(needle);
+
+    await fsp.rm(dir, { recursive: true, force: true });
+  });
+
+  it('is a no-op on output that fits, so it costs nothing until it matters', async () => {
+    const { ToolOutputStore } = await import('../../main/tools/output-store');
+    const osm = await import('node:os');
+    const pathm = await import('node:path');
+    const fsp = await import('node:fs/promises');
+    const dir = pathm.join(osm.tmpdir(), 'vlm-out-unused');
+    const store = new ToolOutputStore(dir);
+    const bound = await store.bound('short and tidy', 'tool_use_1');
+    expect(bound.content).toBe('short and tidy');
+    expect(bound.outputPath).toBeUndefined();
+    // Nothing was even created.
+    await expect(fsp.stat(dir)).rejects.toThrow();
   });
 });
 
