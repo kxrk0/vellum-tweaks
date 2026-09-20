@@ -435,12 +435,20 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
   type SkillLoaderLike = {
     loadAll(): Promise<SkillEntry[]>;
     list(): SkillEntry[];
+    setWorkspace(root: string | null): void;
   };
   let skillLoader: SkillLoaderLike | null = null;
   try {
     const skillMod = await import(urlForSrc('skills/loader.ts'));
     const SkillLoaderClass = skillMod.SkillLoader as new (mainWindow: unknown) => SkillLoaderLike;
     skillLoader = new SkillLoaderClass(stubWindow);
+    // `loadWorkspace()` opens `${workspaceRoot}/.vellum/skills` and answers
+    // `[]` while that is null — which is what it starts as, since only this
+    // call ever sets it. Without it the REPL saw built-in and user skills and
+    // none of the project's, while `/skills` listed exactly that and looked
+    // complete. Measured against the real loader: unbound 0 workspace skills,
+    // bound 1, the one sitting in the folder.
+    skillLoader.setWorkspace(workspace.getRoot());
     void skillLoader.loadAll().catch(() => {});
   } catch {
     skillLoader = null;
@@ -982,6 +990,21 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
         memoryStore?.setWorkspace(absPath);
         snapshotStore?.setWorkspace(absPath);
         recipeStore?.setWorkspace(absPath);
+        // Everything else this session pointed at the OLD folder. Without
+        // these four a `/workspace` switch left the path-scoped rules, the
+        // user's hooks, the CLAUDE.md cascade and the project's own skills
+        // reading the directory the session started in — the desktop rebinds
+        // all of them in its `workspace.setRoot` override, and this is the
+        // same list.
+        rules.setWorkspace(absPath);
+        hookManager?.setWorkspace(absPath);
+        // `watch` loads and starts the watcher in one call, the verb the
+        // desktop uses for exactly this.
+        claudemd.watch(absPath);
+        // `setWorkspace` disposes the old watcher and clears the root, so the
+        // reload has to follow it or the list stays empty.
+        skillLoader?.setWorkspace(absPath);
+        void skillLoader?.loadAll().catch(() => {});
         // Trigger a fresh DNA scan against the new tree. Best-effort —
         // the scan is async and feeds the system prompt the next turn.
         if (dnaScanner) void scanAndSaveDna(dnaScanner, workspace.getRoot());

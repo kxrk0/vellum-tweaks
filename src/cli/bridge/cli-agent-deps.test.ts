@@ -519,6 +519,76 @@ describe('every Agent the CLI builds', () => {
     ).toEqual([]);
   });
 
+  /**
+   * The project's own skills, in the session that lists them.
+   *
+   * `SkillLoader.loadWorkspace()` opens `${workspaceRoot}/.vellum/skills` and
+   * returns `[]` when `workspaceRoot` is null — which is what it starts as,
+   * since only `setWorkspace` ever sets it. `vellum task` binds its loader on
+   * the line after it builds it; the REPL never did, so `vellum chat` saw
+   * built-in and user skills and none of the project's, while `/skills`
+   * listed exactly that and looked complete. Measured against the real
+   * loader: unbound 0 workspace skills, bound 1 — the one in the folder.
+   */
+  const SKILL_CTOR = /SkillLoaderClass|skillMod\.SkillLoader/;
+
+  it('binds every CLI skill loader to the workspace', () => {
+    expect(builderCount(SKILL_CTOR)).toBeGreaterThan(0);
+    expect(
+      unboundBuilders(SKILL_CTOR),
+      'CLI skill loaders that cannot see the project\'s own skills'
+    ).toEqual([]);
+  });
+
+  /**
+   * And a switch is a rebind, for everything the switch can move.
+   *
+   * `/workspace <path>` reaches `AgentBridge.setWorkspaceRoot`, which moved
+   * the root, the memory store, the snapshots and the recipes — and left the
+   * path-scoped rules, the hooks, the CLAUDE.md cascade and the skills
+   * pointing at the folder the session STARTED in. The desktop has no such
+   * gap: `main/index.ts` overrides `workspace.setRoot` and rebinds all of
+   * them there, which is the list this is measured against.
+   *
+   * Stated as a property rather than a list, so it keeps up: anything the
+   * file binds to a workspace at construction has to be re-bound on a
+   * switch. `claudemd` is included by its own verb — `watch(root)` loads and
+   * starts the watcher in one call, the same one the desktop uses.
+   */
+  it('rebinds every workspace-scoped subsystem when the root moves', () => {
+    const src = readFileSync(
+      files.find((f) => f.endsWith('agent-bridge.ts'))!,
+      'utf8'
+    ).replace(/\r\n/g, '\n');
+
+    const open = src.indexOf('setWorkspaceRoot: (absPath)');
+    expect(open, 'the REPL no longer has a workspace switch').toBeGreaterThan(0);
+    const body = braceRange(src, src.indexOf('{', open));
+    const outside = src.slice(0, open) + src.slice(open + body.length);
+
+    // Whatever this file points at a workspace, by either verb.
+    const bound = new Set<string>();
+    for (const m of outside.matchAll(/\b(\w+)\??\.(?:setWorkspace|watch)\(/g)) {
+      const id = m[1]!;
+      // `workspace` itself is the thing being moved, not a follower of it.
+      if (id !== 'workspace') bound.add(id);
+    }
+    expect(bound.size, 'nothing in the REPL is workspace-scoped any more').toBeGreaterThan(3);
+
+    // Re-bound with a BINDING verb, not merely mentioned. Written as "the
+    // name appears in the body", dropping `skillLoader?.setWorkspace(absPath)`
+    // stayed green because the `loadAll()` on the next line still named it —
+    // a reload of a loader still pointing at the old folder, which is the bug
+    // wearing the fix's clothes. Mutation found it.
+    const stale = [...bound].filter(
+      (id) => !new RegExp('\\b' + id + '\\??\\.(?:setWorkspace|watch)\\(').test(body)
+    );
+    expect(
+      stale.sort(),
+      'left on the old root after /workspace: ' + stale.sort().join(', ')
+    ).toEqual([]);
+  });
+
   it('gives the REPL the git connection, and the one-shot path none', () => {
     const bare = missing(/new Agent\(/g, 'gitConnection');
     expect(bare).toEqual(['sub-commands/task.ts']);

@@ -326,7 +326,7 @@ replay through those sets, so a chat from before this change still renders.
 - `mcp/catalog.ts` — `MCP_CATALOG`, recommended servers bundled with the app (today: GitHub's own hosted MCP server over Streamable HTTP). NOT the plugin marketplace — an MCP server is a config entry, not a tarball, so there is nothing to download and nothing to checksum. `entryToServerConfig` produces the `${secret:…}` shape; installs land in the GLOBAL file (`IPC.McpCatalog.Install` sets `scope: 'global'`) because an account-level server belongs to the user, not to the open folder.
 
 ### Skills + recipes + plugins
-- `skills/loader.ts` — `SkillLoader`. Discovers `*.md` skill files in `~/.vellum/skills/`, `.vellum/skills/`, and plugin `skills/` dirs. Frontmatter-driven (`name`, `description`, `args`, `disable-model-invocation`).
+- `skills/loader.ts` — `SkillLoader`. Discovers `*.md` skill files in `~/.vellum/skills/`, `.vellum/skills/`, and plugin `skills/` dirs. Frontmatter-driven (`name`, `description`, `args`, `disable-model-invocation`). **`loadWorkspace()` answers `[]` until `setWorkspace` is called** — `workspaceRoot` starts null and nothing else sets it — so a loader that is built and never bound returns built-in and user skills and none of the project's. `vellum task` binds its loader on the line after it builds it; the REPL did not until 2026-09-20, so `vellum chat` never saw a `.vellum/skills/` entry while `/skills` listed the rest and looked complete. Measured against the real loader: unbound 0 workspace skills, bound 1, the one in the folder.
 - **The CLI built one and never handed it over, until 2026-09-19.**
   `bridge/agent-bridge.ts` constructed a `SkillLoader`, called `loadAll()` and
   gave it to `/skills` — but not to the Agent, and `AgentDeps.skillLoader` is
@@ -899,6 +899,7 @@ loader hook (`src/cli/stubs/electron-stub.mjs`), hand off to
   execute_command path — background mode included: a dev server needs a process
   that outlives the call, not a terminal emulator, so `spawn` covers it and the
   CLI reads the same URL sniffer), syntax-tint, metrics.
+- **A workspace SWITCH is a rebind (2026-09-20).** `/workspace <path>` reaches `AgentBridge.setWorkspaceRoot`, which moved the root, the memory store, the snapshots, the recipes, the DNA scan and the MCP config — and left the path-scoped rules, the user's hooks, the CLAUDE.md cascade and the project's skills reading the folder the session STARTED in. The desktop has no such gap: `main/index.ts` OVERRIDES `workspace.setRoot` (it does not subscribe — `onRootChanged` has no subscribers anywhere in main) and rebinds all of them there, which is the list this was measured against. `cli-agent-deps.test.ts` holds it as a PROPERTY rather than a list, so it keeps up: anything the bridge points at a workspace at construction must be re-pointed on a switch, and with a binding VERB — written as "the name appears in the switch body" it passed a mutant that dropped `skillLoader?.setWorkspace` and kept the `loadAll()` beside it, which is a reload of a loader still aimed at the old folder. Proved end to end: before, the REPL listed 8 skills and 0 workspace ones in both projects; after, project A's own skill on open and project B's after the switch.
 - CLI home is `~/.vellum/cli/` (db, secrets, prefs, global mcp.json).
 - Tests: `npx vitest run src/cli` (~99 tests, node env).
 
