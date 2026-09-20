@@ -35,7 +35,7 @@ import { MentionDropdown, CODEBASE_MENTION, TERMINAL_MENTION, GIT_MENTION, PROBL
 import { ComposerStatusLine } from './chat/ComposerStatusLine';
 import { ContextGauge } from './chat/ContextGauge';
 import type { MentionDropdownNav } from './MentionDropdown';
-import { slashCommands } from '@/lib/slash-commands';
+import { slashCommands, findSlashCommand } from '@/lib/slash-commands';
 import type { SlashCommand } from '@/lib/slash-commands';
 import type { RichContentBlock } from '@shared/types';
 
@@ -1360,7 +1360,7 @@ export function ChatInput() {
         const spaceIdx = text.indexOf(' ');
         const cmdName = spaceIdx === -1 ? text.slice(1) : text.slice(1, spaceIdx);
         const rawArgs = spaceIdx === -1 ? '' : text.slice(spaceIdx + 1).trim();
-        const cmd = slashCommands.find((c) => c.id === cmdName);
+        const cmd = findSlashCommand(cmdName);
         if (cmd) {
           void executeSlashCommand(cmd, rawArgs);
         } else {

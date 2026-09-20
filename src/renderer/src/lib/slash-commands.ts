@@ -4922,6 +4922,30 @@ export function serializeTurnsToMarkdown(turns: Turn[]): string {
 // ── Fuzzy filter ───────────────────────────────────────────────────────────
 
 /**
+ * The command a typed name means.
+ *
+ * The composer used `slashCommands.find((c) => c.id === cmdName)`, so the 104
+ * alias names across 67 commands answered `Unknown command`. They are printed
+ * beside the id in the help overlay, searched by the shortcut overlay and
+ * scored by `fuzzyFilter`, and this type's own doc says they exist so that
+ * muscle-memory names still land — which is a description of typing one. The
+ * dropdown path always worked, because picking a row inserts the id.
+ *
+ * Ids first, then aliases, and that order decides real cases rather than
+ * tidiness. Five names are claimed twice: `/redo` as an alias of `/retry`
+ * resends the last message instead of restoring what `/undo` reverted, and
+ * `/restore` as an alias of `/git-restore` discards a file's working-tree
+ * changes instead of rewinding a snapshot. Taking whichever came first in the
+ * array would have picked the alias in both, silently.
+ */
+export function findSlashCommand(name: string): SlashCommand | undefined {
+  return (
+    slashCommands.find((c) => c.id === name) ??
+    slashCommands.find((c) => c.aliases?.includes(name))
+  );
+}
+
+/**
  * Character-skip fuzzy matching. Case-insensitive. Lower score = better.
  * Returns only commands where every character in `query` appears in
  * order inside `command.id` OR any of the command's aliases.
