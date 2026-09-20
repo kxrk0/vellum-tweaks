@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { undoOnce, redoOnce, resetUndoState } from './undo-redo';
-import type { SnapshotSummary } from '@shared/types';
+import type { SnapshotSummary, RestoreOutcome } from '@shared/types';
 
 /**
  * Simulated snapshot backend: `files` is the "workspace tree" (a string),
@@ -13,6 +13,9 @@ function makeBackend(initialTurns: string[], capturedIn?: string) {
   let nextId = 100;
   let ts = 1000;
   let boundRoot = capturedIn ?? null;
+  // What the next restore reports as unwritable. 0 everywhere but the
+  // partial-rewind case, so every other test is unchanged.
+  let failures = 0;
   const snaps: Array<SnapshotSummary & { tree: string }> = initialTurns.map((t, i) => ({
     id: `s${i}`,
     chatId: 'c1',
@@ -40,11 +43,11 @@ function makeBackend(initialTurns: string[], capturedIn?: string) {
         snaps.push(snap);
         return snap as SnapshotSummary;
       },
-      restore: async (id: string): Promise<{ restored: number; deleted: number }> => {
+      restore: async (id: string): Promise<RestoreOutcome> => {
         const snap = snaps.find((s) => s.id === id);
         if (!snap) throw new Error(`no snapshot ${id}`);
         tree = snap.tree;
-        return { restored: 1, deleted: 0 };
+        return { restored: 1, deleted: 0, missing: 0, skipped: 0, failed: failures };
       },
     },
   };
@@ -54,6 +57,8 @@ function makeBackend(initialTurns: string[], capturedIn?: string) {
     snapshotCount: () => snaps.length,
     /** The user opened another project; the chat and its undo stay put. */
     bindRoot: (root: string | null) => { boundRoot = root; },
+    /** The workspace refuses N of the writes the next rewind attempts. */
+    failWrites: (n: number) => { failures = n; },
     addTurn: (t: string) => {
       tree = t;
       snaps.push({ id: `s${snaps.length}`, chatId: 'c1', turnIndex: snaps.length, ts: ts++, fileCount: 1, workspaceRoot: boundRoot, tree: t } as SnapshotSummary & { tree: string });
@@ -205,5 +210,42 @@ describe('the double-Esc shortcut', () => {
     expect(app).not.toContain('Restored to turn');
     expect(app).toContain("t('turn.undone'");
     expect(app).toContain("t('turn.nothingToUndo')");
+  });
+});
+
+/**
+ * A partial rewind has to stay legible one layer up.
+ *
+ * `restore` tolerates a path the workspace refuses — a file that has since
+ * become a directory, a handle something else holds open — and reports it as
+ * `failed` rather than throwing the whole rewind away. If `undoOnce` drops
+ * that number on the way out, every surface above it prints a clean undo for
+ * a tree sitting half-way between two turns, which is the fact the count
+ * exists to carry.
+ */
+describe('a rewind that could not write everything', () => {
+  beforeEach(() => resetUndoState());
+
+  it('reports the unwritable count out of undo and redo alike', async () => {
+    const b = makeBackend(['v1', 'v2']);
+    install(b.api);
+    b.failWrites(2);
+
+    const u = await undoOnce('c1');
+    expect(u.ok).toBe(true);
+    if (!u.ok) return;
+    expect(u.failed, 'a partial rewind reported as a clean one').toBe(2);
+
+    const r = await redoOnce('c1');
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.failed).toBe(2);
+  });
+
+  it('is zero when every write landed', async () => {
+    const b = makeBackend(['v1', 'v2']);
+    install(b.api);
+    const u = await undoOnce('c1');
+    expect(u.ok && u.failed).toBe(0);
   });
 });

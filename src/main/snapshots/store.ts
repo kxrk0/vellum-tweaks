@@ -5,6 +5,7 @@ import * as path from 'node:path';
 import { app } from 'electron';
 import type { WorkspaceService } from '../workspace/service';
 import { sameWorkspaceRoot, workspaceMismatchMessage } from '@shared/workspace-root';
+import type { RestoreOutcome } from '@shared/types';
 import { orphanedHashes } from './blob-gc';
 import { logger } from '../core/logger';
 
@@ -246,9 +247,7 @@ export class SnapshotStore {
   }
 
   /** Restore workspace files to a snapshot. Returns count of files changed. */
-  async restore(
-    snapshotId: string
-  ): Promise<{ restored: number; deleted: number; missing: number; skipped: number }> {
+  async restore(snapshotId: string): Promise<RestoreOutcome> {
     const snapshot = this.get(snapshotId);
     if (!snapshot) throw new Error(`Snapshot ${snapshotId} not found`);
 
@@ -274,6 +273,7 @@ export class SnapshotStore {
     let restored = 0;
     let deleted = 0;
     let missing = 0;
+    const unwritable: string[] = [];
     // What the capture could not read is not what the capture did not have.
     const untouchable = new Set(snapshot.skipped);
 
@@ -301,8 +301,19 @@ export class SnapshotStore {
           missing++;
           continue;
         }
-        await fs.mkdir(path.dirname(absPath), { recursive: true });
-        await fs.writeFile(absPath, blob);
+        // The same rule as the blob above, for the other end of the copy:
+        // one path the workspace will not take must not cost every other
+        // path its restore. A file that has since become a directory, a
+        // parent that is now a file, a handle something else holds open —
+        // all three threw out of the rewind with a raw errno, part way
+        // through, leaving the tree between two turns.
+        try {
+          await fs.mkdir(path.dirname(absPath), { recursive: true });
+          await fs.writeFile(absPath, blob);
+        } catch {
+          unwritable.push(relPath);
+          continue;
+        }
         restored++;
       }
     }
@@ -333,7 +344,19 @@ export class SnapshotStore {
       try { cb(); } catch { /* a listener must never break the restore */ }
     }
 
-    return { restored, deleted, missing, skipped: untouchable.size };
+    if (unwritable.length > 0) {
+      logger.warn(
+        `[snapshots] ${unwritable.length} file(s) could not be written back and are still at their current content: ${unwritable.slice(0, 5).join(', ')}${unwritable.length > 5 ? ', …' : ''}`
+      );
+    }
+
+    return {
+      restored,
+      deleted,
+      missing,
+      skipped: untouchable.size,
+      failed: unwritable.length
+    };
   }
 
   private restoreListeners: Array<() => void> = [];

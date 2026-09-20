@@ -66,7 +66,11 @@ async function assertSnapshotBelongsHere(snap: SnapshotSummary | null): Promise<
 }
 
 export type UndoResult =
-  | { ok: true; restored: number; depth: number }
+  /** `failed` is the count of paths whose blob was here and whose write the
+   *  workspace refused — a partial rewind. Reported beside `restored`
+   *  because a tree half-way between two turns must not read as a clean
+   *  undo; `main.log` names the files. */
+  | { ok: true; restored: number; failed: number; depth: number }
   | { ok: false; reason: 'nothing-to-undo' | 'nothing-to-redo' };
 
 export async function undoOnce(chatId: string): Promise<UndoResult> {
@@ -80,9 +84,9 @@ export async function undoOnce(chatId: string): Promise<UndoResult> {
   const redo = await window.api.snapshots.capture(chatId);
   s.redoIds.add(redo.id);
   s.redoStack.push(redo.id);
-  const { restored } = await window.api.snapshots.restore(target.id);
+  const { restored, failed } = await window.api.snapshots.restore(target.id);
   s.pos += 1;
-  return { ok: true, restored, depth: s.pos };
+  return { ok: true, restored, failed, depth: s.pos };
 }
 
 export async function redoOnce(chatId: string): Promise<UndoResult> {
@@ -92,7 +96,7 @@ export async function redoOnce(chatId: string): Promise<UndoResult> {
   const id = state.redoStack[state.redoStack.length - 1]!;
   await assertSnapshotBelongsHere(await window.api.snapshots.get(id));
   state.redoStack.pop();
-  const { restored } = await window.api.snapshots.restore(id);
+  const { restored, failed } = await window.api.snapshots.restore(id);
   state.pos = Math.max(0, state.pos - 1);
-  return { ok: true, restored, depth: state.pos };
+  return { ok: true, restored, failed, depth: state.pos };
 }

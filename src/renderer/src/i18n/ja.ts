@@ -129,6 +129,7 @@ export const ja: Record<TranslationKey, string> = {
   'turn.review': '確認',
   'turn.undone': 'このターンを元に戻しました — {count} ファイルを復元。/redo で戻せます。',
   'turn.nothingToUndo': '元に戻せるものがありません — このセッションに以前のスナップショットはありません。',
+  'turn.undonePartial': '{count} 個のファイルを書き戻せませんでした。ログを確認してください。',
   'explore.created': '作成:',
   'explore.edited': '編集:',
   'brain.pill': 'Marginalia',

@@ -52,7 +52,12 @@ export function TurnFilesCard({ files, edited }: { files: ChangedFile[]; edited:
     setBusy(true);
     try {
       const r = await undoOnce(chatId);
-      if (r.ok) toast.success(tt('turn.undone', { count: r.restored }));
+      if (r.ok) {
+        toast.success(tt('turn.undone', { count: r.restored }));
+        // A rewind that could not write every file is not a clean undo, and
+        // the count alone reads as one.
+        if (r.failed > 0) toast.error(tt('turn.undonePartial', { count: r.failed }));
+      }
       else toast.info(tt('turn.nothingToUndo'));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err));

@@ -257,10 +257,13 @@ export function App() {
   // what the undo DID (files restored, or nothing to undo) rather than naming
   // a turn: the old text said "Restored to turn N" about the turn it was
   // already on, which is both wrong and the opposite of reassuring.
-  const [rewindToast, setRewindToast] = useState<{ restored: number | null } | null>(null);
+  const [rewindToast, setRewindToast] = useState<{
+    restored: number | null;
+    failed?: number;
+  } | null>(null);
   useEffect(() => {
     function onRewindToast(e: Event) {
-      const detail = (e as CustomEvent<{ restored: number | null }>).detail;
+      const detail = (e as CustomEvent<{ restored: number | null; failed?: number }>).detail;
       setRewindToast(detail);
       setTimeout(() => setRewindToast(null), 2800);
     }
@@ -324,7 +327,9 @@ export function App() {
             void undoOnce(activeChatId)
               .then((r) => {
                 window.dispatchEvent(new CustomEvent('vlm:rewind-toast', {
-                  detail: r.ok ? { restored: r.restored, depth: r.depth } : { restored: null },
+                  detail: r.ok
+                    ? { restored: r.restored, failed: r.failed, depth: r.depth }
+                    : { restored: null },
                 }));
               })
               .catch((err: unknown) => {
@@ -624,7 +629,9 @@ export function App() {
           <RotateCcw className="h-3 w-3 shrink-0" />
           {rewindToast.restored === null
             ? t('turn.nothingToUndo')
-            : t('turn.undone', { count: rewindToast.restored })}
+            : rewindToast.failed
+              ? `${t('turn.undone', { count: rewindToast.restored })} ${t('turn.undonePartial', { count: rewindToast.failed })}`
+              : t('turn.undone', { count: rewindToast.restored })}
         </div>
       )}
       {!onboardingDone && (

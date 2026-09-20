@@ -130,6 +130,7 @@ export const pt: Record<TranslationKey, string> = {
   'turn.review': 'Revisar',
   'turn.undone': 'Turno desfeito — {count} arquivos restaurados. /redo o traz de volta.',
   'turn.nothingToUndo': 'Nada a desfazer — nenhum snapshot anterior nesta sessão.',
+  'turn.undonePartial': 'Não foi possível reescrever {count} arquivos — consulte o registro.',
   'explore.created': 'Criado:',
   'explore.edited': 'Editado:',
   'brain.pill': 'Marginalia',

@@ -129,6 +129,7 @@ export const ko: Record<TranslationKey, string> = {
   'turn.review': '검토',
   'turn.undone': '이 턴을 취소했습니다 — 파일 {count}개 복원. /redo로 되돌릴 수 있습니다.',
   'turn.nothingToUndo': '취소할 것이 없습니다 — 이 세션에 이전 스냅샷이 없습니다.',
+  'turn.undonePartial': '{count}개의 파일을 되돌리지 못했습니다. 로그를 확인하세요.',
   'explore.created': '생성:',
   'explore.edited': '편집:',
   'brain.pill': 'Marginalia',

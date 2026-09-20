@@ -130,6 +130,7 @@ export const es: Record<TranslationKey, string> = {
   'turn.review': 'Revisar',
   'turn.undone': 'Turno deshecho — {count} archivos restaurados. /redo lo recupera.',
   'turn.nothingToUndo': 'Nada que deshacer — no hay instantánea anterior en esta sesión.',
+  'turn.undonePartial': 'No se pudieron reescribir {count} archivos: consulta el registro.',
   'explore.created': 'Creado:',
   'explore.edited': 'Editado:',
   'brain.pill': 'Marginalia',

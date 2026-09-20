@@ -129,6 +129,7 @@ export const zh: Record<TranslationKey, string> = {
   'turn.review': '审阅',
   'turn.undone': '已撤销本轮 — 恢复了 {count} 个文件。/redo 可恢复。',
   'turn.nothingToUndo': '没有可撤销的内容 — 本会话没有更早的快照。',
+  'turn.undonePartial': '有 {count} 个文件无法写回 — 请查看日志。',
   'explore.created': '已创建:',
   'explore.edited': '已编辑:',
   'brain.pill': 'Marginalia',

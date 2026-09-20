@@ -130,6 +130,7 @@ export const fr: Record<TranslationKey, string> = {
   'turn.review': 'Vérifier',
   'turn.undone': 'Tour annulé — {count} fichiers restaurés. /redo le rétablit.',
   'turn.nothingToUndo': 'Rien à annuler — aucun instantané antérieur dans cette session.',
+  'turn.undonePartial': '{count} fichiers n\'ont pas pu être réécrits — voir le journal.',
   'explore.created': 'Créé :',
   'explore.edited': 'Modifié :',
   'brain.pill': 'Marginalia',

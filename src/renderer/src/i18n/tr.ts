@@ -130,6 +130,7 @@ export const tr: Record<TranslationKey, string> = {
   'turn.review': 'İncele',
   'turn.undone': 'Bu tur geri alındı — {count} dosya eski haline döndü. /redo geri getirir.',
   'turn.nothingToUndo': 'Geri alınacak bir şey yok — bu oturumda daha eski anlık görüntü yok.',
+  'turn.undonePartial': '{count} dosya geri yazılamadı — günlüğe bakın.',
   'explore.created': 'Oluşturuldu:',
   'explore.edited': 'Düzenlendi:',
   'brain.pill': 'Marginalia',

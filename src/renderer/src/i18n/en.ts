@@ -137,6 +137,7 @@ export const en = {
   'turn.review': 'Review',
   'turn.undone': 'Undid this turn — {count} files restored. /redo brings it back.',
   'turn.nothingToUndo': 'Nothing to undo — no earlier snapshot in this session.',
+  'turn.undonePartial': '{count} files could not be written back — see the log.',
   'explore.created': 'Created',
   'explore.edited': 'Edited',
   'brain.pill': 'Marginalia',

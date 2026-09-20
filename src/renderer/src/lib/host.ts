@@ -80,6 +80,7 @@ import type {
   RemoteOutcome,
   SubagentSummary,
   SnapshotSummary,
+  RestoreOutcome,
   FileChangeSummary,
   DependencyGraph,
   FileAuthorship,
@@ -518,7 +519,7 @@ export interface VellumCodeApi {
     list(chatId: string): Promise<SnapshotSummary[]>;
     get(id: string): Promise<SnapshotSummary | null>;
     capture(chatId: string): Promise<SnapshotSummary>;
-    restore(snapshotId: string): Promise<{ restored: number; deleted: number }>;
+    restore(snapshotId: string): Promise<RestoreOutcome>;
     compare(snapshotIdA: string, snapshotIdB: string): Promise<FileChangeSummary[]>;
   };
   /** Dependency graph — Phase 23A. Import-based codebase map. */

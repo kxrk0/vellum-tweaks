@@ -1621,6 +1621,26 @@ export interface SnapshotSummary {
   workspaceRoot: string | null;
 }
 
+/**
+ * What a rewind did, and the four ways a path can end up untouched.
+ *
+ *  - `missing`  — the content-addressed blob is gone from our own store.
+ *  - `skipped`  — the capture could not READ the file, so the snapshot never
+ *                 held it; restore leaves it alone rather than deleting it.
+ *  - `failed`   — the blob is here and the workspace refused the write.
+ *  - `deleted`  — present now, absent from the snapshot, so removed.
+ *
+ * All four are separate facts with separate fixes, which is why they are
+ * separate numbers.
+ */
+export interface RestoreOutcome {
+  restored: number;
+  deleted: number;
+  missing: number;
+  skipped: number;
+  failed: number;
+}
+
 /** A single per-file change entry returned by snapshots:compare. */
 export interface FileChangeSummary {
   path: string;

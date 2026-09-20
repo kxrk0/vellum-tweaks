@@ -19,7 +19,15 @@ import { useStarred } from '../stores/starred';
 import { usePreview } from '../stores/preview';
 import { useLayout } from '../stores/layout';
 import { toFileUrl, basename, looksLikeHtmlPath } from './preview-url';
+import type { RestoreOutcome } from '@shared/types';
 import { undoOnce, redoOnce } from './undo-redo';
+
+/** The clause a partial rewind adds to an otherwise clean report. Empty
+ *  when nothing failed, so the ordinary sentence is unchanged. */
+const partial = (failed: number): string =>
+  failed > 0
+    ? ` · ${failed} file${failed === 1 ? '' : 's'} could not be written back — see the log`
+    : '';
 import { formatCrashes } from './crash-report';
 import { formatClaudeMd } from './claudemd-summary';
 import { formatArchitecture } from './architecture-summary';
@@ -1052,7 +1060,7 @@ const restoreCommand: SlashCommand = {
       /* no net — say so below rather than refuse */
     }
 
-    let result: { restored: number; deleted: number };
+    let result: RestoreOutcome;
     try {
       result = await window.api.snapshots.restore(match.id);
     } catch (err) {
@@ -1064,8 +1072,8 @@ const restoreCommand: SlashCommand = {
     toast(
       'success',
       back
-        ? `Restored ${result.restored} files (${result.deleted} deleted) · /restore ${back} goes back`
-        : `Restored ${result.restored} files (${result.deleted} deleted) — no return point was captured`
+        ? `Restored ${result.restored} files (${result.deleted} deleted)${partial(result.failed)} · /restore ${back} goes back`
+        : `Restored ${result.restored} files (${result.deleted} deleted)${partial(result.failed)} — no return point was captured`
     );
   }
 };
@@ -4631,7 +4639,7 @@ const undoCommand: SlashCommand = {
     if (!chatId) { toast('error', 'No active chat session'); return; }
     try {
       const r = await undoOnce(chatId);
-      if (r.ok) toast('success', `Undid last turn — ${r.restored} file${r.restored === 1 ? '' : 's'} restored (depth ${r.depth}). /redo to bring it back.`);
+      if (r.ok) toast(r.failed > 0 ? 'info' : 'success', `Undid last turn — ${r.restored} file${r.restored === 1 ? '' : 's'} restored (depth ${r.depth})${partial(r.failed)}. /redo to bring it back.`);
       else toast('info', 'Nothing to undo — no earlier snapshot in this session.');
     } catch (err) {
       toast('error', unwrapIpcError(err));
@@ -4650,7 +4658,7 @@ const redoCommand: SlashCommand = {
     if (!chatId) { toast('error', 'No active chat session'); return; }
     try {
       const r = await redoOnce(chatId);
-      if (r.ok) toast('success', `Redone — ${r.restored} file${r.restored === 1 ? '' : 's'} restored.`);
+      if (r.ok) toast(r.failed > 0 ? 'info' : 'success', `Redone — ${r.restored} file${r.restored === 1 ? '' : 's'} restored${partial(r.failed)}.`);
       else toast('info', 'Nothing to redo.');
     } catch (err) {
       toast('error', unwrapIpcError(err));

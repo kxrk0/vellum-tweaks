@@ -130,6 +130,7 @@ export const de: Record<TranslationKey, string> = {
   'turn.review': 'Prüfen',
   'turn.undone': 'Schritt rückgängig gemacht — {count} Dateien wiederhergestellt. /redo holt ihn zurück.',
   'turn.nothingToUndo': 'Nichts rückgängig zu machen — kein früherer Snapshot in dieser Sitzung.',
+  'turn.undonePartial': '{count} Dateien konnten nicht zurückgeschrieben werden — siehe Protokoll.',
   'explore.created': 'Erstellt:',
   'explore.edited': 'Bearbeitet:',
   'brain.pill': 'Marginalia',

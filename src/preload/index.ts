@@ -76,6 +76,7 @@ import type {
   BackgroundTaskSummary,
   BackgroundDispatchRequest,
   SnapshotSummary,
+  RestoreOutcome,
   FileChangeSummary,
   FileAuthorship,
   DependencyGraph,
@@ -1092,7 +1093,7 @@ export const api = {
       ipcRenderer.invoke(IPC.Snapshots.Get, id),
     capture: (chatId: string): Promise<SnapshotSummary> =>
       ipcRenderer.invoke(IPC.Snapshots.Capture, chatId),
-    restore: (snapshotId: string): Promise<{ restored: number; deleted: number }> =>
+    restore: (snapshotId: string): Promise<RestoreOutcome> =>
       ipcRenderer.invoke(IPC.Snapshots.Restore, snapshotId),
     compare: (snapshotIdA: string, snapshotIdB: string): Promise<FileChangeSummary[]> =>
       ipcRenderer.invoke(IPC.Snapshots.Compare, snapshotIdA, snapshotIdB)

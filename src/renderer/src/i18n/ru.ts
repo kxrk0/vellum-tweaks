@@ -130,6 +130,7 @@ export const ru: Record<TranslationKey, string> = {
   'turn.review': 'Проверить',
   'turn.undone': 'Ход отменён — восстановлено файлов: {count}. /redo вернёт его.',
   'turn.nothingToUndo': 'Отменять нечего — в этой сессии нет более раннего снимка.',
+  'turn.undonePartial': 'Не удалось записать обратно {count} файлов — см. журнал.',
   'explore.created': 'Создано:',
   'explore.edited': 'Изменено:',
   'brain.pill': 'Marginalia',
