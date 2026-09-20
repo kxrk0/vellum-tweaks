@@ -19,7 +19,9 @@ vi.mock('../core/net-guard', () => ({
 }));
 
 const { guardedFetch } = await import('../core/net-guard');
-const { webSearchTool, parseDdgHtml, parseBraveHtml } = await import('./web-tools');
+const { webSearchTool, webFetchMarkdownTool, parseDdgHtml, parseBraveHtml } = await import(
+  './web-tools'
+);
 
 const mockFetch = vi.mocked(guardedFetch);
 const ctx = {} as unknown as ToolContext;
@@ -72,6 +74,63 @@ const run = (query = 'rawaccel') => webSearchTool.execute({ query }, ctx);
 
 beforeEach(() => {
   mockFetch.mockReset();
+});
+
+/**
+ * A page this fetch cannot read has one recovery, and it has to name a tool
+ * that exists.
+ *
+ * `web_fetch_markdown` throws `EmptyPageError` for a page rendered by
+ * JavaScript, and the message said "Try browser_navigate to load it and
+ * browser_screenshot to read what renders". Neither tool has existed since the
+ * browser surface was consolidated into one `browser` with an `action` enum —
+ * that line was the only reference to either name left in `src/main` outside
+ * the comments explaining they are gone. So the one way out of a JS-rendered
+ * page was two `Unknown tool` answers.
+ *
+ * And a name that exists is not the same as a tool this session HAS: the CLI
+ * strips `browser` entirely, and `ctx.railBrowser` is the signal `browser`
+ * itself checks.
+ */
+describe('the empty-page recovery', () => {
+  const emptyPage = () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      headers: { get: (h: string) => (h === 'content-type' ? 'text/html' : null) },
+      body: null,
+      arrayBuffer: async () =>
+        Buffer.from('<html><body><div id="app"></div></body></html>', 'utf-8'),
+    } as unknown as Response);
+  };
+
+  it('names the browser tool that exists, with the action to use', async () => {
+    emptyPage();
+    const r = await webFetchMarkdownTool.execute(
+      { url: 'https://example.com/app' },
+      { railBrowser: { available: () => true } } as unknown as ToolContext
+    );
+
+    expect(r.isError).toBe(true);
+    expect(r.content, 'names a tool removed with the browser consolidation').not.toMatch(
+      /browser_navigate|browser_screenshot/
+    );
+    expect(r.content).toMatch(/browser/);
+    expect(r.content).toMatch(/navigate/);
+  });
+
+  it('does not send a session with no browser to one', async () => {
+    emptyPage();
+    const r = await webFetchMarkdownTool.execute(
+      { url: 'https://example.com/app' },
+      {} as unknown as ToolContext
+    );
+
+    expect(r.isError).toBe(true);
+    expect(r.content, 'the CLI has no browser at all').not.toMatch(/browser/);
+    // It still says what the page IS, which is the actionable half.
+    expect(r.content).toMatch(/JavaScript|login|consent/);
+  });
 });
 
 describe('the parsers', () => {

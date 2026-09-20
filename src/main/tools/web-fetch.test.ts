@@ -101,9 +101,15 @@ describe('web_fetch_markdown', () => {
 
     expect(res.isError).toBe(true);
     expect(res.content).toMatch(/no readable text/i);
-    // A dead end without a recovery costs a whole turn, and this app drives a
-    // real browser that runs the JavaScript this fetch cannot.
-    expect(res.content).toContain('browser_navigate');
+    // The recovery is the browser, and this `ctx` has none — the CLI's case,
+    // where that tool is stripped. So the page is DESCRIBED and nothing is
+    // suggested. This used to assert `browser_navigate`, which was retired
+    // when the browser surface became one `browser` with an `action` enum:
+    // the assertion pinned the retired name for as long as the message
+    // carried it. `web-tools.test.ts` holds both halves against a real ctx.
+    expect(res.content).toMatch(/JavaScript|login|consent/);
+    expect(res.content).not.toMatch(/browser_navigate|browser_screenshot/);
+    expect(res.content).not.toMatch(/browser/);
     // The old answer: the page's own script, presented as the article.
     expect(res.content).not.toContain('_0x4a');
   });

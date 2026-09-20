@@ -471,7 +471,7 @@ export const webFetchMarkdownTool: Tool = {
       required: ['url']
     }
   },
-  async execute(input: Record<string, unknown>, _ctx: ToolContext): Promise<ToolResult> {
+  async execute(input: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult> {
     const url = input['url'] as string;
 
     let markdown: string;
@@ -482,10 +482,20 @@ export const webFetchMarkdownTool: Tool = {
       // a different tool rather than a retry: this app drives a real browser,
       // which runs the JavaScript this fetch cannot.
       if (err instanceof EmptyPageError) {
+        // The recovery has to name a tool that exists AND one this session
+        // has. It said `browser_navigate` and `browser_screenshot`, neither of
+        // which has existed since the browser surface became one `browser`
+        // with an `action` enum — the only reference to either name left in
+        // main outside the comments recording their removal. `ctx.railBrowser`
+        // is the same signal `browser` checks, and the CLI strips that tool
+        // entirely, so a host without one is told what the page is and not
+        // sent anywhere.
+        const viaBrowser = ctx.railBrowser?.available()
+          ? `\n\nThe browser tool renders it: browser with action "navigate" to load the url, ` +
+            `then action "read" or "screenshot" to see what it produced.`
+          : '';
         return {
-          content:
-            `${err.message}\n\n` +
-            `Try browser_navigate to load it and browser_screenshot to read what renders.`,
+          content: `${err.message}${viaBrowser}`,
           isError: true,
         };
       }
