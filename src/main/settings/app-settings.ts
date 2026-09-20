@@ -2,6 +2,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { app } from 'electron';
 import type { AppSettings as SharedAppSettings, ProviderId } from '@shared/types';
+import { announceConfigChange } from './config-change';
 
 /**
  * Process-wide application settings persisted to userData. Designed for
@@ -104,6 +105,10 @@ export function saveAppSettings(patch: Partial<AppSettings>): AppSettings {
     fs.writeFileSync(settingsPath(), JSON.stringify(next, null, 2), 'utf-8');
   } catch {
     /* ignore — defaults will be used next boot */
+    return next;
   }
+  // Only a write that LANDED is a change to announce, and only a change
+  // to a setting rather than to the session's own bookkeeping.
+  announceConfigChange(current, next);
   return next;
 }

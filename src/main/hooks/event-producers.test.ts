@@ -10,9 +10,11 @@ import { stripComments } from '@shared/strip-comments';
  * with no `fire` call anywhere is an automation a user can configure and never
  * see run — with nothing on screen saying so. That was true of four of the
  * twenty-one for as long as the union existed, and each was found by reading
- * the list rather than by anything failing.
+ * the list rather than by anything failing. Three were answered on
+ * 2026-09-20; this gate caught the second and third itself, by still
+ * listing them as unproduced after they were wired.
  *
- * The two that remain are decisions recorded in CLAUDE.md, so they are listed
+ * The one that remains is a decision recorded in CLAUDE.md, so it is listed
  * by name with the reason. What this catches is the NEXT one: an event added
  * to the union and to the dropdown and wired nowhere.
  *
@@ -41,11 +43,18 @@ describe('every hook event the dropdown offers', () => {
     return [...union.matchAll(/'([A-Za-z]+)'/g)].map((m) => m[1]!);
   })();
 
-  /** Declared, offered, and deliberately not produced. Each needs its own fix. */
+  /**
+   * Declared, offered, and deliberately not produced.
+   *
+   * One left, and it is the only one of the original four that is a
+   * DESIGN problem rather than plumbing: the file watcher fires on the
+   * agent's own writes, so a naive producer would run a user's hook once
+   * per write during a build. Whatever answers it has to decide whose
+   * write it was first.
+   */
   const KNOWN_PRODUCERLESS: Record<string, string> = {
     FileChanged:
-      "the file watcher fires on the AGENT's own writes, so a naive one would run a user's hook once per write during a build",
-    ConfigChange: 'needs a hooks dep threaded into the settings writer',
+      "the watcher fires on the agent's own writes; a producer has to tell them apart first",
   };
 
   it('is either produced or listed here with its reason', () => {

@@ -63,6 +63,7 @@ import { MemoryStore } from './memory/store';
 import { registerMemoryHandlers } from './ipc/memory';
 import { HookManager } from './hooks/manager';
 import { announceCwdChanges } from './hooks/cwd-hook';
+import { setConfigHooks } from './settings/config-change';
 import { registerHooksHandlers } from './ipc/hooks';
 import { GitService } from './git/service';
 import { GitStatusPoller } from './git/status-poller';
@@ -651,6 +652,9 @@ if (!gotLock) {
     announceCwdChanges(workspace, hookManager);
     // InstructionsLoaded. The loader fires it from `load()`, the one
     // place the cascade is scanned, so this is the whole of the wiring.
+    // ConfigChange. `saveAppSettings` is a free function with nine call
+    // sites, so the manager is registered once rather than threaded.
+    setConfigHooks(hookManager);
     claudeMdLoader.setHooks(hookManager);
     claudeMdLoader.watch(workspace.getRoot());
 
