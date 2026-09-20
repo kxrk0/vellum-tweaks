@@ -591,3 +591,48 @@ describe('the ui_meta scopes', () => {
     }
   });
 });
+
+/**
+ * The helper classes the guide hands the next session.
+ *
+ * CLAUDE.md is read into the system prompt every turn, so a class it names
+ * that does not exist sends each session looking for it — the same cost as
+ * the Inspect rail it described for two weeks, and the `vector_chunks` table
+ * that cost a session a turn on 2026-09-18. Two of the eleven on its Helper
+ * classes line were never in `globals.css`: `vlm-h3`, beside a `vlm-h1` and
+ * `vlm-h2` that are, and `vlm-chat-status-cost-pill`, whose feature — a
+ * per-turn token count in the status bar — was never built either.
+ *
+ * Scoped to that ONE line on purpose. `vlm-rail-width` is named elsewhere in
+ * the guide and is a localStorage key, not a class; a gate that swept every
+ * backticked `vlm-` name in the file would report it and be wrong.
+ */
+describe('the helper classes CLAUDE.md names', () => {
+  const line = DOC
+    .split(/\r?\n/)
+    .find((l) => l.startsWith('- Helper classes:'));
+
+  const css = read('src/renderer/src/styles/globals.css');
+
+  it('found the line it is about', () => {
+    expect(line, 'the Helper classes line moved or was renamed').toBeTruthy();
+  });
+
+  it('every one of them is a selector in globals.css', () => {
+    const named = [...new Set([...(line ?? '').matchAll(/`(vlm-[a-z0-9-]+)/g)].map((m) => m[1]!))];
+    expect(named.length).toBeGreaterThan(5);
+
+    const missing = named.filter((n) => {
+      // The guide writes families as `vlm-quickfile-*`; the backtick capture
+      // stops at the star, so a trailing dash means "anything under here".
+      // A FAMILY (`vlm-quickfile-*`) is a prefix; an exact name needs a
+      // selector boundary, or `.vlm-h2` is vouched for by `.vlm-h2-RENAMED`.
+      if (n.endsWith('-')) return !css.includes('.' + n.slice(0, -1));
+      return !new RegExp('\\.' + n + '(?![A-Za-z0-9_-])').test(css);
+    });
+    expect(
+      missing,
+      `named on the Helper classes line and not in globals.css:\n${missing.join('\n')}`
+    ).toEqual([]);
+  });
+});

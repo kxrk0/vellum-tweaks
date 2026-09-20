@@ -738,7 +738,14 @@ green assertions that guarded nothing. The nine i18n keys behind them
 
 - Tailwind via `tailwind.config.mjs`. Font stack: `sans` → Geist Variable, `mono` → Geist Mono Variable, `editorial` → Newsreader Variable (italic serif for thinking blocks).
 - Color tokens in `globals.css` (dark, NEUTRAL two-level — user swatches, Claude Code's register; the brown cast tried on 2026-09-02 was withdrawn by user call). The canvas and sidebar were darkened again on 2026-09-14: `--bg-base #101010` (chat canvas, the darkest surface), `--bg-sidebar #161616` (the sidebar, one step above it), `--bg-surface #1A1A1A`, `--bg-elevated #212121`, `--bg-overlay #2A2A2A`, `--border-faint #222222`, `--border-default #2C2C2C`, `--border-strong #444444`, `--text-primary #E9E7E3` (= `--accent`), `--text-secondary #ABABA8` (7.9:1 on base), `--text-tertiary #8A8A88` (5.3:1), `--text-muted #5F5F5D` (2.8:1, decorative), `--success #86AD95`, `--warning #CDAD72`, `--danger #CF7069`. Nothing is #000. Light and hc define their own `--bg-sidebar`. The frameless window's pre-paint colour in `main/index.ts`, the Monaco/xterm fallbacks and the onboarding swatch carry the base. **Every token is written twice** — the hex, and an RGB channel triple Tailwind resolves through — and `theme-mirror.test.ts` holds the two in step: the 2026-09-14 darkening updated `--bg-sidebar-rgb` and forgot `--bg-base-rgb`, so for four days the app rendered `#101010` wherever a stylesheet read `var(--bg-base)` and `#151515` wherever a component used the Tailwind class, which eighteen files do.
-- Helper classes: `vlm-mono-caps` (Geist Mono 10.5px caps + tracking 0.18em + muted), `vlm-h1` / `vlm-h2` / `vlm-h3`, `vlm-rise` keyframe (8px slide-up + fade in 320ms), `vlm-toast-success/error/info`, `vlm-chat-status-cost-pill`, `vlm-quickfile-*`, `vlm-shortcut-overlay-*`.
+- Helper classes: `vlm-mono-caps` (Geist Mono 10.5px caps + tracking 0.18em + muted), `vlm-h1` / `vlm-h2`, `vlm-rise` keyframe (8px slide-up + fade in 320ms), `vlm-toast-success/error/info`, `vlm-quickfile-*`, `vlm-shortcut-overlay-*`.
+  That line used to name two more that have never been in `globals.css`: a third heading
+  helper beside the other two, and a status-bar cost pill whose feature — a per-turn token
+  count — was never built either, which is why `agent.ts` emits `token-usage` and nothing
+  in the renderer reads it. That event is NOT dead: `vellum task --json` streams
+  AgentEvents as NDJSON, so a script outside this repo is its consumer.
+  `docs-accuracy.test.ts` holds the line against the stylesheet now, scoped to that one
+  line because `vlm-rail-width` is named elsewhere and is a localStorage key, not a class.
 - **Design language: full monochrome** (user call 2026-07-05): warm graphite surfaces, `--accent` = the strongest ink of each theme (dark `#ECE7DC` / light `#1A1916` / hc `#FFFFFF`) — the old gilt `#C0A062` is retired. Functional status colours (success/warning/danger) stay. Light + high-contrast `[data-theme]` variants exist; trust `globals.css :root` over any doc.
 
 ## Persistence layout
