@@ -51,23 +51,31 @@ export class MarketplaceFetcher {
     return data;
   }
 
+  /**
+   * Ask the registry, and let a failure BE a failure.
+   *
+   * This used to fall back to a bundled `resources/marketplace-stub.json`
+   * — "so the UI has something to show offline". What it had to show was
+   * three listings that can never install: each carried an all-zero
+   * `sha256`, which `downloadAndVerify` can only reject, over an
+   * `https://example.org/…` tarball that resolves nowhere — plus
+   * `installs: 1240` and `rating: 4.6`, fabricated popularity for
+   * software that does not exist.
+   *
+   * `MarketplaceBrowser` was already built to tell the truth: its `load()`
+   * catches, sets `error`, and renders `market.fetchFailed`, which is in
+   * all eleven dictionaries. The fallback is what stopped that path ever
+   * firing, by turning a failure into a successful-looking answer — and
+   * `fetchRegistry` then CACHED it, so one offline launch pinned the fakes
+   * for the whole TTL, outliving the network coming back.
+   *
+   * Reached-and-empty, reached-with-listings and not-reached are three
+   * states. The same distinction `useGit.polled` draws between "not polled"
+   * and "no repository here", and `cacheReadTokens` between "no hit" and
+   * "no answer".
+   */
   private async fetchFromNet(): Promise<MarketplaceRegistry> {
-    try {
-      return await this.fetchFromUrl(REGISTRY_URL);
-    } catch {
-      // Fall back to bundled stub so the UI has something to show offline.
-      try {
-        const stubPath = path.join(
-          app.isPackaged ? process.resourcesPath : process.cwd(),
-          'resources',
-          'marketplace-stub.json'
-        );
-        const raw = await fs.readFile(stubPath, 'utf8');
-        return JSON.parse(raw) as MarketplaceRegistry;
-      } catch {
-        return { schemaVersion: '1', listings: [] };
-      }
-    }
+    return await this.fetchFromUrl(REGISTRY_URL);
   }
 
   private fetchFromUrl(url: string): Promise<MarketplaceRegistry> {
