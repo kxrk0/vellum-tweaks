@@ -31,7 +31,11 @@ export interface Snapshot {
   ts: number;
   /** Map of relative path → content hash (sha256). */
   manifest: Record<string, string>;
-  /** Bytes consumed by manifest's blobs (for stats). */
+  /** Total bytes of the files this snapshot holds — the manifest's own
+   *  size, not the disk this capture added. Content-addressing means a
+   *  second snapshot of an unchanged tree costs nothing and is still that
+   *  big. Files in `skipped` are not counted, because they are not in the
+   *  manifest either. */
   size: number;
   /**
    * Paths the walk listed and the capture could not READ.
@@ -195,6 +199,15 @@ export class SnapshotStore {
 
       const hash = crypto.createHash('sha256').update(content).digest('hex');
       manifest[entry.path] = hash;
+      // Every file the snapshot HOLDS, not just the ones this capture
+      // happened to pay for. Counted in the write branch, the first capture
+      // of a tree reported its size and every capture after it reported
+      // almost nothing — an unchanged tree reported exactly 0, because
+      // content-addressed blobs were already on disk. Measured on this
+      // repository: 1,392 files, 11.4 MB cold and 0 bytes warm. The one
+      // reader is a LIST, `/snapshots`, where `0.0 KB` beside a capture of a
+      // whole project reads as an empty snapshot rather than a cheap one.
+      size += content.byteLength;
 
       const blobPath = this.blobPath(hash);
       try {
@@ -203,7 +216,6 @@ export class SnapshotStore {
         // Blob doesn't exist — write it.
         await fs.mkdir(path.dirname(blobPath), { recursive: true });
         await fs.writeFile(blobPath, content);
-        size += content.byteLength;
       }
     }
 

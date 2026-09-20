@@ -1613,7 +1613,9 @@ export interface SnapshotSummary {
   ts: number;
   /** Number of files captured in the manifest. */
   fileCount: number;
-  /** Bytes consumed by new blobs written for this snapshot. */
+  /** Total bytes of the files this snapshot holds. NOT the disk this
+   *  capture added: blobs are content-addressed, so a second snapshot of
+   *  an unchanged tree writes nothing and is still the same size. */
   size: number;
   /** The workspace root the manifest's relative paths were captured against —
    *  `null` on rows written before the column existed. Restoring it anywhere

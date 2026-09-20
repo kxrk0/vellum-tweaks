@@ -774,6 +774,19 @@ green assertions that guarded nothing. The nine i18n keys behind them
     `appendMessage`, which SKIPS an empty body — so a message with no prose (a
     tool_result, an image) has no row, and the two tables are legitimately not
     the same length
+  - **`size` is the manifest’s own bytes, not the disk a capture
+    added (2026-09-20).** Blobs are content-addressed, so `capture` writes one
+    only when that content is not already there — and the byte count sat
+    inside that write branch. The FIRST capture of a tree reported its size
+    and every capture after it reported almost nothing; an unchanged tree
+    reported exactly 0. Measured through the real store on this repository:
+    1,392 files, **11.4 MB cold and 0 bytes warm**. There is exactly one
+    reader and it is a LIST — `/snapshots` prints the value as KB per row
+    — so `0.0 KB` beside a capture holding the whole project read as an
+    empty snapshot rather than a cheap one, and that went from rare to
+    constant the moment the REPL’s agent started capturing every turn. The
+    two field docs had disagreed about which number it was; the store’s
+    reading won and both say it now.
   - `snapshots(id, chat_id, turn_index, ts, manifest, size, kind)` — `manifest`, not
     `files`; `size` and `kind` are real columns
   - `ui_meta(chat_id, scope, key, payload)` — ONE scope, `tool`; see the replay
