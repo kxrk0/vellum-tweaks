@@ -247,6 +247,28 @@ export async function runTask(opts: TaskOptions): Promise<void> {
     }
   }
 
+  // Where regressions cluster.
+  //
+  // `churn` is one of the repo-wide ORIENTATION signals, and
+  // `buildVolatileContext` drops them the moment a working set exists — so
+  // they earn their tokens on the FIRST turn and then stop. On this path the
+  // first turn is the only turn, which is why the section is warmed rather
+  // than read cold: `churnSummary` answers `[]` until a background refresh
+  // lands, and here there is no later turn for it to land before. An empty
+  // section reads as "this repository has no churn", not "nobody asked yet".
+  //
+  // Measured on this repository: 164ms for 8 lines, an order below the 804ms
+  // that kept the git connection probe off this path.
+  let churnLines: string[] = [];
+  try {
+    const gitMod = await import(srcUrl('git/service.ts'));
+    const gitService = new gitMod.GitService();
+    const root = workspace.getRoot();
+    if (root) churnLines = await gitService.warmChurn(root);
+  } catch {
+    churnLines = [];
+  }
+
   // Which tools fail HERE, and the line that tells the model so.
   //
   // `hints()` turns a fault rate past 30% into a system-prompt line naming
@@ -386,6 +408,7 @@ export async function runTask(opts: TaskOptions): Promise<void> {
     ...(mcp ? { mcp } : {}),
     ...(memory ? { memory } : {}),
     ...(toolOutputStore ? { toolOutputStore } : {}),
+    ...(churnLines.length ? { churn: () => churnLines } : {}),
     ...(toolMetrics
       ? {
           toolMetrics,

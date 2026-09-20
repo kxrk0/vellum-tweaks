@@ -31,6 +31,31 @@ export class GitService {
    * prompt of a session may go without the section and every later one has
    * it. Fail-soft everywhere: no repo / no git → empty.
    */
+  /**
+   * The same answer, for a host that has exactly one turn.
+   *
+   * `churnSummary` is sync and returns `[]` on a cold cache, kicking a
+   * background refresh so a session's FIRST prompt goes without the section
+   * and every later one has it. That trade is right for a window and for the
+   * REPL, and wrong for `vellum task`, where the first turn is the only turn
+   * — the section would be permanently empty there, which reads as "this
+   * repository has no churn" rather than "nobody asked yet".
+   *
+   * Measured on this repository: the refresh lands in 164ms and yields 8
+   * lines. That is the whole price, once, against a turn that spends seconds
+   * on the model — and an order below the 804ms that kept the git connection
+   * probe off that path.
+   */
+  async warmChurn(workspaceRoot: string): Promise<string[]> {
+    const cached = this.churnCache.get(workspaceRoot);
+    if (cached && Date.now() - cached.ts < CHURN_TTL_MS) return cached.lines;
+    // Not `churnSummary` + poll: the refresh is already deduplicated by
+    // `churnInFlight`, and awaiting the work directly is the difference
+    // between knowing it finished and guessing that it has.
+    await this.refreshChurn(workspaceRoot);
+    return this.churnCache.get(workspaceRoot)?.lines ?? [];
+  }
+
   churnSummary(workspaceRoot: string): string[] {
     const cached = this.churnCache.get(workspaceRoot);
     const fresh = cached && Date.now() - cached.ts < CHURN_TTL_MS;

@@ -479,6 +479,22 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     toolMetrics = null;
   }
 
+  // Where regressions cluster — the repo-wide orientation the first turns of
+  // a session spend their tokens on, before a working set exists.
+  //
+  // The SYNC shape here on purpose, which is what the desktop uses: it reads
+  // a 30-minute cache and kicks one background refresh, so turn one may go
+  // without the section and every later one has it. A REPL is many turns, so
+  // that costs nothing. `vellum task` cannot take that trade — it warms the
+  // value instead, and `warmChurn` exists for exactly that difference.
+  let churnGit: { churnSummary: (root: string) => string[] } | null = null;
+  try {
+    const gitSvcMod = await import(urlForSrc('git/service.ts'));
+    churnGit = new gitSvcMod.GitService();
+  } catch {
+    churnGit = null;
+  }
+
   // The hidden middle of an overflowing tool result.
   //
   // `agent.ts` reads `store ? (await store.bound(…)).content :
@@ -713,6 +729,9 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     claudemd,
     rules,
     ...(toolOutputStore ? { toolOutputStore } : {}),
+    ...(churnGit
+      ? { churn: () => (workspace.getRoot() ? churnGit!.churnSummary(workspace.getRoot()!) : []) }
+      : {}),
     ...(toolMetrics
       ? {
           toolMetrics,

@@ -689,6 +689,58 @@ describe('every Agent the CLI builds', () => {
     );
   });
 
+  /**
+   * Where regressions cluster, on the turn that has not found its footing.
+   *
+   * `churn` is one of the repo-wide ORIENTATION signals, and
+   * `buildVolatileContext` drops them the moment a working set exists — so
+   * they earn their tokens on the FIRST turn and then stop. That makes them
+   * worth most exactly where the CLI had none.
+   *
+   * Both paths get it, by different routes, and the difference is the whole
+   * reason `warmChurn` exists. `churnSummary` is sync and answers `[]` cold,
+   * kicking a background refresh: right for the REPL, where turn two has it,
+   * and permanently empty on a one-shot run, which reads as "this repository
+   * has no churn". Measured on this repository, the refresh lands in 164ms —
+   * an order below the 804ms that kept the git connection probe off that
+   * path.
+   */
+  it('is given the churn signal, or the first turn has no orientation', () => {
+    const bare = missing(/new Agent\(/g, 'churn');
+    expect(bare, `CLI agents with no churn section: ${bare.join(', ')}`).toEqual([]);
+
+    // And the closure has to ASK. A `churn: () => []` satisfies the key and
+    // sends an empty section forever, which is the failure this whole entry
+    // is about wearing the fix's clothes — mutation walked exactly that
+    // through the version above.
+    // Only the hosts that build an Agent: `brain.ts` has a `churn` of its
+    // own — `BrainDeps.churn`, a different contract with a different source —
+    // and it is not what this is about.
+    const agentHosts = files.filter((x) => {
+      const src = stripComments(readFileSync(x, 'utf8'));
+      return /new Agent\(/.test(src) && /churn:/.test(src);
+    });
+    expect(agentHosts.length, 'no CLI host passes a churn closure at all').toBeGreaterThan(0);
+    for (const f of agentHosts) {
+      expect(
+        stripComments(readFileSync(f, 'utf8')),
+        `${f.split(/[\\/]/).slice(-2).join('/')} passes a churn closure that asks nothing`
+      ).toMatch(/churn:\s*\(\)\s*=>[\s\S]{0,160}?(churnSummary\(|churnLines)/);
+    }
+  });
+
+  it('warms it on the one-shot path, where there is no second turn', () => {
+    const src = stripComments(
+      readFileSync(
+        files.find((f) => f.endsWith('task.ts') && f.includes('sub-commands'))!,
+        'utf8'
+      )
+    );
+    expect(src, 'vellum task sends a churn section that is always empty').toMatch(
+      /await\s+\w+\.warmChurn\(/
+    );
+  });
+
   it('gives the REPL the git connection, and the one-shot path none', () => {
     const bare = missing(/new Agent\(/g, 'gitConnection');
     expect(bare).toEqual(['sub-commands/task.ts']);
