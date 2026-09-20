@@ -774,6 +774,26 @@ green assertions that guarded nothing. The nine i18n keys behind them
     `appendMessage`, which SKIPS an empty body — so a message with no prose (a
     tool_result, an image) has no row, and the two tables are legitimately not
     the same length
+  - **Eviction and listing go by AGE, because `turn_index` is two scales
+    (2026-09-20).** A `turn` row carries the agent history’s length, a
+    `checkpoint` carries the count of authored user messages — the store’s own
+    `SnapshotKind` doc says "the two index spaces are different and must never
+    be mixed", and both `enforceLimit` and `list` mixed them by ordering on that
+    index. History grows two or three times faster than the message count, so
+    the cap ate whichever kind counts more slowly: simulated over thirty
+    messages at a cap of twenty, **every checkpoint was evicted, the newest
+    included**, while turn captures from twenty-five turns earlier survived —
+    so "rewind to this point" on the message just sent found nothing. The
+    listing had the same shape: `/snapshots` showed thirty checkpoints and then
+    thirty turn captures rather than the session in order, and that list is
+    what a user reads to choose a rewind target. Both order by `ts ASC,
+    rowid ASC` now. The `Date.now()`-as-an-index convention that worked around
+    this — stamp a non-turn capture with something huge so it sorts last — is
+    harmless and nothing depends on it any more. `undo-redo.ts` was never
+    affected: its `timeline()` re-sorts by `ts` itself, the same conclusion
+    reached independently one layer up. Reachable at all because the REPL’s
+    agent now captures every turn; before that a CLI chat never came near
+    fifty rows.
   - **`size` is the manifest’s own bytes, not the disk a capture
     added (2026-09-20).** Blobs are content-addressed, so `capture` writes one
     only when that content is not already there — and the byte count sat

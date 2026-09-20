@@ -143,8 +143,14 @@ export class SnapshotStore {
       VALUES (@id, @chatId, @turnIndex, @kind, @ts, @manifest, @size, @workspaceRoot, @skipped)
     `);
 
+    // Chronological, for the same reason the eviction is: `turn_index` is two
+    // scales, so ordering by it puts every checkpoint before every turn
+    // capture once they diverge. `/snapshots` is the one surface that prints
+    // this list and a user reads it to choose a rewind target, so it showed
+    // the session in two blocks rather than in the order it happened.
+    // `undo-redo.ts` was never affected — its `timeline()` re-sorts by `ts`.
     this.stmtListByChat = db.prepare(
-      `SELECT * FROM snapshots WHERE chat_id = ? ORDER BY turn_index ASC`
+      `SELECT * FROM snapshots WHERE chat_id = ? ORDER BY ts ASC, rowid ASC`
     );
 
     this.stmtGetById = db.prepare(`SELECT * FROM snapshots WHERE id = ?`);
@@ -157,8 +163,19 @@ export class SnapshotStore {
       `SELECT COUNT(*) AS cnt FROM snapshots WHERE chat_id = ?`
     );
 
+    // Oldest means OLDEST, and `turn_index` cannot say which that is: a
+    // `turn` row is stamped with the agent history's length and a
+    // `checkpoint` with the count of authored user messages — two scales,
+    // as `SnapshotKind` above says, and history grows two or three times
+    // faster. Ordered by that index, the cap ate whichever kind counts
+    // more slowly: simulated over thirty messages at a cap of twenty,
+    // EVERY checkpoint was evicted, the newest included, while turn
+    // captures from twenty-five turns earlier survived — so "rewind to
+    // this point" on the message just sent found nothing. `ts` is the age
+    // the row already carries; `rowid` breaks a same-millisecond tie on
+    // insertion order, which is the truest reading of which came first.
     this.stmtOldestRowsByChat = db.prepare(
-      `SELECT id, manifest FROM snapshots WHERE chat_id = ? ORDER BY turn_index ASC LIMIT ?`
+      `SELECT id, manifest FROM snapshots WHERE chat_id = ? ORDER BY ts ASC, rowid ASC LIMIT ?`
     );
 
     this.stmtAllManifests = db.prepare(`SELECT manifest FROM snapshots`);
