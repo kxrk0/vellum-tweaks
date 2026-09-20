@@ -89,6 +89,8 @@ function makeAgent(
     currentChatId?: string;
     hooks?: import('../hooks/manager').HookManager;
     workspace?: import('../workspace/service').WorkspaceService;
+    permissionEngine?: import('../permissions/permission-engine').PermissionEngine;
+    toolApprovalQueue?: import('../permissions/tool-approval-queue').ToolApprovalQueue;
   } = {},
 ): { agent: Agent; provider: ReturnType<typeof stubProvider>; events: AgentEvent[] } {
   const provider = stubProvider(scripts);
@@ -105,6 +107,8 @@ function makeAgent(
     chatPersistence: opts.chatPersistence,
     currentChatId: opts.currentChatId,
     hooks: opts.hooks,
+    permissionEngine: opts.permissionEngine,
+    toolApprovalQueue: opts.toolApprovalQueue,
   });
   const events: AgentEvent[] = [];
   agent.on((e) => events.push(e));
@@ -1406,6 +1410,124 @@ describe('Agent.runLoop', () => {
 
     await agent.sendMessage('please Read x.ts');
     expect(readFile.calls).toEqual([{ path: 'x.ts' }]);
+  });
+
+  /**
+   * The permission pair, two more of the events `HooksTab` offers and nothing
+   * fired.
+   *
+   * `PermissionEngine.decide` is pure and synchronous, so the hooks belong at
+   * the one place its answer is ACTED on — here, where the three refusal
+   * sources meet: the engine's own policy, a hook, and the user at the
+   * approval prompt. `by` names which, for a matcher.
+   *
+   * A hook can only TIGHTEN. `block` denies; there is deliberately no path
+   * from `continue` to allow — it falls through to the ordinary approval
+   * prompt — so a hook cannot grant permission the engine withheld. That is
+   * safe by construction and pinned below anyway, since it is the property
+   * that would be quietly lost.
+   */
+  function permissionHarness(opts: {
+    outcome: 'deny' | 'ask';
+    approval?: 'allow' | 'deny';
+    hookBlocks?: boolean;
+  }) {
+    const fired: Array<{ event: string; payload: Record<string, unknown> }> = [];
+    const hooks = {
+      fire: vi.fn(async (event: string, payload: Record<string, unknown>) => {
+        fired.push({ event, payload });
+        if (event === 'PermissionRequest' && opts.hookBlocks) {
+          return { hookId: 'h1', outcome: 'block', reason: 'policy says no', durationMs: 1 };
+        }
+        return null;
+      }),
+    } as unknown as import('../hooks/manager').HookManager;
+
+    const asked: Array<Record<string, unknown>> = [];
+    const toolApprovalQueue = {
+      request: vi.fn(async (req: Record<string, unknown>) => {
+        asked.push(req);
+        return { decision: opts.approval ?? 'allow' };
+      }),
+    } as unknown as import('../permissions/tool-approval-queue').ToolApprovalQueue;
+
+    const permissionEngine = {
+      decideForTool: () => ({ outcome: opts.outcome, reason: 'mode says no', source: 'mode' }),
+      getMode: () => 'ask',
+      getRulesStore: () => null,
+    } as unknown as import('../permissions/permission-engine').PermissionEngine;
+
+    const readFile = makeStubTool('read_file', 'THE FILE');
+    const { agent } = makeAgent(
+      [
+        [
+          { type: 'message-start' },
+          { type: 'tool-use-start', id: 'tu_p', name: 'read_file' },
+          { type: 'tool-use-stop', id: 'tu_p', finalInput: { path: 'x.ts' } },
+          {
+            type: 'message-stop',
+            stopReason: 'tool_use',
+            usage: { inputTokens: 1, outputTokens: 1 },
+          },
+        ],
+        [
+          { type: 'message-start' },
+          { type: 'text-delta', text: 'done' },
+          {
+            type: 'message-stop',
+            stopReason: 'end_turn',
+            usage: { inputTokens: 1, outputTokens: 1 },
+          },
+        ],
+      ],
+      { tools: [readFile], hooks, permissionEngine, toolApprovalQueue },
+    );
+    return { agent, fired, asked, readFile };
+  }
+
+  it('fires PermissionDenied when the engine refuses on policy', async () => {
+    const h = permissionHarness({ outcome: 'deny' });
+    await h.agent.sendMessage('read it');
+
+    const denied = h.fired.find((f) => f.event === 'PermissionDenied');
+    expect(denied, 'the refusal was silent').toBeDefined();
+    expect(denied!.payload['name']).toBe('read_file');
+    expect(denied!.payload['by']).toBe('policy');
+    expect(h.readFile.calls).toEqual([]);
+  });
+
+  it('fires PermissionRequest before a human is asked', async () => {
+    const h = permissionHarness({ outcome: 'ask', approval: 'allow' });
+    await h.agent.sendMessage('read it');
+
+    const req = h.fired.findIndex((f) => f.event === 'PermissionRequest');
+    expect(req, 'nothing announced the question').toBeGreaterThan(-1);
+    // Asked, then — with no hook answer — the user was asked as usual.
+    expect(h.asked).toHaveLength(1);
+    expect(h.readFile.calls).toEqual([{ path: 'x.ts' }]);
+  });
+
+  it('a hook answering block denies it, and the user is never asked', async () => {
+    const h = permissionHarness({ outcome: 'ask', hookBlocks: true });
+    await h.agent.sendMessage('read it');
+
+    expect(h.asked, 'the prompt fired anyway').toEqual([]);
+    expect(h.readFile.calls).toEqual([]);
+    const denied = h.fired.find((f) => f.event === 'PermissionDenied');
+    expect(denied!.payload['by']).toBe('hook');
+    expect(denied!.payload['reason']).toContain('policy says no');
+  });
+
+  it('a hook cannot turn an ask into an allow', async () => {
+    // `continue` is the only other answer, and it falls through to the
+    // prompt. The tool runs only because the USER allowed it.
+    const h = permissionHarness({ outcome: 'ask', approval: 'deny' });
+    await h.agent.sendMessage('read it');
+
+    expect(h.asked).toHaveLength(1);
+    expect(h.readFile.calls, 'a hook granted what the engine withheld').toEqual([]);
+    const denied = h.fired.find((f) => f.event === 'PermissionDenied');
+    expect(denied!.payload['by']).toBe('user');
   });
 
   it('PreToolUse hook returning "block" prevents tool execution', async () => {

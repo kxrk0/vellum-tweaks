@@ -2636,6 +2636,15 @@ export class Agent {
 
       if (decision.outcome === 'deny') {
         const reason = decision.reason ?? `Tool "${tu.name}" is not allowed in the current permission mode.`;
+        // One of the twelve events `HooksTab` has always offered with nothing
+        // behind it. `by` names which of the three refusal sources answered,
+        // since they are three different facts to automate on.
+        void this.deps.hooks?.fire('PermissionDenied', {
+          name: tu.name,
+          input: tu.input,
+          reason,
+          by: 'policy',
+        });
         this.emit({
           type: 'tool-execute-end',
           id: tu.id,
@@ -2647,6 +2656,39 @@ export class Agent {
       }
 
       if (decision.outcome === 'ask' && this.deps.toolApprovalQueue) {
+        /**
+         * A hook may answer the policy question before a human is asked.
+         *
+         * It can only TIGHTEN: `block` denies, and `continue` falls through
+         * to the ordinary prompt. There is deliberately no path from a hook
+         * to `allow` — a hook must not be able to grant permission the engine
+         * withheld, which is why this reads the answer rather than folding it
+         * into `decision`.
+         */
+        const hookAnswer = await this.deps.hooks?.fire('PermissionRequest', {
+          name: tu.name,
+          input: tu.input,
+          capability: tool.capability,
+          destructive: tool.destructive ?? false,
+        });
+        if (hookAnswer?.outcome === 'block') {
+          const reason = hookAnswer.reason ?? `A hook denied "${tu.name}".`;
+          void this.deps.hooks?.fire('PermissionDenied', {
+            name: tu.name,
+            input: tu.input,
+            reason,
+            by: 'hook',
+          });
+          this.emit({
+            type: 'tool-execute-end',
+            id: tu.id,
+            name: tu.name,
+            result: reason,
+            isError: true
+          });
+          return { content: reason, isError: true };
+        }
+
         const approvalDecision = await this.deps.toolApprovalQueue.request({
           toolName: tu.name,
           summary: summariseToolCall(tu.name, tu.input),
@@ -2657,6 +2699,12 @@ export class Agent {
 
         if (approvalDecision.decision === 'deny') {
           const reason = `User denied "${tu.name}".`;
+          void this.deps.hooks?.fire('PermissionDenied', {
+            name: tu.name,
+            input: tu.input,
+            reason,
+            by: 'user',
+          });
           this.emit({
             type: 'tool-execute-end',
             id: tu.id,
