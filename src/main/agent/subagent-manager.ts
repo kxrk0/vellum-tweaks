@@ -389,6 +389,20 @@ export class SubagentManager {
     this.sessions.set(id, session);
     this.broadcast();
 
+    // A hook the settings panel has always offered and nothing ever fired.
+    // `HookEvent` declares twenty-one events, `HooksTab` puts all of them in
+    // its dropdown, and nine had a producer — so a user who picked
+    // SubagentStart wrote an automation that silently never ran. `name` is
+    // what `HookManager.matches` probes, so it carries the agent type and a
+    // matcher of `explore` works the way a tool matcher does.
+    void parentDeps.hooks?.fire('SubagentStart', {
+      name: def.name,
+      id,
+      prompt,
+      mode: def.mode,
+      model,
+    });
+
     const deps = childDeps(parentDeps, { provider, apiKey, model, mode, tools, id });
     const agent = new Agent(deps);
     // Its own compactor, bound to ITSELF. A child is dispatched because the
@@ -526,6 +540,17 @@ export class SubagentManager {
     } finally {
       clearTimeout(timer);
       parentSignal?.removeEventListener('abort', onParentAbort);
+      // One place for three exits. The aborted path, the ordinary outcome and
+      // the catch all settle `session` before they return, and a `finally`
+      // runs after the return expression is evaluated — so this sees the
+      // final status whichever way the dispatch ended.
+      void parentDeps.hooks?.fire('SubagentEnd', {
+        name: def.name,
+        id,
+        status: session.status,
+        result: session.result ?? '',
+        error: session.error ?? '',
+      });
     }
   }
 

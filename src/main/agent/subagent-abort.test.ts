@@ -61,12 +61,16 @@ import type { BrowserWindow } from 'electron';
  * timeout, with the parent's turn pending behind it.
  */
 
+/** Every hook event the dispatch fired, in order. */
+const fired = vi.fn(async () => null);
+
 function managerOver(): SubagentManager {
   const deps = {
     provider: { id: 'anthropic' },
     apiKey: 'k',
     model: 'claude-opus-5',
     workspace: { getRoot: () => null },
+    hooks: { fire: fired },
     // Required on the real thing, and a child's tools are now narrowed to
     // the parent's so it can never hold one this host removed.
     tools: [],
@@ -120,5 +124,52 @@ describe('a subagent and the turn that dispatched it', () => {
     await expect(dispatched).resolves.toMatchObject({ ok: true });
     expect((await dispatched).message).toMatch(/no explicit result/i);
     expect(FakeAgent.last!.aborted).toBe(false);
+  });
+});
+
+/**
+ * The lifecycle events the settings panel has always offered.
+ *
+ * `HookEvent` declares twenty-one events and `HooksTab` lists every one of
+ * them in its dropdown; nine had a producer. A user who picked SubagentStart
+ * or SubagentEnd wrote an automation that silently never ran, with nothing
+ * anywhere to say so.
+ */
+describe('a dispatched subagent announces itself', () => {
+  beforeEach(() => fired.mockClear());
+
+  it('fires SubagentStart with the agent type as the matcher probe', async () => {
+    const mgr = managerOver();
+    void mgr.dispatch('explore', 'look', undefined, 't1');
+    await Promise.resolve();
+    await Promise.resolve();
+
+    const start = fired.mock.calls.find((c) => c[0] === 'SubagentStart');
+    expect(start, 'nothing announced the child').toBeDefined();
+    // `HookManager.matches` probes `name`, so this is what a matcher sees.
+    expect((start![1] as { name: string }).name).toBe('explore');
+    expect((start![1] as { prompt: string }).prompt).toBe('look');
+  });
+
+  it('fires SubagentEnd once the child has settled, whichever way it ended', async () => {
+    // The aborted exit, which is the one that returns early and would have
+    // been missed by anything placed on the ordinary outcome path.
+    const mgr = managerOver();
+    const parent = new AbortController();
+    const dispatched = mgr.dispatch('explore', 'look', undefined, 't1', parent.signal);
+    await vi.waitFor(() => expect(FakeAgent.last?.sendMessageCalls).toBe(1));
+
+    expect(
+      fired.mock.calls.some((c) => c[0] === 'SubagentEnd'),
+      'it ended before it ran',
+    ).toBe(false);
+
+    parent.abort();
+    await dispatched;
+
+    const end = fired.mock.calls.find((c) => c[0] === 'SubagentEnd');
+    expect(end, 'the child settled and said nothing').toBeDefined();
+    expect((end![1] as { name: string }).name).toBe('explore');
+    expect((end![1] as { status: string }).status).toBe('aborted');
   });
 });
