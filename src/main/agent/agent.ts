@@ -2636,7 +2636,8 @@ export class Agent {
         id: tu.id,
         name: tu.name,
         result: reason,
-        isError: true
+        isError: true,
+        errorKind: 'refusal'
       });
       return { content: reason, isError: true };
     }
@@ -2666,7 +2667,42 @@ export class Agent {
           id: tu.id,
           name: tu.name,
           result: reason,
-          isError: true
+          isError: true,
+          errorKind: 'refusal'
+        });
+        return { content: reason, isError: true };
+      }
+
+      /**
+       * An `ask` nobody can answer is a refusal, not a pass.
+       *
+       * The branch below is guarded on the QUEUE as well as the outcome,
+       * and had no else — so a host holding a PermissionEngine and no
+       * approval surface fell past it and ran the call. The engine returns
+       * `ask` for catastrophe-class shell lines even in bypass mode, on its
+       * own stated grounds that the user opted out of routine prompts and
+       * not out of a seatbelt; with nobody to ask, the fall-through removed
+       * exactly that seatbelt. No host ships this shape today, which is why
+       * it was invisible — and it is the precondition for any unattended
+       * host (`vellum task`, `vellum serve`) ever being given an engine.
+       */
+      if (decision.outcome === 'ask' && !this.deps.toolApprovalQueue) {
+        const reason =
+          decision.reason ??
+          `"${tu.name}" needs confirmation and this session has nobody to ask.`;
+        void this.deps.hooks?.fire('PermissionDenied', {
+          name: tu.name,
+          input: tu.input,
+          reason,
+          by: 'policy',
+        });
+        this.emit({
+          type: 'tool-execute-end',
+          id: tu.id,
+          name: tu.name,
+          result: reason,
+          isError: true,
+          errorKind: 'refusal',
         });
         return { content: reason, isError: true };
       }
@@ -2700,7 +2736,8 @@ export class Agent {
             id: tu.id,
             name: tu.name,
             result: reason,
-            isError: true
+            isError: true,
+            errorKind: 'refusal'
           });
           return { content: reason, isError: true };
         }
@@ -2726,7 +2763,8 @@ export class Agent {
             id: tu.id,
             name: tu.name,
             result: reason,
-            isError: true
+            isError: true,
+            errorKind: 'refusal'
           });
           return { content: reason, isError: true };
         }
