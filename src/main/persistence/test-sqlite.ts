@@ -9,8 +9,16 @@ import { describe } from 'vitest';
  * system Node is on another ABI the stock binding cannot load. The
  * `scripts/rebuild-native.mjs` step saves a host-ABI copy under
  * `host-prebuild/`; this prefers that copy, and when neither loads the suite
- * skips instead of failing with an opaque module-version error. CI runs the
- * Node whose ABI matches Electron's, so the skip never fires there.
+ * skips instead of failing with an opaque module-version error. That trade
+ * is right on a developer's machine.
+ *
+ * It is wrong in CI, and this file used to say so in prose: "CI runs the Node
+ * whose ABI matches Electron's, so the skip never fires there" — an assertion
+ * about another file's YAML, checked by nobody. Counted 2026-09-20, EIGHT test
+ * files sit behind this gate and they hold 105 tests: every chat-store case,
+ * every snapshot case, the indexing pipeline and the vector store. If the ABI
+ * drifts on the runner they all vanish and `npm test` still reports green.
+ * So the gate fails loudly where nobody is watching.
  */
 const hostBinding = ((): string | undefined => {
   try {
@@ -38,6 +46,34 @@ export const nativeSqliteAvailable = ((): boolean => {
     return false;
   }
 })();
+
+/**
+ * The message this gate must fail with, or null when a skip is allowed.
+ *
+ * Pure and exported so the decision has its own tests: the throw below runs
+ * at import time, which is the right place for it and the wrong place to
+ * assert from. `'false'` and `'0'` are honoured because some runners set `CI`
+ * that way to mean the opposite, and failing a developer's machine over the
+ * string in an env var is the same mistake facing the other direction.
+ */
+export function sqliteGateError(
+  env: Record<string, string | undefined>,
+  available: boolean
+): string | null {
+  if (available) return null;
+  const ci = (env['CI'] ?? '').toLowerCase();
+  if (ci === '' || ci === 'false' || ci === '0') return null;
+  return (
+    'better-sqlite3 will not load on this Node, and CI is set. ' +
+    '105 tests across 8 files sat behind `describeIfSqlite` when this was ' +
+    'counted (2026-09-20) — skipping them silently is a green run that ' +
+    'checked none of them. Run `node scripts/rebuild-native.mjs`, which is ' +
+    'what `postinstall` runs, or use the Node whose ABI matches Electron.'
+  );
+}
+
+const gateError = sqliteGateError(process.env, nativeSqliteAvailable);
+if (gateError) throw new Error(gateError);
 
 /** `describe` when sqlite can load here, `describe.skip` when it cannot. */
 export function describeIfSqlite(name: string, fn: () => void): void {

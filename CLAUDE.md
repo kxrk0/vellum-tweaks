@@ -998,6 +998,24 @@ All five did it with the same two regexes, and that pair is wrong in the directi
   anything still standing — including orphans whose intermediate parent is gone,
   which a live parent-chain walk cannot find. Four vitest runs once sat burning a
   core each for fourteen hours; the wrapper is why that fails loudly now.
+- **A skip nobody can see is a gate nobody knows is off (2026-09-20).**
+  `describeIfSqlite` skips a suite when `better-sqlite3` cannot load on the
+  running Node — right on a developer machine, where the alternative is an
+  opaque module-version error. `test-sqlite.ts` used to say the rest in
+  PROSE: "CI runs the Node whose ABI matches Electron’s, so the skip never
+  fires there", an assertion about another file’s YAML checked by nobody.
+  Counted: **eight test files sit behind that gate and they hold 105
+  tests** — every chat-store case, every snapshot case, the indexing
+  pipeline and the vector store — so an ABI drift on the runner would take
+  all 105 with `npm test` still green. `sqliteGateError(env, available)`
+  is the decision, pure and tested; the module throws on it at import
+  time. A `CI` of `false` or `0` reads as not-CI, because some runners set
+  it that way to mean the opposite and failing a developer over the string
+  in an env var is the same mistake facing the other way. A source gate
+  holds the application, since deleting the call left every case green —
+  the exact failure the gate is about. Its first message named
+  `npm run rebuild:native`, a script that does not exist; it names
+  `node scripts/rebuild-native.mjs`, which is what `postinstall` runs.
 - A test that spawns anything (PTY, shell, server) closes it in `afterEach` /
   `afterAll`. `npm run test:guardrail` is the proof the sweep still works.
 
