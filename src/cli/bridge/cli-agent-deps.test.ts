@@ -741,6 +741,83 @@ describe('every Agent the CLI builds', () => {
     );
   });
 
+  /**
+   * The repository's load-bearing walls, and the graph underneath them.
+   *
+   * `coreFiles` is in-degree over the import graph — "start here" without a
+   * symbol map's token cost — and `dependencyGraph` is what answers
+   * `dependents(path)` when `buildWorkingSet` asks which files a change
+   * reaches. Both are orientation, both are dropped once a working set
+   * exists, and neither CLI path had either.
+   *
+   * The build is the cost, and it scales with the project rather than being
+   * a flat toll. Measured: 4 files build in 2ms and yield NO core files — a
+   * small project pays nothing and is told nothing — while this repository's
+   * 1,379 files build in 399ms and yield 8 lines. Every eval fixture is the
+   * first case; a repository worth orienting in is the second, where 400ms
+   * against a multi-second turn is noise.
+   *
+   * No watcher on either path. `DependencyGraphStore.watch()` is a separate
+   * call from `build()`, so the store is usable without opening a handle —
+   * which is the difference between a command that can exit and one that
+   * cannot.
+   */
+  it('is given the core files, or the first turn has no structural centre', () => {
+    const bare = missing(/new Agent\(/g, 'coreFiles');
+    expect(bare, `CLI agents with no core-files section: ${bare.join(', ')}`).toEqual([]);
+
+    // And the closure has to ASK — `coreFiles: () => []` satisfies the key
+    // and sends an empty section forever, which mutation walked through the
+    // version above.
+    for (const f of files.filter((x) => {
+      const src = stripComments(readFileSync(x, 'utf8'));
+      return /new Agent\(/.test(src) && /coreFiles:/.test(src);
+    })) {
+      expect(
+        stripComments(readFileSync(f, 'utf8')),
+        `${f.split(/[\\/]/).slice(-2).join('/')} passes a coreFiles closure that asks nothing`
+      ).toMatch(/coreFiles:\s*\(\)\s*=>[\s\S]{0,80}?\.coreFiles\(/);
+    }
+  });
+
+  it('is given the graph those files come from, which also answers dependents', () => {
+    const bare = missing(/new Agent\(/g, 'dependencyGraph');
+    expect(bare, `CLI agents with no import graph: ${bare.join(', ')}`).toEqual([]);
+  });
+
+  it('awaits the build on the one-shot path, where there is no second turn', () => {
+    const src = stripComments(
+      readFileSync(
+        files.find((f) => f.endsWith('task.ts') && f.includes('sub-commands'))!,
+        'utf8'
+      )
+    );
+    // The same rule `warmChurn` follows: a graph that arrives after the only
+    // turn has arrived for nobody, and the section reads as "this repository
+    // has no centre" rather than "it was still being built".
+    expect(src, 'vellum task builds its graph too late to use it').toMatch(
+      /await\s+\w+\.build\(/
+    );
+  });
+
+  it('opens no watcher for it — a command that ends must be able to', () => {
+    const builders = files.filter((x) =>
+      /new\s+\w*\.?DependencyGraphStore\(/.test(stripComments(readFileSync(x, 'utf8')))
+    );
+    expect(builders.length, 'no CLI path builds a graph store').toBeGreaterThan(0);
+    for (const f of builders) {
+      const src = stripComments(readFileSync(f, 'utf8'));
+      // Matched on ANY identifier, not the one the deps literal happens to
+      // use: the store is assigned twice here (`store`, then `graphStore`),
+      // and a gate pinned to the second name missed a `store.watch()` on the
+      // first. Mutation found that.
+      expect(
+        src,
+        `${f.split(/[\\/]/).slice(-2).join('/')} starts a graph watcher it never disposes`
+      ).not.toMatch(/\b\w+\??\.watch\(\s*\)/);
+    }
+  });
+
   it('gives the REPL the git connection, and the one-shot path none', () => {
     const bare = missing(/new Agent\(/g, 'gitConnection');
     expect(bare).toEqual(['sub-commands/task.ts']);

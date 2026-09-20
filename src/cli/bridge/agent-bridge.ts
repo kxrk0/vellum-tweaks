@@ -479,6 +479,43 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     toolMetrics = null;
   }
 
+  // The repository's load-bearing walls.
+  //
+  // `coreFiles` is in-degree over the import graph — "start here" without a
+  // symbol map's token cost — and the graph also answers `dependents(path)`
+  // when `buildWorkingSet` asks which files a change reaches. Both are
+  // orientation, both stop once a working set exists, and neither path had
+  // them.
+  //
+  // The build scales with the project rather than charging a flat toll:
+  // measured, 4 files build in 2ms and yield NO core files, while this
+  // repository's 1,379 build in 399ms and yield 8 lines. A small project pays
+  // nothing and is told nothing; a large one pays 400ms against a turn that
+  // costs seconds.
+  //
+  // `watch()` is deliberately NOT called. It is a separate method from
+  // `build()`, so the store is usable without opening a chokidar handle —
+  // and the most-imported files of a repository do not move inside one
+  // session.
+  let graphStore: {
+    build: (root: string) => Promise<void>;
+    coreFiles: (limit?: number) => string[];
+    dependents: (rel: string, transitive?: boolean) => string[];
+  } | null = null;
+  try {
+    const parserMod = await import(urlForSrc('dependency-graph/parser.ts'));
+    const storeMod = await import(urlForSrc('dependency-graph/store.ts'));
+    const parser = new parserMod.DependencyGraphParser(workspace);
+    const store = new storeMod.DependencyGraphStore(parser, stubWindow);
+    const root = workspace.getRoot();
+    // NOT awaited, the same trade the churn section makes here: a REPL has a
+    // turn two, so a 400ms build belongs off the path to turn one.
+    if (root) void store.build(root).catch(() => {});
+    graphStore = store;
+  } catch {
+    graphStore = null;
+  }
+
   // Where regressions cluster — the repo-wide orientation the first turns of
   // a session spend their tokens on, before a working set exists.
   //
@@ -729,6 +766,9 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     claudemd,
     rules,
     ...(toolOutputStore ? { toolOutputStore } : {}),
+    ...(graphStore
+      ? { dependencyGraph: graphStore, coreFiles: () => graphStore!.coreFiles() }
+      : {}),
     ...(churnGit
       ? { churn: () => (workspace.getRoot() ? churnGit!.churnSummary(workspace.getRoot()!) : []) }
       : {}),
