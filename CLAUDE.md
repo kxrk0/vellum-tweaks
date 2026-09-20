@@ -823,7 +823,28 @@ lines were seen and where reading on starts; `extentCovers` is what the
 unchanged-read notice asks, since a request for the gap between two windows
 is new information and the bounding range answered that it was not. `clear()`
 went with it — it wiped snapshots and stale flags and left the windows and
-the echo counts behind, both of which are statements about a snapshot. The CLI's
+the echo counts behind, both of which are statements about a snapshot.
+
+**The order of the two overwrite gates is load-bearing, and one refusal
+contradicted itself (2026-09-20).** The partial-read gate sat ABOVE the
+changed-on-disk gate, so when both applied the model was told about a file
+that is gone: read 1-200 of a 500-line file, let somebody else replace it with
+40 lines, and the refusal claimed `lines 1-200 of 500`, `300 line(s) you have
+not read` — it had read none of the current bytes — and advised
+`start_line: 201`, which against a 40-line file answers `past the end`. A dead
+end, with the gate that hands the current content back sitting one block below,
+unreached. The changed check is asked first now; a window drawn on bytes that
+no longer exist describes nothing. And `refuseOverwrite` serves BOTH gates and
+hard-coded the sentence after the headline, so the changed case read, in one
+line: `"app.ts" changed on disk after you read it, so the write was refused —
+nothing on disk changed.` The fact and its negation together, followed by the
+other caller's instruction — "re-issue the write with the full intended
+content" — which on a file somebody else just edited throws that edit away,
+the one thing the gate exists to prevent. It takes a `kind` now, so the two
+messages sit side by side: `unread` says nothing changed and the content below
+is what the write was about to destroy, `changed` says the content below is
+newer than what was read and must be MERGED. Past the inline ceiling the
+sentence is all there is, so it says read it AGAIN rather than read it first. The CLI's
 Compactor was missing it too, which makes `forgetPrunedReads` return early:
 compaction would clip the file content the invariant stands on while the
 tracker went on vouching for it. `cli-agent-deps.test.ts` holds both halves —

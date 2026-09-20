@@ -620,6 +620,50 @@ describe('write_to_file: a file that moved under the model', () => {
     expect(result.content).toContain('export const mine = 2;');
   });
 
+  /**
+   * And it says one thing, not two opposite things.
+   *
+   * `refuseOverwrite` serves both overwrite refusals and hard-coded the middle
+   * sentence, so the changed-on-disk case read, in one line: `"app.ts" changed
+   * on disk after you read it, so the write was refused — nothing on disk
+   * changed.` The model is told the fact it needs and its negation together.
+   * The instruction was the other caller's too — "re-issue the write with the
+   * full intended content" — which on a file somebody else just edited throws
+   * that edit away, the exact thing this gate exists to prevent, and the test
+   * above already says the retry is meant to MERGE.
+   */
+  it('does not also claim nothing changed, and says to merge', async () => {
+    const file = path.join(tmpRoot, 'app.ts');
+    await fs.writeFile(file, 'one\n', 'utf-8');
+    const tracker = new FileStateTracker();
+    const ctx = makeCtx({ tracker });
+    tracker.recordRead(file, 'one\n');
+    await fs.writeFile(file, 'theirs\n', 'utf-8');
+
+    const res = await writeToFileTool.execute({ path: 'app.ts', content: 'mine\n' }, ctx);
+
+    expect(res.content).toContain('changed on disk after you read it');
+    expect(res.content, 'the refusal contradicts itself').not.toContain(
+      'nothing on disk changed',
+    );
+    expect(res.content).toMatch(/merge/i);
+  });
+
+  it('still tells the UNREAD case that nothing changed, which is true there', async () => {
+    // The same function, the other caller: the file exists, nobody touched it,
+    // and the content below IS what the model was about to destroy.
+    const file = path.join(tmpRoot, 'fresh.ts');
+    await fs.writeFile(file, 'one\n', 'utf-8');
+
+    const res = await writeToFileTool.execute(
+      { path: 'fresh.ts', content: 'mine\n' },
+      makeCtx({ tracker: new FileStateTracker() }),
+    );
+
+    expect(res.content).toContain('you had not read it');
+    expect(res.content).toContain('nothing on disk changed');
+  });
+
   it('lets the retry through once the model has seen the new content', async () => {
     const file = path.join(tmpRoot, 'app.ts');
     await fs.writeFile(file, 'one\n', 'utf-8');
@@ -907,6 +951,60 @@ describe('a partial read is not a read of the whole file', () => {
     await fs.writeFile(path.join(tmpRoot, 'big.ts'), BIG, 'utf-8');
     const res = await readFileTool.execute({ path: 'big.ts' }, makeCtx({ tracker }));
     expect(res.content).toContain('line 200;');
+  });
+
+  /**
+   * A window drawn on bytes that no longer exist describes nothing.
+   *
+   * The partial-read gate sat ABOVE the changed-on-disk gate, so when both
+   * applied the model was told about the old file. Measured: read 1-200 of a
+   * 500-line file, let somebody else replace it with 40 lines, then write.
+   * The refusal claimed "lines 1-200 of 500", "300 line(s) you have not read"
+   * — it has now read none of them — and advised `start_line: 201`, which
+   * against a 40-line file answers `start_line 201 is past the end`. A dead
+   * end, with the gate that hands the current content back sitting one block
+   * below, unreached.
+   */
+  it('reports the change, not a window from bytes that are gone', async () => {
+    const tracker = new FileStateTracker();
+    await readWindow(tracker, { start_line: 1, end_line: 200 });
+
+    const file = path.join(tmpRoot, 'big.ts');
+    await fs.writeFile(file, 'theirs 1;\ntheirs 2;\n', 'utf-8');
+
+    const res = await writeToFileTool.execute(
+      { path: 'big.ts', content: 'mine\n' },
+      makeCtx({ tracker }),
+    );
+
+    expect(res.isError).toBe(true);
+    expect(res.content).toContain('changed on disk after you read it');
+    expect(res.content, 'talks about the file that is gone').not.toMatch(/of 500/);
+    // And it hands back what is actually there, so the next write can merge.
+    expect(res.content).toContain('theirs 2;');
+    expect(await fs.readFile(file, 'utf-8')).toBe('theirs 1;\ntheirs 2;\n');
+  });
+
+  it('tells a big changed file to be read AGAIN, not read first', async () => {
+    // Past the inline ceiling there is no content to hand back, so the
+    // sentence is all the model gets. "Read it first" is the other caller's
+    // case and would be a lie here.
+    const tracker = new FileStateTracker();
+    await readWindow(tracker, { start_line: 1, end_line: 200 });
+
+    const file = path.join(tmpRoot, 'big.ts');
+    const theirs = Array.from({ length: 500 }, (_, i) => `theirs ${i + 1};`).join('\n');
+    await fs.writeFile(file, theirs, 'utf-8');
+
+    const res = await writeToFileTool.execute(
+      { path: 'big.ts', content: 'mine\n' },
+      makeCtx({ tracker }),
+    );
+
+    expect(res.isError).toBe(true);
+    expect(res.content).toContain('it changed on disk after you read it');
+    expect(res.content).toContain('Read it again');
+    expect(await fs.readFile(file, 'utf-8')).toBe(theirs);
   });
 
   it('allows the overwrite once the whole file has been read', async () => {
