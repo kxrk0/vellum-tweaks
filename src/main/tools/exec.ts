@@ -72,6 +72,8 @@ function isBackgroundAction(v: unknown): v is BackgroundAction {
   return typeof v === 'string' && (BACKGROUND_ACTIONS as readonly string[]).includes(v);
 }
 
+// A capability this host does not have — `types.ts` names that case as a
+// refusal, not a fault. The tool is working; there is nothing here to work on.
 const NO_BACKGROUND_SUPPORT =
   'Background commands are not available in this environment (no terminal that can stay alive). ' +
   'Run the command normally with a timeout_ms, or ask the user to start the long-lived process.';
@@ -83,7 +85,7 @@ async function runBackground(
 ): Promise<ToolResult> {
   const term = ctx.terminal;
   if (!term.startBackground || !term.stopBackground || !term.listBackground || !term.backgroundTail) {
-    return { content: NO_BACKGROUND_SUPPORT, isError: true };
+    return { content: NO_BACKGROUND_SUPPORT, isError: true, errorKind: 'refusal' };
   }
 
   if (action === 'list') {
@@ -128,6 +130,9 @@ async function runBackground(
 
 ${tail || '(no output)'}`,
           isError: true,
+          // The read succeeded; the process being gone is the world
+          // answering, the same fact the blocking path reports as an exit.
+          errorKind: 'exit',
         };
       }
       return { content: tail || '(no output yet)' };
@@ -165,6 +170,9 @@ ${tail || '(no output)'}`,
         `The command exited during startup instead of staying up.\n\n${output || '(no output)'}\n\n` +
         `Next: read the output above — a port already in use, a missing dependency, or a config error. Fix it and start again.`,
       isError: true,
+      // A port already in use is not this tool failing. The blocking path
+      // reports the identical fact as an exit.
+      errorKind: 'exit',
     };
   }
 

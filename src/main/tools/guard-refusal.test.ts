@@ -36,6 +36,30 @@ vi.mock('../core/logger', () => ({
 
 const { browserTool, takeScreenshotTool } = await import('./browser-tools');
 const { runSkillTool } = await import('./skill-tool');
+const { executeCommandTool } = await import('./exec');
+
+/** A terminal whose background session started and died at once. */
+const deadServer = {
+  run: async () => ({ id: 't', code: 0, output: '' }),
+  startBackground: async () => ({
+    id: 'bg1',
+    running: false,
+    output: 'Error: listen EADDRINUSE: address already in use :::5173',
+    urls: [],
+  }),
+  backgroundTail: (id: string) => (id === 'bg1' ? 'served, then died' : null),
+  listBackground: () => [
+    { id: 'bg1', running: false, startedAt: Date.now(), command: 'npm run dev' },
+  ],
+  stopBackground: () => ({ stopped: true, output: '', closed: Promise.resolve(true) }),
+};
+
+const execCtx = (terminal: unknown): Ctx =>
+  ({
+    workspace: { getRoot: () => process.cwd() },
+    signal: new AbortController().signal,
+    terminal,
+  }) as unknown as Ctx;
 
 type Ctx = Parameters<typeof browserTool.execute>[1];
 
@@ -59,9 +83,65 @@ describe('a tool that declines says it declined', () => {
     expect(r.isError).toBe(true);
     expect(r.errorKind).toBe('refusal');
   });
+
+  it('execute_command, on a host whose terminal cannot stay alive', async () => {
+    // "A capability this host does not have" is the doc's own wording for a
+    // refusal, and this is the sentence it was written about.
+    const r = await executeCommandTool.execute(
+      { background: 'start', command: 'npm run dev' },
+      execCtx({ run: async () => ({ id: 't', code: 0, output: '' }) }),
+    );
+    expect(r.isError).toBe(true);
+    expect(r.errorKind).toBe('refusal');
+  });
+});
+
+/**
+ * And the world answering is an exit, in the background branch too.
+ *
+ * The blocking path already had this right — "Command exited with code N" is
+ * an `exit`. The background branch was written later and left both of its
+ * equivalents bare, so the ordinary design-loop sequence (start a dev server,
+ * screenshot it, read its output) charged `execute_command` two faults for a
+ * port that was already in use. It is the busiest tool in the archive, and
+ * three faults of one shape append "has now failed 3 times here" while 30% of
+ * them puts a line in the system prompt saying the tool is unreliable here.
+ */
+describe('a process that died is the world answering', () => {
+  it('a background start whose process exited in the settle window', async () => {
+    const r = await executeCommandTool.execute(
+      { background: 'start', command: 'npm run dev', timeout_ms: 1000 },
+      execCtx(deadServer),
+    );
+    expect(r.isError).toBe(true);
+    expect(r.errorKind).toBe('exit');
+    // The reason is still handed over, which is the whole value here.
+    expect(r.content).toContain('EADDRINUSE');
+  });
+
+  it('reading the output of a session that has exited', async () => {
+    const r = await executeCommandTool.execute(
+      { background: 'output', session_id: 'bg1' },
+      execCtx(deadServer),
+    );
+    expect(r.isError).toBe(true);
+    expect(r.errorKind).toBe('exit');
+    expect(r.content).toContain('EXITED');
+  });
 });
 
 describe('and a call the model got wrong is still the call', () => {
+  it('a session id that was never started is a fault, not an exit', async () => {
+    // Nothing ran, so there is no world to have answered: the model named an
+    // id this session never handed out.
+    const r = await executeCommandTool.execute(
+      { background: 'output', session_id: 'nope' },
+      execCtx(deadServer),
+    );
+    expect(r.isError).toBe(true);
+    expect(r.errorKind).toBeUndefined();
+  });
+
   it('a missing argument is a fault, the way sessions and update_plan have it', async () => {
     const r = await browserTool.execute({ action: 'navigate' }, {
       railBrowser: { available: () => true, send: async () => ({ ok: true }) },
