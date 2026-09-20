@@ -79,6 +79,8 @@ export async function runServe(opts: ServeOptions): Promise<void> {
     async (o): Promise<ServeBridge> => {
       const bridgeMod = await import('../bridge/agent-bridge');
       return bridgeMod.createAgentBridge({
+        // Reachable over a network, with nobody sitting at it.
+        unattended: true,
         workspace: o.workspace,
         provider: o.provider,
         model: o.model,

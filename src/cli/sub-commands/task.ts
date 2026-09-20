@@ -418,6 +418,22 @@ export async function runTask(opts: TaskOptions): Promise<void> {
     mcp = null;
   }
 
+  // The seatbelt, and only the seatbelt.
+  //
+  // `PermissionEngine` runs a danger gate before anything else and its
+  // default mode is already `bypass-permissions`, so one built with no rules
+  // store changes nothing except that a catastrophe-class shell line stops
+  // here. The gate fires even in bypass on the engine’s own stated grounds:
+  // the user opted out of routine prompts, not out of a seatbelt.
+  //
+  // This path is UNATTENDED, so the `ask` it returns has exactly one honest
+  // answer — the refusal `agent.ts` gives when no approval surface exists.
+  // `vellum chat` is deliberately left without one: an interactive user
+  // types `rm -rf build`, this gate catches it, and a refusal with no way to
+  // say yes would remove a capability they have today.
+  const permMod = await import(srcUrl('permissions/permission-engine.ts'));
+  const permissionEngine = new permMod.PermissionEngine();
+
   const agentDeps = {
     fileStateTracker,
     privacy,
@@ -439,6 +455,7 @@ export async function runTask(opts: TaskOptions): Promise<void> {
     // prompt afterwards and nothing for `take_screenshot`'s loopback refusal
     // to name as the way back to it.
     devServers: () => terminal.getDevServers(),
+    permissionEngine,
     ...(hooks ? { hooks } : {}),
     ...(auditLog ? { auditLog } : {}),
     ...(spendManager ? { spendManager } : {}),

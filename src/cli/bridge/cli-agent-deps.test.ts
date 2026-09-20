@@ -18,6 +18,45 @@ import { stripComments } from '../../shared/strip-comments';
 const CRLF = String.fromCharCode(13, 10);
 const LF = String.fromCharCode(10);
 
+/**
+ * The object literals a constructor is actually handed in `src`.
+ *
+ * The argument is a literal OR the identifier of one: the REPL builds
+ * `const agentDeps = { … }` and calls `new Agent(agentDeps)`, so a matcher
+ * that knows only the inline form finds no object at all and reports every
+ * dep missing. Comments are stripped by the caller, because the paragraph
+ * above a call names the symbol a gate is looking for.
+ */
+function literalsIn(src: string, ctorName: string): string[] {
+  const closed = (open: number): string => {
+    let depth = 0;
+    for (let i = open; i < src.length; i++) {
+      if (src[i] === '{') depth++;
+      else if (src[i] === '}' && --depth === 0) return src.slice(open, i + 1);
+    }
+    return '';
+  };
+  const CALL = new RegExp(
+    '(?:new\\s+' + ctorName + '\\(|\\.updateDeps\\()\\s*([A-Za-z_$][\\w$]*|\\{)',
+    'g'
+  );
+  const DECL = new RegExp(
+    '\\bconst\\s+([A-Za-z_$][\\w$]*)[^=\\n]*=\\s*\\{',
+    'g'
+  );
+  const out: string[] = [];
+  for (const m of src.matchAll(CALL)) {
+    if (m[1] === '{') {
+      out.push(closed(m.index! + m[0].length - 1));
+      continue;
+    }
+    for (const d of src.matchAll(DECL)) {
+      if (d[1] === m[1]) out.push(closed(d.index! + d[0].length - 1));
+    }
+  }
+  return out;
+}
+
 
 /**
  * The read-before-edit invariant, in the process that did not have it.
@@ -1540,51 +1579,178 @@ describe('the REPL captures the state it offers to rewind to', () => {
   });
 
   it('the REPL hands its store to the Agent', () => {
-    // Self-contained brace matcher: the one above lives inside another
-    // describe. Comments out first, or the paragraph explaining the wiring
-    // satisfies the gate that checks for it.
     const src = stripComments(
       readFileSync(join(process.cwd(), 'src', 'cli', 'bridge', 'agent-bridge.ts'), 'utf-8')
         .split(CRLF)
         .join(LF)
     );
-    const closed = (open: number): string => {
-      let depth = 0;
-      for (let i = open; i < src.length; i++) {
-        if (src[i] === '{') depth++;
-        else if (src[i] === '}' && --depth === 0) return src.slice(open, i + 1);
-      }
-      return '';
-    };
-    const literals: string[] = [];
-    // The argument is a literal or the identifier of one: the REPL builds
-    // `const agentDeps = { … }` and passes `new Agent(agentDeps)`, so a
-    // matcher that only knows the inline form finds nothing and reports every
-    // dep missing.
-    for (const m of src.matchAll(/(?:new\s+Agent\(|\.updateDeps\()\s*([A-Za-z_$][\w$]*|\{)/g)) {
-      if (m[1] !== '{') {
-        // Built from a string: the declaration this resolves is
-        // `const agentDeps: Record<string, unknown> = {`.
-        const DECL = new RegExp('\\bconst\\s+([A-Za-z_$][\\w$]*)[^=\\n]*=\\s*\\{', 'g');
-        for (const d of src.matchAll(DECL)) {
-          if (d[1] === m[1]) literals.push(closed(d.index! + d[0].length - 1));
-        }
-        continue;
-      }
-      const open = m.index! + m[0].length - 1;
-      let depth = 0;
-      for (let i = open; i < src.length; i++) {
-        if (src[i] === '{') depth++;
-        else if (src[i] === '}' && --depth === 0) {
-          literals.push(src.slice(open, i + 1));
-          break;
-        }
-      }
-    }
+    const literals = literalsIn(src, 'Agent');
     expect(literals.length, 'no Agent literal found to check').toBeGreaterThan(0);
     expect(
       literals.some((b) => /\bsnapshotStore\s*[,:}]/.test(b)),
       'vellum chat builds a SnapshotStore and never hands it to the Agent'
+    ).toBe(true);
+  });
+});
+
+/**
+ * The seatbelt the CLI never had.
+ *
+ * `PermissionEngine.decideForTool` runs a danger gate BEFORE anything else,
+ * and its own comment says why: catastrophe-class shell lines "require a
+ * one-time confirmation even in bypass mode, and an Allow-rule must not
+ * silence it: the user opted out of routine prompts, not out of a seatbelt".
+ * The CLI passed no engine at all, so `agent.ts`’s
+ * `if (this.deps.permissionEngine && tool)` was false and `execute_command`
+ * ran whatever it was handed — `rm -rf /` included — while the desktop
+ * stopped the same line.
+ *
+ * The engine is pure: no Electron import, and its DEFAULT mode is already
+ * `bypass-permissions`, so one with no rules store attached changes nothing
+ * except the seatbelt. That is what makes this wiring small enough to be
+ * obviously right.
+ *
+ * It goes on the UNATTENDED paths only, and the asymmetry is the point.
+ * `vellum task` and `vellum serve` have nobody to ask by definition, so the
+ * `ask` the danger gate returns has exactly one honest answer there — the
+ * refusal `agent.ts` now gives when no approval surface exists. `vellum chat`
+ * is deliberately left bare: an interactive user cleaning a build directory
+ * types `rm -rf build`, which this gate catches, and handing them a refusal
+ * with no way to say yes would take away a capability they have today. That
+ * one needs a stdin approval prompt first, the way `DiffPrompt` already asks
+ * about a write.
+ */
+describe('a catastrophe-class command on a host with nobody to ask', () => {
+  const shellTurn = [
+    { type: 'message-start' },
+    { type: 'tool-use-start', id: 'x1', name: 'execute_command' },
+    { type: 'tool-use-stop', id: 'x1', finalInput: { command: 'rm -rf /' } },
+    { type: 'message-stop', stopReason: 'tool_use', usage: { inputTokens: 1, outputTokens: 1 } },
+  ];
+  const safeTurn = [
+    { type: 'message-start' },
+    { type: 'tool-use-start', id: 'x2', name: 'execute_command' },
+    { type: 'tool-use-stop', id: 'x2', finalInput: { command: 'npm test' } },
+    { type: 'message-stop', stopReason: 'tool_use', usage: { inputTokens: 1, outputTokens: 1 } },
+  ];
+  const endTurn = [
+    { type: 'message-start' },
+    { type: 'text-delta', text: 'done' },
+    { type: 'message-stop', stopReason: 'end_turn', usage: { inputTokens: 1, outputTokens: 1 } },
+  ];
+
+  const ranWith = async (
+    turn: unknown[],
+    withEngine: boolean
+  ): Promise<{ ran: string[]; kinds: string[] }> => {
+    const ran: string[] = [];
+    const kinds: string[] = [];
+    const scripts = [turn, endTurn, endTurn];
+    let i = 0;
+    const { Agent } = await import('../../main/agent/agent');
+    const { MODES } = await import('../../main/agent/modes');
+    const { PermissionEngine } = await import('../../main/permissions/permission-engine');
+    const agent = new Agent({
+      provider: {
+        id: 'anthropic',
+        displayName: 'Stub',
+        models: [],
+        stream: () => {
+          const chunks = scripts[i++] ?? endTurn;
+          return {
+            async *[Symbol.asyncIterator]() {
+              for (const c of chunks) yield c;
+            },
+          };
+        },
+      },
+      apiKey: 'test',
+      model: 'stub-model',
+      mode: MODES.agent,
+      tools: [
+        {
+          capability: 'execute',
+          destructive: true,
+          definition: {
+            name: 'execute_command',
+            description: 'run',
+            input_schema: { type: 'object', properties: {} },
+          },
+          execute: async (input: { command: string }) => {
+            ran.push(input.command);
+            return { content: 'ran' };
+          },
+        },
+      ],
+      workspace: { getRoot: () => null, resolvePath: (p: string) => p, getAllFiles: async () => [] },
+      mainWindow: null,
+      diffQueue: { request: async () => ({ decision: 'apply', content: '' }) },
+      terminal: { run: async () => ({ id: 't', code: 0, output: '' }) },
+      ...(withEngine ? { permissionEngine: new PermissionEngine() } : {}),
+    } as never);
+    agent.on((e) => {
+      if (e.type === 'tool-execute-end' && e.isError) kinds.push(e.errorKind ?? 'fault');
+    });
+    await agent.sendMessage('go');
+    return { ran, kinds };
+  };
+
+  it('is refused, with the real engine and no approval surface', async () => {
+    const { ran, kinds } = await ranWith(shellTurn, true);
+    expect(ran, 'rm -rf / ran on a host with nobody to ask').toEqual([]);
+    // Not a fault: the tool did not fail, the harness declined.
+    expect(kinds).toEqual(['refusal']);
+  });
+
+  it('and an ordinary command is untouched', async () => {
+    const { ran, kinds } = await ranWith(safeTurn, true);
+    expect(ran).toEqual(['npm test']);
+    expect(kinds).toEqual([]);
+  });
+
+  it('ran, before the engine was wired', async () => {
+    const { ran } = await ranWith(shellTurn, false);
+    expect(ran).toEqual(['rm -rf /']);
+  });
+
+  it('`vellum task` hands its Agent an engine', () => {
+    const src = stripComments(
+      readFileSync(join(process.cwd(), 'src', 'cli', 'sub-commands', 'task.ts'), 'utf-8')
+        .split(CRLF)
+        .join(LF)
+    );
+    expect(
+      literalsIn(src, 'Agent').some((b) => /\bpermissionEngine\s*[,:}]/.test(b)),
+      'vellum task runs unattended with no seatbelt'
+    ).toBe(true);
+  });
+
+  it('`vellum serve` asks the bridge for one', () => {
+    const src = stripComments(
+      readFileSync(join(process.cwd(), 'src', 'cli', 'sub-commands', 'serve.ts'), 'utf-8')
+        .split(CRLF)
+        .join(LF)
+    );
+    expect(
+      /\bunattended\s*:\s*true/.test(src),
+      'vellum serve is network-reachable and runs with no seatbelt'
+    ).toBe(true);
+  });
+
+  it('and the REPL still does not, on purpose', () => {
+    // Stated as a property so it reads as a decision rather than an oversight:
+    // the bridge attaches an engine only when its caller says the host is
+    // unattended. An interactive session gets one when it gets a prompt.
+    const src = stripComments(
+      readFileSync(join(process.cwd(), 'src', 'cli', 'bridge', 'agent-bridge.ts'), 'utf-8')
+        .split(CRLF)
+        .join(LF)
+    );
+    const literal = literalsIn(src, 'Agent').find((b) => /\bpermissionEngine\b/.test(b));
+    expect(literal, 'the bridge names no engine at all').toBeDefined();
+    expect(
+      /unattended/.test(literal ?? ''),
+      'the bridge hands every session an engine, including the interactive one'
     ).toBe(true);
   });
 });

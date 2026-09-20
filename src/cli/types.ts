@@ -56,6 +56,16 @@ export interface TaskOptions extends CliGlobalOptions {
 }
 
 export interface ChatOptions extends CliGlobalOptions {
+  /**
+   * No human is at this session.
+   *
+   * `vellum serve` sets it; `vellum chat` does not. It attaches a
+   * `PermissionEngine`, whose danger gate refuses a catastrophe-class
+   * shell line outright when there is no approval surface to ask through.
+   * An interactive session gets an engine when it gets a prompt to answer
+   * with, not before — otherwise `rm -rf build` becomes unrunnable.
+   */
+  unattended?: boolean;
   /** Resume a saved chat by id-prefix. */
   resume?: string;
   /** Force a fresh chat, skipping last-active auto-resume. */

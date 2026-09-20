@@ -424,6 +424,17 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
   const rules = new rulesMod.RulesLoader(stubWindow);
   rules.setWorkspace(workspace.getRoot());
 
+  // Unattended hosts get the seatbelt — see `ChatOptions.unattended`. The
+  // engine is pure and defaults to `bypass-permissions`, so it changes
+  // nothing but the danger gate.
+  let permissionEngine: unknown = undefined;
+  if (opts.unattended) {
+    const permMod = (await import(urlForSrc('permissions/permission-engine.ts'))) as {
+      PermissionEngine: new () => unknown;
+    };
+    permissionEngine = new permMod.PermissionEngine();
+  }
+
   let snapshotStore: SnapshotStoreLike | null = null;
   if (persistence) {
     try {
@@ -825,6 +836,7 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     // this repository: 1,392 files, 810ms cold and 215ms warm writing zero
     // new bytes, fire-and-forget either way.
     snapshotStore: snapshotStore ?? undefined,
+    ...(opts.unattended ? { permissionEngine } : {}),
     // Provider failover — same semantics as the desktop app: resolved at
     // failure time from CLI prefs (`vellum config set failoverProvider/
     // failoverModel`), consulted once per run on a transient pre-stream
