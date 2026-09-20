@@ -90,6 +90,71 @@ export function collapseTeardown<T extends CrashRow>(rows: readonly T[]): T[] {
 }
 
 /**
+ * One event that wrote 184 rows.
+ *
+ * `collapseTeardown` above makes this argument for process deaths: Electron
+ * fires an event per service it loses, and a report ranked by count reads a
+ * taskkill as the app’s dominant failure. The same thing happens one layer
+ * up, at thirty times the scale, and nothing folded it.
+ *
+ * Measured on this machine’s packaged log — 200 rows spanning July to
+ * September — 184 are `main rejection "Object has been destroyed"` and every
+ * one carries the same timestamp second, 2026-07-06 04:30:46: a window
+ * closing with queued broadcasts still in flight. One fact, stored as 184.
+ * Folding the whole file takes it from 200 rows to 17, and what survives is
+ * the content — the WebAssembly CSP rejections, which are spread over time
+ * and so are NOT folded, and a `spawn bash.exe ENOENT`.
+ *
+ * What this does and does not change, checked rather than assumed. `vellum
+ * doctor` already filters to seven days, so a burst from July was never in
+ * its report and today’s output is unchanged by this. It matters for a burst
+ * INSIDE the window — which is the one that just happened, and the only one
+ * anybody can act on. The other half of the cost is at WRITE time and is left
+ * alone on purpose: `MAX_REPORTS` is a ROW cap, so a burst like this arriving
+ * today would evict 184 genuinely different crashes. Whether to count
+ * repeats at write time instead of storing them is its own decision, and
+ * suppressing evidence as it arrives is the opposite of what this module
+ * argues for.
+ *
+ * The window is deliberately tight. A poller that throws every five seconds
+ * is a RECURRING bug, and folding that would hide the thing worth seeing —
+ * measured here, the 15 WebAssembly rows stay 15. A hundred rows inside one
+ * second cannot be a hundred separate failures. Source and type are part of
+ * the identity, because the same words from the renderer and from main are
+ * two different bugs.
+ */
+export function collapseRepeats<T extends CrashRow>(rows: readonly T[]): T[] {
+  const same = (a: CrashRow, b: CrashRow): boolean =>
+    a.message === b.message && a.source === b.source && a.type === b.type;
+
+  const out: T[] = [];
+  let i = 0;
+  while (i < rows.length) {
+    const row = rows[i]!;
+    let j = i;
+    while (
+      j + 1 < rows.length &&
+      same(row, rows[j + 1]!) &&
+      rows[j + 1]!.ts - row.ts <= TEARDOWN_WINDOW_MS
+    ) {
+      j++;
+    }
+    const n = j - i + 1;
+    if (n < TEARDOWN_MIN) {
+      for (let k = i; k <= j; k++) out.push(rows[k]!);
+    } else {
+      const span = rows[j]!.ts - row.ts;
+      out.push({
+        ...row,
+        message: `${row.message} — ${n} times in ${span}ms (one burst, not ${n} crashes)`,
+      });
+    }
+    i = j + 1;
+  }
+  return out;
+}
+
+/**
  * An error thrown against a module version that no longer exists.
  *
  * Vite serves each hot-replaced module at `?t=<epoch ms>`, so a stack carrying

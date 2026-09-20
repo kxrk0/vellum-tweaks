@@ -13,7 +13,7 @@ import { loadMcpHeadless } from '../bridge/mcp-loader';
 import { loadPluginsHeadless } from '../bridge/plugin-loader';
 import { listKeyStatus } from '../bridge/secret-store';
 import { parseCrashLog, summarizeCrashes } from '../../main/crash/crash-reporter';
-import { collapseTeardown, isDevReloadTransient } from '../../main/crash/teardown';
+import { collapseTeardown, collapseRepeats, isDevReloadTransient } from '../../main/crash/teardown';
 import type { DoctorOptions } from '../types';
 
 /**
@@ -228,7 +228,13 @@ export async function runDoctor(opts: DoctorOptions): Promise<void> {
     // `exitCode: -1`. Ranked by count that read as the app's dominant
     // failure; it was a taskkill. Folded here rather than suppressed at
     // write time, because the rows are evidence.
-    const rows = collapseTeardown(parseCrashLog(raw));
+    // And a burst of the SAME error is one event too. Measured on this
+    // machine: 184 identical "Object has been destroyed" rejections inside
+    // 0.1s as a window closed with broadcasts still queued. Folding the whole
+    // file takes 200 rows to 17. That burst is older than the seven days
+    // below, so it is not what this line prints today — it is for the burst
+    // that just happened, which is the only one anybody can act on.
+    const rows = collapseRepeats(collapseTeardown(parseCrashLog(raw)));
     // An error against a hot-replaced module version cannot be reproduced —
     // the module was superseded seconds later, and every import those rows
     // name is present today. Counted separately so the report's top line is

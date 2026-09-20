@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { isTeardownExit, collapseTeardown } from './teardown';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { stripComments } from '../../shared/strip-comments';
+import { isTeardownExit, collapseTeardown, collapseRepeats } from './teardown';
 
 /**
  * Six crashes in twenty-seven milliseconds are one event.
@@ -213,3 +216,108 @@ describe('isDevReloadTransient', () => {
     );
   });
 });
+
+/**
+ * One event wrote 184 rows.
+ *
+ * `collapseTeardown` makes this argument for process deaths: "Electron fires
+ * an event per service it loses… a report ranked by count read that as the
+ * app’s dominant failure when it was a taskkill." The same thing happens one
+ * layer up, at thirty times the scale, and nothing folded it.
+ *
+ * Measured on this machine’s packaged log, 200 rows spanning July to
+ * September:
+ *
+ *   184  main  rejection  "Object has been destroyed"   ← all within 0.1s
+ *    15  renderer rejection  WebAssembly CSP
+ *     1  main  uncaught   spawn …bash.exe ENOENT
+ *
+ * All 184 carry one timestamp second, 2026-07-06 04:30:46: a window closing
+ * while queued broadcasts were still in flight. That is one fact — "the app
+ * tore down with work outstanding" — and the log stored it as 184. Run over
+ * the whole file, the fold takes 200 rows to 17, and the 15 WebAssembly rows
+ * survive as 15 because they are spread over time.
+ *
+ * Checked rather than assumed: `vellum doctor` already filters to seven days,
+ * so a July burst was never in its report and today’s output does not change.
+ * This is for a burst INSIDE the window — the one that just happened, which
+ * is the only one anybody can act on.
+ *
+ * Folded at READ time, like its neighbour, and for the same reason: the rows
+ * are evidence. What they must not be is 184 facts.
+ */
+describe('collapseRepeats', () => {
+  const rej = (ts: number, message = 'Object has been destroyed') => ({
+    ts,
+    source: 'main',
+    type: 'rejection',
+    message,
+  });
+
+  it('folds a burst of identical rejections into one row', () => {
+    const rows = [rej(1000), rej(1010), rej(1020), rej(1030), rej(1090)];
+    const out = collapseRepeats(rows);
+    expect(out).toHaveLength(1);
+    expect(out[0]!.message).toContain('Object has been destroyed');
+    expect(out[0]!.message, 'the count is the point of keeping the row').toContain('5');
+  });
+
+  it('keeps the first timestamp, which is when it happened', () => {
+    expect(collapseRepeats([rej(1000), rej(1010), rej(1020)])[0]!.ts).toBe(1000);
+  });
+
+  it('leaves two of a kind alone — that is a coincidence', () => {
+    expect(collapseRepeats([rej(1000), rej(1010)])).toHaveLength(2);
+  });
+
+  it('does not fold the same error five seconds apart', () => {
+    // A poller throwing on a timer is a recurring bug, and folding it would
+    // hide exactly the thing worth seeing.
+    const rows = [rej(0), rej(5000), rej(10_000), rej(15_000)];
+    expect(collapseRepeats(rows)).toHaveLength(4);
+  });
+
+  it('does not fold different errors that happen together', () => {
+    const rows = [rej(1000, 'a'), rej(1005, 'b'), rej(1010, 'c')];
+    expect(collapseRepeats(rows)).toHaveLength(3);
+  });
+
+  it('separates two bursts of the same error', () => {
+    const rows = [rej(0), rej(10), rej(20), rej(60_000), rej(60_010), rej(60_020)];
+    expect(collapseRepeats(rows)).toHaveLength(2);
+  });
+
+  it('a lone error is returned untouched', () => {
+    const one = rej(1000);
+    expect(collapseRepeats([one])).toEqual([one]);
+  });
+
+  it('source and type are part of being the same error', () => {
+    // Same words from the renderer and from main are two different bugs.
+    const rows = [
+      rej(1000),
+      { ...rej(1005), source: 'renderer' },
+      { ...rej(1010), source: 'renderer' },
+    ];
+    expect(collapseRepeats(rows)).toHaveLength(3);
+  });
+});
+
+/**
+ * A fold nobody calls folds nothing.
+ *
+ *  is the only reader of the crash log, and this repository
+ * keeps finding the same shape: a subsystem built, tested, and one line from
+ * reaching anyone. Comments out first, because the paragraph above the call
+ * names the symbol a gate is looking for.
+ */
+it('vellum doctor applies both folds', () => {
+  const src = stripComments(
+    readFileSync(join(process.cwd(), 'src', 'cli', 'sub-commands', 'doctor.ts'), 'utf-8')
+  );
+  expect(src, 'the crash report counts a burst as N crashes again').toMatch(
+    /collapseRepeats\s*\(/
+  );
+  expect(src).toMatch(/collapseTeardown\s*\(/);
+});
+
