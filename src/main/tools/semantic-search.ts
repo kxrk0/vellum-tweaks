@@ -77,7 +77,13 @@ export const searchCodeTool: Tool = {
     if (!query) {
       return { content: 'search_code needs a query describing what you are looking for.', isError: true };
     }
-    if (!ctx.semanticSearch) return { content: unavailable('no-index'), isError: true };
+    // A capability this host does not have — `types.ts` names that case as a
+    // refusal. As a fault it would be a 100% rate on such a host, and
+    // `ToolMetricsStore.hints()` turns that into a system-prompt line saying
+    // this tool is unreliable here, computed entirely from it declining.
+    if (!ctx.semanticSearch) {
+      return { content: unavailable('no-index'), isError: true, errorKind: 'refusal' };
+    }
 
     const raw = Number(input['limit']);
     const limit = Number.isFinite(raw) ? Math.min(Math.max(Math.trunc(raw), 1), 20) : 8;
@@ -92,7 +98,11 @@ export const searchCodeTool: Tool = {
         // unsaid. The lexical fallback makes the miss routine: it drops every
         // chunk scoring zero, so a question phrased in behaviour rather than
         // identifiers misses often.
-        if (!indexedChunks) return { content: unavailable('not-built'), isError: true };
+        // Same class: there is nothing to search yet, which is the harness
+        // declining rather than the tool failing.
+        if (!indexedChunks) {
+          return { content: unavailable('not-built'), isError: true, errorKind: 'refusal' };
+        }
         const termNote =
           mode === 'text'
             ? ' Only TERMS were matched — no embedding model answered, so this was a smarter grep, not a meaning search.'

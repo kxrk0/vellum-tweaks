@@ -37,6 +37,7 @@ vi.mock('../core/logger', () => ({
 const { browserTool, takeScreenshotTool } = await import('./browser-tools');
 const { runSkillTool } = await import('./skill-tool');
 const { executeCommandTool } = await import('./exec');
+const { searchCodeTool } = await import('./semantic-search');
 
 /** A terminal whose background session started and died at once. */
 const deadServer = {
@@ -80,6 +81,23 @@ describe('a tool that declines says it declined', () => {
 
   it('run_skill, where no skill loader is wired', async () => {
     const r = await runSkillTool.execute({ skill: 'anything' }, {} as Ctx);
+    expect(r.isError).toBe(true);
+    expect(r.errorKind).toBe('refusal');
+  });
+
+  it('search_code, where no embedding model is configured', async () => {
+    // This fires on EVERY call on such a host, so as a fault it is a 100%
+    // rate — and `hints()` turns that into a system-prompt line saying the
+    // tool is unreliable here, about a tool behaving exactly as designed.
+    const r = await searchCodeTool.execute({ query: 'where is auth' }, {} as Ctx);
+    expect(r.isError).toBe(true);
+    expect(r.errorKind).toBe('refusal');
+  });
+
+  it('search_code, where the index has not been built', async () => {
+    const r = await searchCodeTool.execute({ query: 'where is auth' }, {
+      semanticSearch: async () => ({ mode: 'text', hits: [], indexedChunks: 0 }),
+    } as unknown as Ctx);
     expect(r.isError).toBe(true);
     expect(r.errorKind).toBe('refusal');
   });
@@ -131,6 +149,25 @@ describe('a process that died is the world answering', () => {
 });
 
 describe('and a call the model got wrong is still the call', () => {
+  it('search_code with no query is a fault, the way its neighbours have it', async () => {
+    const r = await searchCodeTool.execute({}, {} as Ctx);
+    expect(r.isError).toBe(true);
+    expect(r.errorKind).toBeUndefined();
+  });
+
+  it('a backend that throws is the tool failing, so it stays a fault', async () => {
+    // The line the two refusals above must not cross: an embedder that blew
+    // up IS search_code failing, and the rate that reaches the prompt should
+    // count it.
+    const r = await searchCodeTool.execute({ query: 'q' }, {
+      semanticSearch: async () => {
+        throw new Error('embedder exploded');
+      },
+    } as unknown as Ctx);
+    expect(r.isError).toBe(true);
+    expect(r.errorKind).toBeUndefined();
+  });
+
   it('a session id that was never started is a fault, not an exit', async () => {
     // Nothing ran, so there is no world to have answered: the model named an
     // id this session never handed out.
