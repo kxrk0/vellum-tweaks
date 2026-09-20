@@ -998,6 +998,24 @@ All five did it with the same two regexes, and that pair is wrong in the directi
   anything still standing — including orphans whose intermediate parent is gone,
   which a live parent-chain walk cannot find. Four vitest runs once sat burning a
   core each for fourteen hours; the wrapper is why that fails loudly now.
+- **The publish contract is a test now, not a comment (2026-09-20).** The
+  npm package IS the CLI, and `package.json` says so in a `//files`
+  comment carrying its own evidence: without the `files` list npm falls
+  back to `.gitignore` and ships **815 files / 6.6 MB**, including
+  `.claude/settings.local.json`, the internal docs and the landing page.
+  A rule in prose, checked by nobody. Measured with `npm pack --dry-run`
+  today: **41 files, 3.05 MB**, no dotfiles. `publish-contract.test.ts`
+  holds the four things that each fail differently — `bin/vellum-cli.mjs`
+  (no CLI at all), BOTH `dist/cli/index.mjs` and
+  `dist/cli/stubs/electron-stub.mjs` (the shim imports each by name, and
+  `dist/` is not optional because Node will not strip types under
+  `node_modules`), `scripts/rebuild-native.mjs` (run by `postinstall`, so
+  dropping it fails the INSTALL rather than the CLI), and
+  `resources/skills`, whose absence is SILENT — the loader finds an empty
+  directory and the model never sees a skill, which is exactly how they
+  went missing once before. It also fails on a `files` list that means
+  everything, and on a missing `prepack`, since `dist/` is generated and a
+  publish without that hook ships whatever was on the publisher’s disk.
 - **A skip nobody can see is a gate nobody knows is off (2026-09-20).**
   `describeIfSqlite` skips a suite when `better-sqlite3` cannot load on the
   running Node — right on a developer machine, where the alternative is an
