@@ -486,7 +486,10 @@ export type ToolDisplay =
       rows: Array<{
         file: string;
         line: number;
-        col: number;
+        /** Absent when the producer has none — the LSP pre-flight's
+         *  `PreviewDiagnostic` carries line and text, and a column would
+         *  have to be invented. The row prints `file:line` without it. */
+        col?: number;
         severity: ToolDisplaySeverity;
         message: string;
         code?: string;

@@ -25,11 +25,12 @@ import * as vm from 'node:vm';
 import { findSearchMatch, applySearchMatch } from './search-match';
 import type { Tool, ToolContext, ToolResult } from './types';
 import { rejectionContent, editedApplyNote } from './types';
-import type { ArchRuleViolation, VerifyStage } from '@shared/types';
+import type { ArchRuleViolation, ToolDisplay, VerifyStage } from '@shared/types';
 import type { OutlineSymbol } from '../lsp/lsp-host';
 import { reanchorSearch, MAX_REANCHOR_BLOCKS_PER_CALL } from './reanchor';
 import { sendIfAlive } from '../core/send-if-alive';
 import { unchangedReadNotice } from './unchanged-read';
+import { preflightDisplay } from './preflight-display';
 import { describeExtent, fullExtent } from '../agent/file-state-tracker';
 
 const execFileAsync = promisify(execFile);
@@ -586,22 +587,30 @@ function preflightLanguage(relPath: string): string {
   return named[ext] ?? 'language server';
 }
 
+/** The note the MODEL reads, and the rows the tool card draws. */
+interface PreflightResult {
+  note: string;
+  display: ToolDisplay | undefined;
+}
+
+const NO_PREFLIGHT: PreflightResult = { note: '', display: undefined };
+
 async function lspPreflight(
   relPath: string,
   current: string,
   proposed: string,
   ctx: ToolContext,
-): Promise<string> {
+): Promise<PreflightResult> {
   const lsp = ctx.lsp;
-  if (!lsp) return '';
-  if (proposed.split('\n').length > LSP_PREFLIGHT_MAX_LINES) return '';
+  if (!lsp) return NO_PREFLIGHT;
+  if (proposed.split('\n').length > LSP_PREFLIGHT_MAX_LINES) return NO_PREFLIGHT;
 
   const abs = ctx.workspace.resolvePath(relPath);
 
-  const run = async (): Promise<string> => {
+  const run = async (): Promise<PreflightResult> => {
     const fresh = await lsp.previewDiagnostics(abs, current, proposed, LSP_PREFLIGHT_TIMEOUT_MS);
     // null means no server looked at all — distinct from "looked, found none".
-    if (fresh === null || fresh.length === 0) return '';
+    if (fresh === null || fresh.length === 0) return NO_PREFLIGHT;
 
     const shown = fresh.slice(0, 5);
     const lines = shown.map((d) => `  - L${d.line}: ${d.text}`);
@@ -618,22 +627,28 @@ async function lspPreflight(
       });
     } catch { /* renderer gone — chip is best-effort */ }
 
-    return (
-      `\n\nLSP pre-flight: this edit introduces ${fresh.length} new ${preflightLanguage(relPath)} error(s):\n` +
-      `${lines.join('\n')}${more}\n` +
-      `Fix these in your next edit.`
-    );
+    return {
+      note:
+        `\n\nLSP pre-flight: this edit introduces ${fresh.length} new ${preflightLanguage(relPath)} error(s):\n` +
+        `${lines.join('\n')}${more}\n` +
+        `Fix these in your next edit.`,
+      // The third consumer of the same finding, and the only one the
+      // transcript keeps: the model reads the note, the composer chip gets a
+      // count, and the tool card has been able to draw these rows since
+      // before anything sent it any.
+      display: preflightDisplay(relPath, preflightLanguage(relPath), fresh) ?? undefined,
+    };
   };
 
   try {
     // The host caps each backend too; this is the outer guarantee that a
     // hung server cannot hold an edit open.
-    const timeout = new Promise<string>((resolve) =>
-      setTimeout(() => resolve(''), LSP_PREFLIGHT_TIMEOUT_MS + 1000),
+    const timeout = new Promise<PreflightResult>((resolve) =>
+      setTimeout(() => resolve(NO_PREFLIGHT), LSP_PREFLIGHT_TIMEOUT_MS + 1000),
     );
     return await Promise.race([run(), timeout]);
   } catch {
-    return '';
+    return NO_PREFLIGHT;
   }
 }
 
@@ -993,9 +1008,10 @@ export const writeToFileTool: Tool = {
       ? await ctx.architectureValidator.validateProposed(target.abs, proposed).catch(() => [])
       : [];
     const archNote = architectureNote(violations);
-    const preflightNote = target.scope === 'inside'
+    const preflight = target.scope === 'inside'
       ? await lspPreflight(relPath, current, proposed, ctx)
-      : '';
+      : NO_PREFLIGHT;
+    const preflightNote = preflight.note;
 
     const response = await ctx.requestDiffApproval({
       // Outside the root the full path IS the identity — a bare filename would
@@ -1025,7 +1041,10 @@ export const writeToFileTool: Tool = {
           }
           const verifyMarker = target.scope === 'inside' ? await autoVerifyAfterWrite(relPath, ctx) : '';
           const syntaxNote = syntaxCheckAfterWrite(relPath, proposed);
-          return { content: `Wrote ${target.abs} (${proposed.length} chars).${externalNote}${archNote}${preflightNote}${syntaxNote}${verifyMarker}` };
+          return {
+            content: `Wrote ${target.abs} (${proposed.length} chars).${externalNote}${archNote}${preflightNote}${syntaxNote}${verifyMarker}`,
+            display: preflight.display,
+          };
         } catch (err) {
           return {
             content: `Failed to write ${relPath}: ${err instanceof Error ? err.message : String(err)}`,
@@ -1046,7 +1065,8 @@ export const writeToFileTool: Tool = {
           const verifyMarker = target.scope === 'inside' ? await autoVerifyAfterWrite(relPath, ctx) : '';
           const syntaxNote = syntaxCheckAfterWrite(relPath, edited);
           return {
-            content: `Wrote ${target.abs} with user edits (${edited.length} chars).${externalNote}${archNote}${preflightNote}${syntaxNote}${verifyMarker}${editedApplyNote(response.instruction)}`
+            content: `Wrote ${target.abs} with user edits (${edited.length} chars).${externalNote}${archNote}${preflightNote}${syntaxNote}${verifyMarker}${editedApplyNote(response.instruction)}`,
+            display: preflight.display
           };
         } catch (err) {
           return {
@@ -1258,7 +1278,8 @@ export const replaceInFileTool: Tool = {
         ? await ctx.architectureValidator.validateProposed(filePath, proposed).catch(() => [])
         : [];
       const archNote = architectureNote(patchViolations);
-      const preflightNote = await lspPreflight(relPath, current, proposed, ctx);
+      const preflight = await lspPreflight(relPath, current, proposed, ctx);
+      const preflightNote = preflight.note;
 
       const response = await ctx.requestDiffApproval({ path: relPath, current, proposed, kind: 'patch', reason, violations: patchViolations.length > 0 ? patchViolations : undefined });
 
@@ -1269,7 +1290,10 @@ export const replaceInFileTool: Tool = {
           ctx.fileStateTracker?.recordEdit(filePath, written);
           const verifyMarker = await autoVerifyAfterWrite(relPath, ctx);
           const syntaxNote = syntaxCheckAfterWrite(relPath, proposed);
-          return { content: `Applied ${blocks.length} block(s) to ${filePath}.${recoveredNote}${reanchorNote}${archNote}${preflightNote}${syntaxNote}${verifyMarker}` };
+          return {
+            content: `Applied ${blocks.length} block(s) to ${filePath}.${recoveredNote}${reanchorNote}${archNote}${preflightNote}${syntaxNote}${verifyMarker}`,
+            display: preflight.display,
+          };
         }
         case 'edit': {
           const written = applyEol(response.edited ?? proposed, eol);
@@ -1277,7 +1301,10 @@ export const replaceInFileTool: Tool = {
           ctx.fileStateTracker?.recordEdit(filePath, written);
           const verifyMarker = await autoVerifyAfterWrite(relPath, ctx);
           const syntaxNote = syntaxCheckAfterWrite(relPath, written);
-          return { content: `Applied ${blocks.length} block(s) to ${filePath} with user edits.${reanchorNote}${archNote}${preflightNote}${syntaxNote}${verifyMarker}${editedApplyNote(response.instruction)}` };
+          return {
+            content: `Applied ${blocks.length} block(s) to ${filePath} with user edits.${reanchorNote}${archNote}${preflightNote}${syntaxNote}${verifyMarker}${editedApplyNote(response.instruction)}`,
+            display: preflight.display,
+          };
         }
         case 'reject':
           return { content: rejectionContent('User rejected the patch.', response.instruction), isError: true };

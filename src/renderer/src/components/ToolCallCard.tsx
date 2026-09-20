@@ -922,7 +922,9 @@ function DiagnosticsList({ display }: { display: DiagnosticsDisplay }) {
                 onClick={() => peekFile(r.file, r.line)}
                 onKeyDown={(e) => { if (e.key === 'Enter') peekFile(r.file, r.line); }}
               >
-                {`${r.file}:${r.line}:${r.col}`}
+                {r.col === undefined
+                  ? `${r.file}:${r.line}`
+                  : `${r.file}:${r.line}:${r.col}`}
               </span>
             </div>
           </div>
