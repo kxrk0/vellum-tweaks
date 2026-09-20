@@ -67,12 +67,19 @@ describe('a re-read of a file the model still holds', () => {
     expect(after.content).toContain('line 130');
   });
 
-  it('honours an explicit range, which is what the notice tells it to do', async () => {
+  it('honours an explicit range, and does not invite one', async () => {
     await read({});
     const notice = await read({});
-    expect(notice.content).toContain('start_line');
+    expect(notice.content).toMatch(/unchanged/i);
+    // The exit is real through the tool, not only in the pure helper.
     const forced = await read({ start_line: 1, end_line: 120 });
     expect(forced.content).toContain('line 120');
+    // And the notice does not name it. Measured over six runs of one
+    // three-part task, the sentence that did was answered by a ranged
+    // re-read of the same path 8 times in 16 notices; without it, 8 in 37.
+    expect(notice.content, 'the notice hands back the bypass').not.toMatch(
+      /start_line|end_line/
+    );
   });
 
   it('stops talking and sends the file once the notice has not landed', async () => {

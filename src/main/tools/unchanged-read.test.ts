@@ -40,11 +40,22 @@ describe('unchangedReadNotice', () => {
     expect(n).toMatch(/unchanged/i);
   });
 
-  it('names a way to get the text that actually works', () => {
-    const n = unchangedReadNotice('src/app.ts', 1, 500, held())!;
-    expect(n).toContain('start_line');
-    // And it is true, not a promise about next time:
+  it('keeps the explicit-range exit working without advertising it', () => {
+    // The exit is real — a caller that names a range is served, always.
     expect(unchangedReadNotice('src/app.ts', 1, 500, held({ explicitRange: true }))).toBeNull();
+
+    // And the notice does not hand the model the bypass. It used to end "To
+    // be sent the text anyway, read it with start_line and end_line", and in
+    // a recorded run three of six notices were answered by re-reading the
+    // same path with a range: the body arrived one round trip later, so the
+    // saving was handed back with a turn added. A model that wants a part it
+    // has NOT seen passes through on `seenExtent` without being told.
+    const n = unchangedReadNotice('src/app.ts', 1, 500, held())!;
+    expect(n, 'the notice invites the bypass it exists to avoid').not.toMatch(
+      /start_line|end_line/
+    );
+    // It still says what to do instead of nothing.
+    expect(n).toMatch(/work from it|have not seen/i);
   });
 
   it('sends the bytes when the Compactor forgot the read', () => {

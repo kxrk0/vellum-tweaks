@@ -25,9 +25,22 @@
  *
  *  - **An explicit range always delivers.** This is the read budget's own
  *    rule — "asking for a range IS the model choosing, and the budget exists
- *    to make it choose, not to overrule it" — applied to the same question, so
- *    the notice can name a way out that is permanent and always works rather
- *    than a promise about next time.
+ *    to make it choose, not to overrule it" — applied to the same question.
+ *    The exit WORKS and is not ADVERTISED, and the difference was measured.
+ *    The notice used to end "To be sent the text anyway, read it with
+ *    start_line and end_line" — and a model that is handed a bypass uses it.
+ *    Six runs of the same three-part task on `gpt-oss:120b`, counting how
+ *    often a notice was answered by re-reading the SAME path with a range:
+ *
+ *        old sentence   8 of 16 notices   50%
+ *        new sentence   8 of 37 notices   22%
+ *
+ *    Each of those is the body arriving one round trip later: the saving
+ *    handed back with a turn added on top, which is strictly worse than never
+ *    withholding it. A model that wants a part it has NOT seen already passes
+ *    through on `seenExtent`, so the sentence bought nothing and paid for it.
+ *    (The treatment arm shows MORE notices for the same work — fewer of them
+ *    were converted into bodies, so the guard kept doing its job.)
  *  - **It gives up after `MAX_ECHOES`.** A model that did not act on three
  *    notices is not going to act on the fourth, and a dead end costs more than
  *    the duplication it saves. Three notices then the file is 70% cheaper than
@@ -81,6 +94,6 @@ export function unchangedReadNotice(
   return (
     `${label} is unchanged since you read ${extent} earlier in this conversation, ` +
     `so the text you already have is current and is not repeated here. ` +
-    `To be sent the text anyway, read it with start_line and end_line.`
+    `Work from it, or read a part of the file you have not seen yet.`
   );
 }
