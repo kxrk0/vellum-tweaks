@@ -2700,9 +2700,16 @@ export const cliSlashCommands: CliSlash[] = [
       if (!partial) return ctx.notice('Usage: /rewind <id-prefix>', 'yellow');
       const result = await ctx.bridge.restoreSnapshot(partial);
       if (!result) return ctx.notice(`no snapshot matches "${partial}"`, 'yellow');
+      if ('refused' in result) return ctx.notice(result.refused, 'red');
+      // A rewind that could not write every file is not a clean rewind,
+      // and the count of what landed reads as one.
+      const partialNote =
+        result.failed > 0
+          ? ` · ${result.failed} could not be written back — see the log`
+          : '';
       ctx.notice(
-        `restored ${result.restored} files · deleted ${result.deleted} extras`,
-        'yellow'
+        `restored ${result.restored} files · deleted ${result.deleted} extras${partialNote}`,
+        result.failed > 0 ? 'red' : 'yellow'
       );
     },
   },

@@ -78,7 +78,9 @@ function fakeBridge(): AgentBridge & {
     listSkills: vi.fn().mockReturnValue([]),
     captureSnapshot: vi.fn().mockResolvedValue('snap-1'),
     listSnapshots: vi.fn().mockReturnValue([]),
-    restoreSnapshot: vi.fn().mockResolvedValue({ restored: 5, deleted: 2 }),
+    restoreSnapshot: vi
+      .fn()
+      .mockResolvedValue({ restored: 5, deleted: 2, missing: 0, skipped: 0, failed: 0 }),
     popLastTurn: vi.fn().mockReturnValue(true),
     lastUserText: vi.fn().mockReturnValue('hi previous'),
     setProviderSpy: setProvider,
@@ -339,6 +341,51 @@ describe('runtime switching slashes', () => {
     const b = fakeBridge();
     await d.dispatch('/rewind snap', ctxStub(b));
     expect(b.restoreSnapshot).toHaveBeenCalledWith('snap');
+  });
+
+  /**
+   * `/rewind` had one message for four different answers.
+   *
+   * The bridge returned `null` for no store, no chat, no match AND any
+   * throw, and the command printed `no snapshot matches "<prefix>"` for
+   * all of them. The throw that matters is the one a user is most likely
+   * to hit: a snapshot captured in another folder, which
+   * `SnapshotStore.restore` refuses with both roots named — reported as a
+   * bad prefix, and the prefix was right. It matters more now that the
+   * agent captures on its own, because rewinding is a real path rather
+   * than something only a user who typed `/snapshot` could reach.
+   */
+  it('/rewind says a refusal in the refusal\u2019s own words', async () => {
+    const d = createSlashDispatcher();
+    const b = fakeBridge();
+    b.restoreSnapshot = vi
+      .fn()
+      .mockResolvedValue({ refused: 'snapshot belongs to C:/other' });
+    const ctx = ctxStub(b);
+    await d.dispatch('/rewind snap', ctx);
+    const out = ctx.notices.join('\n');
+    expect(out).toContain('C:/other');
+    expect(out, 'a refusal reported as a missing snapshot').not.toContain(
+      'no snapshot matches'
+    );
+  });
+
+  it('/rewind names the files it could not write back', async () => {
+    const d = createSlashDispatcher();
+    const b = fakeBridge();
+    b.restoreSnapshot = vi
+      .fn()
+      .mockResolvedValue({ restored: 5, deleted: 2, missing: 0, skipped: 0, failed: 3 });
+    const ctx = ctxStub(b);
+    await d.dispatch('/rewind snap', ctx);
+    expect(ctx.notices.join('\n')).toMatch(/3 could not be written back/);
+  });
+
+  it('and says nothing extra when every file landed', async () => {
+    const d = createSlashDispatcher();
+    const ctx = ctxStub(fakeBridge());
+    await d.dispatch('/rewind snap', ctx);
+    expect(ctx.notices.join('\n')).not.toMatch(/could not be written back/);
   });
 
   it('/api-keys reflects env-var presence', async () => {

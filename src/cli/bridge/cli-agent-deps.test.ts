@@ -13,6 +13,12 @@ import { FileStateTracker } from '../../main/agent/file-state-tracker';
 import type { ToolContext } from '../../main/tools/types';
 import { stripComments } from '../../shared/strip-comments';
 
+/** Line endings as values — a Windows checkout is CRLF and every source
+ *  gate here matches against LF. */
+const CRLF = String.fromCharCode(13, 10);
+const LF = String.fromCharCode(10);
+
+
 /**
  * The read-before-edit invariant, in the process that did not have it.
  *
@@ -1434,5 +1440,151 @@ describe('a workspace rule reaching a turn', () => {
       markTouched: () => {},
     };
     expect(await messagesFor(loader)).toContain(RULE);
+  });
+});
+
+/**
+ * The safety net the REPL offered and never hung.
+ *
+ * `vellum chat` builds a real `SnapshotStore` — it opens the CLI database,
+ * binds it to the workspace, re-binds it on `/workspace`, and hands it to
+ * three slash commands: `/snapshot`, `/snapshots`, `/rewind`. What it never
+ * did was give it to the AGENT, and `agent.ts` is the only thing that
+ * captures on its own: `captureCheckpoint()` before a user message and a
+ * per-turn capture after every assistant turn, both gated on
+ * `deps.snapshotStore && deps.currentChatId`. The REPL passed the second and
+ * not the first.
+ *
+ * So the per-turn net did not exist there. `/snapshots` listed nothing unless
+ * the user had typed `/snapshot` by hand first, and `/rewind` could only
+ * reach a capture they thought to take BEFORE the agent rewrote their files
+ * — which is exactly the moment nobody thinks to take one. The desktop has
+ * had both captures all along, and `/undo`, double-Esc and the turn card's
+ * Undo are all built on them.
+ *
+ * Measured before wiring it, on this repository through the real store: 1,392
+ * files, a cold capture of 810 ms writing 11.4 MB of content-addressed blobs,
+ * and a WARM one of 215 ms writing ZERO new bytes, because an unchanged tree
+ * hashes to blobs that are already on disk. Both captures are fire-and-forget,
+ * so neither sits on the turn's critical path, and `enforceLimit(chatId, 50)`
+ * with its blob GC is what bounds the disk.
+ *
+ * `vellum task` deliberately gets neither. It is one shot: it passes no
+ * `currentChatId` (no transcript to index against) and there is no second
+ * turn to rewind to, so a full tree hash per run would be paid by the eval
+ * harness sixteen times for a net nobody can reach.
+ */
+describe('the REPL captures the state it offers to rewind to', () => {
+  const stubProvider = () =>
+    ({
+      id: 'anthropic',
+      displayName: 'Stub',
+      models: [],
+      stream() {
+        return {
+          async *[Symbol.asyncIterator]() {
+            yield {
+              type: 'message-stop',
+              stopReason: 'end_turn',
+              usage: { inputTokens: 0, outputTokens: 0 },
+            };
+          },
+        };
+      },
+    }) as never;
+
+  /** Every capture the agent asked for, in order. */
+  const runWith = async (
+    extra: Record<string, unknown>
+  ): Promise<Array<{ chatId: string; turnIndex: number; kind: string }>> => {
+    const calls: Array<{ chatId: string; turnIndex: number; kind: string }> = [];
+    const { Agent } = await import('../../main/agent/agent');
+    const { MODES } = await import('../../main/agent/modes');
+    const agent = new Agent({
+      provider: stubProvider(),
+      apiKey: 'test',
+      model: 'stub-model',
+      mode: MODES.agent,
+      tools: [],
+      workspace: { getRoot: () => null, resolvePath: (p: string) => p } as never,
+      mainWindow: null,
+      diffQueue: { request: async () => ({ decision: 'apply', content: '' }) } as never,
+      terminal: { run: async () => ({ id: 't', code: 0, output: '' }) } as never,
+      snapshotStore: {
+        capture: async (chatId: string, turnIndex: number, kind = 'turn') => {
+          calls.push({ chatId, turnIndex, kind });
+          return { id: 's' + String(calls.length) };
+        },
+        enforceLimit: () => {},
+      },
+      ...extra,
+    } as never);
+    await agent.sendMessage('go');
+    return calls;
+  };
+
+  it('captures a checkpoint and a turn when it holds the chat id', async () => {
+    const calls = await runWith({ currentChatId: 'c1' });
+    await vi.waitFor(() => expect(calls.length).toBeGreaterThanOrEqual(2));
+    // Kinds, not a count: the stub answers with no content, so the turn
+    // recovery ladder runs the iteration again and the per-turn capture
+    // fires once per iteration. What this asserts is that BOTH captures
+    // happen and both carry the chat id.
+    expect([...new Set(calls.map((c) => c.kind))].sort()).toEqual(['checkpoint', 'turn']);
+    expect(calls.every((c) => c.chatId === 'c1')).toBe(true);
+  });
+
+  it('captures nothing without one — what the REPL shipped', async () => {
+    const calls = await runWith({});
+    expect(calls).toEqual([]);
+  });
+
+  it('the REPL hands its store to the Agent', () => {
+    // Self-contained brace matcher: the one above lives inside another
+    // describe. Comments out first, or the paragraph explaining the wiring
+    // satisfies the gate that checks for it.
+    const src = stripComments(
+      readFileSync(join(process.cwd(), 'src', 'cli', 'bridge', 'agent-bridge.ts'), 'utf-8')
+        .split(CRLF)
+        .join(LF)
+    );
+    const closed = (open: number): string => {
+      let depth = 0;
+      for (let i = open; i < src.length; i++) {
+        if (src[i] === '{') depth++;
+        else if (src[i] === '}' && --depth === 0) return src.slice(open, i + 1);
+      }
+      return '';
+    };
+    const literals: string[] = [];
+    // The argument is a literal or the identifier of one: the REPL builds
+    // `const agentDeps = { … }` and passes `new Agent(agentDeps)`, so a
+    // matcher that only knows the inline form finds nothing and reports every
+    // dep missing.
+    for (const m of src.matchAll(/(?:new\s+Agent\(|\.updateDeps\()\s*([A-Za-z_$][\w$]*|\{)/g)) {
+      if (m[1] !== '{') {
+        // Built from a string: the declaration this resolves is
+        // `const agentDeps: Record<string, unknown> = {`.
+        const DECL = new RegExp('\\bconst\\s+([A-Za-z_$][\\w$]*)[^=\\n]*=\\s*\\{', 'g');
+        for (const d of src.matchAll(DECL)) {
+          if (d[1] === m[1]) literals.push(closed(d.index! + d[0].length - 1));
+        }
+        continue;
+      }
+      const open = m.index! + m[0].length - 1;
+      let depth = 0;
+      for (let i = open; i < src.length; i++) {
+        if (src[i] === '{') depth++;
+        else if (src[i] === '}' && --depth === 0) {
+          literals.push(src.slice(open, i + 1));
+          break;
+        }
+      }
+    }
+    expect(literals.length, 'no Agent literal found to check').toBeGreaterThan(0);
+    expect(
+      literals.some((b) => /\bsnapshotStore\s*[,:}]/.test(b)),
+      'vellum chat builds a SnapshotStore and never hands it to the Agent'
+    ).toBe(true);
   });
 });

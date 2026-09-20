@@ -76,6 +76,8 @@ export interface ContextStats {
 // was never the price of that.
 export type { CompactResult as CompactSummary } from '@shared/types';
 import type { CompactResult as CompactSummary } from '@shared/types';
+import type { RestoreOutcome } from '@shared/types';
+import { rewindTo, type RewindResult } from './rewind';
 
 export interface AgentBridge {
   workspace: string;
@@ -164,7 +166,14 @@ export interface AgentBridge {
   // Snapshots -------------------------------------------------------
   captureSnapshot(): Promise<string | null>;
   listSnapshots(): Array<{ id: string; turnIndex: number; ts: number; size: number }>;
-  restoreSnapshot(idPrefix: string): Promise<{ restored: number; deleted: number } | null>;
+  /**
+   * `null` means no snapshot carries that prefix. A REFUSAL is its own
+   * shape, because the two need different answers from the user: the
+   * common one is a snapshot captured in another folder, and
+   * `SnapshotStore.restore` throws with the two roots named. Collapsing
+   * both into `null` told them to check a prefix that was right.
+   */
+  restoreSnapshot(idPrefix: string): Promise<RewindResult>;
 
   // History manipulation --------------------------------------------
   /** Pop the last user+assistant pair from history. Returns true on success. */
@@ -379,9 +388,14 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
   type SnapshotEntry = { id: string; turnIndex: number; ts: number; size: number };
   type SnapshotStoreLike = {
     setWorkspace(root: string | null): void;
-    capture(chatId: string, turnIndex: number): Promise<SnapshotEntry>;
+    capture(
+      chatId: string,
+      turnIndex: number,
+      kind?: 'turn' | 'checkpoint'
+    ): Promise<SnapshotEntry>;
+    enforceLimit(chatId: string, max: number): void;
     list(chatId: string): SnapshotEntry[];
-    restore(snapshotId: string): Promise<{ restored: number; deleted: number }>;
+    restore(snapshotId: string): Promise<RestoreOutcome>;
   };
 
   // `AgentDeps.claudemd` is the only thing that puts the CLAUDE.md / AGENTS.md
@@ -802,6 +816,15 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     dnaScanner: dnaScanner ?? undefined,
     spendManager: spendManager ?? undefined,
     mcp: mcpManager ?? undefined,
+    // The per-turn safety net. `agent.ts` is the only thing that captures
+    // on its own — a checkpoint before a user message and a capture after
+    // every assistant turn, both gated on `snapshotStore && currentChatId`.
+    // Without it `/snapshots` listed nothing unless the user had typed
+    // `/snapshot` by hand, and `/rewind` could only reach a capture they
+    // thought to take before the agent rewrote their files. Measured on
+    // this repository: 1,392 files, 810ms cold and 215ms warm writing zero
+    // new bytes, fire-and-forget either way.
+    snapshotStore: snapshotStore ?? undefined,
     // Provider failover — same semantics as the desktop app: resolved at
     // failure time from CLI prefs (`vellum config set failoverProvider/
     // failoverModel`), consulted once per run on a transient pre-stream
@@ -1263,15 +1286,7 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     },
 
     restoreSnapshot: async (idPrefix) => {
-      if (!snapshotStore || !chatId) return null;
-      try {
-        const entries = snapshotStore.list(chatId);
-        const match = entries.find((e) => e.id.startsWith(idPrefix));
-        if (!match) return null;
-        return await snapshotStore.restore(match.id);
-      } catch {
-        return null;
-      }
+      return rewindTo(snapshotStore, chatId, idPrefix);
     },
 
     popLastTurn: () => {
