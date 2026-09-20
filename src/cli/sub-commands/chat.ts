@@ -227,8 +227,15 @@ export async function runChat(opts: ChatOptions): Promise<void> {
   );
 
   const onSigterm = (): void => {
-    bridge?.shutdown();
-    process.exit(0);
+    // Exit only once the shells are back: `process.exit` would otherwise cut
+    // the tree-kill off mid-spawn and orphan whatever the agent started.
+    void (async () => {
+      try {
+        await bridge?.shutdown();
+      } finally {
+        process.exit(0);
+      }
+    })();
   };
   process.on('SIGTERM', onSigterm);
 
@@ -238,7 +245,7 @@ export async function runChat(opts: ChatOptions): Promise<void> {
     process.off('SIGTERM', onSigterm);
     process.off('unhandledRejection', onUnhandled);
     process.off('uncaughtException', onUnhandled);
-    bridge?.shutdown();
+    await bridge?.shutdown();
   }
 }
 

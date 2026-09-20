@@ -28,7 +28,7 @@ export interface ServeBridge {
   abort(): void;
   /** The SpendManager this session rolls its usage up through, or null. */
   spend: unknown;
-  shutdown(): void;
+  shutdown(): Promise<void>;
 }
 
 export interface ServeAgentOptions {
@@ -56,7 +56,7 @@ export type ServeAgent =
       spend: unknown;
       /** What the banner says this server runs on. */
       label: string;
-      shutdown(): void;
+      shutdown(): Promise<void>;
     }
   | { ok: false; reason: string };
 

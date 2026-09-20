@@ -95,7 +95,12 @@ export interface AgentBridge {
   on(fn: (e: AgentEvent) => void): () => void;
   getHistory(): readonly Message[];
   reset(): Promise<void>;
-  shutdown(): void;
+  /** Ends the turn, hands back the shells the agent started, closes the
+   *  sidecar. ASYNC because of the middle one: `killProcessTree` spawns
+   *  `taskkill` on Windows, and a spawn requested but not yet made does not
+   *  survive the `process.exit` that follows a shutdown — so a caller that
+   *  fires and forgets this leaves the tree standing. */
+  shutdown(): Promise<void>;
   /** Manual compaction trigger — summarises the middle history block. */
   compact(): Promise<CompactSummary>;
   /** List active subagent sessions (multitask mode only). */
@@ -1186,11 +1191,28 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
       }
     },
 
-    shutdown: () => {
+    shutdown: async () => {
       try {
         agent.abort();
       } catch {
         /* nothing to clean up */
+      }
+      // The shells outlive the turn ON PURPOSE here — a REPL session and a
+      // serve both want a dev server to stay up between turns — which is
+      // exactly why this is the only place that can end them. Measured: a
+      // process that started one and called `process.exit(0)` left it
+      // serving its port three seconds later; the same process stopping
+      // first left nothing. `stopBackground` resolves `closed` only once the
+      // tree is really gone, so awaiting it immediately before an exit is
+      // safe rather than hopeful.
+      //
+      // The MCP servers deliberately do NOT need this: an MCP stdio server's
+      // lifetime is its stdin, so the child follows the parent down on exit
+      // (checked — gone three seconds later). A shell inherits no such leash.
+      try {
+        await terminal.stopAllBackground();
+      } catch {
+        /* best-effort — a shell that will not die is not a reason to hang */
       }
       if (chatId) {
         try {

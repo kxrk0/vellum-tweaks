@@ -123,7 +123,7 @@ export async function runServe(opts: ServeOptions): Promise<void> {
     // stream's own deadline.
     if (agent.ok) {
       try {
-        agent.shutdown();
+        await agent.shutdown();
       } catch {
         /* best-effort */
       }
