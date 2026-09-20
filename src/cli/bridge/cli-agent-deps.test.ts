@@ -11,6 +11,7 @@ import { writeToFileTool } from '../../main/tools/file-ops';
 import { WorkspaceService } from '../../main/workspace/service';
 import { FileStateTracker } from '../../main/agent/file-state-tracker';
 import type { ToolContext } from '../../main/tools/types';
+import { stripComments } from '../../shared/strip-comments';
 
 /**
  * The read-before-edit invariant, in the process that did not have it.
@@ -195,8 +196,6 @@ describe('every Agent the CLI builds', () => {
    * Stripping comments removes the loophole at its root and leaves the
    * rule simple enough to be right.
    */
-  const stripComments = (src: string): string =>
-    src.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, ' ');
 
   const missing = (ctor: RegExp, key = 'fileStateTracker'): string[] => {
     const bare: string[] = [];

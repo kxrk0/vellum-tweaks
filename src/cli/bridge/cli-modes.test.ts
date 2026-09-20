@@ -37,8 +37,7 @@ const cliSrc = (rel: string): string =>
  * `//` line opens a string as far as a regex is concerned, and the list it
  * was reading came back with half a paragraph as one of its entries.
  */
-const stripComments = (src: string): string =>
-  src.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, ' ');
+import { stripComments } from '../../shared/strip-comments';
 
 /** The mode ids `src/cli/types.ts` declares. */
 const declaredModeIds = (): string[] => {

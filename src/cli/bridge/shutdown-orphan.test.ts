@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { stripComments } from '../../shared/strip-comments';
 
 /**
  * What a shutdown that exits the process owes the shells it started.
@@ -165,10 +166,7 @@ describe('a shutdown that exits owes back its background shells', () => {
 describe('the long-lived CLI hosts hand their shells back', () => {
   const ROOT = path.resolve(__dirname, '..', '..', '..');
   const read = (rel: string): string =>
-    fs
-      .readFileSync(path.join(ROOT, rel), 'utf8')
-      .replace(/\/\*[\s\S]*?\*\//g, ' ')
-      .replace(/\/\/[^\n]*/g, ' ');
+    stripComments(fs.readFileSync(path.join(ROOT, rel), 'utf8'));
 
   it('the bridge stops them in shutdown(), and waits for it', () => {
     // `await`, not just the call: `stopBackground` resolves `closed` when the

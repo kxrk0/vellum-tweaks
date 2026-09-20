@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { startMcpWithin, MCP_START_BUDGET_MS } from './mcp-start';
+import { stripComments } from '../../shared/strip-comments';
 
 describe('startMcpWithin', () => {
   it('returns as soon as the servers are up, not at the budget', async () => {
@@ -63,9 +64,6 @@ describe('startMcpWithin', () => {
  * "startMcpWithin" too, and a gate a sentence can satisfy is not a gate.
  */
 describe('vellum task uses the bounded start', () => {
-  const stripComments = (src: string): string =>
-    src.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, ' ');
-
   const taskSrc = (): string =>
     stripComments(
       fs.readFileSync(

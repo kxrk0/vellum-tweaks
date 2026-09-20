@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
+import { stripComments } from './strip-comments';
 
 /**
  * The four-edit rule, checked.
@@ -250,9 +251,12 @@ const RENDERER_SRC = path.join(ROOT, 'src/renderer/src');
  * `${...}` bodies, which is where a real call can hide.
  */
 function stripCommentsAndStrings(src: string): string {
-  return src
-    .replace(/\/\*[\s\S]*?\*\//g, ' ')
-    .replace(/(^|[^:])\/\/[^\n]*/g, '$1 ')
+  // The comment half is shared: written here as a regex pair it opened a
+  // block comment on any `/*` inside a line comment or a string, and ate to
+  // the next `*/`. The `(^|[^:])` guard in front of `//` was an attempt at
+  // the same class of bug from the URL side; a scanner that knows what it is
+  // inside of needs neither.
+  return stripComments(src)
     .replace(/'(?:\\.|[^'\\\n])*'/g, "''")
     .replace(/"(?:\\.|[^"\\\n])*"/g, '""');
 }

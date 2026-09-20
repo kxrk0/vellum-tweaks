@@ -839,6 +839,14 @@ window with it.
 ### Shell on Windows
 Dev shell is PowerShell. Bash tool uses `/usr/bin/bash` from Git Bash; many of its `/tmp/...` paths resolve differently than the Windows `node` binary expects. **Prefer project-relative temp paths** when piping bash output into node.
 
+### The gates that read source, and the stripper under them
+
+Five test files answer questions a unit test cannot reach by searching SOURCE TEXT — which deps an Agent is handed (`cli-agent-deps.test.ts`), whether a shutdown hands its shells back (`shutdown-orphan.test.ts`), whether a mode is offered (`cli-modes.test.ts`), whether a channel has a door (`ipc-wiring.test.ts`), whether a wait is bounded (`mcp-start.test.ts`). Every one strips comments first, because a gate a sentence can satisfy is not a gate: the paragraph above a call names the symbol the gate is looking for.
+
+All five did it with the same two regexes, and that pair is wrong in the direction that HIDES bugs. A `/*` inside a line comment or a string opens a block comment nobody wrote and everything to the next `*/` disappears. Measured: `agent-bridge.ts` has a line comment naming `.vellum/recipes/*.json`, and that one `/*` swallowed **4,852 characters** including the whole `AgentDeps` literal — so a gate asking whether the REPL passes `claudemd` was reading a file in which it does not appear. Across `src`, **115 of 775 files** lose code this way, up to 16 KB in `cli-slash-commands.ts`. No gate was actually blind when this was found, which is luck rather than design.
+
+`shared/strip-comments.ts` is the one scanner now, and each of its rules is a failure that was measured. It works LINE BY LINE because a `'` or `"` string cannot span a newline in JavaScript — a whole-file scanner carried quote state across lines and one mis-paired quote read thousands of characters as a string. It knows REGEX LITERALS because `agent-bridge.ts` contains `.replace(/[`*_>#-]+/g, '')`: a backtick in a character class, which to a scanner without them opens a template literal that never closes, and twelve real line comments after it survived into a gate's input. It tracks character CLASSES because a class holding both a slash and a quote ends the regex early and the quote then hides the `//` behind it. What remains is stated and deliberate: a `//` inside a multi-line template is treated as a comment, which loses text a gate should keep — the safe direction, since it fails loudly rather than passing on prose. Six mutants, six killed.
+
 ### Test environments
 - `vitest.config.ts` — node env, picks `src/main/**` + `src/shared/**`
 - `vitest.web.config.ts` — jsdom env, picks `src/renderer/**`
