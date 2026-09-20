@@ -30,6 +30,7 @@ import type { OutlineSymbol } from '../lsp/lsp-host';
 import { reanchorSearch, MAX_REANCHOR_BLOCKS_PER_CALL } from './reanchor';
 import { sendIfAlive } from '../core/send-if-alive';
 import { unchangedReadNotice } from './unchanged-read';
+import { describeExtent, fullExtent } from '../agent/file-state-tracker';
 
 const execFileAsync = promisify(execFile);
 
@@ -726,7 +727,7 @@ export const readFileTool: Tool = {
             stale: tracker.isStale(filePath),
             // A whole-file read records no partial extent; the model saw all
             // of it, and `changed` being false is what makes `total` current.
-            seen: tracker.seenExtent(filePath) ?? (held ? { from: 1, to: total, total } : null),
+            seen: tracker.seenExtent(filePath) ?? (held ? fullExtent(total) : null),
             explicitRange,
             echoes: tracker.echoCount(filePath),
           })
@@ -900,10 +901,10 @@ export const writeToFileTool: Tool = {
     if (seen) {
       return {
         content:
-          `Refusing to overwrite "${relPath}": you have seen lines ${seen.from}-${seen.to} of ` +
-          `${seen.total}. Writing the whole file would discard the ${seen.total - (seen.to - seen.from + 1)} ` +
-          `line(s) you have not read. Use replace_in_file for a targeted change, or read the rest ` +
-          `first (start_line: ${seen.to + 1}) if you really mean to rewrite it.`,
+          `Refusing to overwrite "${relPath}": you have seen ${describeExtent(seen)}. ` +
+          `Writing the whole file would discard the ${seen.total - seen.seenLines} line(s) you ` +
+          `have not read. Use replace_in_file for a targeted change, or read the rest first ` +
+          `(start_line: ${seen.gapStart}) if you really mean to rewrite it.`,
         isError: true,
         errorKind: 'refusal',
       };
@@ -1064,47 +1065,6 @@ export function describeEditFailure(err: unknown, relPath: string): string {
   }
   const said = err instanceof Error ? err.message : String(err);
   return `Failed to edit "${relPath}": ${said}`;
-}
-
-/**
- * Record an EDIT against the tracker without claiming the model has read the
- * whole file.
- *
- * `recordRead` says in its own comment that a plain record "means the model
- * has the whole content: a write it issued, or a refusal that handed the file
- * back", and it deletes any partial window to say so. That is right for
- * `write_to_file`, which sends the whole file. It is wrong for a
- * SEARCH/REPLACE edit: the model holds the window it read plus its own
- * blocks, and has still never seen the rest.
- *
- * The consequence was data loss, not bookkeeping. Measured: read 500 lines of
- * a 900-line file, apply ONE successful replace, then write the whole file as
- * 38 characters — accepted, and the 400 unseen lines were gone. Without the
- * edit in between the same write is refused by name ("Writing the whole file
- * would discard the 400 line(s) you have not read"), which is the gate this
- * silently disarmed.
- *
- * So the CONTENT is updated — otherwise `hasChangedSince` stays true forever
- * and every later read re-sends the file — and the WINDOW is kept. The window
- * is carried over unshifted: an edit moves lines, and mapping the old window
- * onto the new text exactly would take the edit's own line arithmetic for a
- * guard whose only question is whether the model has seen the whole file. An
- * unshifted window can only UNDERSTATE what was seen once lines were added,
- * which is the safe direction for a refusal.
- */
-function recordEdit(
-  tracker: ToolContext['fileStateTracker'],
-  filePath: string,
-  written: string
-): void {
-  if (!tracker) return;
-  const seen = tracker.seenExtent(filePath);
-  if (!seen) {
-    tracker.recordRead(filePath, written);
-    return;
-  }
-  const total = written.split('\n').length;
-  tracker.recordPartialRead(filePath, written, seen.from, Math.min(seen.to, total), total);
 }
 
 export const replaceInFileTool: Tool = {
@@ -1281,7 +1241,7 @@ export const replaceInFileTool: Tool = {
         case 'apply': {
           const written = applyEol(proposed, eol);
           await fs.writeFile(filePath, written, 'utf-8');
-          recordEdit(ctx.fileStateTracker, filePath, written);
+          ctx.fileStateTracker?.recordEdit(filePath, written);
           const verifyMarker = await autoVerifyAfterWrite(relPath, ctx);
           const syntaxNote = syntaxCheckAfterWrite(relPath, proposed);
           return { content: `Applied ${blocks.length} block(s) to ${filePath}.${recoveredNote}${reanchorNote}${archNote}${preflightNote}${syntaxNote}${verifyMarker}` };
@@ -1289,7 +1249,7 @@ export const replaceInFileTool: Tool = {
         case 'edit': {
           const written = applyEol(response.edited ?? proposed, eol);
           await fs.writeFile(filePath, written, 'utf-8');
-          recordEdit(ctx.fileStateTracker, filePath, written);
+          ctx.fileStateTracker?.recordEdit(filePath, written);
           const verifyMarker = await autoVerifyAfterWrite(relPath, ctx);
           const syntaxNote = syntaxCheckAfterWrite(relPath, written);
           return { content: `Applied ${blocks.length} block(s) to ${filePath} with user edits.${reanchorNote}${archNote}${preflightNote}${syntaxNote}${verifyMarker}${editedApplyNote(response.instruction)}` };

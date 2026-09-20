@@ -48,6 +48,8 @@
  *    not land.
  */
 
+import { extentCovers, describeExtent, type SeenExtent } from '../agent/file-state-tracker';
+
 /** Notices for one path before this gives up and just sends the file. */
 export const MAX_ECHOES = 3;
 
@@ -58,8 +60,8 @@ export interface ReadEchoState {
   changed: boolean;
   /** Something moved the file under us (a snapshot restore marks every path). */
   stale: boolean;
-  /** The window the model was actually shown, or null if none. */
-  seen: { from: number; to: number; total: number } | null;
+  /** What the model was actually shown, or null if nothing. */
+  seen: SeenExtent | null;
   /** The caller named start_line/end_line — the model chose, so it is served. */
   explicitRange: boolean;
   /** Notices already sent for this path since it last changed. */
@@ -83,13 +85,12 @@ export function unchangedReadNotice(
 
   const seen = state.seen;
   if (!seen) return null;
-  // Anything outside what was shown is something new.
-  if (start < seen.from || end > seen.to) return null;
+  // Anything outside what was shown is something new. A file read in
+  // pieces is covered by the pieces, not by the range that bounds them:
+  // a request for the gap between two windows is new information.
+  if (!extentCovers(seen, start, end)) return null;
 
-  const extent =
-    seen.from === 1 && seen.to >= seen.total
-      ? `all ${seen.total} line(s)`
-      : `lines ${seen.from}-${seen.to} of ${seen.total}`;
+  const extent = describeExtent(seen);
 
   return (
     `${label} is unchanged since you read ${extent} earlier in this conversation, ` +

@@ -26,7 +26,7 @@ const held = (over: Partial<ReadEchoState> = {}): ReadEchoState => ({
   hasBeenRead: true,
   changed: false,
   stale: false,
-  seen: { from: 1, to: 500, total: 500 },
+  seen: { spans: [{ from: 1, to: 500 }], total: 500, seenLines: 500, gapStart: 501 },
   explicitRange: false,
   echoes: 0,
   ...over,
@@ -38,6 +38,8 @@ describe('unchangedReadNotice', () => {
     expect(n).not.toBeNull();
     expect(n).toContain('src/app.ts');
     expect(n).toMatch(/unchanged/i);
+    // A file seen whole reads as one fact, not as the range that spans it.
+    expect(n).toContain('all 500 line(s)');
   });
 
   it('keeps the explicit-range exit working without advertising it', () => {
@@ -77,13 +79,13 @@ describe('unchangedReadNotice', () => {
   it('sends the bytes when the model asks for more than it was shown', () => {
     // Read 1-500 of 2000, now asking 500-1000: most of that is new.
     expect(
-      unchangedReadNotice('a.ts', 500, 1000, held({ seen: { from: 1, to: 500, total: 2000 } }))
+      unchangedReadNotice('a.ts', 500, 1000, held({ seen: { spans: [{ from: 1, to: 500 }], total: 2000, seenLines: 500, gapStart: 501 } }))
     ).toBeNull();
   });
 
   it('answers a narrower window inside what was already shown', () => {
     expect(
-      unchangedReadNotice('a.ts', 10, 40, held({ seen: { from: 1, to: 500, total: 500 } }))
+      unchangedReadNotice('a.ts', 10, 40, held({ seen: { spans: [{ from: 1, to: 500 }], total: 500, seenLines: 500, gapStart: 501 } }))
     ).not.toBeNull();
   });
 
@@ -104,7 +106,7 @@ describe('unchangedReadNotice', () => {
   });
 
   it('says which window the model holds when it is only part of the file', () => {
-    const n = unchangedReadNotice('a.ts', 1, 200, held({ seen: { from: 1, to: 200, total: 900 } }))!;
+    const n = unchangedReadNotice('a.ts', 1, 200, held({ seen: { spans: [{ from: 1, to: 200 }], total: 900, seenLines: 200, gapStart: 201 } }))!;
     expect(n).toContain('1-200');
     expect(n).toContain('900');
   });

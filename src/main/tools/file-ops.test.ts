@@ -830,6 +830,85 @@ describe('a partial read is not a read of the whole file', () => {
     expect(tracker.hasChangedSince(abs, current)).toBe(false);
   });
 
+  /**
+   * The refusal names a way out. It has to WORK.
+   *
+   * Every window replaced the last one, so doing exactly what the message
+   * says moved the record forward instead of growing it. Measured on a
+   * 900-line file before the fix: read 1-500, "400 line(s) you have not
+   * read", advice `start_line: 501`; read 501-900 and the same write is
+   * refused again, now claiming 500 unread and advising `start_line: 901`,
+   * which is past the end. The only way through was one explicit range over
+   * the whole file — and for anything past MAX_WINDOW_LINES there is no such
+   * range, so those files could never be rewritten at all.
+   */
+  it('opens once the model does what the refusal told it to do', async () => {
+    const tracker = new FileStateTracker();
+    await readWindow(tracker, { start_line: 1, end_line: 200 });
+
+    const first = await writeToFileTool.execute(
+      { path: 'big.ts', content: 'rewritten\n' },
+      makeCtx({ tracker }),
+    );
+    expect(first.isError).toBe(true);
+    const advised = /start_line: (\d+)/.exec(first.content)?.[1];
+    expect(advised, `no way out in: ${first.content}`).toBe('201');
+
+    await readWindow(tracker, { start_line: Number(advised), end_line: 500 });
+
+    const second = await writeToFileTool.execute(
+      { path: 'big.ts', content: 'rewritten\n' },
+      makeCtx({ tracker }),
+    );
+    expect(second.isError, `still refused: ${second.content}`).toBeUndefined();
+    expect(await fs.readFile(path.join(tmpRoot, 'big.ts'), 'utf-8')).toBe('rewritten\n');
+  });
+
+  it('does not count a narrowing re-read as having seen less', async () => {
+    // 1-200 then 100-150 left the gate claiming 449 of 500 lines unread,
+    // after the model had been shown 200 of them.
+    const tracker = new FileStateTracker();
+    await readWindow(tracker, { start_line: 1, end_line: 200 });
+    await readWindow(tracker, { start_line: 100, end_line: 150 });
+
+    const res = await writeToFileTool.execute(
+      { path: 'big.ts', content: 'rewritten\n' },
+      makeCtx({ tracker }),
+    );
+    expect(res.isError).toBe(true);
+    expect(res.content).toMatch(/seen lines 1-200 of 500/);
+    expect(res.content).toMatch(/start_line: 201/);
+  });
+
+  it('counts two disjoint windows as two, and points at the gap', async () => {
+    // A range bounding both would claim the 199 lines between them had been
+    // read, which is the unsafe direction for this guard.
+    const tracker = new FileStateTracker();
+    await readWindow(tracker, { start_line: 1, end_line: 100 });
+    await readWindow(tracker, { start_line: 300, end_line: 400 });
+
+    const res = await writeToFileTool.execute(
+      { path: 'big.ts', content: 'rewritten\n' },
+      makeCtx({ tracker }),
+    );
+    expect(res.isError).toBe(true);
+    expect(res.content).toMatch(/201 of 500 line\(s\), in 2 pieces/);
+    expect(res.content).toMatch(/discard the 299 line\(s\)/);
+    expect(res.content).toMatch(/start_line: 101/);
+  });
+
+  it('sends the body for a range between two windows, not a notice', async () => {
+    // The echo guard asks the same question and used to answer it with the
+    // bounding range, so the gap read as "you already have this".
+    const tracker = new FileStateTracker();
+    await readWindow(tracker, { start_line: 1, end_line: 100 });
+    await readWindow(tracker, { start_line: 300, end_line: 400 });
+
+    await fs.writeFile(path.join(tmpRoot, 'big.ts'), BIG, 'utf-8');
+    const res = await readFileTool.execute({ path: 'big.ts' }, makeCtx({ tracker }));
+    expect(res.content).toContain('line 200;');
+  });
+
   it('allows the overwrite once the whole file has been read', async () => {
     const tracker = new FileStateTracker();
     await readWindow(tracker, {}); // 500 lines, inside the default budget

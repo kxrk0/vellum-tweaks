@@ -798,7 +798,32 @@ every later read re-sends the file) and keeps the WINDOW, carried over unshifted
 because an unshifted window can only UNDERSTATE what was seen, which is the safe
 direction for a refusal. Both of `replace_in_file`'s write branches record it —
 the model's patch and the one the user rewrote in the overlay — and only the
-first was ever driven by a test until mutation said so. The CLI's
+first was ever driven by a test until mutation said so.
+
+**And what the model has seen is SPANS, not one window (2026-09-20).** A new
+window REPLACED the last one, so the refusal's own way out could not work:
+measured on a 900-line file, read 1-500 → "400 line(s) you have not read,
+start_line: 501"; do exactly that and the same write is refused again, now
+claiming 500 unread and pointing at 901, one line past the end. A narrowing
+re-read was the same bug facing the other way — 1-500 then 100-200 left the
+gate claiming 799 unread after the model had been shown 500 of them — and a
+model that started in the middle was told to read on from the end of its
+window, so the lines ABOVE it were never named. The only way through was one
+explicit range covering the whole file, which past `MAX_WINDOW_LINES` does not
+exist, so a 2,500-line file could not be rewritten at all. `recordPartialRead`
+now merges into a sorted span list — touching counts as overlapping, since
+1-500 and 501-900 is exactly the pair the advice produces — and the record is
+dropped the moment the spans cover the file, which is what opens the gate.
+Disjoint windows are deliberately NOT bridged: a range bounding both would
+claim the gap had been read, which is the unsafe direction here, so the gate
+says `201 of 500 line(s), in 2 pieces` and points at the first line of the
+gap. Carrying over needs the same BYTES, or the old window describes lines
+that no longer exist. `SeenExtent` carries the spans, the total, how many
+lines were seen and where reading on starts; `extentCovers` is what the
+unchanged-read notice asks, since a request for the gap between two windows
+is new information and the bounding range answered that it was not. `clear()`
+went with it — it wiped snapshots and stale flags and left the windows and
+the echo counts behind, both of which are statements about a snapshot. The CLI's
 Compactor was missing it too, which makes `forgetPrunedReads` return early:
 compaction would clip the file content the invariant stands on while the
 tracker went on vouching for it. `cli-agent-deps.test.ts` holds both halves —
