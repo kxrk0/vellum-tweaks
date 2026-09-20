@@ -998,6 +998,23 @@ All five did it with the same two regexes, and that pair is wrong in the directi
   anything still standing — including orphans whose intermediate parent is gone,
   which a live parent-chain walk cannot find. Four vitest runs once sat burning a
   core each for fourteen hours; the wrapper is why that fails loudly now.
+- **And the half of it a user FOLLOWS (2026-09-20).** The prose describes
+  the product; the workspace table and the numbers are instructions, and
+  getting those wrong wastes an afternoon rather than misleading. Three
+  were wrong: `.vellum/permissions.yaml` — the store reads
+  `permissions.json`, and this guide records correcting that exact
+  filename in ITSELF, so a user following the README writes a file nothing
+  opens and nothing tells them; "12 real coding tasks" when the file holds
+  **16**; and MCP servers listed as stdio and SSE only, when the manager
+  has spoken Streamable HTTP since the hosted GitHub server landed and
+  that is what hosted servers speak at all. The gate generalises past
+  those three: a filename in that table must be one the SOURCE names, the
+  task count must match `evals/tasks.json`, and every `ProviderId` must
+  be listed. It reads the source through `stripComments` — the mutation
+  sweep put `permissions.yaml` back and the check PASSED, because two
+  comments and a test record that the stray CLI command which wrote that
+  file was removed. The name was in the source; nothing read it. Which is
+  this guide’s own rule about gates, arrived at the hard way a second time.
 - **The README is held to the code too (2026-09-20).** This guide is
   checked because it is read into the system prompt every turn; the
   README has the same problem facing outward — it is the repository’s

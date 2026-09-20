@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { stripComments } from './strip-comments';
 
 /**
  * The first thing anyone reads, held to the code.
@@ -91,6 +92,80 @@ describe('README claims', () => {
     ];
     for (const [claim, why] of retired) {
       expect(README, `README still claims "${claim}" — ${why}`).not.toContain(claim);
+    }
+  });
+});
+
+/**
+ * The half of the README a user FOLLOWS rather than reads.
+ *
+ * The prose above describes the product; this table and these numbers are
+ * instructions. Getting them wrong does not mislead, it wastes an afternoon
+ * — and three were wrong:
+ *
+ *  - `.vellum/permissions.yaml`. The store reads `permissions.json`, and
+ *    CLAUDE.md records correcting that exact filename in ITSELF, where three
+ *    lines had said `.yaml` for "a filename nothing in the codebase has ever
+ *    read or written". A user following the README writes a file nothing
+ *    opens, and nothing tells them.
+ *  - "12 real coding tasks". `evals/tasks.json` holds 16.
+ *  - "MCP servers (stdio/SSE)". The manager has spoken Streamable HTTP since
+ *    the hosted GitHub server landed in the catalogue, and `http` is what
+ *    hosted servers speak at all.
+ *
+ * The properties below generalise past those three: a filename in that table
+ * has to be one the source actually names, the task count has to match the
+ * file, and every provider the code ships has to be listed.
+ */
+describe('README instructions', () => {
+  /** Every `.ts` under src, read once. */
+  const sources = ((): string => {
+    const out: string[] = [];
+    (function walk(dir: string): void {
+      for (const entry of readdirSync(dir)) {
+        const p = join(dir, entry);
+        if (statSync(p).isDirectory()) walk(p);
+        // Comments out first. A gate a sentence can satisfy is not a gate,
+        // and this one proved it: the mutation sweep put 
+        // back in the README and the check passed, because two comments and a
+        // test record that the stray CLI command which wrote that file was
+        // REMOVED. The name was in the source; nothing read it.
+        else if (p.endsWith('.ts') && !p.endsWith('.test.ts'))
+          out.push(stripComments(readFileSync(p, 'utf-8')));
+      }
+    })(join(process.cwd(), 'src'));
+    return out.join('\n');
+  })();
+
+  it('names workspace files the code actually reads', () => {
+    const table = README.split('## Workspace config')[1]?.split('\n## ')[0] ?? '';
+    const names = [...table.matchAll(/^\|\s*`([^`]+)`/gm)].map((m) => m[1]!);
+    expect(names.length, 'the workspace table has no rows').toBeGreaterThan(4);
+    for (const name of names) {
+      if (name.includes('*')) continue; // `rules/*.md` — a directory, not a file
+      expect(sources, `README tells the user to write .vellum/${name}, which nothing reads`)
+        .toContain(name);
+    }
+  });
+
+  it('counts the eval tasks the way the file does', () => {
+    const tasks = JSON.parse(readFileSync(join(process.cwd(), 'evals', 'tasks.json'), 'utf-8')) as
+      | unknown[]
+      | { tasks: unknown[] };
+    const total = Array.isArray(tasks) ? tasks.length : tasks.tasks.length;
+    const claimed = /through (\d+) real coding tasks/.exec(README)?.[1];
+    expect(claimed, 'the README stopped saying how many tasks the eval runs').toBeTruthy();
+    expect(Number(claimed)).toBe(total);
+  });
+
+  it('lists every provider the app ships', () => {
+    const types = readFileSync(join(process.cwd(), 'src', 'shared', 'types.ts'), 'utf-8');
+    const union = /export type ProviderId =([^;]+);/.exec(types)?.[1] ?? '';
+    const ids = [...union.matchAll(/'([a-z]+)'/g)].map((m) => m[1]!);
+    expect(ids.length).toBeGreaterThan(5);
+    const providers = README.split('## Providers')[1]?.split('\n## ')[0]?.toLowerCase() ?? '';
+    for (const id of ids) {
+      expect(providers, `${id} ships and the README does not mention it`).toContain(id);
     }
   });
 });

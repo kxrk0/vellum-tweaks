@@ -63,7 +63,7 @@ and reports back — with the whole operation visible:
 Most agent products ask you to take this on faith. This one is scored, and the
 score is published — including the runs where it did worse.
 
-`npm run eval` drives the agent through 12 real coding tasks in a scratch
+`npm run eval` drives the agent through 16 real coding tasks in a scratch
 fixture and scores it with deterministic checks. No model judges another model.
 From [`evals/BASELINE.md`](evals/BASELINE.md) (2026-09-02, one run each):
 
@@ -114,8 +114,8 @@ vellum doctor      # health snapshot
 |---|---|
 | `taste.md` | Your design standards — injected into the system prompt, judges UI screenshots |
 | `env.yaml` | Worktree setup commands, extra allowed hosts (incl. localhost for screenshots), env vars |
-| `permissions.yaml` | Per-tool + command-pattern allow/ask/deny rules |
-| `mcp.json` | MCP servers (stdio/SSE) |
+| `permissions.json` | Per-tool + command-pattern allow/ask/deny rules |
+| `mcp.json` | MCP servers (stdio / SSE / Streamable HTTP) |
 | `rules/*.md` | Path-scoped prompt rules |
 | `skills/*.md` | Project-local skills |
 | `architecture.yaml` | Layer/import rules validated at diff time |
