@@ -6,13 +6,14 @@ import * as path from 'node:path';
 import { dialog } from 'electron';
 import type { BrowserWindow } from 'electron';
 import { Agent } from '../agent/agent';
+import { announceTaskHooks } from './task-hooks';
 import type { AgentDeps } from '../agent/agent';
 import { FileStateTracker } from '../agent/file-state-tracker';
 import { getMode } from '../agent/modes';
 import type { ModeId } from '../agent/modes';
 import { toolsForMode } from '../tools/registry';
 import { IPC } from '@shared/ipc-channels';
-import type { BackgroundTaskSummary } from '@shared/types';
+import type { BackgroundTaskStatus, BackgroundTaskSummary } from '@shared/types';
 import type { GitService } from '../git/service';
 import { WorkspaceService } from '../workspace/service';
 import { logger } from '../core/logger';
@@ -142,6 +143,10 @@ export class BackgroundManager {
    *  notifications still go through `broadcastUpdate` → IPC; these
    *  callbacks let main-side code react in-process without polling. */
   private listeners = new Set<() => void>();
+  /** The status each task was last announced to hooks with — see
+   *  `announceTaskHooks`, which detects the edge rather than trusting six
+   *  transitions to remember to report themselves. */
+  private announcedTaskStatus = new Map<string, BackgroundTaskStatus>();
 
   constructor(
     private mainWindow: BrowserWindow,
@@ -197,6 +202,9 @@ export class BackgroundManager {
           })(),
         };
         this.tasks.set(task.id, task);
+        // Yesterday's fleet is not new work: seeding here is what stops the
+        // restore sweep firing TaskCreated for every row it read back.
+        this.announcedTaskStatus.set(task.id, task.status);
         if (interrupted) this.persistTask(task);
       }
       if (rows.length > 0) logger.info(`[fleet] restored ${rows.length} persisted background tasks`);
@@ -714,10 +722,32 @@ export class BackgroundManager {
     return taskDeps(this.agentDepsFactory(), task);
   }
 
+  /**
+   * Fire the two task lifecycle hooks for whatever moved since the last
+   * sweep. `agentDepsFactory` throws when no provider is configured — the
+   * dispatch path guards it the same way — and a statistics-shaped side
+   * effect must never be the thing that breaks a broadcast.
+   */
+  private announceTaskLifecycle(): void {
+    let hooks: AgentDeps['hooks'];
+    try {
+      hooks = this.agentDepsFactory().hooks;
+    } catch {
+      return;
+    }
+    if (!hooks) return;
+    announceTaskHooks(this.tasks.values(), this.announcedTaskStatus, (event, payload) => {
+      void hooks.fire(event, payload);
+    });
+  }
+
   private broadcastUpdate(): void {
     // Persist first — every task state change funnels through here, so one
     // sweep keeps the fleet history table honest (cheap at the 50-task cap).
     for (const t of this.tasks.values()) this.persistTask(t);
+    // Before the destroyed-window return below: a hook is main-side
+    // automation and does not stop mattering when the window is gone.
+    this.announceTaskLifecycle();
     // Notify in-process listeners first — Pulse aggregator etc. — even if
     // the window is gone we still want main-side state to track tasks.
     for (const cb of this.listeners) {
