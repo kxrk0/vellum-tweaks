@@ -3,8 +3,19 @@ import { describe, it, expect, vi } from 'vitest';
 vi.mock('electron', () => ({ app: { getPath: () => '/tmp/vellum-subagent-test' } }));
 
 import { FileStateTracker } from './file-state-tracker';
-import { lastAssistantText, subagentOutcome, narrowToolsForAgent, joinReport, childDeps } from './subagent-manager';
+import {
+  lastAssistantText,
+  subagentOutcome,
+  narrowToolsForAgent,
+  toolsForChild,
+  instructionsForChild,
+  joinReport,
+  childDeps,
+} from './subagent-manager';
 import { loadAgentDefs } from './agent-defs';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { stripComments } from '@shared/strip-comments';
 import type { Message } from '../providers/types';
 
 describe('lastAssistantText', () => {
@@ -218,6 +229,146 @@ describe('built-in explore def', () => {
     const names = narrowToolsForAgent(stub, explore!.tools).map((t) => t.definition.name);
     expect(names).toContain('attempt_completion');
     expect(names).not.toContain('write_to_file');
+  });
+});
+
+/**
+ * A child may not hold a tool its HOST removed.
+ *
+ * `dispatch` built the child's tools from `toolsForMode(mode, mcp)` — the
+ * registry — and the parent's own list is where every host's removals live,
+ * so the narrowing went around them. Measured on the CLI, which strips three:
+ * the parent runs with 14 of the registry's 17, and a dispatched
+ * `general-purpose` child came back with all three revived — `search_code`,
+ * `take_screenshot`, `browser`. `explore` got `search_code` back too, the one
+ * tool the CLI removed BECAUSE the model kept taking it as the exit from a
+ * failed `search_files` and losing a turn to it (three such failures across 27
+ * runs, 8% of all tool calls, per that exclusion's own comment).
+ *
+ * Only `agent` and `design` carry `new_task`, and both carry the whole
+ * registry, so intersecting with the parent can only remove what the host
+ * removed — never a mode's own narrowing.
+ */
+describe('toolsForChild', () => {
+  const modeTools = [
+    { capability: 'read', definition: { name: 'read_file' } },
+    { capability: 'read', definition: { name: 'search_files' } },
+    { capability: 'read', definition: { name: 'search_code' } },
+    { capability: 'write', definition: { name: 'write_to_file' } },
+    { capability: 'subagent', definition: { name: 'new_task' } },
+    { capability: 'interact', definition: { name: 'attempt_completion' } },
+    { capability: 'read', definition: { name: 'mcp__probe__ping' } },
+  ];
+  // What the CLI bridge actually hands the parent Agent: the registry minus
+  // its own exclusions. MCP tools are merged per TURN and are never in it.
+  const hostTools = modeTools.filter(
+    (t) => t.definition.name !== 'search_code' && !t.definition.name.startsWith('mcp__')
+  );
+
+  it('does not hand back a tool the host took away', () => {
+    const names = toolsForChild(modeTools, hostTools, [
+      'read_file',
+      'search_files',
+      'search_code',
+    ]).map((t) => t.definition.name);
+
+    expect(names, 'the host removed it and the child got it back').not.toContain('search_code');
+    expect(names).toContain('read_file');
+    expect(names).toContain('search_files');
+  });
+
+  it('keeps an MCP tool, which is merged per turn and never in the host list', () => {
+    const names = toolsForChild(modeTools, hostTools, []).map((t) => t.definition.name);
+    expect(names).toContain('mcp__probe__ping');
+  });
+
+  it('still drops the dispatch tools, so a child cannot nest', () => {
+    const names = toolsForChild(modeTools, modeTools, []).map((t) => t.definition.name);
+    expect(names).not.toContain('new_task');
+  });
+
+  it('still keeps the terminal tools past an allowlist that omits them', () => {
+    const names = toolsForChild(modeTools, modeTools, ['read_file']).map(
+      (t) => t.definition.name
+    );
+    expect(names).toContain('attempt_completion');
+    expect(names).not.toContain('write_to_file');
+  });
+
+  it('takes the whole permitted set when the def names none', () => {
+    const names = toolsForChild(modeTools, modeTools, []).map((t) => t.definition.name);
+    expect(names).toContain('write_to_file');
+    expect(names).toContain('search_code');
+  });
+});
+
+/**
+ * And it is not told to use one either.
+ *
+ * A def names its tools twice — in `tools:` and in the prose of
+ * `instructions` — and the prose cannot know which host it will run on.
+ * `explore` says "Use `search_code` when the request describes behaviour",
+ * which on the CLI is an invitation to call a tool that is not there. The
+ * declared list against the granted list says so exactly, with no scanning of
+ * the prose, and it covers a user's own `.vellum/agents/*.md` the same way.
+ */
+describe('instructionsForChild', () => {
+  it('says which declared tools this host does not have', () => {
+    const out = instructionsForChild(
+      { instructions: 'Use search_code for behaviour.', tools: ['read_file', 'search_code'] },
+      ['read_file', 'attempt_completion']
+    );
+    expect(out).toContain('Use search_code for behaviour.');
+    expect(out).toContain('search_code');
+    expect(out).toMatch(/not available/i);
+  });
+
+  it('adds nothing when the host has everything the def declared', () => {
+    const instructions = 'Use search_code for behaviour.';
+    const out = instructionsForChild(
+      { instructions, tools: ['read_file', 'search_code'] },
+      ['read_file', 'search_code', 'attempt_completion']
+    );
+    expect(out).toBe(instructions);
+  });
+
+  it('adds nothing for a def that declares no tools', () => {
+    // An empty list means "everything the mode permits", so there is nothing
+    // it asked for and did not get.
+    const instructions = 'Do the work.';
+    expect(instructionsForChild({ instructions, tools: [] }, ['read_file'])).toBe(instructions);
+  });
+});
+
+/**
+ * And `dispatch` has to USE them.
+ *
+ * Both functions are pure and tested above, which says nothing about the one
+ * call site. The old line read `toolsForMode(mode, parentDeps.mcp)` and was
+ * correct in isolation — what was wrong is that it never consulted the
+ * parent. Comments are stripped first, because the paragraph explaining this
+ * names every symbol the gate looks for.
+ */
+describe('dispatch is wired to both', () => {
+  const src = stripComments(
+    fs.readFileSync(path.join(__dirname, 'subagent-manager.ts'), 'utf-8')
+  );
+
+  it('builds the child tool list from the PARENT list, not the registry', () => {
+    // The call nests `toolsForMode(baseMode, parentDeps.mcp)`, so a
+    // `[^)]*` window stops at the wrong bracket.
+    expect(src).toMatch(/toolsForChild\([\s\S]{0,200}?parentDeps\.tools/);
+    expect(
+      src,
+      'the registry is narrowed straight into the child again'
+    ).not.toMatch(/narrowToolsForAgent\(\s*toolsForMode\(/s);
+  });
+
+  it('builds the child addon through instructionsForChild', () => {
+    expect(src).toMatch(/systemPromptAddon:[\s\S]{0,200}instructionsForChild\(/);
+    expect(src, 'the raw instructions go in unqualified').not.toMatch(
+      /systemPromptAddon: \[baseMode\.systemPromptAddon, def\.instructions\]/
+    );
   });
 });
 

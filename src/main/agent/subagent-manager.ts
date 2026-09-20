@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { isMcpToolName } from '../tools/mcp-bridge';
 import type { BrowserWindow } from 'electron';
 import { Agent } from './agent';
 import { FileStateTracker } from './file-state-tracker';
@@ -111,6 +112,69 @@ export function narrowToolsForAgent<T extends { capability: string; definition: 
   if (allowlist.length === 0) return [...tools];
   const allow = new Set(allowlist);
   return tools.filter((t) => t.capability === 'interact' || allow.has(t.definition.name));
+}
+
+/**
+ * The tools a dispatched child may hold.
+ *
+ * Three filters, and the third is the one that was missing. `dispatch` built
+ * this from `toolsForMode(mode, mcp)` — the REGISTRY — and a host's own
+ * removals live in the parent's `AgentDeps.tools`, so the narrowing went
+ * around them. Measured on the CLI, which strips three: the parent runs with
+ * 14 of the registry's 17, and a dispatched `general-purpose` child came back
+ * with all three revived — `search_code`, `take_screenshot`, `browser`. Two of
+ * those cannot work in a terminal at all, and `browser`'s own refusal names
+ * `take_screenshot` as the way round it, which cannot work there either.
+ * `explore` got `search_code` back, the one tool the CLI removed BECAUSE the
+ * model kept taking it as the exit from a failed `search_files`.
+ *
+ * Intersecting with the parent cannot narrow a mode by accident: only `agent`
+ * and `design` carry `new_task`, and both carry the whole registry, so what
+ * the parent is missing is exactly what its host took away.
+ *
+ * MCP tools are the exception and have to be. They are merged per TURN in
+ * `agent.ts` — `[...deps.tools, ...mcpTools, ...activeSkillTools()]` — so they
+ * are never in `deps.tools`, and intersecting on the name alone would drop
+ * every one of them from every child.
+ */
+export function toolsForChild<T extends { capability: string; definition: { name: string } }>(
+  modeTools: readonly T[],
+  parentTools: readonly T[],
+  allowlist: readonly string[]
+): T[] {
+  const host = new Set(parentTools.map((t) => t.definition.name));
+  const available = modeTools.filter(
+    (t) =>
+      t.capability !== 'subagent' &&
+      (host.has(t.definition.name) || isMcpToolName(t.definition.name))
+  );
+  return narrowToolsForAgent(available, allowlist);
+}
+
+/**
+ * A def's instructions, plus what this host could not give it.
+ *
+ * A def names its tools twice — in `tools:` and in the prose of
+ * `instructions` — and the prose cannot know which host it will run on.
+ * `explore` says "Use `search_code` when the request describes behaviour",
+ * which on the CLI invites a call to a tool that is not there. Comparing the
+ * DECLARED list against the GRANTED one says it exactly, with no scanning of
+ * the prose, and it covers a user's own `.vellum/agents/*.md` the same way.
+ *
+ * A def that declares nothing takes the whole permitted set, so there is
+ * nothing it asked for and did not get.
+ */
+export function instructionsForChild(
+  def: { instructions: string; tools: readonly string[] },
+  grantedNames: readonly string[]
+): string {
+  const granted = new Set(grantedNames);
+  const missing = def.tools.filter((name) => !granted.has(name));
+  if (missing.length === 0) return def.instructions;
+  return (
+    `${def.instructions}\n\nNot available in this session: ${missing.join(', ')}. ` +
+    `Do not call ${missing.length === 1 ? 'it' : 'them'} — work with the tools you have.`
+  );
 }
 
 /**
@@ -283,24 +347,34 @@ export class SubagentManager {
       model = wanted;
     }
 
+    // Tools: the mode-permitted set (incl. MCP), minus anything this HOST
+    // removed, minus the dispatch tools, optionally narrowed to the def's
+    // allowlist. The capabilities are the base mode's — the synthetic mode
+    // below only changes the label and the addon — so it is built first, and
+    // the addon can then say what the host could not give.
+    const tools = toolsForChild(
+      toolsForMode(baseMode, parentDeps.mcp),
+      parentDeps.tools,
+      def.tools
+    );
+
     // Synthetic mode: same tool capabilities as the base mode, but the agent's
     // own instructions are appended to the mode addon and the label shows the
     // agent name.
     const mode: ModeConfig = {
       ...baseMode,
       label: def.name,
-      systemPromptAddon: [baseMode.systemPromptAddon, def.instructions]
+      systemPromptAddon: [
+        baseMode.systemPromptAddon,
+        instructionsForChild(
+          def,
+          tools.map((t) => t.definition.name)
+        ),
+      ]
         .map((s) => s.trim())
         .filter(Boolean)
         .join('\n\n'),
     };
-
-    // Tools: mode-permitted set (incl. MCP), optionally narrowed to the def's
-    // allowlist, always minus subagent-dispatch tools (no nesting).
-    const tools = narrowToolsForAgent(
-      toolsForMode(mode, parentDeps.mcp).filter((t) => t.capability !== 'subagent'),
-      def.tools
-    );
 
     const session: SubagentSession = {
       id,

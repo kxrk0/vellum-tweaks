@@ -67,6 +67,9 @@ function managerOver(): SubagentManager {
     apiKey: 'k',
     model: 'claude-opus-5',
     workspace: { getRoot: () => null },
+    // Required on the real thing, and a child's tools are now narrowed to
+    // the parent's so it can never hold one this host removed.
+    tools: [],
   } as unknown as AgentDeps;
   return new SubagentManager(
     () => deps,
