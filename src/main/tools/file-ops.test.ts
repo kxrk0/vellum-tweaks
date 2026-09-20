@@ -130,6 +130,56 @@ describe('read-before-edit invariant', () => {
     expect(onDisk).toBe('NEW\n');
   });
 
+  /**
+   * Half an edit, reported as the whole of it.
+   *
+   * `parseSearchReplace` returns the blocks it could read. A diff whose
+   * SECOND block was cut therefore parses to ONE, and the tool applied that
+   * one and reported success — no error, no note, nothing in the result that
+   * mentions the block that never arrived. The model asked for two changes
+   * and was told it got them.
+   *
+   * The same cut inside the FIRST block parses to nothing and fails loudly,
+   * which is why this hid: it only appears once a diff has a complete block
+   * in front of the cut.
+   *
+   * The answer is the one `replace_in_file` already gives when a block fails
+   * to MATCH — refuse the whole call, apply nothing. A block that never
+   * finished arriving is not a smaller problem than one that could not be
+   * found.
+   */
+  it('replace_in_file refuses a diff whose second block was cut off', async () => {
+    await fs.writeFile(path.join(tmpRoot, 'a.ts'), 'a\nc\n', 'utf-8');
+    const ctx = makeCtx();
+    const diff =
+      '<<<<<<< SEARCH\na\n=======\nb\n>>>>>>> REPLACE\n' +
+      '<<<<<<< SEARCH\nc\n=======';
+
+    // The first call is refused for the read gate, which hands the file back
+    // and marks it read — so the second call is the one under test.
+    await replaceInFileTool.execute({ path: 'a.ts', diff }, ctx);
+    const result = await replaceInFileTool.execute({ path: 'a.ts', diff }, ctx);
+
+    expect(result.isError).toBe(true);
+    expect(result.content).toMatch(/never finished|cut-off|stops partway/i);
+    // Nothing applied: the first block must not land on its own.
+    expect(await fs.readFile(path.join(tmpRoot, 'a.ts'), 'utf-8')).toBe('a\nc\n');
+  });
+
+  it('and still applies a complete two-block diff', async () => {
+    await fs.writeFile(path.join(tmpRoot, 'b.ts'), 'a\nc\n', 'utf-8');
+    const ctx = makeCtx();
+    const diff =
+      '<<<<<<< SEARCH\na\n=======\nb\n>>>>>>> REPLACE\n' +
+      '<<<<<<< SEARCH\nc\n=======\nd\n>>>>>>> REPLACE';
+
+    await replaceInFileTool.execute({ path: 'b.ts', diff }, ctx);
+    const result = await replaceInFileTool.execute({ path: 'b.ts', diff }, ctx);
+
+    expect(result.isError).toBeUndefined();
+    expect(await fs.readFile(path.join(tmpRoot, 'b.ts'), 'utf-8')).toBe('b\nd\n');
+  });
+
   it('replace_in_file without prior read is blocked', async () => {
     await fs.writeFile(path.join(tmpRoot, 'a.ts'), 'hello world\n', 'utf-8');
     const ctx = makeCtx();

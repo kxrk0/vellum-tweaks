@@ -106,6 +106,39 @@ export function parseSearchReplace(diff: string): SearchReplaceBlock[] {
   return blocks;
 }
 
+/**
+ * The text past the last COMPLETE block, when a block began there and never
+ * finished.
+ *
+ * A cut inside the FIRST block parses to nothing and fails loudly. Put the
+ * same cut one block later and it stops failing: the parser returns the blocks
+ * it could read, the caller applies them and reports success, and the
+ * unfinished one is gone — no error, no note. The model asked for two changes
+ * and was told it got them.
+ *
+ * This codebase has twice decided that is worse than an error: `search_files`
+ * reports its caps rather than truncating in silence, and `replace_in_file`
+ * already refuses the WHOLE call when any block fails to MATCH, nothing
+ * applied. A block that never finished arriving earns the same answer as one
+ * that could not be matched.
+ *
+ * Only a SEARCH opener counts. Models narrate after a diff, and a sentence is
+ * not an unfinished block. A diff that parsed to NOTHING returns null too:
+ * `diagnoseSearchReplace` owns that case and says more about it than this
+ * could, and two mechanisms for one message is the duplication to avoid.
+ */
+export function unfinishedTail(diff: string): string | null {
+  const normalized = closeWithTrailingDivider(normalizeEol(diff));
+  SR_BLOCK_RE.lastIndex = 0;
+  let end = -1;
+  let m: RegExpExecArray | null;
+  while ((m = SR_BLOCK_RE.exec(normalized)) !== null) end = m.index + m[0].length;
+  if (end < 0) return null;
+  const tail = normalized.slice(end);
+  const began = tail.split('\n').some((l) => SR_OPEN_LINE.test(l));
+  return began ? tail.trim() : null;
+}
+
 const SR_OPEN_LINE = /^[ \t]*<{5,}[ \t]*SEARCH[ \t]*$/;
 const SR_CLOSE_LINE = /^[ \t]*>{5,}[ \t]*REPLACE[ \t]*$/;
 

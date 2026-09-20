@@ -7,6 +7,7 @@ import {
   applyEol,
   parseSearchReplace,
   recoverSearchReplace,
+  unfinishedTail,
   type SearchReplaceBlock
 } from '@shared/search-replace';
 export {
@@ -1205,6 +1206,30 @@ export const replaceInFileTool: Tool = {
           '. The divider between the search text and the replacement is "=======".';
       }
 
+      // A block that BEGAN and never finished.
+      //
+      // The parser returns the blocks it could read, so a diff whose second
+      // block was cut parses to one — and this call used to apply that one and
+      // report success, with nothing in the result naming the block that never
+      // arrived. The same cut inside the FIRST block parses to nothing and
+      // fails loudly, which is why this hid: it needs a complete block in
+      // front of the cut to appear at all.
+      //
+      // Refusing the whole call is the answer this tool already gives when a
+      // block fails to MATCH — all or nothing. A block that never finished
+      // arriving is not the smaller problem.
+      const tail = edits ? null : unfinishedTail(diff);
+      if (tail) {
+        const shown = tail.length > 300 ? tail.slice(0, 300) + '\n…' : tail;
+        return {
+          content:
+            `Read ${blocks.length} complete block(s), and then the diff stops partway through another one. Nothing was applied.\n\n${shown}\n\n` +
+            'The block never finished: that is what a cut-off argument looks like, not a marker you forgot. ' +
+            'Send these edits again in smaller pieces — several short items in `edits` cannot be cut the way one long `diff` can.',
+          isError: true
+        };
+      }
+
       // Match in normalised space; restore the file's own ending before it is
       // shown to the user or written back. See normalizeEol.
       const eol = detectEol(onDisk);
@@ -1716,7 +1741,19 @@ export function diagnoseSearchReplace(diff: string): string {
   // terminator, a model that was cut off resends the same oversized edit.
   // (The seventh of the seven failures measured on 2026-09-13 was exactly
   // this: the diff ended on the `=======` line.)
-  const endsAtDivider = hasOpen && hasDivider && !hasClose && !/^(?:={5,}|<{5,}[ \t]*REPLACE)[ \t]*\n[\s\S]*\S/m.test(d);
+  //
+  // The question is about the END of the diff, not about whether SOME
+  // divider has content after it. Written the second way it missed the very
+  // case it was added for: pulled out of the archive byte for byte, that
+  // diff had already written its replacement and stopped on a SECOND
+  // `=======`, so the FIRST divider was followed by content, the answer was
+  // no, and it fell through to "Missing the closing >>>>>>> REPLACE line" —
+  // the wrong lesson one marker later. The fixture standing in for it here
+  // had been simplified to a single trailing divider, which is the one shape
+  // the old test could not fail on.
+  const lastLine = d.replace(/\s+$/, '').split('\n').pop() ?? '';
+  const endsAtDivider =
+    hasOpen && hasDivider && !hasClose && /^(?:={5,}|<{5,}[ \t]*REPLACE)[ \t]*$/.test(lastLine);
 
   /**
    * A LONG replacement that is missing only its closing marker.
