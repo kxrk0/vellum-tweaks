@@ -247,6 +247,29 @@ export async function runTask(opts: TaskOptions): Promise<void> {
     }
   }
 
+  // The notes the user saved about this project.
+  //
+  // `agent.ts` reads `if (this.deps.memory && !this.memoryDigest)` once a
+  // session and puts the digest in the CACHEABLE half of the system prompt —
+  // so an absent store is not "no memories saved", it is every note the user
+  // wrote invisible. `vellum chat` has built one all along and lists them
+  // through `/list-memory`; this path had none, so a note saved in the REPL
+  // was gone the moment a script ran in the same folder.
+  //
+  // `setWorkspace` is not decoration: `memoryDir()` hashes the root into the
+  // path, so an unbound store reads `projects/no-workspace/memory` — a
+  // second, empty store that looks exactly like having no notes.
+  //
+  // One `readFile` of a capped `MEMORY.md`, once per session.
+  let memory: { setWorkspace: (r: string | null) => void } | null = null;
+  try {
+    const memMod = await import(srcUrl('memory/store.ts'));
+    memory = new memMod.MemoryStore(stubWindow);
+    memory?.setWorkspace(workspace.getRoot());
+  } catch {
+    memory = null;
+  }
+
   // The servers this CLI's own `vellum mcp add` writes.
   //
   // `agent.ts` builds the model's tool list as
@@ -309,6 +332,7 @@ export async function runTask(opts: TaskOptions): Promise<void> {
     ...(auditLog ? { auditLog } : {}),
     ...(spendManager ? { spendManager } : {}),
     ...(mcp ? { mcp } : {}),
+    ...(memory ? { memory } : {}),
   };
 
   const agent = new Agent(agentDeps);

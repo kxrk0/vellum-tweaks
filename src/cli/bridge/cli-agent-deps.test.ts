@@ -421,34 +421,101 @@ describe('every Agent the CLI builds', () => {
    * ran the user's `npm run lint` hook in the directory the command was
    * LAUNCHED from rather than the one the agent was editing.
    */
-  it('binds every CLI hook manager to the workspace', () => {
-    // Matched on the IDENTIFIER the manager was assigned to, not on a
-    // variable name: `task.ts` calls it `hooks` and the REPL calls it
-    // `hookManager`, and a bare `.setWorkspace(` would be satisfied by the
-    // rules loader sitting three lines away.
-    const bindsIts = (src: string): boolean => {
-      // The ASSIGNMENT, not the declaration: both hosts declare the variable
-      // as null on an earlier line and assign inside a try, so a
-      // `(?:const|let)` anchor matched neither and the helper returned true
-      // for every file. Mutation caught that by deleting a binding and
-      // staying green.
-      const built = /(\w+)\s*=\s*new\s+(?:HookManagerClass|hookMod\.HookManager)\(/.exec(src);
-      if (!built) return false;
-      // Plain substring, not a built regex: the first version interpolated
-      // the name into a template literal and the escapes collapsed into
-      // `/hookManager??.setWorkspace(/`, which throws. There is nothing here
-      // a regex buys.
+  /**
+   * Every file that BUILDS one of these also binds it to the workspace.
+   *
+   * Matched on the IDENTIFIER the thing was assigned to, not on a variable
+   * name: `task.ts` calls its hook manager `hooks` and the REPL calls it
+   * `hookManager`, and a bare `.setWorkspace(` would be satisfied by the
+   * rules loader sitting three lines away.
+   *
+   * The ASSIGNMENT, not the declaration: both hosts declare the variable as
+   * null on an earlier line and assign inside a try, so a `(?:const|let)`
+   * anchor matched neither and an early version returned true for every file.
+   * Mutation caught that by deleting a binding and staying green.
+   */
+  /** Wide enough for a try/catch and a comment, far short of a later rebind. */
+  const BIND_WINDOW_LINES = 10;
+
+  const unboundBuilders = (ctor: RegExp): string[] => {
+    const named = new RegExp('(\\w+)\\s*=\\s*new\\s+(?:' + ctor.source + ')\\(');
+    const out: string[] = [];
+    for (const f of files) {
+      const src = readFileSync(f, 'utf8');
+      const built = named.exec(src);
+      if (!built) continue;
       const id = built[1]!;
-      return src.includes(`${id}.setWorkspace(`) || src.includes(`${id}?.setWorkspace(`);
-    };
-    const built = files.filter((f) =>
-      /new HookManagerClass\(|new hookMod\.HookManager\(/.test(readFileSync(f, 'utf8'))
-    );
-    expect(built.length).toBeGreaterThan(0);
-    const unbound = built.filter((f) => !bindsIts(readFileSync(f, 'utf8')));
+      // The bind that goes WITH the construction, not any bind anywhere in
+      // the file. `agent-bridge.ts` also rebinds its memory store 344 lines
+      // later, inside `setWorkspaceRoot` — a mid-session switch, which says
+      // nothing about whether the store was pointed anywhere when it was
+      // built. Read whole-file, deleting the initial bind left the gate green
+      // (mutation found it); every real initial bind here sits within five
+      // lines of its assignment.
+      const after = src.slice(built.index).split('\n').slice(0, BIND_WINDOW_LINES).join('\n');
+      // Plain substring, not a built regex: an earlier version interpolated
+      // the name into a template literal and the escapes collapsed into
+      // `/hookManager??.setWorkspace(/`, which throws. Nothing here wants one.
+      const bound =
+        after.includes(`${id}.setWorkspace(`) || after.includes(`${id}?.setWorkspace(`);
+      if (!bound) out.push(f.split(/[\\/]/).slice(-2).join('/'));
+    }
+    return out;
+  };
+
+  /** How many CLI files build one at all — a gate over zero files passes. */
+  const builderCount = (ctor: RegExp): number =>
+    files.filter((f) => new RegExp('new\\s+(?:' + ctor.source + ')\\(').test(readFileSync(f, 'utf8')))
+      .length;
+
+  const HOOK_CTOR = /HookManagerClass|hookMod\.HookManager/;
+
+  it('binds every CLI hook manager to the workspace', () => {
+    expect(builderCount(HOOK_CTOR)).toBeGreaterThan(0);
     expect(
-      unbound.map((f) => f.split(/[\\/]/).slice(-2).join('/')),
+      unboundBuilders(HOOK_CTOR),
       'CLI hook managers whose commands run in the launch directory'
+    ).toEqual([]);
+  });
+
+  /**
+   * The project notes the user saved, on the path nobody is watching.
+   *
+   * `agent.ts` reads `if (this.deps.memory && !this.memoryDigest)` once a
+   * session and puts the digest in the CACHEABLE half of the system prompt.
+   * An absent store is not "no memories saved" — it is every memory the user
+   * wrote invisible, which is the same asymmetry as the rules loader and the
+   * CLAUDE.md cascade, from the same command. `vellum chat` has built one all
+   * along and shows them through `/list-memory`; `vellum task` had none, so a
+   * note saved in the REPL was gone the moment a script ran in the same
+   * folder.
+   *
+   * It costs one `readFile` of a capped `MEMORY.md`, once per session — not
+   * the unconditional 804ms that kept the git probe off this path.
+   */
+  it('is given the memory store, or the notes the user saved are invisible', () => {
+    const bare = missing(/new Agent\(/g, 'memory');
+    expect(bare, `CLI agents that cannot see this project's memory: ${bare.join(', ')}`).toEqual(
+      []
+    );
+  });
+
+  /**
+   * And bound, because the workspace IS the directory.
+   *
+   * `MemoryStore.memoryDir()` hashes `workspaceRoot` into the path, so an
+   * unbound store reads and writes `projects/no-workspace/memory` — a second,
+   * empty store that looks exactly like having no notes. The REPL binds its
+   * own; a wiring that skipped this would have `vellum task` reading a
+   * different folder from the one `vellum chat` writes.
+   */
+  const MEMORY_CTOR = /MemoryStoreClass|memMod\.MemoryStore/;
+
+  it('binds every CLI memory store to the workspace', () => {
+    expect(builderCount(MEMORY_CTOR)).toBeGreaterThan(0);
+    expect(
+      unboundBuilders(MEMORY_CTOR),
+      'CLI memory stores reading the no-workspace folder'
     ).toEqual([]);
   });
 
@@ -573,6 +640,67 @@ describe('what the CLI sends a provider', () => {
  * limit configured" — it is no limit enforced, and the turn goes to the
  * provider.
  */
+/**
+ * What a memory store is FOR, against the real prompt builder.
+ *
+ * The gate above proves one is wired; this proves what one does. The digest
+ * rides in the CACHEABLE half, so the only honest place to read it is the
+ * system prompt the provider was sent.
+ */
+describe('the memory digest reaching the model', () => {
+  const systems: string[] = [];
+
+  const capturingProvider = () =>
+    ({
+      id: 'anthropic',
+      displayName: 'Stub',
+      models: [],
+      stream(req: { system: string }) {
+        systems.push(req.system);
+        return {
+          async *[Symbol.asyncIterator]() {
+            yield {
+              type: 'message-stop',
+              stopReason: 'end_turn',
+              usage: { inputTokens: 0, outputTokens: 0 },
+            };
+          },
+        };
+      },
+    }) as never;
+
+  const NOTE = 'money is integers in minor units, never a float';
+
+  const runWith = async (memory?: unknown): Promise<string> => {
+    systems.length = 0;
+    const { Agent } = await import('../../main/agent/agent');
+    const { MODES } = await import('../../main/agent/modes');
+    const agent = new Agent({
+      provider: capturingProvider(),
+      apiKey: 'test',
+      model: 'stub-model',
+      mode: MODES.agent,
+      tools: [],
+      workspace: { getRoot: () => null, resolvePath: (p: string) => p } as never,
+      mainWindow: null,
+      diffQueue: { request: async () => ({ decision: 'apply', content: '' }) } as never,
+      terminal: { run: async () => ({ id: 't', code: 0, output: '' }) } as never,
+      ...(memory ? { memory } : {}),
+    } as never);
+    await agent.sendMessage('hi');
+    return systems[0] ?? '';
+  };
+
+  it('sends none with no store \u2014 what `vellum task` shipped', async () => {
+    expect(await runWith(undefined)).not.toContain(NOTE);
+  });
+
+  it('carries the digest when one is wired', async () => {
+    const store = { getAutoLoadedDigest: async () => `- ${NOTE}` };
+    expect(await runWith(store)).toContain(NOTE);
+  });
+});
+
 describe('a spend limit on the scripted path', () => {
   const calls: string[] = [];
 
