@@ -29,6 +29,11 @@ const MAX_INCLUDE_HOPS = 5;
 /** Debounce window for file-watcher re-loads (ms). */
 const WATCH_DEBOUNCE_MS = 300;
 
+/** What this needs of a hook manager: to be able to announce a load. */
+export interface InstructionsHookTarget {
+  fire(event: 'InstructionsLoaded', payload: Record<string, unknown>): Promise<unknown>;
+}
+
 export class ClaudeMdLoader {
   private cache: ClaudeMdLoaded = { fragments: [], totalTokens: 0 };
   /** Chokidar FSWatcher, if available. */
@@ -37,7 +42,18 @@ export class ClaudeMdLoader {
   private debounceTimer: ReturnType<typeof setTimeout> | null = null;
   private watchedRoot: string | null = null;
 
+  private hooks: InstructionsHookTarget | null = null;
+
   constructor(private mainWindow: BrowserWindow) {}
+
+  /**
+   * Attach the hook manager, so a load announces itself as
+   * `InstructionsLoaded`. Optional: an unattached loader behaves exactly as
+   * it did before, which is what every test of the cascade itself relies on.
+   */
+  setHooks(hooks: InstructionsHookTarget | null): void {
+    this.hooks = hooks;
+  }
 
   /**
    * Re-scan the cascade and return the merged result. Result is cached;
@@ -47,6 +63,7 @@ export class ClaudeMdLoader {
     const fragments = await this.scan(workspaceRoot);
     const totalTokens = fragments.reduce((s, f) => s + f.tokens, 0);
     this.cache = { fragments, totalTokens };
+    this.announce(workspaceRoot);
     return this.cache;
   }
 
@@ -268,6 +285,42 @@ export class ClaudeMdLoader {
       } catch {/* ignore */}
       this.watcher = null;
     }
+  }
+
+  /**
+   * Tell the user's automations what the agent is now being told.
+   *
+   * Fired from `load()` because that is the one place the cascade is ever
+   * scanned — `watch()`, the debounced re-read after an edit, and both CLI
+   * paths at boot all arrive here — so the three hosts need to hand over a
+   * manager and nothing else.
+   *
+   * Paths and counts travel; BODIES do not. The payload is serialised to the
+   * stdin of a user's shell command, and the cascade is a user's private
+   * instructions running to tens of kilobytes. `name` joins the files because
+   * `HookManager.matches` regex-tests `name` first, so a hook scoped to one
+   * file is written the way a tool matcher is.
+   *
+   * A load that found NOTHING still announces, with `count: 0`. Suppressing
+   * it would make "this folder has no instructions" unobservable, which is
+   * exactly what an automation that installs one would watch for.
+   */
+  private announce(workspaceRoot: string | null): void {
+    const hooks = this.hooks;
+    if (!hooks) return;
+    const files = this.cache.fragments.map((f) => f.path);
+    void Promise.resolve(
+      hooks.fire('InstructionsLoaded', {
+        name: files.join(path.delimiter),
+        root: workspaceRoot,
+        files,
+        sources: this.cache.fragments.map((f) => f.source),
+        count: this.cache.fragments.length,
+        tokens: this.cache.totalTokens,
+      })
+    ).catch(() => {
+      /* a user's automation failing is not the cascade's problem */
+    });
   }
 
   private broadcast(): void {

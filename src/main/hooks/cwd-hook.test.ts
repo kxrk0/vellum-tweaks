@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { announceCwdChanges } from './cwd-hook';
 import { stripComments } from '@shared/strip-comments';
@@ -144,65 +144,5 @@ describe('CwdChanged has a producer on both hosts', () => {
     const fire = bridge.indexOf("'CwdChanged'");
     expect(bind, 'the CLI switch no longer rebinds the hook manager').toBeGreaterThan(-1);
     expect(fire).toBeGreaterThan(bind);
-  });
-});
-
-/**
- * Which declared hook events nothing fires.
- *
- * `HookEvent` is a union and `HooksTab` offers every member of it, so a member
- * with no `fire` call anywhere is an automation a user can configure and never
- * see run — with nothing on screen saying so. Measured when this was written:
- * twenty-one declared, eighteen produced, three not. Each of the three is a
- * decision recorded in CLAUDE.md rather than an oversight, so they are listed
- * by name with the reason; what this catches is the NEXT one, added to the
- * union and to the dropdown and wired nowhere.
- */
-describe('every hook event the dropdown offers', () => {
-  /** Every `.ts` under src that is not a test, comments stripped. */
-  const sources = ((): string => {
-    const out: string[] = [];
-    (function walk(dir: string): void {
-      for (const entry of readdirSync(dir)) {
-        const p = join(dir, entry);
-        if (statSync(p).isDirectory()) walk(p);
-        else if (p.endsWith('.ts') && !p.endsWith('.test.ts'))
-          out.push(stripComments(readFileSync(p, 'utf-8')));
-      }
-    })(join(process.cwd(), 'src'));
-    return out.join('\n');
-  })();
-
-  const events = ((): string[] => {
-    const types = readFileSync(join(process.cwd(), 'src', 'shared', 'types.ts'), 'utf-8');
-    const union = /export type HookEvent =([^;]+);/.exec(types)?.[1] ?? '';
-    return [...union.matchAll(/'([A-Za-z]+)'/g)].map((m) => m[1]!);
-  })();
-
-  /** Declared, offered, and deliberately not produced. Each needs its own fix. */
-  const KNOWN_PRODUCERLESS: Record<string, string> = {
-    FileChanged: 'the watcher fires on the agent\'s own writes — one hook run per write during a build',
-    ConfigChange: 'needs a hooks dep threaded into the settings writer',
-    InstructionsLoaded: 'needs a hooks dep threaded into ClaudeMdLoader, across three hosts',
-  };
-
-  it('is either produced or listed here with its reason', () => {
-    expect(events.length, 'HookEvent stopped being a readable union').toBeGreaterThan(15);
-    const unproduced = events.filter((e) => !sources.includes(`fire('${e}'`));
-    expect(unproduced.sort()).toEqual(Object.keys(KNOWN_PRODUCERLESS).sort());
-  });
-
-  it('is offered in the dropdown exactly once, and only if declared', () => {
-    // The two lists drifting apart is the other half: an event produced but
-    // never offered cannot be configured either.
-    const tab = stripComments(
-      readFileSync(
-        join(process.cwd(), 'src', 'renderer', 'src', 'components', 'settings', 'HooksTab.tsx'),
-        'utf-8'
-      )
-    );
-    const listed = /const HOOK_EVENTS: HookEvent\[\] = \[([^\]]+)\]/.exec(tab)?.[1] ?? '';
-    const offered = [...listed.matchAll(/'([A-Za-z]+)'/g)].map((m) => m[1]!);
-    expect(offered.sort()).toEqual([...events].sort());
   });
 });

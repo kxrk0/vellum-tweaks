@@ -183,7 +183,8 @@ export async function runTask(opts: TaskOptions): Promise<void> {
   // One shot, so it loads and never watches.
   const claudemdMod = await import(srcUrl('agent/claudemd-loader.ts'));
   const claudemd = new claudemdMod.ClaudeMdLoader(stubWindow);
-  await claudemd.load(workspace.getRoot()).catch(() => {});
+  // Read below, after the hook manager: a load is what announces
+  // InstructionsLoaded, and nothing between here and there reads it.
 
   // `vellum init` scaffolds `.vellum/rules/` with a README that opens "Path-
   // scoped rules the agent picks up via the system prompt." Nothing in the CLI
@@ -203,7 +204,11 @@ export async function runTask(opts: TaskOptions): Promise<void> {
   // path join and `load()` is one small JSON read that fails soft to [].
   //
   // Bound to the workspace, because that is the cwd a hook's command inherits.
-  let hooks: { load: () => Promise<void>; setWorkspace: (r: string | null) => void } | null = null;
+  let hooks: {
+    load: () => Promise<void>;
+    setWorkspace: (r: string | null) => void;
+    fire: (event: string, payload: Record<string, unknown>) => Promise<unknown>;
+  } | null = null;
   try {
     const hookMod = await import(srcUrl('hooks/manager.ts'));
     hooks = new hookMod.HookManager(stubWindow);
@@ -212,6 +217,11 @@ export async function runTask(opts: TaskOptions): Promise<void> {
   } catch {
     hooks = null;
   }
+
+  // InstructionsLoaded, then the cascade itself. One shot, so it loads
+  // and never watches.
+  claudemd.setHooks(hooks);
+  await claudemd.load(workspace.getRoot()).catch(() => {});
 
   // The brake, and the thing it reads.
   //

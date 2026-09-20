@@ -624,8 +624,10 @@ if (!gotLock) {
     // CLAUDE.md cascade loader — watches global + workspace files and
     // re-injects into every agent system prompt on change.
     const claudeMdLoader = new ClaudeMdLoader(getWindow());
-    claudeMdLoader.watch(workspace.getRoot());
     registerClaudeMdHandlers(claudeMdLoader);
+    // The first read of the cascade waits for the hook manager below:
+    // `watch()` loads, and a load is what announces InstructionsLoaded.
+    // Everything between here and there reads no CLAUDE.md.
 
     // Path-scoped rules engine — watches .vellum/rules/*.md.
     const rulesLoader = new RulesLoader(getWindow());
@@ -647,6 +649,10 @@ if (!gotLock) {
     // re-binds unconditionally where the service emits only on a real
     // move. See hooks/cwd-hook.ts.
     announceCwdChanges(workspace, hookManager);
+    // InstructionsLoaded. The loader fires it from `load()`, the one
+    // place the cascade is scanned, so this is the whole of the wiring.
+    claudeMdLoader.setHooks(hookManager);
+    claudeMdLoader.watch(workspace.getRoot());
 
     // Git status poller — broadcasts workspace diff state to the file tree.
     gitStatusPoller = new GitStatusPoller(getWindow(), gitService);

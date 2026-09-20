@@ -407,12 +407,13 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     ClaudeMdLoader: new (win: unknown) => {
       load(root: string | null): Promise<unknown>;
       watch(root: string | null): void;
+      setHooks(hooks: { fire(event: 'InstructionsLoaded', payload: Record<string, unknown>): Promise<unknown> } | null): void;
     };
   };
   const claudemd = new claudemdMod.ClaudeMdLoader(stubWindow);
-
-  await claudemd.load(workspace.getRoot()).catch(() => {});
-  claudemd.watch(workspace.getRoot());
+  // The cascade is read below, once the hook manager exists: a load is
+  // what announces InstructionsLoaded, and the agent reads `getCached()`
+  // per turn rather than loading, so nothing in between needs it warm.
 
   // `vellum init` scaffolds `.vellum/rules/` with a README that opens "Path-
   // scoped rules the agent picks up via the system prompt." Nothing in the CLI
@@ -630,6 +631,13 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
   } catch {
     hookManager = null;
   }
+
+  // InstructionsLoaded, then the first read of the cascade. `watch` also
+  // loads, so the explicit load is what makes the failure visible: it is
+  // awaited and the watcher's is not.
+  claudemd.setHooks(hookManager);
+  await claudemd.load(workspace.getRoot()).catch(() => {});
+  claudemd.watch(workspace.getRoot());
 
   // DNAScanner — workspace fingerprint (naming conventions, test
   // framework). Feeds the system prompt so suggestions match the
