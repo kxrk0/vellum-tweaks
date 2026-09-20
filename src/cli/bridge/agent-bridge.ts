@@ -23,6 +23,7 @@ import {
   closeCliPersistence,
 } from './persistence';
 import { createDiffHandler, type DiffHandler } from './diff-handler';
+import { createApprovalHandler, type ApprovalHandler } from './approval-handler';
 import { createShellRunner } from './shell-runner';
 import { readSecret } from './secret-store';
 import { envVarFor } from './provider-catalog';
@@ -90,6 +91,9 @@ export interface AgentBridge {
   /** Persisted chat session id (`null` when persistence couldn't open). */
   chatId: string | null;
   diff: DiffHandler;
+  /** The seatbelt's other half — catastrophe-class calls wait here for a
+   *  y/N. See approval-handler.ts. */
+  approvals: ApprovalHandler;
   fs: BridgeWorkspace;
 
   submit(text: string): Promise<void>;
@@ -308,6 +312,7 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
   const tools = filterCliTools(toolsMod.toolsForMode(mode));
 
   const diff = createDiffHandler();
+  const approvals = createApprovalHandler();
   const diffQueue = {
     request: async (payload: {
       path: string;
@@ -425,15 +430,27 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
   const rules = new rulesMod.RulesLoader(stubWindow);
   rules.setWorkspace(workspace.getRoot());
 
-  // Unattended hosts get the seatbelt — see `ChatOptions.unattended`. The
-  // engine is pure and defaults to `bypass-permissions`, so it changes
-  // nothing but the danger gate.
+  // The seatbelt. `agent.ts` runs its permission check inside
+  // `if (this.deps.permissionEngine && tool)`, so no engine is not
+  // "permissions off" — it is the check absent, and `classifyDanger`
+  // (which fires EVEN in bypass mode, for catastrophe-class lines like
+  // `rm -rf /`) never ran. The engine is pure and defaults to
+  // `bypass-permissions`, so it changes nothing but that gate.
+  //
+  // WHO ANSWERS is the difference between the two hosts on this bridge.
+  // `vellum serve` is unattended, so an `ask` has one honest answer and
+  // `agent.ts` gives it: a refusal, because there is nobody to ask.
+  // `vellum chat` has somebody, so it gets a queue as well — without one
+  // an interactive user would be refused `rm -rf build` with no way to
+  // say yes, which is a capability taken away rather than a guard added.
   let permissionEngine: unknown = undefined;
-  if (opts.unattended) {
+  try {
     const permMod = (await import(urlForSrc('permissions/permission-engine.ts'))) as {
       PermissionEngine: new () => unknown;
     };
     permissionEngine = new permMod.PermissionEngine();
+  } catch {
+    permissionEngine = undefined;
   }
 
   let snapshotStore: SnapshotStoreLike | null = null;
@@ -791,6 +808,9 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
   const agentDeps: Record<string, unknown> = {
     fileStateTracker,
     privacy,
+    // An engine with no queue REFUSES what it flags. That is right for
+    // `vellum serve` and wrong for a session with a person in it.
+    ...(opts.unattended ? {} : { toolApprovalQueue: approvals }),
     // Built forty lines above, loaded, and until now handed only to `/skills`.
     // `AgentDeps.skillLoader` is the one place it reaches the model: without
     // it `run_skill` answers "Skills are not available in this session", the
@@ -845,7 +865,8 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     // this repository: 1,392 files, 810ms cold and 215ms warm writing zero
     // new bytes, fire-and-forget either way.
     snapshotStore: snapshotStore ?? undefined,
-    ...(opts.unattended ? { permissionEngine } : {}),
+    // The engine always; the QUEUE only where somebody can answer it.
+    ...(permissionEngine ? { permissionEngine } : {}),
     // Provider failover — same semantics as the desktop app: resolved at
     // failure time from CLI prefs (`vellum config set failoverProvider/
     // failoverModel`), consulted once per run on a transient pre-stream
@@ -1014,6 +1035,7 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     modeId,
     chatId,
     diff,
+    approvals,
     fs: bridgeWorkspace,
 
     submit: async (text) => {
@@ -1384,6 +1406,11 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
       } catch {
         /* nothing to clean up */
       }
+      // A question on screen when the session ends would otherwise be a
+      // promise nobody settles. Deny is the only answer safe to give on
+      // the way out, and it is given before the shells are stopped so a
+      // parked command cannot start during teardown.
+      approvals.denyAll();
       // The shells outlive the turn ON PURPOSE here — a REPL session and a
       // serve both want a dev server to stay up between turns — which is
       // exactly why this is the only place that can end them. Measured: a

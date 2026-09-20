@@ -14,6 +14,7 @@ import { Hint } from './Hint';
 import { ToolCard } from './ToolCard';
 import { ThinkingBlock } from './ThinkingBlock';
 import { DiffPrompt } from './DiffPrompt';
+import { ApprovalPrompt } from './ApprovalPrompt';
 import { ProviderDialog } from './ProviderDialog';
 import { ModelDialog } from './ModelDialog';
 import { KeyDialog } from './KeyDialog';
@@ -22,6 +23,7 @@ import { noticeForEvent } from './event-notices';
 import type { AgentEvent } from '../../main/agent/agent';
 import type { AgentBridge } from '../bridge/agent-bridge';
 import type { DiffRequest } from '../bridge/diff-handler';
+import type { ToolApprovalRequest } from '@shared/types';
 import { createSlashDispatcher } from '../bridge/slash-dispatcher';
 import type { SlashContext } from '../bridge/cli-slash-commands';
 import { expandMentions } from '../bridge/mention-expander';
@@ -102,6 +104,8 @@ export function App(props: AppProps): ReactElement {
   const [busy, setBusy] = useState(false);
   const [confirmExit, setConfirmExit] = useState(false);
   const [activeDiff, setActiveDiff] = useState<DiffRequest | null>(null);
+  const [activeAsk, setActiveAsk] = useState<ToolApprovalRequest | null>(null);
+  const [askPendingCount, setAskPendingCount] = useState(0);
   const [diffPendingCount, setDiffPendingCount] = useState(0);
   const [files, setFiles] = useState<string[]>([]);
   const [thinkingExpanded, setThinkingExpanded] = useState(false);
@@ -169,6 +173,20 @@ export function App(props: AppProps): ReactElement {
     const off = bridge.diff.on((active, n) => {
       setActiveDiff(active);
       setDiffPendingCount(n);
+    });
+    return off;
+  }, [bridge]);
+
+  // ── Subscribe to permission questions ──────────────────────
+  // The agent parks a catastrophe-class call here and waits. Nothing
+  // else in the REPL can answer it, so losing this subscription would
+  // hang the turn rather than run the command — which is the safe
+  // direction, and still worth not doing.
+  useEffect(() => {
+    if (!bridge) return;
+    const off = bridge.approvals.on((active, n) => {
+      setActiveAsk(active);
+      setAskPendingCount(n);
     });
     return off;
   }, [bridge]);
@@ -629,6 +647,9 @@ export function App(props: AppProps): ReactElement {
   // (single useInput is allowed at a time in Ink — we hide Prompt
   // while DiffPrompt is open).
   const showDiffPrompt = activeDiff !== null && bridge !== undefined;
+  // Ahead of the diff prompt on purpose: both capture the keyboard, and
+  // this one is the only thing standing between the model and the tree.
+  const showAskPrompt = activeAsk !== null && bridge !== undefined;
 
   // Modal precedence: provider picker > key dialog > model picker
   // > diff approval > regular prompt. Only one `useInput` consumer
@@ -675,13 +696,19 @@ export function App(props: AppProps): ReactElement {
         { paddingX: 1 },
         h(Text, { color: 'red' }, `bridge build failed: ${buildError}`)
       ),
-    noDialog && showDiffPrompt &&
+    noDialog && showAskPrompt &&
+      h(ApprovalPrompt, {
+        request: activeAsk!,
+        pendingCount: askPendingCount,
+        handler: bridge!.approvals,
+      }),
+    noDialog && !showAskPrompt && showDiffPrompt &&
       h(DiffPrompt, {
         request: activeDiff!,
         pendingCount: diffPendingCount,
         handler: bridge!.diff,
       }),
-    noDialog && !showDiffPrompt &&
+    noDialog && !showAskPrompt && !showDiffPrompt &&
       h(
         Box,
         { marginTop: 1, flexDirection: 'column' },
