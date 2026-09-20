@@ -14,11 +14,18 @@ import type { ToolContext } from './types';
  * contract the description promises.
  */
 
-function ctxFor(ws: WorkspaceService): ToolContext {
+/**
+ * `semanticSearch` is what `search_code` runs on, and it is the signal for
+ * whether that tool exists in this session at all: `agent.ts` assembles it
+ * from a vector store, the CLI has never had one, and the HTTP runner drops
+ * `search_code` from its allowlist without it.
+ */
+function ctxFor(ws: WorkspaceService, opts: { semantic?: boolean } = {}): ToolContext {
   return {
     workspace: ws,
     signal: new AbortController().signal,
     mainWindow: null,
+    semanticSearch: opts.semantic ? async () => [] : undefined,
   } as unknown as ToolContext;
 }
 
@@ -70,10 +77,37 @@ describe('search_files regex semantics', () => {
 
   it('the no-match message no longer tells the model to escape more', async () => {
     await fs.writeFile(path.join(dir, 'a.ts'), 'nothing here\n');
-    const result = await searchFilesTool.execute({ pattern: 'zzz_absent' }, ctxFor(ws));
+    const result = await searchFilesTool.execute(
+      { pattern: 'zzz_absent' },
+      ctxFor(ws, { semantic: true }),
+    );
     expect(result.isError).toBeUndefined();
     expect(result.content).toContain('No matches');
     expect(result.content).toContain('search_code');
+  });
+
+  /**
+   * And it does not send the model to a tool this session does not have.
+   *
+   * `search_code` was removed from the CLI precisely because the prompt
+   * families named it as the exit from a failed `search_files` and the model
+   * took it and lost a turn — three such failures across 27 runs, 8% of all
+   * tool calls, by that exclusion's own comment. The prompts were fixed and
+   * the tool's own no-match message went on naming it, which is the same exit
+   * by a shorter route: it is read at exactly the moment the model is
+   * deciding what to do next.
+   */
+  it('names search_code only where search_code can run', async () => {
+    await fs.writeFile(path.join(dir, 'a.ts'), 'nothing here\n');
+    const result = await searchFilesTool.execute({ pattern: 'zzz_absent' }, ctxFor(ws));
+
+    expect(result.content).toContain('No matches');
+    expect(result.content, 'sends the model to a tool that is not there').not.toContain(
+      'search_code',
+    );
+    // It still says what to do next, or the dead end is worse than the advice.
+    expect(result.content).toContain('list_files');
+    expect(result.content).toMatch(/shorter|fragment/i);
   });
 
   it('honours the glob filter', async () => {

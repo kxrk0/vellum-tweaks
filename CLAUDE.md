@@ -215,6 +215,15 @@ tokens to deduplication alone.
   search: it passes `regex: true`, which it did not until 2026-08-31 — the
   pattern was escaped to a literal, so `verify\\w+\\(` looked for those
   characters, and the no-match message then told the model to escape *more*.
+  **The no-match advice names `search_code` only where it can run (2026-09-20).**
+  That tool was removed from the CLI BECAUSE the prompt families named it as the
+  exit from a failed search and the model took it and lost a turn — three such
+  failures across 27 runs, 8% of all tool calls, by that exclusion's own comment.
+  The prompts were fixed and this message went on naming it, which is the same
+  exit by a shorter route: it is read at exactly the moment the model is deciding
+  what to do next. `ctx.semanticSearch` is the gate, the same signal the HTTP
+  runner allowlists on. The rest of the advice is unchanged, because a dead end
+  costs more than the suggestion it replaces.
   Both caps are now reported instead of silent (`SearchOutcome.hitMatchCap` /
   `filesSkipped`): a truncated result the model believes is complete is worse
   than an error, because it counts the call sites it can see and refactors

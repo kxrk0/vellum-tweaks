@@ -117,13 +117,21 @@ export const searchFilesTool: Tool = {
       });
       if (matches.length === 0) {
         const glob = globArg ? ` within "${globArg}"` : '';
+        // `search_code` is named only where it can run. It was removed from
+        // the CLI BECAUSE the prompt families named it as the exit from a
+        // failed search and the model took it and lost a turn — three such
+        // failures across 27 runs, 8% of all tool calls. The prompts were
+        // fixed; this message went on naming it, which is the same exit by a
+        // shorter route, read at exactly the moment the model is deciding
+        // what to do next. `ctx.semanticSearch` is the same signal the HTTP
+        // runner allowlists on.
+        const byMeaning = ctx.semanticSearch ? `use search_code to search by meaning, or ` : '';
         return {
           content:
             `No matches for /${pattern}/${glob}. ` +
             `The pattern is a REGEX: if you meant characters like . ( ) [ ] * + ? literally, ` +
             `escape them. Next: retry with a shorter distinctive fragment, drop the glob if you ` +
-            `set one, use search_code to search by meaning, or list_files to confirm the files ` +
-            `you expect are there.`,
+            `set one, ${byMeaning}list_files to confirm the files you expect are there.`,
         };
       }
       const groups: Array<{ file: string; matches: Array<{ line: number; preview: string }> }> = [];
