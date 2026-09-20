@@ -654,6 +654,28 @@ export class BackgroundManager {
 
       task.worktreePath = worktreePath;
       task.branch = branchName;
+
+      /**
+       * The worktree exists — tell whoever asked to hear about it.
+       *
+       * AWAITED, not fired and forgotten, so a hook that prepares the
+       * worktree lands before the project's own `.vellum/env.yaml` setup
+       * commands run in it. Safe to await because `HookManager.execute`
+       * bounds every hook at ten seconds.
+       *
+       * The outcome is deliberately IGNORED. Every other blocking hook here
+       * tightens — `PreToolUse` stops a tool, `PermissionRequest` denies —
+       * and blocking this one would do the opposite: the fallback for a
+       * worktree that cannot be made is running the task in the user's MAIN
+       * working tree, so a hook that blocked would take the task OUT of
+       * isolation and widen its blast radius.
+       */
+      await deps.hooks?.fire('WorktreeCreate', {
+        name: branchName,
+        path: worktreePath,
+        taskId: task.id,
+        mode: task.mode,
+      });
     } catch (err) {
       logger.warn(
         'BackgroundManager: worktree creation failed; falling back to non-isolated:',
