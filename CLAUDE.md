@@ -998,6 +998,26 @@ All five did it with the same two regexes, and that pair is wrong in the directi
   anything still standing — including orphans whose intermediate parent is gone,
   which a live parent-chain walk cannot find. Four vitest runs once sat burning a
   core each for fourteen hours; the wrapper is why that fails loudly now.
+- **The installer called the product an IDE (2026-09-20).** `brand.ts`
+  exists because the domain was a literal in three files and all three
+  were wrong at once; `electron-builder.yml` is the fourth place, and it
+  had drifted the same way — not the name, the CLAIM. `package.json` says
+  "Agentic AI coding companion" and this guide opens with the same words,
+  while the Linux desktop entry shipped `Comment: AI engineering IDE` and
+  `Categories: Development;IDE`: the tooltip in every app menu and the
+  section of every launcher, contradicting a decision recorded twice —
+  the identity is chat-first, and the editor window was cancelled in
+  0.1.50 for being an IDE surface. Nobody would find it from inside the
+  app: one YAML file, Linux only. `installer-words.test.ts` holds the
+  installer’s words against `APP_TITLE` and `package.json`’s own
+  description. **It also dropped an `asarUnpack` line that could never
+  match**: `files` puts only `out` and `package.json` into the asar, so
+  nothing under `resources/` is ever inside one to unpack — checked
+  against the installed build on this machine, whose
+  `app.asar.unpacked/` holds `node_modules` and nothing else. The skills
+  sit beside the asar because `extraResources` copies them there, a
+  different mechanism, so the line read as a rule that was doing
+  something.
 - **The publish contract is a test now, not a comment (2026-09-20).** The
   npm package IS the CLI, and `package.json` says so in a `//files`
   comment carrying its own evidence: without the `files` list npm falls

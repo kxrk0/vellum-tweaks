@@ -31,7 +31,12 @@ extraResources:
     to: icon.png
 
 asarUnpack:
-  - resources/**
+  # `resources/**` used to be listed here and could never match: `files`
+  # puts only `out` and `package.json` into the asar, so nothing under
+  # `resources/` is ever inside one to unpack. The skills sit beside the
+  # asar because `extraResources` copies them there, which is a different
+  # mechanism — checked against an installed build, whose
+  # `app.asar.unpacked/` holds node_modules and nothing else.
   # node-pty loads native .node bindings plus winpty.dll / winpty-agent.exe at
   # runtime — they can't be read from inside the asar, so keep the module unpacked.
   - '**/node_modules/node-pty/**'
@@ -103,8 +108,13 @@ linux:
   desktop:
     entry:
       Name: Vellum Code
-      Comment: AI engineering IDE
-      Categories: Development;IDE
+      # The product’s own words, the ones package.json and CLAUDE.md use.
+      # This said "AI engineering IDE", which is the tooltip in every
+      # Linux app menu and the section of every launcher — and the
+      # identity is chat-first, with the editor window cancelled for
+      # being an IDE surface.
+      Comment: Agentic AI coding companion
+      Categories: Development
       StartupWMClass: Vellum Code
 
 publish:
