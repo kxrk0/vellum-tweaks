@@ -895,6 +895,8 @@ the deps entry.
 3. Per-tool global rules
 4. Org policy (forces certain fields)
 
+A shell call is judged on EVERY command in the line — deny if any is denied, allow only when all are — and `shellRuleArgs` is what turns the line into that list. It read the command as `tokens[0]`, so two ordinary shapes hid one (2026-09-20): `FOO=1 rm -rf x` keyed as `FOO=1:rm`, and `{ rm -rf x; }` as `{:rm`, where a deny on `rm` matches neither. The parenthesised form already worked, because `(` and `)` are separators in `splitShellSegments`; `{` deliberately is NOT one, since `find . -exec rm {} \;` is an ordinary command and splitting on braces would make noise keys out of it — so the brace GROUP is stepped over where the command is chosen, beside the environment prefix, both being the same fact. Both can only TIGHTEN: they add a command to the list the engine judges. **What it deliberately does not do is see through a WRAPPER**: `sudo rm -rf /` reads as `sudo:rm`, `find . | xargs rm -rf` as `xargs:rm`, `sh -c "rm -rf x"` as `sh:-c`. A rule on the wrapper catches those and a rule on `rm` does not — each takes options of its own (`sudo -u alice cmd`), so a naive strip would name the wrong command, which is worse than naming the wrapper honestly.
+
 Decision flows through `PermissionEngine.decide(tool, input)` → result drives diff queue vs tool approval queue vs immediate execute.
 
 ### TS config

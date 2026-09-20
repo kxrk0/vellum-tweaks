@@ -58,3 +58,71 @@ describe('extractFirstArg', () => {
     expect(extractFirstArg('attempt_completion', { result: 'done' })).toBeNull();
   });
 });
+
+/**
+ * A denied command that is not the first token of its segment.
+ *
+ * `decideForTool` judges a shell call on EVERY command in the line — deny if
+ * any is denied, allow only when all are — and `shellRuleArgs` is what turns
+ * the line into that list. It took `tokens[0]` as the command, so two ordinary
+ * shapes hid one:
+ *
+ *   FOO=1 rm -rf /tmp/x     → `FOO=1:rm`, and a deny on `rm` does not match
+ *   { rm -rf /tmp/x; }      → `{:rm`, likewise
+ *
+ * The parenthesised form `(rm -rf x)` already worked, because `(` and `)` are
+ * separators in `splitShellSegments`. `{` deliberately is NOT one: `find .
+ * -exec rm {} \;` is an ordinary command, and splitting on braces would make
+ * noise keys out of it. The brace GROUP is handled where the command is
+ * chosen instead, beside the environment prefix, because both are the same
+ * fact — the command is not the first token.
+ *
+ * Both changes can only TIGHTEN: they add a command to the list the engine
+ * judges, which can turn an allow-all into a deny and can never do the
+ * reverse.
+ *
+ * What this deliberately does NOT do is see through a WRAPPER. `sudo rm -rf
+ * /` reads as `sudo:rm`, `find . | xargs rm -rf` as `xargs:rm`, and `sh -c
+ * "rm -rf x"` as `sh:-c`. A rule on the wrapper catches those; a rule on `rm`
+ * does not. Unwrapping them is an arms race and each one takes options of its
+ * own (`sudo -u alice cmd`), so a naive strip would name the wrong command —
+ * which is worse than naming the wrapper honestly.
+ */
+describe('shellRuleArgs sees the command, not the token before it', () => {
+  it('skips a leading environment assignment', () => {
+    expect(shellRuleArgs('FOO=1 rm -rf /tmp/x')).toEqual(['rm:-rf']);
+    expect(shellRuleArgs('A=1 B=2 npm test')).toEqual(['npm:test']);
+  });
+
+  it('skips the brace of a group, the way it already skips a paren', () => {
+    // Exactly one command: the closing brace is not one, and under an
+    // allow-list a `}` key would fail the every-command-allowed test and
+    // block a legitimate group.
+    expect(shellRuleArgs('{ rm -rf /tmp/x; }')).toEqual(['rm:-rf']);
+    expect(shellRuleArgs('(rm -rf /tmp/x)')).toEqual(['rm:-rf']);
+  });
+
+  it('leaves find -exec alone, which is why { is not a separator', () => {
+    // The brace here is an argument, not a group. Splitting on it would make
+    // two keys out of one command and neither would be `find`.
+    expect(shellRuleArgs('find . -name x -exec rm {} \\;')[0]).toBe('find:.');
+  });
+
+  it('still finds every command in a chain', () => {
+    expect(shellRuleArgs('npm test && FOO=1 rm -rf /tmp/x')).toEqual([
+      'npm:test',
+      'rm:-rf',
+    ]);
+  });
+
+  it('names the wrapper when it cannot see past one', () => {
+    // Stated rather than silently half-solved: a rule on `sudo` catches this,
+    // a rule on `rm` does not.
+    expect(shellRuleArgs('sudo rm -rf /')).toEqual(['sudo:rm']);
+    expect(shellRuleArgs('sh -c "rm -rf /tmp/x"')).toEqual(['sh:-c']);
+  });
+
+  it('an assignment on its own is not a command', () => {
+    expect(shellRuleArgs('FOO=1')).toEqual([]);
+  });
+});

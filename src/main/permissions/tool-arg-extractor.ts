@@ -89,10 +89,21 @@ export function splitShellSegments(command: string): string[] {
 export function shellRuleArgs(command: string): string[] {
   const keys: string[] = [];
   for (const seg of splitShellSegments(command)) {
-    const tokens = seg.split(/\s+/);
-    const first = tokens[0] ?? '';
-    if (!first) continue;
-    const sub = tokens[1] ?? '';
+    const tokens = seg.split(/\s+/).filter(Boolean);
+    // The command is not always the first token, and the engine judges
+    // EVERY command in the line — so a token that is not one has to be
+    // stepped over or the command behind it is invisible to a deny.
+    let at = 0;
+    // `{ cmd; }` — the brace is the group. `(` and `)` are separators in
+    // splitShellSegments and `{` deliberately is not: `find . -exec rm
+    // {} \;` is an ordinary command and splitting on braces would make
+    // noise keys out of it.
+    if (tokens[at] === '{') at++;
+    // `FOO=1 cmd` — a leading assignment is the environment.
+    while (at < tokens.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[at]!)) at++;
+    const first = tokens[at] ?? '';
+    if (!first || first === '}') continue;
+    const sub = tokens[at + 1] ?? '';
     keys.push(sub ? `${first}:${sub}` : first);
   }
   return keys;
