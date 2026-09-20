@@ -44,7 +44,13 @@ function makeWorkspace(): import('../workspace/service').WorkspaceService {
 
 function makeCtx(opts: {
   tracker?: FileStateTracker;
-  approval?: 'apply' | 'reject';
+  /** `edit` is the third answer the diff queue can give: the user changed the
+   *  proposal before applying it. It has its own write path and its own
+   *  tracker record, and nothing exercised it — a mutation sweep found the
+   *  two branches had drifted because only one was ever run. */
+  approval?: 'apply' | 'reject' | 'edit';
+  /** What the user's edit produced, when `approval` is `edit`. */
+  edited?: string;
 } = {}): ToolContext {
   const tracker = opts.tracker ?? new FileStateTracker();
   const approval = opts.approval ?? 'apply';
@@ -57,6 +63,7 @@ function makeCtx(opts: {
       id: 'd',
       decision: approval,
       ...(approval === 'apply' ? { edited: payload.proposed } : {}),
+      ...(approval === 'edit' ? { edited: opts.edited ?? payload.proposed } : {}),
     })),
     terminal: { run: vi.fn(async () => ({ id: 't', code: 0, output: '' })) },
   } as unknown as ToolContext;
@@ -708,6 +715,119 @@ describe('a partial read is not a read of the whole file', () => {
 
     // The 300 unseen lines are still on disk.
     expect(await fs.readFile(path.join(tmpRoot, 'big.ts'), 'utf-8')).toBe(BIG);
+  });
+
+  /**
+   * And one edit in between does not disarm it.
+   *
+   * `replace_in_file` finishes by calling `recordRead(path, newContent)`,
+   * whose own comment says a plain record "means the model has the whole
+   * content: a write it issued, or a refusal that handed the file back". That
+   * is true of `write_to_file`, which sends the whole file. It is NOT true of
+   * a SEARCH/REPLACE edit: the model holds the window it read plus its own
+   * blocks, and has still never seen the rest.
+   *
+   * The record wiped the window, so `seenExtent` answered null and the gate
+   * had nothing to refuse on. Measured before the fix: read 500 of 900, one
+   * successful replace, then a whole-file write of 38 characters — accepted,
+   * and the 400 unseen lines were gone.
+   */
+  it('still refuses after an edit, which does not show the model the rest', async () => {
+    const tracker = new FileStateTracker();
+    await readWindow(tracker, { start_line: 1, end_line: 200 });
+
+    const edit = await replaceInFileTool.execute(
+      {
+        path: 'big.ts',
+        diff: '<<<<<<< SEARCH\nline 7;\n=======\nline 7 EDITED;\n>>>>>>> REPLACE',
+      },
+      makeCtx({ tracker }),
+    );
+    expect(edit.isError, `the edit itself failed: ${edit.content}`).toBeUndefined();
+
+    const res = await writeToFileTool.execute(
+      { path: 'big.ts', content: 'line 1;\nline 2;\n' },
+      makeCtx({ tracker }),
+    );
+    expect(res.isError, 'an edit disarmed the partial-read gate').toBe(true);
+    expect(res.errorKind).toBe('refusal');
+    expect(res.content).toMatch(/of 500/);
+
+    // Everything the model never saw is still there.
+    const onDisk = await fs.readFile(path.join(tmpRoot, 'big.ts'), 'utf-8');
+    expect(onDisk).toContain('line 500;');
+    expect(onDisk).toContain('line 7 EDITED;');
+  });
+
+  it('holds the gate on the user-edited apply too, which has its own write', async () => {
+    // `replace_in_file` writes in two branches — the model's patch, and the
+    // one the user rewrote in the overlay — and each records the tracker
+    // itself. Only the first was ever driven, so the second could drift back
+    // without a red test; mutation is what said so.
+    const tracker = new FileStateTracker();
+    await readWindow(tracker, { start_line: 1, end_line: 200 });
+
+    const edit = await replaceInFileTool.execute(
+      {
+        path: 'big.ts',
+        diff: '<<<<<<< SEARCH\nline 7;\n=======\nline 7 EDITED;\n>>>>>>> REPLACE',
+      },
+      makeCtx({ tracker, approval: 'edit' }),
+    );
+    expect(edit.isError, `the edit itself failed: ${edit.content}`).toBeUndefined();
+
+    const res = await writeToFileTool.execute(
+      { path: 'big.ts', content: 'line 1;\n' },
+      makeCtx({ tracker }),
+    );
+    expect(res.isError, 'the user-edited apply disarmed the gate').toBe(true);
+    expect(await fs.readFile(path.join(tmpRoot, 'big.ts'), 'utf-8')).toContain('line 500;');
+  });
+
+  it('records an edit to a file that was read WHOLE, which has no window to keep', async () => {
+    // The other branch of `recordEdit`. Skipping it there would leave the
+    // snapshot stale and re-send the file on every later read — the cost the
+    // unchanged-read notice exists to avoid.
+    const small = Array.from({ length: 5 }, (_, i) => `line ${i + 1};`).join('\n');
+    await fs.writeFile(path.join(tmpRoot, 'small.ts'), small, 'utf-8');
+    const tracker = new FileStateTracker();
+    await readFileTool.execute({ path: 'small.ts' }, makeCtx({ tracker }));
+
+    await replaceInFileTool.execute(
+      {
+        path: 'small.ts',
+        diff: '<<<<<<< SEARCH\nline 2;\n=======\nline 2 EDITED;\n>>>>>>> REPLACE',
+      },
+      makeCtx({ tracker }),
+    );
+
+    const abs = path.join(tmpRoot, 'small.ts');
+    const current = await fs.readFile(abs, 'utf-8');
+    expect(tracker.hasChangedSince(abs, current)).toBe(false);
+    // And a whole-file write is still allowed: the model really has seen it all.
+    const res = await writeToFileTool.execute(
+      { path: 'small.ts', content: 'rewritten\n' },
+      makeCtx({ tracker }),
+    );
+    expect(res.isError).toBeUndefined();
+  });
+
+  it('records the edit, so the next read is answered against the NEW bytes', async () => {
+    // The window must survive; the CONTENT must not. Keeping the old snapshot
+    // would make `hasChangedSince` true forever and re-send the file on every
+    // read.
+    const tracker = new FileStateTracker();
+    await readWindow(tracker, { start_line: 1, end_line: 200 });
+    await replaceInFileTool.execute(
+      {
+        path: 'big.ts',
+        diff: '<<<<<<< SEARCH\nline 7;\n=======\nline 7 EDITED;\n>>>>>>> REPLACE',
+      },
+      makeCtx({ tracker }),
+    );
+    const abs = path.join(tmpRoot, 'big.ts');
+    const current = await fs.readFile(abs, 'utf-8');
+    expect(tracker.hasChangedSince(abs, current)).toBe(false);
   });
 
   it('allows the overwrite once the whole file has been read', async () => {

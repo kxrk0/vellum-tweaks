@@ -783,7 +783,22 @@ them. Both shipped that way, and `npm run eval` drives `vellum task` — so ever
 baseline in `evals/BASELINE.md` was measured against a harness missing one of
 the properties the desktop app is documented as having, including the
 partial-read gate that exists because a windowed read satisfies `hasBeenRead`
-and a whole-file write then destroys the lines the model never saw. The CLI's
+and a whole-file write then destroys the lines the model never saw. **One
+`replace_in_file` used to disarm that gate (2026-09-20).** A successful edit
+ended in `recordRead(path, newContent)`, whose own comment says a plain record
+means "the model has the whole content: a write it issued, or a refusal that
+handed the file back" — true of `write_to_file`, which sends the whole file, and
+false of a SEARCH/REPLACE edit, where the model holds its window plus its own
+blocks. The record DELETES the partial window, so `seenExtent` answered null and
+the gate had nothing to refuse on. Measured: read 500 lines of a 900-line file,
+one successful replace, then a whole-file write of 38 characters — accepted, 400
+unseen lines gone, where the same write without the edit is refused by name.
+`recordEdit` updates the CONTENT (or `hasChangedSince` stays true forever and
+every later read re-sends the file) and keeps the WINDOW, carried over unshifted
+because an unshifted window can only UNDERSTATE what was seen, which is the safe
+direction for a refusal. Both of `replace_in_file`'s write branches record it —
+the model's patch and the one the user rewrote in the overlay — and only the
+first was ever driven by a test until mutation said so. The CLI's
 Compactor was missing it too, which makes `forgetPrunedReads` return early:
 compaction would clip the file content the invariant stands on while the
 tracker went on vouching for it. `cli-agent-deps.test.ts` holds both halves —
