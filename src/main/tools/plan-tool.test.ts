@@ -192,3 +192,33 @@ describe('describePlanInput', () => {
     expect(describePlanInput(42)).toMatch(/number/i);
   });
 });
+
+/**
+ * The trigger the model reads and the trigger the prompt states are one thing.
+ *
+ * On 2026-09-19 the PROSE trigger was reworded off a step count the model has
+ * to derive — "more than about three steps" asks it to decompose the work,
+ * count the pieces and compare, but decomposing IS the plan — and onto what
+ * the request SHOWS. The tool DESCRIPTION kept the old wording ("a job of
+ * three or more steps"), and the description is what a model reads when it is
+ * choosing a tool. So the two halves of one instruction disagreed for a day,
+ * with the circular one in the more-read place.
+ *
+ * Held as a property rather than a phrase: both must name the visible signal.
+ */
+describe('the plan trigger says the same thing in both places', () => {
+  it('names what the request shows, not a step count alone', async () => {
+    const { taskManagement } = await import('../agent/prompts/base');
+    const prose = taskManagement().join(' ');
+    const description = updatePlanTool.definition.description;
+
+    for (const [where, text] of [
+      ['the prompt', prose],
+      ['the tool description', description],
+    ] as const) {
+      expect(text, `${where} no longer names an enumerated request`).toMatch(
+        /numbered list|enumerat|three things/i
+      );
+    }
+  });
+});

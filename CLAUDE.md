@@ -186,7 +186,7 @@ from training rather than from seventeen tool descriptions it must read first.
 **Adding one back is a decision, not a side effect:** `registry.test.ts` fails
 above 20 tools and on any `git_*` / `gh_*` / `npm_*` / `format_*` name.
 
-Measured cost of the seventeen: **13.4 KB of definitions ≈ 3,422 tokens on
+Measured cost of the seventeen: **13.5 KB of definitions ≈ 3,467 tokens on
 every request**, the single largest block of the per-turn floor. (It read 13.2
 KB / 3,376 until `replace_in_file` gained its `edits` array on 2026-09-19 — 46
 tokens a request against a failure class that cost a whole round trip every

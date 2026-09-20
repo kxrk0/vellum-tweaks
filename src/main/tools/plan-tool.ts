@@ -158,10 +158,10 @@ export const updatePlanTool: Tool = {
   definition: {
     name: 'update_plan',
     description:
-      'Your task list for a job of three or more steps. Send the COMPLETE list every call (the latest call replaces the previous one). ' +
+      'Your task list. Use it when the request ENUMERATES several jobs — "three things", a numbered list, jobs separated by semicolons — or when the work runs past about three steps. ' +
+      'Send the COMPLETE list every call (the latest call replaces the previous one). ' +
       'Call it once up front with every step pending, then again ONLY when a step changes state: in_progress when you start it, completed when it lands. ' +
-      'Not after every action — a call whose list is the same as the last one is wasted. Keep one step in_progress. The list is what the user watches and what you are held to at attempt_completion — an unfinished step there is unfinished work. ' +
-      'Skip it for a one- or two-step request.',
+      'Not after every action — a call whose list is the same as the last one is wasted. Keep one step in_progress. The list is what the user watches and what you are held to at attempt_completion — an unfinished step there is unfinished work.',
     input_schema: {
       type: 'object',
       properties: {

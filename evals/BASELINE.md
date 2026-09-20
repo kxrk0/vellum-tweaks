@@ -1,5 +1,60 @@
 # Eval baselines
 
+## 2026-09-20 — the 16/16 was one run, and `plan-the-work` fails on 120b too
+
+A full sweep after this session's ten wirings (compactor, file-state tracker,
+privacy, hooks, spend, MCP, memory, skills, churn, core files, tool metrics,
+the tool-output store) reached `vellum task`:
+
+    15/16 passed · 383s · median 50.9k in, 6 tools · 8% of tool calls failed
+
+against the 2026-09-19 reading of **16 / 16 in 438s** on the same model. The
+one failure is `plan-the-work`, `update_plan was never called`.
+
+**It is not noise, and it is not this session's wiring.** Two experiments,
+both `gpt-oss:120b`:
+
+| | plan-the-work |
+|---|---|
+| repeat × 3, as shipped | 0 / 3 |
+| repeat × 3, this session's new deps ABLATED from `task.ts` | 0 / 3 |
+
+Nine deps were removed for the second arm — hooks, auditLog, spendManager,
+mcp, memory, toolOutputStore, churn, the graph, toolMetrics — and the task
+failed exactly as often without them. So the regression predates the wiring,
+and the 09-19 column is a single pass per task: at n=1 a 16/16 cannot be told
+from a 15/16. The file's own warning about per-task verdicts applies to its
+strong-tier column too.
+
+The model DOES the job: both `command-succeeds` checks pass every run. It
+writes `clamp`, writes `capitalize`, wires `npm test` to both files — and
+never opens a plan.
+
+**What was found, and what it is worth.** The 09-19 entry below moved the
+PROSE trigger off a step count the model has to derive, onto what the request
+shows. The TOOL DESCRIPTION kept the old wording — "Your task list for a job
+of three or more steps" — and a description is what a model reads when it is
+choosing a tool, so the circular version stayed in the more-read place for a
+day. Both now name the visible signal, and `plan-tool.test.ts` holds them
+together as a property rather than a phrase.
+
+Measured after, same model:
+
+| | before | after |
+|---|---|---|
+| passed | 0 / 6 | 1 / 6 |
+
+**That separates nothing**, and the runner said so itself ("Unstable on this
+sample"). One pass in twelve runs is not evidence of anything; the change is
+kept on the logic — one instruction should not say two different things, and
+the circular half was already rejected once — and the cost is stated rather
+than hidden: tool definitions went 13.4 KB → 13.5 KB, +45 tokens a request,
+after dropping a now-redundant sentence to pay part of it back.
+
+`plan-the-work` on the strong tier is therefore an OPEN question, not a fixed
+bug. What is settled is that it was never the sixteenth pass it was recorded
+as.
+
 ## 2026-09-19 — the plan trigger, and a number that says nothing
 
 `plan-the-work` fails on `gpt-oss:20b` with `update_plan was never called`.
