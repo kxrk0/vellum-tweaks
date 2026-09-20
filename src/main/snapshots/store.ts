@@ -155,8 +155,21 @@ export class SnapshotStore {
 
     this.stmtGetById = db.prepare(`SELECT * FROM snapshots WHERE id = ?`);
 
+    // (chat, index, kind) is not unique, so `LIMIT 1` alone asked SQLite to
+    // choose — and it chose the first row it reached, the OLDEST. A checkpoint
+    // is indexed by a POSITION in the timeline, and the timeline is truncated
+    // by RewindTo, EditAndResubmit and /undo: rewind to message 1, send
+    // another, and that message is at position 1 again under a second
+    // checkpoint row. Its one caller is the checkpoint rewind, so going back
+    // to a point twice restored the tree from before a message that is no
+    // longer there. The newest row for the key is the one the current
+    // timeline means. `turn` rows collide for a different reason — the
+    // compactor replaces the history with a summary, so `history.length`
+    // drops and later captures reuse indices — and nothing reads those by
+    // index today, which is luck rather than design.
     this.stmtGetByChatTurn = db.prepare(
-      `SELECT * FROM snapshots WHERE chat_id = ? AND turn_index = ? AND kind = ? LIMIT 1`
+      `SELECT * FROM snapshots WHERE chat_id = ? AND turn_index = ? AND kind = ?
+        ORDER BY ts DESC, rowid DESC LIMIT 1`
     );
 
     this.stmtCountByChat = db.prepare(

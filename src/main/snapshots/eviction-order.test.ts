@@ -230,3 +230,52 @@ describeIfSqlite('the order snapshots are listed in', () => {
   });
 });
 
+/**
+ * Two rows can share (chat, index, kind), and the query picked one at random.
+ *
+ * A checkpoint is indexed by the count of authored USER messages, so the
+ * index is a position in the timeline rather than an identity — and the
+ * timeline is TRUNCATED by `Chat.RewindTo`, by `EditAndResubmit`, and by
+ * `/undo`. Rewind to message 1 and send another: that message is at position
+ * 1 again, and `captureCheckpoint` stamps a second checkpoint with the same
+ * 1. `capture` inserts under a fresh uuid, so both rows live.
+ *
+ * `getByTurn` then ran `… AND turn_index = ? AND kind = ? LIMIT 1` with no
+ * ORDER BY, which asks SQLite to pick, and SQLite picks the one it reaches
+ * first — the OLDER row. Its one production caller is the checkpoint rewind
+ * in `ipc/chat.ts`, so rewinding to a point a second time restored the tree
+ * from before the message that is no longer there.
+ *
+ * The newest row for that key is the one the current timeline means. `turn`
+ * snapshots can collide the same way and for a different reason — the
+ * compactor REPLACES the history with a summary, so `history.length` drops
+ * and later captures reuse indices a past turn already had — and nothing
+ * reads those by index today, which is luck rather than design.
+ */
+describeIfSqlite('when two snapshots share an index', () => {
+  it('the rewind gets the newest, not the first one written', async () => {
+    const before = await store.capture('c1', 1, 'checkpoint');
+    // The user rewinds to message 1 and sends a different one. Same position,
+    // same kind, new tree.
+    const after = await store.capture('c1', 1, 'checkpoint');
+
+    expect(store.getByTurn('c1', 1, 'checkpoint')?.id, 'the rewind restored a superseded tree').toBe(
+      after.id
+    );
+    expect(before.id).not.toBe(after.id);
+  });
+
+  it('and so does the chat', async () => {
+    db.prepare(
+      `INSERT INTO chats (id, workspace_id, title, created, updated) VALUES ('c2','w','t',0,0)`
+    ).run();
+    const mine = await store.capture('c1', 7, 'checkpoint');
+    await store.capture('c2', 7, 'checkpoint');
+    expect(store.getByTurn('c1', 7, 'checkpoint')?.id).toBe(mine.id);
+  });
+
+  it('answers null for an index nothing carries', async () => {
+    await store.capture('c1', 1, 'checkpoint');
+    expect(store.getByTurn('c1', 2, 'checkpoint')).toBeNull();
+  });
+});

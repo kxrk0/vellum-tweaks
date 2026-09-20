@@ -774,6 +774,19 @@ green assertions that guarded nothing. The nine i18n keys behind them
     `appendMessage`, which SKIPS an empty body — so a message with no prose (a
     tool_result, an image) has no row, and the two tables are legitimately not
     the same length
+  - **`getByTurn` takes the NEWEST row for its key (2026-09-20).**
+    (chat, index, kind) is not unique, so `LIMIT 1` with no ORDER BY asked
+    SQLite to choose and it chose the first row it reached — the oldest. A
+    checkpoint’s index is a POSITION in the timeline, and the timeline is
+    truncated by `Chat.RewindTo`, `EditAndResubmit` and `/undo`: rewind to
+    message 1, send another, and that message is at position 1 again under a
+    SECOND checkpoint row, since `capture` inserts under a fresh uuid. Its one
+    production caller is the checkpoint rewind in `ipc/chat.ts`, so going back
+    to a point twice restored the tree from before a message that is no
+    longer there. `turn` rows collide for a different reason — the compactor
+    REPLACES the history with a summary, so `history.length` drops and later
+    captures reuse indices a past turn already had — and nothing reads those
+    by index today, which is luck rather than design.
   - **Eviction and listing go by AGE, because `turn_index` is two scales
     (2026-09-20).** A `turn` row carries the agent history’s length, a
     `checkpoint` carries the count of authored user messages — the store’s own
