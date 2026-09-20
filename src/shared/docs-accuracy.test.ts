@@ -636,3 +636,97 @@ describe('the helper classes CLAUDE.md names', () => {
     ).toEqual([]);
   });
 });
+
+/**
+ * AGENTS.md, the other file this app reads into its own system prompt.
+ *
+ * It says so itself: "Both files are loaded into this app's own system prompt
+ * when the workspace is this repository. Every line here is paid for on every
+ * turn." So a stale line is not a browsing inconvenience, it is a wrong fact
+ * handed to the model on every request — and the file has rotted before: its
+ * own opening records that it went on describing 118 tools and a CLI nobody
+ * had built.
+ *
+ * It had rotted again, in the one place a session acts on immediately. The
+ * release rule read "The line is `0.4.x`: the next release is `0.4.1`, then
+ * `0.4.2`" while `package.json` said 0.4.3 — so the guide to shipping named a
+ * version shipped twice over, and the only correct reading of it was that the
+ * product had never been released. A sentence that carries a copy of a number
+ * goes stale the moment that number moves; it points at `package.json` now.
+ *
+ * The rest of its countable claims were checked against the code the same
+ * afternoon and were right — eleven dictionaries, a ceiling of twenty tools,
+ * every `npm run` it names, `assertVersionStep()` in the file it names — so
+ * what follows holds the ones that can drift without anybody noticing. The
+ * prose is not gated and should not be; these are the facts with a source of
+ * truth in the tree.
+ */
+describe('AGENTS.md', () => {
+  const AGENTS = fs.readFileSync(path.join(process.cwd(), 'AGENTS.md'), 'utf-8');
+  const pkg = JSON.parse(
+    fs.readFileSync(path.join(process.cwd(), 'package.json'), 'utf-8')
+  ) as { version: string; scripts: Record<string, string> };
+
+  it('names the release line the package is on', () => {
+    const line = /The line is `(\d+)\.(\d+)\.x`/.exec(AGENTS);
+    expect(line, 'AGENTS.md stopped naming the release line').toBeTruthy();
+    const [major, minor] = pkg.version.split('.');
+    expect(`${line![1]}.${line![2]}`).toBe(`${major}.${minor}`);
+  });
+
+  it('carries no copy of the version number', () => {
+    // The shape that rotted: a specific next release, written down, wrong the
+    // moment one ships. `package.json` is the one place it lives.
+    const pinned = [...AGENTS.matchAll(/`(\d+\.\d+\.\d+)`/g)].map((m) => m[1]!);
+    expect(pinned, 'a pinned version in a file read on every turn').toEqual([]);
+  });
+
+  it('names only npm scripts that exist', () => {
+    const named = new Set(
+      [...AGENTS.matchAll(/npm run ([a-z][a-z0-9:-]*)/g)].map((m) => m[1]!)
+    );
+    expect(named.size, 'AGENTS.md names no npm script at all').toBeGreaterThan(8);
+    for (const script of named) {
+      expect(
+        pkg.scripts[script],
+        `AGENTS.md tells a session to run \`npm run ${script}\`, which does not exist`
+      ).toBeTruthy();
+    }
+  });
+
+  it('counts the dictionaries the way the directory does', () => {
+    const dir = path.join(process.cwd(), 'src', 'renderer', 'src', 'i18n');
+    const locales = fs
+      .readdirSync(dir)
+      .filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts') && f !== 'index.ts').length;
+    const WORDS: Record<string, number> = { nine: 9, ten: 10, eleven: 11, twelve: 12 };
+    const claimed = /\b(nine|ten|eleven|twelve)\s+dictionaries/i.exec(AGENTS)?.[1];
+    expect(claimed, 'AGENTS.md stopped saying how many dictionaries there are').toBeTruthy();
+    expect(WORDS[claimed!.toLowerCase()]).toBe(locales);
+  });
+
+  it('states the tool ceiling the test enforces', () => {
+    const registry = fs.readFileSync(
+      path.join(process.cwd(), 'src', 'main', 'tools', 'registry.test.ts'),
+      'utf-8'
+    );
+    const ceiling = /const CEILING = (\d+)/.exec(registry)?.[1];
+    expect(ceiling, 'registry.test.ts stopped declaring a CEILING').toBeTruthy();
+    const WORDS: Record<string, string> = { '15': 'fifteen', '20': 'twenty', '25': 'twenty-five' };
+    expect(WORDS[ceiling!], `no word here for a ceiling of ${ceiling}`).toBeTruthy();
+    expect(AGENTS, `the ceiling is ${ceiling} and AGENTS.md says otherwise`).toContain(
+      `above ${WORDS[ceiling!]} tools`
+    );
+  });
+
+  it('points at the file the release guard is really in', () => {
+    // The paragraph names a function AND a path. The function moved once
+    // already, from the renderer's host.ts, where a reader would find nothing.
+    const named = /`assertVersionStep\(\)` in\s+`([^`]+)`/.exec(AGENTS)?.[1];
+    expect(named, 'AGENTS.md stopped naming where the release guard lives').toBeTruthy();
+    const src = fs.readFileSync(path.join(process.cwd(), named!), 'utf-8');
+    expect(src, `${named} does not define assertVersionStep`).toContain(
+      'function assertVersionStep'
+    );
+  });
+});

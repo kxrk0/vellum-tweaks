@@ -1015,6 +1015,26 @@ All five did it with the same two regexes, and that pair is wrong in the directi
   comments and a test record that the stray CLI command which wrote that
   file was removed. The name was in the source; nothing read it. Which is
   this guide’s own rule about gates, arrived at the hard way a second time.
+- **And so is `AGENTS.md`, which is read into the prompt beside this file
+  (2026-09-20).** It says as much itself — "Every line here is paid for on
+  every turn" — so a stale line there is not a browsing inconvenience but a
+  wrong fact handed to the model on every request, and it had rotted in the
+  one place a session would act on at once: **"The line is `0.4.x`: the next
+  release is `0.4.1`, then `0.4.2`"** against a `package.json` reading
+  0.4.3. The only consistent reading of that paragraph is that the product
+  has never shipped; the two releases it describes as next are both behind
+  it. A sentence carrying a COPY of a number goes stale the moment the
+  number moves, so it points at `package.json` now and the gate forbids a
+  backticked version anywhere in the file. The rest of its countable
+  claims were measured the same afternoon and were RIGHT — eleven
+  dictionaries against eleven locale files, a ceiling of twenty against
+  `registry.test.ts`’s own `CEILING`, every `npm run` it names, and
+  `assertVersionStep()` in the file it names — which is why the gate holds
+  those five properties rather than the prose around them: each has a
+  source of truth in the tree, and a claim with no such source is not a
+  thing a test can keep honest. It lives in `docs-accuracy.test.ts` beside
+  the CLAUDE.md gates because both files fail the same way, for the same
+  reason, into the same prompt. Six mutants, six killed.
 - **The README is held to the code too (2026-09-20).** This guide is
   checked because it is read into the system prompt every turn; the
   README has the same problem facing outward — it is the repository’s

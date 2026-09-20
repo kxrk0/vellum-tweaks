@@ -45,8 +45,9 @@ for anything under `src/renderer`).
 
 ## The rules that bite
 
-**Releases move in the third number.** The line is `0.4.x`: the next release is
-`0.4.1`, then `0.4.2`, climbing like a build number. A minor bump says the
+**Releases move in the third number.** The line is `0.4.x` and the next
+release is the next third number, climbing like a build number —
+`package.json` is where the current one is, not this sentence. A minor bump says the
 product became a different thing and has to be typed out —
 `VELLUM_MINOR=1 npm run release`. `assertVersionStep()` in
 `scripts/publish-release.mjs` refuses the jump otherwise, before anything is
