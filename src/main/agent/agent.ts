@@ -2082,6 +2082,22 @@ export class Agent {
               is_error: true,
             });
           }
+          // The round is over, whatever happened inside it. This sits in the
+          // frame-closing `finally` for the same reason that repair does: a
+          // batch that threw, was stopped mid-way, or lost its window is
+          // exactly the round an automation wants to hear about. `name` joins
+          // the tools it touched, because `HookManager.matches` regex-tests
+          // `name` — so a matcher of one tool matches the round that used it.
+          const batchNames = toolUses.map((t) => t.name);
+          void this.deps.hooks?.fire('PostToolBatch', {
+            name: batchNames.join(','),
+            tools: batchNames,
+            count: toolUses.length,
+            failed: resultBlocks.filter(
+              (b) => b.type === 'tool_result' && b.is_error === true
+            ).length,
+          });
+
           this.history.push({ role: 'user', content: resultBlocks });
           // Persist the tool_result frame too — without it the stored
           // history is malformed (tool_use blocks with no matching result)

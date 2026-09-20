@@ -1530,6 +1530,118 @@ describe('Agent.runLoop', () => {
     expect(denied!.payload['by']).toBe('user');
   });
 
+  /**
+   * The batch boundary, the last of the twelve with an obvious producer.
+   *
+   * "Run something once the agent has finished a round of tool calls" is the
+   * classic automation, and `PostToolBatch` was in the dropdown with nothing
+   * behind it. It fires from the `finally` that already closes the frame, so
+   * a batch that threw, was stopped mid-way, or lost its window still
+   * reports — those are exactly the rounds worth reacting to.
+   */
+  it('fires PostToolBatch once a round of tool calls is over', async () => {
+    const fired: Array<{ event: string; payload: Record<string, unknown> }> = [];
+    const hooks = {
+      fire: vi.fn(async (event: string, payload: Record<string, unknown>) => {
+        fired.push({ event, payload });
+        return null;
+      }),
+    } as unknown as import('../hooks/manager').HookManager;
+
+    const readFile = makeStubTool('read_file', 'ok');
+    const listFiles = makeStubTool('list_files', 'ok');
+    const { agent } = makeAgent(
+      [
+        [
+          { type: 'message-start' },
+          { type: 'tool-use-start', id: 'tu_1', name: 'read_file' },
+          { type: 'tool-use-stop', id: 'tu_1', finalInput: { path: 'a.ts' } },
+          { type: 'tool-use-start', id: 'tu_2', name: 'list_files' },
+          { type: 'tool-use-stop', id: 'tu_2', finalInput: { path: '.' } },
+          {
+            type: 'message-stop',
+            stopReason: 'tool_use',
+            usage: { inputTokens: 1, outputTokens: 1 },
+          },
+        ],
+        [
+          { type: 'message-start' },
+          { type: 'text-delta', text: 'done' },
+          {
+            type: 'message-stop',
+            stopReason: 'end_turn',
+            usage: { inputTokens: 1, outputTokens: 1 },
+          },
+        ],
+      ],
+      { tools: [readFile, listFiles], hooks },
+    );
+
+    await agent.sendMessage('go');
+
+    const batch = fired.filter((f) => f.event === 'PostToolBatch');
+    expect(batch, 'the round ended in silence').toHaveLength(1);
+    expect(batch[0]!.payload['count']).toBe(2);
+    expect(batch[0]!.payload['failed']).toBe(0);
+    // `HookManager.matches` regex-tests `name`, so a matcher of one tool in
+    // the round matches the round.
+    expect(String(batch[0]!.payload['name'])).toContain('list_files');
+    // It comes after the calls it is reporting on, not before them.
+    const lastPost = fired.map((f) => f.event).lastIndexOf('PostToolUse');
+    const at = fired.map((f) => f.event).indexOf('PostToolBatch');
+    expect(at).toBeGreaterThan(lastPost);
+  });
+
+  it('counts the failures in the round it reports', async () => {
+    const fired: Array<{ event: string; payload: Record<string, unknown> }> = [];
+    const hooks = {
+      fire: vi.fn(async (event: string, payload: Record<string, unknown>) => {
+        fired.push({ event, payload });
+        return null;
+      }),
+    } as unknown as import('../hooks/manager').HookManager;
+
+    const ok = makeStubTool('read_file', 'ok');
+    const bad: Tool = {
+      capability: 'read',
+      destructive: false,
+      definition: { name: 'list_files', description: 'd', input_schema: { type: 'object' } },
+      execute: async () => ({ content: 'no', isError: true }),
+    };
+    const { agent } = makeAgent(
+      [
+        [
+          { type: 'message-start' },
+          { type: 'tool-use-start', id: 'tu_1', name: 'read_file' },
+          { type: 'tool-use-stop', id: 'tu_1', finalInput: { path: 'a.ts' } },
+          { type: 'tool-use-start', id: 'tu_2', name: 'list_files' },
+          { type: 'tool-use-stop', id: 'tu_2', finalInput: { path: '.' } },
+          {
+            type: 'message-stop',
+            stopReason: 'tool_use',
+            usage: { inputTokens: 1, outputTokens: 1 },
+          },
+        ],
+        [
+          { type: 'message-start' },
+          { type: 'text-delta', text: 'done' },
+          {
+            type: 'message-stop',
+            stopReason: 'end_turn',
+            usage: { inputTokens: 1, outputTokens: 1 },
+          },
+        ],
+      ],
+      { tools: [ok, bad], hooks },
+    );
+
+    await agent.sendMessage('go');
+
+    const batch = fired.find((f) => f.event === 'PostToolBatch')!;
+    expect(batch.payload['count']).toBe(2);
+    expect(batch.payload['failed']).toBe(1);
+  });
+
   it('PreToolUse hook returning "block" prevents tool execution', async () => {
     // Minimal HookManager stub — only the .fire() surface is touched by
     // the agent loop, so we mimic just that and assert on call shape.
