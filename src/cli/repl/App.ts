@@ -18,6 +18,7 @@ import { ProviderDialog } from './ProviderDialog';
 import { ModelDialog } from './ModelDialog';
 import { KeyDialog } from './KeyDialog';
 import { renderInlineMarkdown } from './Markdown';
+import { noticeForEvent } from './event-notices';
 import type { AgentEvent } from '../../main/agent/agent';
 import type { AgentBridge } from '../bridge/agent-bridge';
 import type { DiffRequest } from '../bridge/diff-handler';
@@ -272,8 +273,20 @@ export function App(props: AppProps): ReactElement {
         ]);
         setBusy(false);
         break;
+      case 'failover':
+      case 'user-injected': {
+        // Two facts the user cannot get from the stream: the answer
+        // finished on a different provider, and the harness — not they —
+        // told the model to carry on. See event-notices.ts.
+        const notice = noticeForEvent(event);
+        if (notice) setStaticItems((items) => [...items, notice]);
+        break;
+      }
       default:
-        // turn-started / message-start / tool-use-start / tool-input-delta — no UI surface
+        // message-start / tool-use-start / tool-use-stop / tool-input-delta /
+        // tool-output-chunk / token-usage — no surface of their own here.
+        // Adding a member to AgentEvent and leaving it to this branch is how
+        // failover and user-injected were lost, so weigh it before you do.
         break;
     }
   }

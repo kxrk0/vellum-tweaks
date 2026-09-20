@@ -1144,6 +1144,37 @@ loader hook (`src/cli/stubs/electron-stub.mjs`), hand off to
 
 ### Architecture
 
+- **A switch `default` that drops an event is how two of them were lost
+  (2026-09-20).** `App.handleAgentEvent` names the events it renders and
+  ignores the rest, which is right for the ones with a live surface of
+  their own — and its comment even listed the four it meant to drop. Two
+  more fell through it. **`failover`** is the sharp one: the turn died on a
+  transient provider error, the agent swapped to the fallback and
+  re-streamed, and `vellum chat` WIRES that fallback out of CLI prefs
+  (`agent-bridge.ts`'s `failover` dep, read from
+  `vellum config set failoverProvider/failoverModel`), so it really fires
+  here — the rest of the answer came from a different provider, billed to a
+  different key, with nothing on screen saying so, while the desktop pins a
+  notice on the turn it happened in. **`user-injected`** is the harness
+  nudging the model to continue after a `max_tokens` cutoff or a salvaged
+  mid-stream error; the desktop renders it as a centred system note and
+  never as a user bubble, and here the turn simply carried on unexplained.
+  `repl/event-notices.ts` holds the decision — which event becomes which
+  line — because `App.ts` builds an ink component a test cannot construct,
+  the same reason `run-fold.mjs` and `code-search.ts` were lifted. It is a
+  NOTICE in the scrollback and not a change to the status line, on purpose:
+  `failoverDone` resets every turn, so the status line names what the NEXT
+  turn will use and is still right. `vellum task` gets the same two cases
+  on stderr, where its tool lines and errors already go — `failover` cannot
+  fire there today (that path passes no failover dep) and is named anyway,
+  so wiring one later does not resurrect the silence. Wiring it exposed the
+  second half: **that callback was annotated against a hand-written shape of
+  the fields its switch happened to read**, which had already drifted — no
+  `id`, no `providerName`, no `model` — so it could not express the event it
+  was being asked to handle. It takes `AgentEvent` now. The three copies of
+  that union were checked at the same time and are in sync (17 members
+  each), and every member has both an emitter in main and a reader in the
+  renderer, so the gap was the CLI's alone.
 - `src/cli/repl/` — ink UI as plain `.ts` (direct `React.createElement`,
   no JSX — Node's type-stripping doesn't do JSX): App, Prompt,
   MultiLineInput, SlashDropdown, MentionDropdown, DiffPrompt (y/N/edit),

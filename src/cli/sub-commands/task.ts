@@ -18,6 +18,8 @@ import { createShellRunner } from '../bridge/shell-runner';
 import { startMcpWithin, MCP_START_BUDGET_MS } from '../bridge/mcp-start';
 import { envVarFor } from '../bridge/provider-catalog';
 import { readSecret } from '../bridge/secret-store';
+import { noticeForEvent } from '../repl/event-notices';
+import type { AgentEvent } from '../../main/agent/agent';
 
 const WRITE_TOOLS = new Set([
   'write_to_file',
@@ -542,7 +544,11 @@ export async function runTask(opts: TaskOptions): Promise<void> {
   let fullText = '';
   let errorMessage: string | null = null;
 
-  agent.on((event: { type: string; text?: string; name?: string; isError?: boolean; result?: string; message?: string }) => {
+  // Annotated against the REAL union rather than a hand-written shape of
+  // the fields this switch happens to read. The local literal had already
+  // drifted — no `id`, no `providerName`, no `model` — which is the same
+  // silent mirror drift `bridge-shapes.test.ts` exists for one layer over.
+  agent.on((event: AgentEvent) => {
     if (jsonMode) {
       process.stdout.write(JSON.stringify(event) + '\n');
       return;
@@ -565,6 +571,16 @@ export async function runTask(opts: TaskOptions): Promise<void> {
           process.stderr.write(`[tool error: ${event.result.slice(0, 120)}]\n`);
         }
         break;
+      case 'failover':
+      case 'user-injected': {
+        // stdout is the ANSWER; the harness narrates on stderr, where the
+        // tool lines and errors already go. `failover` cannot fire on this
+        // path today — no failover dep is passed — and is named anyway, so
+        // wiring one later does not resurrect the silence.
+        const notice = noticeForEvent(event);
+        if (notice) process.stderr.write(`\n${notice.text}\n`);
+        break;
+      }
       case 'error':
         errorMessage = event.message ?? 'unknown';
         process.stderr.write(`\n[agent error] ${errorMessage}\n`);
