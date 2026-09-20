@@ -315,6 +315,20 @@ replay through those sets, so a chat from before this change still renders.
 
 ### LSP
 - `lsp/lsp-host.ts` — `LspHost`. Owns either a TypeScript tsserver (legacy fast path) or an LSP client over stdio depending on the language. Public API: `start(root)`, `stop()`, `openFile(path)`, `definition/references/hover/rename/workspaceSymbol/navTree`, `onMissingServer(cb)`, **`previewDiagnostics(path, current, proposed)`**.
+  **Its findings reach the tool CARD since 2026-09-20.** `ToolDisplay` has declared a
+  `diagnostics` kind since the type was written, `ToolCallCard` extracts it into a
+  `DiagnosticsDisplay` and renders a whole `DiagnosticsList` — severity badge, rule code,
+  a clickable `file:line` — and `agent.ts` persists a ToolDisplay to `ui_meta` so it
+  replays with the transcript. Nothing in main had ever constructed one: of the five
+  declared kinds, four had a producer and this was the fifth. The pre-flight already
+  computes exactly those findings on every write and had two consumers — the TEXT note
+  the model reads, and a count broadcast to the composer's status chip — and neither
+  survives the turn. `tools/preflight-display.ts` holds the fold, lifted rather than
+  written inline for the reason `run-fold.mjs` was. `col` is the one field it cannot
+  supply, since `PreviewDiagnostic` is `{line, text, code?}`, so the field is OPTIONAL now
+  and the row prints `file:line` without it — the same call the terminal fail-bar makes
+  about an exit number and `cacheReadTokens` makes about a cache miss. `severity` is not
+  a guess: the pre-flight keeps LSP severity 1 only.
   `previewDiagnostics` is the agent's edit-time feedback loop and routes BOTH
   ways: tsserver's synchronous `semanticDiagnosticsSync` for TS/JS, and for
   everything else open→wait→change→wait against the generic client. It returns
