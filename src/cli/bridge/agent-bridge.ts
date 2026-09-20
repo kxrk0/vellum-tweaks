@@ -614,6 +614,7 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     load(): Promise<void>;
     setWorkspace(root: string | null): void;
     list(): Array<{ event: string; pattern?: string; command: string }>;
+    fire(event: string, payload: Record<string, unknown>): Promise<unknown>;
   };
   let hookManager: HookManagerLike | null = null;
   try {
@@ -1138,6 +1139,7 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
 
     setWorkspaceRoot: (absPath) => {
       try {
+        const bridgeWorkspaceBefore = bridge.workspace ?? null;
         workspace.setRoot(absPath);
         bridge.workspace = absPath;
         memoryStore?.setWorkspace(absPath);
@@ -1151,6 +1153,15 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
         // same list.
         rules.setWorkspace(absPath);
         hookManager?.setWorkspace(absPath);
+        // CwdChanged, the same event the desktop announces from its
+        // WorkspaceService subscriber. There is no emitter here, so it
+        // is fired inline — after the rebind above, which is the order
+        // hooks/cwd-hook.ts enforces there: a hook's command defaults
+        // to the manager's root, so firing first would run it in the
+        // folder the user just left.
+        void hookManager
+          ?.fire('CwdChanged', { name: absPath, cwd: absPath, previous: bridgeWorkspaceBefore })
+          .catch(() => {});
         // `watch` loads and starts the watcher in one call, the verb the
         // desktop uses for exactly this.
         claudemd.watch(absPath);

@@ -62,6 +62,7 @@ import { registerRulesHandlers } from './ipc/rules';
 import { MemoryStore } from './memory/store';
 import { registerMemoryHandlers } from './ipc/memory';
 import { HookManager } from './hooks/manager';
+import { announceCwdChanges } from './hooks/cwd-hook';
 import { registerHooksHandlers } from './ipc/hooks';
 import { GitService } from './git/service';
 import { GitStatusPoller } from './git/status-poller';
@@ -641,6 +642,11 @@ if (!gotLock) {
     await hookManager.load();
     hookManager.setWorkspace(workspace.getRoot());
     registerHooksHandlers(hookManager);
+    // CwdChanged. Subscribed rather than added to the setRoot override
+    // below: the override patches setRoot and not clearRoot, and it
+    // re-binds unconditionally where the service emits only on a real
+    // move. See hooks/cwd-hook.ts.
+    announceCwdChanges(workspace, hookManager);
 
     // Git status poller — broadcasts workspace diff state to the file tree.
     gitStatusPoller = new GitStatusPoller(getWindow(), gitService);
