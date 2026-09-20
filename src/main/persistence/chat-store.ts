@@ -16,12 +16,42 @@ import type { ChatSession } from '@shared/types';
  * (or break the prepared statement with an unclosed quote). The result
  * runs straight through `messages_fts MATCH ?` as a phrase prefix.
  */
+/**
+ * The user's text, as literal terms rather than as a query language.
+ *
+ * It used to strip seven characters — control codes and `"*()+^-` — and pass
+ * the rest to FTS5 as a MATCH expression. Everything it missed was still
+ * SYNTAX. Measured against a real table holding every string searched for,
+ * NINE of sixteen ordinary searches came back empty:
+ *
+ *   TODO:   note: remember   error: ENOENT   http://localhost:5173
+ *   C:\Users\oguz   12:30   NOT found   a}b   it's fine
+ *
+ * Three causes. A colon is FTS5's COLUMN filter, so `error: ENOENT` asks for
+ * a column called `error` and the statement throws — into the catch that
+ * returns `[]`, which is why it reads as "no results" rather than as a
+ * failure. A single quote OPENS a string literal, so `it's fine` never
+ * closes one. A leading `NOT`, or a stray brace, is a syntax error the same
+ * way. A user searching their own transcripts for a URL, a Windows path or a
+ * time of day was told, silently, that they had never written it.
+ *
+ * So no syntax is passed at all: each whitespace-separated token becomes a
+ * double-quoted FTS5 phrase with any embedded quote doubled, and the phrases
+ * are joined by spaces, which FTS5 reads as an implicit AND. Tokenisation
+ * still happens INSIDE a phrase, so `a quoted error: term` matches the word `error`.
+ *
+ * `cats OR dogs` is three words now. Nothing documented that boolean, and
+ * the old sanitiser had already taken phrase search, prefix search and
+ * negation away; keeping one operator by accident is not a feature.
+ */
 function sanitiseFtsQuery(query: string): string {
   // eslint-disable-next-line no-control-regex
-  return query
-    .replace(/[\x00-\x1f"*()+^-]/g, ' ')
-    .trim()
-    .replace(/\s+/g, ' ');
+  const cleaned = query.replace(/[\x00-\x1f]/g, ' ').trim();
+  if (!cleaned) return '';
+  return cleaned
+    .split(/\s+/)
+    .map((token) => '"' + token.replace(/"/g, '""') + '"')
+    .join(' ');
 }
 
 interface ChatRow {
@@ -486,8 +516,13 @@ export class ChatPersistence {
    * with a snippet for context.
    */
   searchChats(query: string, limit = 30): Array<{ chatId: string; snippet: string }> {
+    // The guard measures what the USER typed, not the quoted expression built
+    // from it: every token gains two quotes, so a one-character search came
+    // out three characters long and sailed past a length check meant for it.
+    const typed = query.replace(/\s+/g, ' ').trim();
+    if (typed.length < 2) return [];
     const sanitised = sanitiseFtsQuery(query);
-    if (sanitised.length < 2) return [];
+    if (!sanitised) return [];
     try {
       const ranked = this.stmtFtsRankedChatIds.all(sanitised, limit) as Array<{
         chat_id: string;

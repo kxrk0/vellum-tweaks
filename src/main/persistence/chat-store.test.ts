@@ -664,3 +664,125 @@ describeIfSqlite('ui_meta (replay metadata) and tool_outcomes', () => {
     expect(store.countAssistantRows(chat.id)).toBe(2);
   });
 });
+
+/**
+ * Nine of sixteen ordinary searches found nothing that was there.
+ *
+ * `searchChats` hands the user’s text to FTS5 as a MATCH expression after
+ * stripping seven characters — control codes and `" * ( ) + ^ -`. Everything
+ * else goes through as query SYNTAX, and a search box is not a query
+ * language. Measured against a real FTS5 table holding every one of these
+ * strings:
+ *
+ *   found   pagination           *EMPTY  TODO:
+ *   found   cats OR dogs         *EMPTY  note: remember
+ *   found   NEAR thing           *EMPTY  error: ENOENT
+ *   found   foo bar              *EMPTY  http://localhost:5173
+ *   found   ekran görüntüsü      *EMPTY  C:\Users\oguz
+ *                                *EMPTY  12:30
+ *                                *EMPTY  NOT found
+ *                                *EMPTY  a}b
+ *                                *EMPTY  it’s fine
+ *
+ * Three causes. A colon is FTS5’s COLUMN filter, so `error: ENOENT` asks for
+ * a column named `error` and the statement throws — into the catch that
+ * returns `[]`, which is why it reads as "no results" rather than as an
+ * error. A single quote OPENS a string literal, so `it's fine` never closes
+ * one. And `NOT` at the head, or a stray brace, is a syntax error the same
+ * way.
+ *
+ * So a user searching their own transcripts for `error:`, a URL, a Windows
+ * path or a time of day was told, silently, that they had never written it.
+ *
+ * The fix is to stop passing syntax at all: every token is wrapped in a
+ * double-quoted FTS5 phrase, with any embedded quote doubled, and joined by
+ * whitespace — which FTS5 reads as an implicit AND. That also settles
+ * `cats OR dogs`, which used to be a boolean and is now three words. Nothing
+ * documented that boolean, and the sanitiser had already taken phrase
+ * search, prefix search and negation away; keeping one operator by accident
+ * is not a feature.
+ */
+describeIfSqlite('searching for what was actually typed', () => {
+  let store2: ChatPersistence;
+
+  const seed = (text: string): string => {
+    const chat = store2.createChat('ws-1');
+    store2.appendMessage(chat.id, 'user', [{ type: 'text', text }]);
+    return chat.id;
+  };
+
+  beforeEach(() => {
+    ({ store: store2 } = makeStore());
+  });
+
+  const finds = (text: string, query: string): boolean => {
+    const id = seed(text);
+    return store2.searchChats(query).some((r) => r.chatId === id);
+  };
+
+  it('finds a word followed by a colon', () => {
+    expect(finds('left a TODO: fix the cap', 'TODO:')).toBe(true);
+  });
+
+  it('finds a URL', () => {
+    expect(finds('served at http://localhost:5173 now', 'http://localhost:5173')).toBe(true);
+  });
+
+  it('finds a Windows path', () => {
+    expect(finds('wrote C:\\Users\\oguz\\notes.md', 'C:\\Users\\oguz')).toBe(true);
+  });
+
+  it('finds a time of day', () => {
+    expect(finds('the run started at 12:30 sharp', '12:30')).toBe(true);
+  });
+
+  it('finds text with an apostrophe', () => {
+    expect(finds('said it is fine', "it's")).toBe(false);
+    expect(finds("said it's fine", "it's fine")).toBe(true);
+  });
+
+  it('finds a phrase beginning with NOT', () => {
+    expect(finds('the file was NOT found anywhere', 'NOT found')).toBe(true);
+  });
+
+  it('survives an unbalanced brace', () => {
+    expect(finds('the template a}b broke', 'a}b')).toBe(true);
+  });
+
+  it('treats OR as a word, not an operator', () => {
+    // A search box is not a query language, and nothing documented the
+    // boolean. Both words have to be there now.
+    expect(finds('cats and dogs', 'cats OR dogs')).toBe(false);
+    expect(finds('cats OR dogs, either way', 'cats OR dogs')).toBe(true);
+  });
+
+  it('finds text the user typed with quotation marks in it', () => {
+    // Each token is wrapped in a double-quoted phrase, so a quote the user
+    // typed has to be doubled or the phrase it lands in ends early and the
+    // whole expression is malformed.
+    expect(finds('he said "hello" back', '"hello"')).toBe(true);
+    expect(finds('he said "hello" back', 'said "hello"')).toBe(true);
+    // The one that really needs the doubling: a single unclosed quote. Left
+    // alone it opens a phrase that never ends and the whole expression is a
+    // syntax error, which this code path reports as "no results".
+    expect(finds('he said "hello" back', '"hello')).toBe(true);
+  });
+
+  it('still finds an ordinary two-word search', () => {
+    expect(finds('cursor pagination for orders', 'pagination orders')).toBe(true);
+  });
+
+  it('still finds non-ASCII', () => {
+    expect(finds('ekran g\u00f6r\u00fcnt\u00fcs\u00fc al\u0131nd\u0131', 'ekran g\u00f6r\u00fcnt\u00fcs\u00fc')).toBe(true);
+  });
+
+  it('a search with nothing in it finds nothing', () => {
+    // Seeded so a single letter WOULD match if the guard let it through —
+    // quoting each token grew a one-character query to three, which slipped
+    // past a length check written for the typed text.
+    seed('a b');
+    expect(store2.searchChats('   ')).toEqual([]);
+    expect(store2.searchChats('a'), 'a one-letter search ran a full scan').toEqual([]);
+    expect(store2.searchChats('ab')).toEqual([]);
+  });
+});
