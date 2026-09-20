@@ -15,8 +15,15 @@ import type { OrgPolicyLock } from '@shared/types';
  * `SettingsRow`'s `lock` prop, which disables the switch and prints the
  * reason (and the contact, when the policy names one).
  *
- * Still bare, and each needs its own control to grow a disabled state first:
- *   - PermissionModePill: field='permissionMode'
+ * `permissionMode` is answered a different way, because that setting has no
+ * row: it is changed by `/plan` and by the plan-review card, not by a switch.
+ * `IPC.Permissions.SetMode` answers with the mode now IN FORCE — the engine
+ * ignores the request under a lock — so the store adopts the truth and
+ * `/plan` reports the refusal with this policy's own reason. Before that the
+ * handler broadcast the REQUESTED mode, so the pill said `plan` while the
+ * agent could still write.
+ *
+ * Still bare, and it needs its own control to grow a disabled state first:
  *   - MarketplaceBrowser Install buttons / PluginManagerSection "Install from
  *     folder": field='pluginInstall'
  */

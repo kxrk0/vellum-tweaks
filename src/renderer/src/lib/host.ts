@@ -619,7 +619,9 @@ export interface VellumCodeApi {
   /** Permission modes — agent tool-approval policy. */
   permissions: {
     getMode(): Promise<PermissionMode>;
-    setMode(mode: PermissionMode): Promise<void>;
+    /** Answers with the mode now in force — not the one asked for, which
+     *  an org policy can refuse. */
+    setMode(mode: PermissionMode): Promise<PermissionMode>;
     onModeChanged(cb: (mode: PermissionMode) => void): () => void;
   };
   /** Permission rules — fine-grained allow/deny overrides for tool invocations. */

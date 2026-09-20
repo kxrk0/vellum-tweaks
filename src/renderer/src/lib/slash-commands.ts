@@ -13,6 +13,7 @@ import { useChat } from '../stores/chat';
 import { useChatSessions } from '../stores/chat-sessions';
 import { useProjects } from '../stores/projects';
 import { usePermissions } from '../stores/permissions';
+import { useOrgPolicy } from '@/stores/orgPolicy';
 import { usePinnedChats } from '../stores/pinned-chats';
 import { useScope } from '../stores/scope';
 import { useStarred } from '../stores/starred';
@@ -386,10 +387,24 @@ const planCommand: SlashCommand = {
   async handler({ clearDraft }) {
     clearDraft();
     useChat.getState().setPlanFirst(true);
+    let inForce: string | null = null;
     try {
-      await usePermissions.getState().enterPlanMode();
+      inForce = await usePermissions.getState().enterPlanMode();
     } catch {
       /* main not ready — the prompt wrap still asks the agent to plan first */
+    }
+    // An org policy can force a permission mode, and the engine then
+    // ignores this request. Announcing plan mode anyway was the second
+    // half of that lie: the pill said plan and the agent could still write.
+    if (inForce !== null && inForce !== 'plan') {
+      const lock = useOrgPolicy.getState().policy.locks.find((l) => l.field === 'permissionMode');
+      toast(
+        'error',
+        lock
+          ? `${lock.reason}${lock.contact ? ` (${lock.contact})` : ''}`
+          : `Permission mode is locked to ${inForce}.`
+      );
+      return;
     }
     toast('success', 'Plan mode — research only; I\'ll draft a plan for you to approve');
   }

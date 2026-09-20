@@ -10,12 +10,14 @@ interface PermissionsState {
   modeBeforePlan: PermissionMode | null;
   /** Fetch the current mode from main and subscribe to future changes. */
   init(): Promise<() => void>;
-  /** Send a mode change to main (broadcast will update the store reactively). */
-  setMode(mode: PermissionMode): Promise<void>;
+  /** Send a mode change to main and adopt what main says is IN FORCE —
+   *  an org policy can refuse, and the answer is the refusal. */
+  setMode(mode: PermissionMode): Promise<PermissionMode>;
   /** Enter read-only plan mode, remembering the mode to restore afterwards.
    *  The permission engine denies every write/shell tool in 'plan' mode, so the
-   *  agent can research the codebase but cannot touch it. */
-  enterPlanMode(): Promise<void>;
+   *  agent can research the codebase but cannot touch it. Answers with the
+   *  mode in force, so a caller can tell a refusal from a success. */
+  enterPlanMode(): Promise<PermissionMode>;
   /** Leave plan mode, restoring the pre-plan mode so the agent can execute. */
   exitPlanMode(): Promise<void>;
 }
@@ -50,17 +52,26 @@ export const usePermissions = create<PermissionsState>((set, get) => ({
   },
 
   async setMode(mode) {
-    await window.api?.permissions?.setMode(mode);
-    // Optimistic update — the onModeChanged broadcast will confirm it.
-    localStorage.setItem('vellum.permissionMode', mode);
-    set({ mode });
+    // Main answers with the mode IN FORCE. Under an org lock that is not
+    // the one asked for — `PermissionEngine.setMode` ignores the request —
+    // and the old optimistic write asserted the change anyway, so every
+    // surface reading this store disagreed with the engine until the next
+    // launch. An older main that answers nothing keeps the old meaning.
+    const actual = (await window.api?.permissions?.setMode(mode)) ?? mode;
+    localStorage.setItem('vellum.permissionMode', actual);
+    set({ mode: actual });
+    return actual;
   },
 
   async enterPlanMode() {
     const cur = get().mode;
     // Don't clobber a real prior mode if already planning.
     if (cur !== 'plan') set({ modeBeforePlan: cur });
-    await get().setMode('plan');
+    const actual = await get().setMode('plan');
+    // A refusal leaves nothing to restore later, and remembering a mode
+    // we never left would put the session back into it on exit.
+    if (actual !== 'plan') set({ modeBeforePlan: null });
+    return actual;
   },
 
   async exitPlanMode() {

@@ -1358,8 +1358,9 @@ export const api = {
     /** invoke(): PermissionMode — returns the current permission mode. */
     getMode: (): Promise<PermissionMode> =>
       ipcRenderer.invoke(IPC.Permissions.GetMode),
-    /** invoke(mode): void — updates the active permission mode. */
-    setMode: (mode: PermissionMode): Promise<void> =>
+    /** invoke(mode): PermissionMode — sets the mode and answers with the
+     *  one now IN FORCE, which differs when an org policy locks it. */
+    setMode: (mode: PermissionMode): Promise<PermissionMode> =>
       ipcRenderer.invoke(IPC.Permissions.SetMode, mode),
     /** Subscribe to mode-change broadcasts. Returns unsubscribe fn. */
     onModeChanged: (cb: (mode: PermissionMode) => void): (() => void) => {
