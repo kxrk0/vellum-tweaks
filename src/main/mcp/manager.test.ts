@@ -11,12 +11,14 @@ vi.mock('../core/logger', () => ({
 interface FakeClient {
   onclose: (() => void) | null;
   onerror: ((e: Error) => void) | null;
+  closed: boolean;
 }
 const { clients, FakeClientCtor } = vi.hoisted(() => {
   const clients: FakeClient[] = [];
   class FakeClientCtor {
     onclose: (() => void) | null = null;
     onerror: ((e: Error) => void) | null = null;
+    closed = false;
     constructor() {
       clients.push(this);
     }
@@ -24,7 +26,9 @@ const { clients, FakeClientCtor } = vi.hoisted(() => {
     async listTools(): Promise<{ tools: unknown[] }> {
       return { tools: [] };
     }
-    async close(): Promise<void> {}
+    async close(): Promise<void> {
+      this.closed = true;
+    }
   }
   return { clients, FakeClientCtor };
 });
@@ -141,5 +145,64 @@ describe('who a failed MCP call is blamed on', () => {
     const r = await m.callTool('nowhere', 'get_issue', {});
     expect(r.isError).toBe(true);
     expect(r.errorKind).toBeUndefined();
+  });
+});
+
+/**
+ * `startAll` had no opposite, and a host that ENDS needs one.
+ *
+ * A stdio server is a spawned child holding piped streams; nothing unrefs
+ * them, so a process that started one cannot reach its own exit. The proof of
+ * that is a real process (`stop-all-exit.test.ts`); this is the contract it
+ * rests on — that every server gets closed, including one that never
+ * connected, because a spawn that is still trying to hand back its
+ * `initialize` is exactly the handle in question.
+ */
+describe('MCPManager.stopAll', () => {
+  beforeEach(() => {
+    clients.length = 0;
+  });
+
+  it('closes every server it holds, connected or not', async () => {
+    const mgr = new MCPManager(mockWindow());
+    mgr.upsertServer({ name: 'up', transport: 'stdio', command: 'echo', enabled: true });
+    mgr.upsertServer({ name: 'never', transport: 'stdio', command: 'echo', enabled: true });
+    await mgr.start('up');
+
+    await mgr.stopAll();
+
+    // One close per SERVER, not per client ever built: `start` replaces the
+    // client it was seeded with, and a discarded one holds no transport and
+    // so no handle.
+    expect(clients.filter((c) => c.closed).length, 'a server was left open').toBe(2);
+    expect(mgr.getStatuses().map((s) => s.state)).toEqual(['disconnected', 'disconnected']);
+    // Nothing is offered to the model afterwards either.
+    expect(mgr.listTools()).toEqual([]);
+  });
+
+  it('is not a failure on a manager with no servers', async () => {
+    await expect(new MCPManager(mockWindow()).stopAll()).resolves.toBeUndefined();
+  });
+
+  it('closes the rest when one server refuses to close', async () => {
+    const mgr = new MCPManager(mockWindow());
+    mgr.upsertServer({ name: 'bad', transport: 'stdio', command: 'echo', enabled: true });
+    mgr.upsertServer({ name: 'good', transport: 'stdio', command: 'echo', enabled: true });
+    await mgr.start('bad');
+    await mgr.start('good');
+    const bad = clients.find((c) => !c.closed)!;
+    (bad as unknown as { close: () => Promise<void> }).close = async () => {
+      throw new Error('pipe already gone');
+    };
+
+    await expect(mgr.stopAll()).resolves.toBeUndefined();
+    // The one that could close, did. A teardown that gives up at the first
+    // throw leaves the handle it was called to release.
+    expect(clients.filter((c) => c.closed).length).toBeGreaterThanOrEqual(1);
+    // Held at this layer on purpose, and the honest note is that TWO things
+    // deliver it: `stop()` swallows its own close errors, and `stopAll` uses
+    // `allSettled`. So swapping `allSettled` for `all` is an equivalent
+    // mutant TODAY — the sweep says so — and this test still means something,
+    // because it holds the property rather than either implementation of it.
   });
 });

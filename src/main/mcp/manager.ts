@@ -182,6 +182,26 @@ export class MCPManager {
     await Promise.allSettled(promises);
   }
 
+  /**
+   * The other half of `startAll`, for a host that ends.
+   *
+   * A stdio server is a spawned child holding piped streams, and nothing
+   * unrefs them — so a process that started one cannot reach its own exit.
+   * Measured on a local stdio server: a script that started it and ran off the
+   * end was still alive at 20s and had to be killed; the same script closing
+   * its servers first exited in 1s. That is the handle `vellum task`'s
+   * teardown comment already claims to have accounted for, one subsystem over
+   * from the background shell that first broke it.
+   *
+   * The desktop does not need this and does not call it: an MCP server's
+   * lifetime is its stdin, so the child follows the parent down on quit
+   * (checked — the child was gone three seconds after the parent exited).
+   * What it cannot survive is a parent that never exits.
+   */
+  async stopAll(): Promise<void> {
+    await Promise.allSettled([...this.servers.keys()].map((name) => this.stop(name)));
+  }
+
   async start(name: string): Promise<void> {
     const entry = this.servers.get(name);
     if (!entry) return;

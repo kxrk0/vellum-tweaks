@@ -385,6 +385,28 @@ describe('every Agent the CLI builds', () => {
    * probe: the constructor is a path join and `load()` is one small JSON read
    * that fails soft to an empty list.
    */
+  /**
+   * The servers the CLI's own `vellum mcp add` writes.
+   *
+   * `agent.ts` builds the model's tool list as
+   * `[...deps.tools, ...mcpTools, ...activeSkillTools()]`, and `mcpTools` is
+   * `this.deps.mcp ? this.deps.mcp.listTools().map(…) : []` — so an absent
+   * manager is not "no servers configured", it is every configured server
+   * silently missing from the list. `vellum chat` builds one and starts it;
+   * `vellum task` did not, so a server the user added with this CLI's own
+   * sub-command was invisible on the one-shot path.
+   *
+   * Cost, measured on a machine with no servers: constructor 0ms, loadConfig
+   * 2ms, `startAll` 0ms — it only starts entries whose config is enabled, so
+   * an empty map is a no-op. A user WITH servers pays the spawn they asked
+   * for by configuring them. Nothing here is the unconditional 804ms that
+   * kept the git probe off this path.
+   */
+  it('is given the MCP manager, or a configured server is invisible', () => {
+    const bare = missing(/new Agent\(/g, 'mcp');
+    expect(bare, `CLI agents blind to their MCP servers: ${bare.join(', ')}`).toEqual([]);
+  });
+
   it('is given the hook manager, or a configured veto never fires', () => {
     const bare = missing(/new Agent\(/g, 'hooks');
     expect(bare, `CLI agents that ignore the user's hooks: ${bare.join(', ')}`).toEqual([]);
@@ -625,6 +647,77 @@ describe('a spend limit on the scripted path', () => {
     const { reached, errors } = await runWith(open);
     expect(reached).toBeGreaterThan(0);
     expect(errors.join(" ")).not.toMatch(/spend limit/i);
+  });
+});
+
+/**
+ * What a manager is FOR, against the real tool-list assembly.
+ *
+ * The gate above proves one is wired. This proves what one does: the tool
+ * list the provider receives is built inside `singleTurn`, so the only way to
+ * see whether a server's tools reached the model is to read the request.
+ */
+describe('MCP tools reaching the model', () => {
+  const seen: string[][] = [];
+
+  const capturingProvider = () =>
+    ({
+      id: 'anthropic',
+      displayName: 'Stub',
+      models: [],
+      stream(req: { tools?: Array<{ name: string }> }) {
+        seen.push((req.tools ?? []).map((t) => t.name));
+        return {
+          async *[Symbol.asyncIterator]() {
+            yield {
+              type: 'message-stop',
+              stopReason: 'end_turn',
+              usage: { inputTokens: 0, outputTokens: 0 },
+            };
+          },
+        };
+      },
+    }) as never;
+
+  const runWith = async (mcp?: unknown): Promise<string[]> => {
+    seen.length = 0;
+    const { Agent } = await import('../../main/agent/agent');
+    const { MODES } = await import('../../main/agent/modes');
+    const agent = new Agent({
+      provider: capturingProvider(),
+      apiKey: 'test',
+      model: 'stub-model',
+      mode: MODES.agent,
+      tools: [],
+      workspace: { getRoot: () => null, resolvePath: (p: string) => p } as never,
+      mainWindow: null,
+      diffQueue: { request: async () => ({ decision: 'apply', content: '' }) } as never,
+      terminal: { run: async () => ({ id: 't', code: 0, output: '' }) } as never,
+      ...(mcp ? { mcp } : {}),
+    } as never);
+    await agent.sendMessage('hi');
+    return seen[0] ?? [];
+  };
+
+  const oneServer = {
+    listTools: () => [
+      {
+        serverName: 'github',
+        toolName: 'get_issue',
+        description: 'Read an issue',
+        inputSchema: { type: 'object', properties: {} },
+        readOnlyHint: true,
+      },
+    ],
+    callTool: async () => ({ content: '', isError: false }),
+  };
+
+  it('sends none with no manager — what `vellum task` shipped', async () => {
+    expect(await runWith(undefined)).toEqual([]);
+  });
+
+  it('sends the server\'s tools when one is wired, named mcp__server__tool', async () => {
+    expect(await runWith(oneServer)).toEqual(['mcp__github__get_issue']);
   });
 });
 

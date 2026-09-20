@@ -15,6 +15,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import type { TaskOptions } from '../types';
 import { createShellRunner } from '../bridge/shell-runner';
+import { startMcpWithin, MCP_START_BUDGET_MS } from '../bridge/mcp-start';
 import { envVarFor } from '../bridge/provider-catalog';
 import { readSecret } from '../bridge/secret-store';
 
@@ -246,6 +247,43 @@ export async function runTask(opts: TaskOptions): Promise<void> {
     }
   }
 
+  // The servers this CLI's own `vellum mcp add` writes.
+  //
+  // `agent.ts` builds the model's tool list as
+  // `[...deps.tools, ...mcpTools, ...activeSkillTools()]`, where `mcpTools` is
+  // `this.deps.mcp ? this.deps.mcp.listTools().map(…) : []` — so an absent
+  // manager is not "no servers configured", it is every configured server
+  // silently missing. MCP is also the one place the tool list can still grow,
+  // which makes it the one place a user has ADDED something deliberately and
+  // then not been given it.
+  //
+  // AWAITED and BOUNDED, unlike the REPL's `void startAll()` — the reasoning
+  // and the measurements are in `bridge/mcp-start.ts`, which is where a wait
+  // with one caller and no test belongs.
+  let mcp: {
+    loadConfig: (root?: string | null) => Promise<void>;
+    startAll: () => Promise<void>;
+    stopAll: () => Promise<void>;
+    listTools: () => unknown[];
+  } | null = null;
+  try {
+    const mcpMod = await import(srcUrl('mcp/manager.ts'));
+    mcp = new mcpMod.MCPManager(stubWindow);
+    await mcp?.loadConfig(workspace.getRoot());
+    const started = await startMcpWithin(mcp!);
+    // A run that proceeds with tools the user configured and did not get says
+    // so. Silence here reads as "that server has no tools", which is the one
+    // thing it does not mean.
+    if (started === 'budget' && !jsonMode) {
+      process.stderr.write(
+        `[vellum-cli] mcp: still starting after ${MCP_START_BUDGET_MS}ms — ` +
+          'continuing without those tools\n'
+      );
+    }
+  } catch {
+    mcp = null;
+  }
+
   const agentDeps = {
     fileStateTracker,
     privacy,
@@ -270,6 +308,7 @@ export async function runTask(opts: TaskOptions): Promise<void> {
     ...(hooks ? { hooks } : {}),
     ...(auditLog ? { auditLog } : {}),
     ...(spendManager ? { spendManager } : {}),
+    ...(mcp ? { mcp } : {}),
   };
 
   const agent = new Agent(agentDeps);
@@ -397,6 +436,11 @@ export async function runTask(opts: TaskOptions): Promise<void> {
     // URL and was still up two seconds later, which detaches on its own. A
     // headless command owns the processes it started, so they go with it.
     await terminal.stopAllBackground();
+    // The second handle of exactly that kind. A stdio MCP server is a
+    // spawned child with piped streams, so a run that started one could
+    // not exit either — measured at 20s and still standing, against 1s
+    // once its servers were closed.
+    await mcp?.stopAll().catch(() => {});
   }
 
   if (!jsonMode && fullText && !fullText.endsWith('\n')) {
