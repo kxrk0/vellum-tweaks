@@ -114,6 +114,26 @@ function blocksHaveToolUse(contentBlocks: string): boolean {
   }
 }
 
+/**
+ * Every `tool_use` id in a stored `content_blocks` array.
+ *
+ * The side tables — `ui_meta` and `tool_outcomes` — are keyed by
+ * (chat_id, tool_use_id), and a fork copies the blocks verbatim, so the ids
+ * it needs to carry are the ones written inside the rows it kept.
+ */
+function toolUseIdsIn(contentBlocks: string): string[] {
+  try {
+    const blocks: unknown = JSON.parse(contentBlocks);
+    if (!Array.isArray(blocks)) return [];
+    return blocks
+      .filter((b) => (b as { type?: string })?.type === 'tool_use')
+      .map((b) => String((b as { id?: unknown }).id ?? ''))
+      .filter((id) => id.length > 0);
+  } catch {
+    return [];
+  }
+}
+
 /** True when a stored `content_blocks` JSON array is non-empty and made up
  *  entirely of tool_result blocks — the agent loop's reply to a tool-use turn. */
 function blocksAreAllToolResult(contentBlocks: string): boolean {
@@ -169,8 +189,10 @@ export class ChatPersistence {
   private readonly stmtUiMetaUpsert: Database.Statement;
   private readonly stmtUiMetaLoad: Database.Statement;
   private readonly stmtUiMetaDelete: Database.Statement;
+  private readonly stmtUiMetaCopy: Database.Statement;
   private readonly stmtToolOutcomeUpsert: Database.Statement;
   private readonly stmtToolOutcomeDelete: Database.Statement;
+  private readonly stmtToolOutcomeCopy: Database.Statement;
   private readonly stmtCountAssistantRows: Database.Statement;
 
   constructor(private db: Database.Database) {
@@ -277,11 +299,20 @@ export class ChatPersistence {
       SELECT scope, key, payload FROM ui_meta WHERE chat_id = ?
     `);
     this.stmtUiMetaDelete = db.prepare(`DELETE FROM ui_meta WHERE chat_id = ?`);
+    this.stmtUiMetaCopy = db.prepare(`
+      INSERT OR REPLACE INTO ui_meta (chat_id, scope, key, payload)
+      SELECT ?, scope, key, payload FROM ui_meta WHERE chat_id = ? AND key = ?
+    `);
     this.stmtToolOutcomeUpsert = db.prepare(`
       INSERT OR REPLACE INTO tool_outcomes (chat_id, tool_use_id, kind)
       VALUES (?, ?, ?)
     `);
     this.stmtToolOutcomeDelete = db.prepare(`DELETE FROM tool_outcomes WHERE chat_id = ?`);
+    this.stmtToolOutcomeCopy = db.prepare(`
+      INSERT OR REPLACE INTO tool_outcomes (chat_id, tool_use_id, kind)
+      SELECT ?, tool_use_id, kind FROM tool_outcomes
+      WHERE chat_id = ? AND tool_use_id = ?
+    `);
     this.stmtCountAssistantRows = db.prepare(`
       SELECT COUNT(*) AS n FROM messages WHERE chat_id = ? AND role = 'assistant'
     `);
@@ -540,6 +571,23 @@ export class ChatPersistence {
           if (body) this.stmtFtsInsert.run(res.lastInsertRowid, newChat.id, m.role, body);
         } catch {
           // FTS hiccup must never break the fork write path.
+        }
+
+        // The side tables are keyed by (chat_id, tool_use_id), and the
+        // blocks were copied verbatim, so the fork carries the same ids
+        // under a new chat. Without this a forked design conversation
+        // replayed with every screenshot gone from its tool cards, and its
+        // errored calls read as `kind not recorded`. Only the ids in the
+        // rows the fork KEPT: a fork is a prefix, and a display for a call
+        // past the cut is a row nothing can reference.
+        for (const toolUseId of toolUseIdsIn(m.content_blocks)) {
+          try {
+            this.stmtUiMetaCopy.run(newChat.id, srcChatId, toolUseId);
+            this.stmtToolOutcomeCopy.run(newChat.id, srcChatId, toolUseId);
+          } catch {
+            // Same promise as the FTS mirror above: replay metadata must
+            // never break the fork write path.
+          }
         }
       }
     });

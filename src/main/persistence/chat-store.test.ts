@@ -256,6 +256,99 @@ describeIfSqlite('ChatPersistence', () => {
     });
   });
 
+  /**
+   * A fork copies the messages and left the evidence behind.
+   *
+   * `ui_meta` is the renderer-only replay payload keyed by `tool_use_id` —
+   * screenshots, diagnostics rows, search hits — and `GetHistory` joins it
+   * back so a reloaded transcript renders like a live one. `tool_outcomes`
+   * is the other side table on the same key: whose error a call answered
+   * with, which is what the archive miner reads.
+   *
+   * `forkChat` copies each message’s `content_blocks` VERBATIM, so the fork
+   * carries the same `tool_use_id`s — and it mirrors the FTS rows, because
+   * somebody noticed that one. It copied neither side table. So a forked
+   * design conversation replayed with every screenshot gone from its tool
+   * cards, and the branch’s errored calls read as `kind not recorded`.
+   *
+   * Only the ids the fork actually kept: a fork is a PREFIX, and copying
+   * displays for calls past the cut would put rows in the table that nothing
+   * can ever reference.
+   */
+  describe('forkChat carries the side tables', () => {
+    const withTool = (id: string) => [
+      { type: 'tool_use', id, name: 'take_screenshot', input: {} },
+    ];
+    const msgIds = (chatId: string): number[] =>
+      (
+        db.prepare('SELECT id FROM messages WHERE chat_id = ? ORDER BY id').all(chatId) as Array<{
+          id: number;
+        }>
+      ).map((r) => r.id);
+    const outcomes = (chatId: string) =>
+      db
+        .prepare('SELECT tool_use_id, kind FROM tool_outcomes WHERE chat_id = ?')
+        .all(chatId) as Array<{ tool_use_id: string; kind: string }>;
+
+    it('copies the tool displays for the messages it kept', () => {
+      const src = store.createChat('ws-1');
+      store.appendMessage(src.id, 'user', [{ type: 'text', text: 'shot it' }]);
+      store.appendMessage(src.id, 'assistant', withTool('call-1'));
+      store.saveUiMeta(src.id, 'tool', 'call-1', { kind: 'image', path: 'a.png' });
+
+      const ids = msgIds(src.id);
+      const forked = store.forkChat(src.id, ids[ids.length - 1]!, 'branch');
+
+      const meta = store.loadUiMeta(forked.id);
+      expect(meta, 'the fork replays with every screenshot gone').toHaveLength(1);
+      expect(meta[0]!.key).toBe('call-1');
+      expect(meta[0]!.payload).toEqual({ kind: 'image', path: 'a.png' });
+    });
+
+    it('copies the outcome kinds too', () => {
+      const src = store.createChat('ws-1');
+      store.appendMessage(src.id, 'assistant', withTool('call-1'));
+      store.saveToolOutcome(src.id, 'call-1', 'refusal');
+
+      const ids = msgIds(src.id);
+      const forked = store.forkChat(src.id, ids[ids.length - 1]!, 'branch');
+
+      expect(outcomes(forked.id)).toEqual([{ tool_use_id: 'call-1', kind: 'refusal' }]);
+    });
+
+    it('leaves the source untouched', () => {
+      const src = store.createChat('ws-1');
+      store.appendMessage(src.id, 'assistant', withTool('call-1'));
+      store.saveUiMeta(src.id, 'tool', 'call-1', { kind: 'image', path: 'a.png' });
+
+      const ids = msgIds(src.id);
+      store.forkChat(src.id, ids[ids.length - 1]!, 'branch');
+
+      expect(store.loadUiMeta(src.id)).toHaveLength(1);
+    });
+
+    it('does not carry a display for a call past the cut', () => {
+      // A fork is a prefix. A row nothing in the branch can reference is
+      // table growth, not evidence.
+      const src = store.createChat('ws-1');
+      store.appendMessage(src.id, 'assistant', withTool('call-1'));
+      store.appendMessage(src.id, 'assistant', withTool('call-2'));
+      store.saveUiMeta(src.id, 'tool', 'call-1', { kind: 'image', path: 'a.png' });
+      store.saveUiMeta(src.id, 'tool', 'call-2', { kind: 'image', path: 'b.png' });
+
+      const forked = store.forkChat(src.id, msgIds(src.id)[0]!, 'branch');
+
+      expect(store.loadUiMeta(forked.id).map((m) => m.key)).toEqual(['call-1']);
+    });
+
+    it('a fork with no tool calls carries nothing and does not throw', () => {
+      const src = store.createChat('ws-1');
+      store.appendMessage(src.id, 'user', [{ type: 'text', text: 'hi' }]);
+      const forked = store.forkChat(src.id, msgIds(src.id)[0]!, 'branch');
+      expect(store.loadUiMeta(forked.id)).toEqual([]);
+    });
+  });
+
   describe('forkChat', () => {
     it('copies messages up to and including the given id into a new session', () => {
       const src = store.createChat('ws-1', 'original');
