@@ -456,7 +456,10 @@ export interface SnippetEntry {
   description: string;
   scope?: string[];
   body: string;
-  source: 'user' | 'workspace';
+  /** Where it came from. `extension` is a `.vsix`'s own snippet file,
+   *  parsed by `snippets/vscode-snippets.ts`; it ranks below both of the
+   *  others, since a third party must not shadow what the user wrote. */
+  source: 'user' | 'workspace' | 'extension';
 }
 
 export type ProviderId =

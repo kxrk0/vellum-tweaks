@@ -1120,10 +1120,6 @@ if (!gotLock) {
     // DNA scanner — workspace structural fingerprint (Phase 15C).
     registerDnaHandlers(dnaScanner, getWindow(), () => workspace.getRoot());
 
-    // Snippet store — user + workspace-level VSCode-compat snippets.
-    snippetStore.setWorkspace(workspace.getRoot());
-    registerSnippetHandlers(snippetStore, getWindow());
-
     // Plugin host — Phase 29A. Boots before SkillLoader so plugin
     // skill directories can be registered before the initial skill load.
     const pluginHost = new PluginHost();
@@ -1156,6 +1152,13 @@ if (!gotLock) {
     const vsixLoader = new VsixLoader();
     await vsixLoader.load();
     registerExtensionHandlers(vsixLoader, () => mainWindow);
+
+    // Snippet store — user + workspace directories, PLUS whatever the
+    // installed extensions contribute. Registered after the loader so the
+    // getter has something to read; the list is built per call, so an
+    // extension installed mid-session shows up without a restart.
+    snippetStore.setWorkspace(workspace.getRoot());
+    registerSnippetHandlers(snippetStore, getWindow(), () => vsixLoader.list());
 
     // System clipboard bridge — Electron's native module works regardless of
     // document focus / Permissions API state (unlike navigator.clipboard).
