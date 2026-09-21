@@ -23,9 +23,13 @@ import type { OrgPolicyLock } from '@shared/types';
  * handler broadcast the REQUESTED mode, so the pill said `plan` while the
  * agent could still write.
  *
- * Still bare, and it needs its own control to grow a disabled state first:
- *   - MarketplaceBrowser Install buttons / PluginManagerSection "Install from
- *     folder": field='pluginInstall'
+ * `pluginInstall` is wired at both ends since 2026-09-21: MAIN refuses
+ * `Plugins.Install` and `Marketplace.Install` under the policy — the folder /
+ * zip route had never checked it, which is the one that works — and the
+ * Install controls in PluginManagerSection and every MarketplaceBrowser card
+ * are disabled and carry the reason.
+ *
+ * Every field the policy declares is now enforced AND explained.
  */
 export function useOrgLock(field: string): OrgPolicyLock | null {
   return useOrgPolicy((s) => s.policy.locks.find((l) => l.field === field) ?? null);

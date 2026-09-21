@@ -29,7 +29,14 @@ export type PluginInstallResult =
  */
 export function registerPluginHandlers(
   pluginHost: PluginHost,
-  getWindow: () => BrowserWindow | null
+  getWindow: () => BrowserWindow | null,
+  /**
+   * The org policy, when this host has one.
+   *
+   * Optional because the CLI builds no policy loader, and an absent one
+   * must mean "no policy" rather than "refuse everything".
+   */
+  orgPolicyLoader?: { get(): { policy: { disablePluginInstall?: boolean } | null } }
 ): void {
   // Broadcast list to renderer whenever plugins change.
   pluginHost.onChange(() => {
@@ -54,6 +61,19 @@ export function registerPluginHandlers(
   ipcMain.handle(
     IPC.Plugins.Install,
     async (_e, opts: PluginInstallOpts): Promise<PluginInstallResult> => {
+      // `disablePluginInstall` is documented as "Disable plugin install
+      // (lock the marketplace)" and `ipc/marketplace.ts` honoured it, while
+      // this route — folder, zip path, in-memory zip — checked nothing.
+      // That left the enforcement inverted: there is no registry behind
+      // the marketplace on any machine today, so the only install path
+      // that FUNCTIONS was the unguarded one, and "Install from folder"
+      // in Settings → Plugins is what a user reaches for.
+      //
+      // A refusal rather than a throw, because this channel answers
+      // `{ok, error}` and the renderer prints `error` inline.
+      if (orgPolicyLoader?.get().policy?.disablePluginInstall) {
+        return { ok: false, error: 'Plugin installation is disabled by org policy.' };
+      }
       try {
         if (opts.folderPath) {
           await pluginHost.installFromFolder(opts.folderPath);

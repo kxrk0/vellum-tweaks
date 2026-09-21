@@ -4,6 +4,7 @@ import { cn } from '@/lib/cn';
 import { confirm } from '@/components/ConfirmDialog';
 import type { InstalledPlugin, PluginPermission } from '@shared/types';
 import { t } from '@/i18n';
+import { useOrgLock } from '@/hooks/useOrgLock';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -181,6 +182,10 @@ export function PluginManagerSection() {
   const [installing, setInstalling] = useState(false);
   const [installError, setInstallError] = useState<string | null>(null);
   const [urlInput, setUrlInput] = useState('');
+  // An org policy can forbid installing. Main refuses the channel either
+  // way — the renderer is one caller of it — so this is only what stops a
+  // button moving and coming back with nothing said.
+  const installLock = useOrgLock('pluginInstall');
 
   useEffect(() => {
     const api = window.api;
@@ -293,6 +298,15 @@ export function PluginManagerSection() {
           </p>
         </div>
 
+        {/* An org policy can forbid installing. Main refuses the channel
+            either way; this is what stops a button moving and coming back
+            with no explanation — useOrgLock's own reason for existing. */}
+        {installLock && (
+          <div className="vlm-settings-row-desc mb-3 text-[var(--warning)]">
+            {installLock.reason}
+            {installLock.contact ? ` — ${installLock.contact}` : ''}
+          </div>
+        )}
         {/* Toolbar */}
         <div className="mb-5 flex items-center gap-2">
           <button
@@ -307,7 +321,8 @@ export function PluginManagerSection() {
           <button
             type="button"
             onClick={handleInstallFromFolder}
-            disabled={installing}
+            disabled={installing || !!installLock}
+            title={installLock?.reason}
             className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border-faint px-3 text-[11.5px] text-text-tertiary transition-colors hover:border-border-default hover:text-text-secondary disabled:opacity-40"
           >
             {installing ? t('exttab.installing') : t('plugtab.installFolder')}
@@ -322,13 +337,15 @@ export function PluginManagerSection() {
             onChange={(e) => setUrlInput(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') void handleInstallFromUrl(); }}
             placeholder={t('plugtab.urlPlaceholder')}
-            disabled={installing}
+            disabled={installing || !!installLock}
+            title={installLock?.reason}
             className="vlm-focus-ring h-7 flex-1 rounded-md border border-border-faint bg-bg-elevated px-3 font-mono text-[11.5px] text-text-primary outline-none placeholder:text-text-muted focus:border-border-default disabled:opacity-40"
           />
           <button
             type="button"
             onClick={() => void handleInstallFromUrl()}
-            disabled={installing || !urlInput.trim()}
+            disabled={installing || !urlInput.trim() || !!installLock}
+            title={installLock?.reason}
             className="vlm-focus-ring vlm-press inline-flex h-7 items-center gap-1.5 rounded-md border border-border-faint px-3 text-[11.5px] text-text-tertiary transition-colors hover:border-border-default hover:text-text-secondary disabled:opacity-40"
           >
             {installing ? t('exttab.installing') : t('plugtab.installUrl')}

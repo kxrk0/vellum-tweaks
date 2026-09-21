@@ -17,14 +17,18 @@ import { toast } from '@/lib/toast';
 import { host } from '@/lib/host';
 import type { MarketplaceListing, MarketplaceRegistry } from '@shared/types';
 import { t } from '@/i18n';
+import { useOrgLock } from '@/hooks/useOrgLock';
 
 function ListingCard({
   listing,
   installing,
+  lockReason,
   onInstall,
 }: {
   listing: MarketplaceListing;
   installing: boolean;
+  /** An org policy forbids installing; the button says why. */
+  lockReason?: string | undefined;
   onInstall: (l: MarketplaceListing) => void;
 }) {
   return (
@@ -82,7 +86,8 @@ function ListingCard({
           <button
             type="button"
             onClick={() => onInstall(listing)}
-            disabled={installing}
+            disabled={installing || !!lockReason}
+            title={lockReason}
             className="vlm-focus-ring vlm-press inline-flex h-7 items-center gap-1.5 rounded-md border border-border-faint px-2.5 font-mono text-[10.5px] uppercase tracking-[0.08em] text-text-tertiary transition-colors hover:border-border hover:text-text-primary disabled:opacity-40"
           >
             <Download className="h-3 w-3" />
@@ -100,6 +105,9 @@ export function MarketplaceBrowser() {
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [installing, setInstalling] = useState<string | null>(null);
+  // Main refuses `marketplace:install` under this policy either way; the
+  // disabled button is what stops it failing as a toast instead.
+  const installLock = useOrgLock('pluginInstall');
 
   async function load(force = false): Promise<void> {
     setLoading(true);
@@ -221,6 +229,7 @@ export function MarketplaceBrowser() {
                 key={l.id}
                 listing={l}
                 installing={installing === l.id}
+                lockReason={installLock?.reason}
                 onInstall={(li) => void handleInstall(li)}
               />
             ))}

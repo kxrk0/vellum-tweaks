@@ -1124,7 +1124,7 @@ if (!gotLock) {
     // skill directories can be registered before the initial skill load.
     const pluginHost = new PluginHost();
     await pluginHost.load();
-    registerPluginHandlers(pluginHost, () => mainWindow);
+    registerPluginHandlers(pluginHost, () => mainWindow, orgPolicyLoader);
     // Wire plugin host into the HTTP API ref now that it's loaded.
     apiPluginHostRef = pluginHost;
 
