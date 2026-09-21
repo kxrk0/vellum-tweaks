@@ -797,6 +797,10 @@ if (!gotLock) {
     // NOT start the servers until the user confirms. Global (userData) config
     // has no workspace root and is always trusted.
     const mcpManager = new MCPManager(getWindow());
+    // The execute-side half of the gate below: the dialog is the consent
+    // surface, and this holds for every other way into start() — Reconnect,
+    // the Power toggle, a saved server.
+    mcpManager.setTrustCheck(isWorkspaceTrusted);
     const startMcpForRoot = async (root: string | null): Promise<void> => {
       await mcpManager.loadConfig(root);
       if (isWorkspaceTrusted(root)) {

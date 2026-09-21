@@ -57,6 +57,8 @@ export class MCPManager {
   private servers = new Map<string, ServerEntry>();
   /** The open project's config path, or null when no folder is open. */
   private workspaceConfigPath: string | null = null;
+  /** The open project's root — what the trust gate is asked about. */
+  private workspaceRoot: string | null = null;
 
   constructor(private mainWindow: BrowserWindow) {}
 
@@ -94,6 +96,7 @@ export class MCPManager {
    * settings tab went on offering Install, 2026-09-14).
    */
   async loadConfig(workspaceRoot?: string | null): Promise<void> {
+    this.workspaceRoot = workspaceRoot ?? null;
     this.workspaceConfigPath = workspaceRoot
       ? path.join(workspaceRoot, '.vellum', CONFIG_FILENAME)
       : null;
@@ -217,12 +220,52 @@ export class MCPManager {
     await Promise.allSettled([...this.servers.keys()].map((name) => this.stop(name)));
   }
 
+  /**
+   * A project's server may not run until the user has trusted the folder.
+   *
+   * `workspace-trust.ts` states the rule in its own header — "Everything
+   * project-local that can execute code must be gated on `isTrusted(root)`"
+   * — and a `.vellum/mcp.json` spawns arbitrary commands. The gate was
+   * applied at ONE of the four ways in: `main/index.ts` puts a dialog in
+   * front of the AUTOSTART, while `IPC.Mcp.RestartServer` (the `/mcp`
+   * panel's Reconnect button, on rows the panel lists precisely because
+   * `loadConfig` seeded them for an untrusted folder), `IPC.Mcp.SaveServer`
+   * with `enabled: true` (its Power toggle) and `restart()` had nothing. So
+   * the dialog's "Only enable them if you trust <root>" could be answered
+   * with Cancel and the same capability sat one click away, unlabelled —
+   * the refusal was never persisted, only the acceptance.
+   *
+   * This is the execute-side half of the pattern the org policy already
+   * uses here: the dialog stays the consent surface, and this holds when
+   * the name arrives from somewhere else. A GLOBAL server is exempt for the
+   * reason `countEnabledServers` already gives — the user authored it, not
+   * a repository — and so is one with no scope yet, which is a config the
+   * Settings form has just handed over on its way to the user's own file.
+   */
+  private trustRefusal(entry: ServerEntry): string | null {
+    if (!this.trustCheck) return null;
+    if (entry.config.scope !== 'workspace') return null;
+    if (this.trustCheck(this.workspaceRoot)) return null;
+    return (
+      `"${entry.config.name}" is defined by this project and runs a local command. ` +
+      `Trust ${this.workspaceRoot} to enable it — reopen the folder and accept, ` +
+      'or move the server to your own config.'
+    );
+  }
+
   async start(name: string): Promise<void> {
     const entry = this.servers.get(name);
     if (!entry) return;
 
     // Already connected.
     if (entry.status.state === 'connected') return;
+
+    const refusal = this.trustRefusal(entry);
+    if (refusal) {
+      logger.warn(`[MCPManager] refused to start "${name}": workspace not trusted`);
+      this.setStatus(name, { state: 'error', toolCount: 0, lastError: refusal });
+      return;
+    }
 
     this.setStatus(name, { state: 'connecting', toolCount: 0 });
 
@@ -484,6 +527,27 @@ export class MCPManager {
       // "server exits immediately with no output" report.
       env: { ...filterUndefined(process.env), ...(env ?? {}) }
     });
+  }
+
+  /**
+   * Whether a folder has been trusted to run its own code. INJECTED, and a
+   * host that sets none keeps the old behaviour exactly.
+   *
+   * The desktop wires `isWorkspaceTrusted` because a folder can be opened
+   * there WITHOUT the user choosing it — `vellum://workspace/open` is a link
+   * — and because it has a dialog to ask with. The CLI has neither: nothing
+   * in `src/cli` writes the trust store, so a hard import would make every
+   * workspace untrusted forever and silently drop the servers `vellum mcp
+   * add` writes into `.vellum/mcp.json` by default. There, `cd`-ing into a
+   * directory and running the command IS the choice of that directory.
+   *
+   * (`SkillLoader` takes the import directly and therefore has that problem
+   * today: a workspace skill's `!`-blocks are inert on the CLI, permanently,
+   * with no way to say yes. Its own decision, not this one's.)
+   */
+  private trustCheck: ((root: string | null) => boolean) | null = null;
+  setTrustCheck(fn: (root: string | null) => boolean): void {
+    this.trustCheck = fn;
   }
 
   /** The secret lookup used by `${secret:<key>}` — wired in main/index. */
