@@ -1,4 +1,6 @@
 import { isMcpToolName, resolveMcpTool, mcpToolLabel, mcpToolName } from '../tools/mcp-bridge';
+import { allowedByPolicy, allowedMcpByPolicy, policyRefusal } from './org-tools';
+import type { OrgToolPolicy } from './org-tools';
 import { agentShellDialect } from '../terminal/manager';
 import type {
   ContentBlock,
@@ -7,7 +9,7 @@ import type {
   StreamChunk,
   ToolDefinition
 } from '../providers/types';
-import type { Tool, ToolContext, ToolResult, TerminalRunner } from '../tools/types';
+import type { Tool, ToolContext, ToolResult, TerminalRunner, ToolErrorKind } from '../tools/types';
 import type { ModeConfig } from './modes';
 import type { WorkspaceService } from '../workspace/service';
 import type { BrowserWindow } from 'electron';
@@ -145,6 +147,10 @@ export interface AgentDeps {
   mode: ModeConfig;
   /** Tools that are active for this mode. */
   tools: Tool[];
+  /** Enterprise policy, when one is loaded. Absent means no policy — the
+   *  CLI builds none. Two of its fields are enforced here and nowhere
+   *  else: a tool it disables is neither offered nor executed. */
+  orgPolicy?: OrgToolPolicy;
   workspace: WorkspaceService;
   mainWindow: BrowserWindow | null;
   /** Queue that pauses destructive tool calls for user diff approval. */
@@ -1397,7 +1403,14 @@ export class Agent {
     // parallel/eager-safe + idempotent (retryable); destructiveHint → flagged
     // for the approval overlay. Servers that declare nothing keep the
     // conservative defaults (sequential, non-destructive, non-retryable).
-    const mcpTools = this.deps.mcp ? this.deps.mcp.listTools().map((meta) => ({
+    // An org policy can forbid a server outright. Filtering the metas is
+    // what keeps the server's name out of the model's attention as well as
+    // its tools; the server is read from the meta because `mcpToolName`
+    // sanitizes and can truncate, so the wire name does not carry it.
+    const mcpMetas = this.deps.mcp
+      ? allowedMcpByPolicy(this.deps.mcp.listTools(), this.deps.orgPolicy)
+      : [];
+    const mcpTools = this.deps.mcp ? mcpMetas.map((meta) => ({
       capability: (meta.readOnlyHint ? 'mcp-read' : 'mcp-all') as ToolCapability,
       destructive: !meta.readOnlyHint && meta.destructiveHint === true,
       parallelSafe: meta.readOnlyHint === true,
@@ -1414,7 +1427,10 @@ export class Agent {
     // in the model's attention — there is nothing to budget away. MCP servers
     // can still push the list long; that is the user's own configuration and
     // theirs to trim.
-    const allTools = [...this.deps.tools, ...mcpTools, ...this.activeSkillTools()];
+    const allTools = allowedByPolicy(
+      [...this.deps.tools, ...mcpTools, ...this.activeSkillTools()],
+      this.deps.orgPolicy
+    );
     // The closing pass after a stuck turn keeps only the calls that END one,
     // so the account it is asked for cannot turn into a fourth attempt.
     const effectiveTools = this.closingOut
@@ -2417,10 +2433,21 @@ export class Agent {
   private refuseCall(
     tu: { id: string; name: string; input: Record<string, unknown> },
     resolvedName: string,
-    message: string
+    message: string,
+    /** Rides on the EVENT, which is what the renderer and `vellum task
+     *  --json` read. Omitted keeps the old meaning for the callers that
+     *  have not been looked at. */
+    errorKind?: ToolErrorKind
   ): { content: string; isError: boolean } {
     this.emit({ type: 'tool-execute-start', id: tu.id, name: tu.name, input: tu.input });
-    this.emit({ type: 'tool-execute-end', id: tu.id, name: tu.name, result: message, isError: true });
+    this.emit({
+      type: 'tool-execute-end',
+      id: tu.id,
+      name: tu.name,
+      result: message,
+      isError: true,
+      ...(errorKind ? { errorKind } : {})
+    });
     this.recentResults.push({
       fp: `${resolvedName}::${stableStringify(tu.input)}`,
       isError: true,
@@ -2592,6 +2619,23 @@ export class Agent {
         `and what you need, and stop.`;
       return this.refuseCall(tu, resolvedName, msg);
     }
+
+    /**
+     * The org policy has to bite here too, for the reason above it: the
+     * list is what the model is SHOWN, and a name it carries from its own
+     * transcript — after a compaction, or because the policy changed
+     * mid-session — reaches `deps.tools` without passing the list again.
+     * A refusal, not a fault: the harness is declining a call it could
+     * otherwise have attempted.
+     */
+    const policyBlock = policyRefusal(
+      resolvedName,
+      this.deps.orgPolicy,
+      isMcpToolName(resolvedName) && this.deps.mcp
+        ? resolveMcpTool(this.deps.mcp, resolvedName)?.serverName
+        : undefined
+    );
+    if (policyBlock) return this.refuseCall(tu, resolvedName, policyBlock, 'refusal');
 
     const tool = this.deps.tools.find((t) => t.definition.name === resolvedName) ??
       this.activeSkillTools().find((t) => t.definition.name === resolvedName) ??

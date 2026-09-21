@@ -29,7 +29,14 @@ import type { OrgPolicyLock } from '@shared/types';
  * Install controls in PluginManagerSection and every MarketplaceBrowser card
  * are disabled and carry the reason.
  *
- * Every field the policy declares is now enforced AND explained.
+ * Four of the seven lock fields are wired to a surface. `telemetry`,
+ * `providerAllowlist` and `modelAllowlist` are not, and their policy
+ * fields are not enforced anywhere either — `isProviderAllowed` and
+ * `isModelAllowed` have no callers outside the loader.
+ *
+ * `disabledTools` and `disabledMcpServers` deliberately produce no lock:
+ * there is no control to grey out, because the enforcement is the tool
+ * not being in the list (agent/org-tools.ts, since 2026-09-21).
  */
 export function useOrgLock(field: string): OrgPolicyLock | null {
   return useOrgPolicy((s) => s.policy.locks.find((l) => l.field === field) ?? null);

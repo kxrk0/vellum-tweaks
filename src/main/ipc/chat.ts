@@ -65,6 +65,7 @@ import type { ArchitectureValidator } from '../architecture/validator';
 import type { GhService } from '../gh/service';
 import type { RailBrowserBridge } from '../browser/rail-browser';
 import type { PermissionEngine } from '../permissions/permission-engine';
+import type { OrgToolPolicy } from '../agent/org-tools';
 import type { ToolApprovalQueue } from '../permissions/tool-approval-queue';
 import type { LLMAuditLog } from '../privacy/llm-audit-log';
 import type { PrivacyManager } from '../privacy/privacy-manager';
@@ -459,7 +460,8 @@ export function registerChatHandlers(
   privacy?: PrivacyManager,
   verify?: VerificationRunner,
   toolMetrics?: ToolMetricsStore,
-  toolOutputStore?: ToolOutputStore
+  toolOutputStore?: ToolOutputStore,
+  orgPolicy?: OrgToolPolicy
 ): {
   subagentManager: SubagentManager;
   backgroundManager: BackgroundManager;
@@ -945,6 +947,7 @@ export function registerChatHandlers(
       gh,
       railBrowser,
       permissionEngine,
+      orgPolicy,
       toolApprovalQueue,
       auditLog,
       spendManager,
