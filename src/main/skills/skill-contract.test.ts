@@ -1,4 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { stripComments } from '@shared/strip-comments';
+import { faultShapeOf } from '../telemetry/tool-metrics';
 
 vi.mock('electron', () => ({ app: { getPath: () => '/tmp/vellum-skills-test' } }));
 
@@ -132,6 +136,97 @@ describe('buildSkillTool', () => {
     expect(result.isError).toBe(true);
     expect(result.errorKind).toBe('exit');
     expect(result.content).toContain('3 problems');
+  });
+
+  /**
+   * The REASON belongs on the first line, and this builder never put it there.
+   *
+   * `plugin-tool-builder.ts` was fixed for exactly this and its comment cites
+   * the evidence: "six `design_contrast` failures in one archived
+   * conversation, all recorded as `<value> — exit <n>`". `design_contrast` is
+   * declared in `resources/skills/vellum-design/SKILL.md` — it is a SKILL
+   * tool, so it is built HERE and not there. The fix landed on the sibling of
+   * the file that runs the tool it was measured on, and mining the archive
+   * again on 2026-09-22 still reports `7 design_contrast: <value> — exit <n>`.
+   */
+  const runSkillTool = (output: string, code: number | null, timedOut = false) =>
+    buildSkillTool('dr', { name: 'design_contrast', description: 'd', command: 'py c.py' }, '/s')
+      .execute(
+        {},
+        {
+          workspace: { getRoot: () => '/repo' },
+          terminal: { run: async () => ({ output, code, timedOut }) },
+        } as never
+      );
+
+  it('puts the reason on the head line, not just the exit code', async () => {
+    const result = await runSkillTool('\n\nContrast 2.1:1 fails AA on .hero-sub\nmore detail\n', 1);
+    const first = result.content.split('\n')[0]!;
+    expect(first).toContain('exit 1');
+    expect(first).toContain('Contrast');
+    // Still the whole body underneath — the head is a summary, not a cut.
+    expect(result.content).toContain('more detail');
+  });
+
+  it('so two different failures are two different shapes', async () => {
+    // The harm, stated with the function that causes it: `faultShapeOf` keeps
+    // the FIRST LINE and blanks its numbers and quoted values, and it is the
+    // whole of what the telemetry — and therefore Marginalia's pitfalls —
+    // ever learns from a failure. A head of command-plus-code masks to
+    // `<value> — exit <n>` whatever went wrong, so every failing skill tool
+    // in a workspace collapsed into one indistinguishable bucket.
+    const a = await runSkillTool('Contrast 2.1:1 fails AA on .hero-sub', 1);
+    const b = await runSkillTool('Unknown colour name: "midnite"', 1);
+    expect(faultShapeOf(a.content)).not.toBe(faultShapeOf(b.content));
+  });
+
+  it('keeps the head short when a script dumps a paragraph on its first line', async () => {
+    const result = await runSkillTool('x'.repeat(400), 1);
+    expect(result.content.split('\n')[0]!.length).toBeLessThan(200);
+  });
+
+  it('and puts no head on a success, where there is no reason to give', async () => {
+    // The head carries a REASON. A success has none, and its body sits right
+    // below — repeating the first line into the status would be noise on
+    // every passing call, which in a design loop is most of them.
+    const result = await runSkillTool('Contrast 7.2:1 passes AA on .hero-sub', 0);
+    expect(result.content.split('\n')[0]!).toBe('`py c.py` — OK');
+    expect(result.isError).toBeUndefined();
+  });
+
+  it('says nothing extra when the script failed silently', async () => {
+    const result = await runSkillTool('', 1);
+    expect(result.content.split('\n')[0]!).toContain('exit 1');
+    expect(result.content).toContain('(no output)');
+  });
+
+  it('and a timeout is an exit here too, as it is everywhere else', async () => {
+    // The sibling says `exit` and so does `execute_command`; this one said
+    // nothing, and an absent kind reads as `fault` — so a skill tool that
+    // timed out was counted against `toolFaultRate`, the rate that reaches
+    // the system prompt as "this tool is unreliable here".
+    const result = await runSkillTool('half a run', null, true);
+    expect(result.isError).toBe(true);
+    expect(result.errorKind).toBe('exit');
+    expect(result.content).toContain('timed out');
+    expect(result.content).toContain('half a run');
+  });
+
+  it('and neither builder formats this itself — one fold, or they drift again', () => {
+    // They already did: the head landed on one and not the other, and the
+    // evidence for it came from a tool only the other one builds.
+    const read = (rel: string) =>
+      stripComments(fs.readFileSync(path.join(__dirname, '..', rel), 'utf8'));
+    for (const rel of ['skills/skill-tools.ts', 'tools/plugin-tool-builder.ts']) {
+      const src = read(rel);
+      // The MODULE, not a spelling of the path: one lives in `tools/` and the
+      // other imports across a directory, so `'./…'` and `'../tools/…'` are
+      // the same fact.
+      expect(src).toMatch(/import \{[^}]*commandToolOutcome[^}]*\} from '[^']*command-tool-result'/);
+      expect(src).toMatch(/return commandToolOutcome\(/);
+      // The hand-rolled shape is what drifted; it must not come back.
+      expect(src).not.toMatch(/code === 0 \? 'OK' :/);
+    }
   });
 });
 

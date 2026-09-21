@@ -3,6 +3,7 @@ import { sanitizeToolName } from './tool-name';
 import type { Tool, ToolContext, ToolResult } from './types';
 import type { PluginToolContribution } from '@shared/types';
 import { runPluginScript } from '../plugins/script-runner';
+import { commandToolOutcome } from './command-tool-result';
 
 const DEFAULT_TIMEOUT_MS = 5 * 60 * 1000;
 const HARD_TIMEOUT_CAP_MS = 30 * 60 * 1000;
@@ -105,62 +106,24 @@ export function buildPluginTool(contribution: PluginToolContribution): Tool {
         timeoutMs,
       });
 
-      if (result.timedOut) {
-        return {
-          content: `${contribution.id} timed out after ${Math.round(timeoutMs / 1000)}s.\n\n${
-            cap(result.output, OUTPUT_CHAR_CAP) || '(no output)'
-          }`,
-          isError: true,
-          errorKind: 'exit',
-        };
-      }
-
-      const body = cap(result.output, OUTPUT_CHAR_CAP) || '(no output)';
-      const status = result.code === 0 ? 'OK' : `exit ${result.code ?? '?'}`;
-      // The REASON belongs on the first line. `faultShapeOf` keeps that line
-      // and blanks its numbers and paths, and it is the whole of what the
-      // telemetry — and therefore Marginalia's pitfalls — ever learns from a
-      // failure. While the head was only the command and the exit code, every
-      // failing skill tool in a workspace collapsed to one shape whatever had
-      // gone wrong: six `design_contrast` failures in one archived
-      // conversation, all recorded as `<value> — exit <n>`.
-      const head = result.code === 0 ? '' : firstMeaningfulLine(result.output);
-      const text = `\`${cmd}\` — ${status}${head ? `: ${head}` : ''}\n\n${body}`;
-      // `exit`, not a fault. The distinction already exists for
-      // `execute_command` and `ToolMetricsStore` counts only the harness's own
-      // failures toward the rate that reaches the system prompt — a command
-      // that ran and answered no is the world, not a broken tool. A declared
-      // skill tool IS a command, and it never said so: measured on this
-      // machine's archive, `design_contrast` read 6 faults in 17 calls, 35%,
-      // over ERROR_RATE_FOR_HINT. All six were the tool working — a real ratio,
-      // a FAILS verdict, and the nearest ink that would pass. The exit code is
-      // the verdict by design; `design_audit` says it outright, "Exit code is
-      // the MUST FIX count". So the prompt learned that the one tool enforcing
-      // the contrast rule is unreliable, from it succeeding six times.
-      return result.code === 0
-        ? { content: text }
-        : { content: text, isError: true, errorKind: 'exit' as const };
+      // Shared with the skill-tool builder, which is the same idea with a
+      // second implementation — see `tools/command-tool-result.ts`, which
+      // carries the reasoning this block used to hold and the measurement of
+      // what the two copies cost while only this one had the head line.
+      return commandToolOutcome({
+        name: contribution.id,
+        command: cmd,
+        code: result.code,
+        timedOut: result.timedOut,
+        timeoutMs,
+        output: result.output,
+        body: cap(result.output, OUTPUT_CHAR_CAP),
+      });
     },
   };
 }
 
-/**
- * The first line of output worth putting in a summary.
- *
- * A script's real message is rarely its first BYTE — a blank line, a banner
- * or an indented continuation comes first often enough that taking line zero
- * would put noise where the reason belongs. Bounded, because a script that
- * writes a paragraph without newlines must not push the exit code off screen.
- */
-const HEAD_CHARS = 120;
-function firstMeaningfulLine(output: string): string {
-  for (const line of String(output ?? '').split(/\r?\n/)) {
-    const trimmed = line.trim();
-    if (trimmed === '') continue;
-    return trimmed.length > HEAD_CHARS ? `${trimmed.slice(0, HEAD_CHARS)}…` : trimmed;
-  }
-  return '';
-}
+
 
 /** Reserved template variables resolved from host state, never from the
  *  caller's input. These bypass SAFE_VALUE because the host controls the

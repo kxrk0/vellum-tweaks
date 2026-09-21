@@ -1,5 +1,6 @@
 import type { Tool, ToolContext, ToolResult } from '../tools/types';
 import { sanitizeToolName } from '../tools/tool-name';
+import { commandToolOutcome } from '../tools/command-tool-result';
 import type { SkillToolDef } from '@shared/types';
 
 /**
@@ -119,20 +120,18 @@ export function buildSkillTool(skillId: string, def: SkillToolDef, skillDir: str
       }
 
       const result = await ctx.terminal.run(command, root, { signal: ctx.signal, timeoutMs });
-      if (result.timedOut) {
-        return {
-          content: `${def.name} timed out after ${Math.round(timeoutMs / 1000)}s.\n\n${
-            cap(result.output, OUTPUT_CHAR_CAP) || '(no output)'
-          }`,
-          isError: true,
-        };
-      }
-      const body = cap(result.output, OUTPUT_CHAR_CAP) || '(no output)';
-      const status = result.code === 0 ? 'OK' : `exit ${result.code ?? '?'}`;
-      const text = `\`${command}\` — ${status}\n\n${body}`;
-      // A non-zero exit is the tool's own answer, not a harness fault: the
-      // auditor that found three problems exits 3 and the model has to read it.
-      return result.code === 0 ? { content: text } : { content: text, isError: true, errorKind: 'exit' };
+      // Shared with the plugin builder, which is the same idea with a second
+      // implementation — see `tools/command-tool-result.ts` for what the two
+      // copies cost while only one of them carried the head line.
+      return commandToolOutcome({
+        name: def.name,
+        command,
+        code: result.code,
+        timedOut: result.timedOut,
+        timeoutMs,
+        output: result.output,
+        body: cap(result.output, OUTPUT_CHAR_CAP),
+      });
     },
   };
 }
