@@ -1687,6 +1687,11 @@ export interface MCPServerConfig {
   transport: 'stdio' | 'sse' | 'http';
   command?: string;
   args?: string[];
+  /** stdio child environment. A value may be a `${secret:<key>}` placeholder,
+   *  the same as `headers` — and this is the one that matters for a stdio
+   *  server, since env is where its token goes. `args` and `url` are NOT
+   *  expanded; a placeholder there reaches the server as its own literal
+   *  text. */
   env?: Record<string, string>;
   url?: string;
   /** sse/http request headers. A value may be a `${secret:<key>}` placeholder,

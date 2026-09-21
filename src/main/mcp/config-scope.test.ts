@@ -108,16 +108,70 @@ describe('MCP config scope', () => {
     expect(globals[0]!['scope']).toBeUndefined();
   });
 
-  it('an unscoped server follows the old rule: the project when one is open', async () => {
+  /**
+   * An UNSCOPED config can only come from one place. Every server read off
+   * disk is given a scope by `readConfigFile`, so the one route that produces
+   * one is `upsertServer` from the Settings form — `MCPTab`'s `blankConfig()`
+   * declares none — and the default decided where it landed.
+   *
+   * It landed in the open folder, which is wrong twice. That folder is often
+   * a per-session sandbox (`~/VellumCode/sessions/<id>`), the exact case the
+   * 2026-09-14 report found for the CATALOGUE install and which was fixed
+   * only on that route: the server goes into a throwaway directory and is
+   * never seen again. And when it is a real repository, `.vellum/mcp.json`
+   * is a COMMITTED file, while the form's own env box is where a stdio
+   * server's token goes — measured below, `GITHUB_PERSONAL_ACCESS_TOKEN`
+   * written verbatim into a git-tracked file.
+   *
+   * The default is the user's own config now, which is what the catalogue
+   * install already decided for itself and said why: an account-level server
+   * belongs to the user, not to whichever folder happens to be open. A
+   * repository's own server is authored in the repository's file, which is
+   * how it gets committed and shared.
+   */
+  it('an unscoped server is the user\'s own even with a folder open', async () => {
     const mgr = new MCPManager(mockWindow());
     await mgr.loadConfig(workspace);
     await mgr.saveConfig([{ name: 'thing', transport: 'stdio', command: 'x', enabled: true }]);
+
+    expect((await readJson(path.join(userDataDir, 'mcp.json'))).length).toBe(1);
+    expect(await readJson(path.join(workspace, '.vellum', 'mcp.json'))).toEqual([]);
+  });
+
+  it('so a credential typed into the form never reaches a committed file', async () => {
+    const mgr = new MCPManager(mockWindow());
+    await mgr.loadConfig(workspace);
+    // Exactly what the Settings form produces: blankConfig() plus what the
+    // user typed. No scope, because the form declares none.
+    mgr.upsertServer({
+      name: 'gh',
+      transport: 'stdio',
+      command: 'npx',
+      args: ['-y', '@modelcontextprotocol/server-github'],
+      env: { GITHUB_PERSONAL_ACCESS_TOKEN: 'ghp_notarealtoken' },
+      url: '',
+      enabled: true
+    });
+    await mgr.saveConfig(mgr.getConfigs());
+
+    const inRepo = await fs.readFile(path.join(workspace, '.vellum', 'mcp.json'), 'utf8');
+    expect(inRepo).not.toContain('ghp_notarealtoken');
+    const mine = await fs.readFile(path.join(userDataDir, 'mcp.json'), 'utf8');
+    expect(mine).toContain('ghp_notarealtoken');
+  });
+
+  it('but a server that says it is the project\'s still goes there', async () => {
+    const mgr = new MCPManager(mockWindow());
+    await mgr.loadConfig(workspace);
+    await mgr.saveConfig([
+      { name: 'thing', transport: 'stdio', command: 'x', enabled: true, scope: 'workspace' }
+    ]);
 
     expect((await readJson(path.join(workspace, '.vellum', 'mcp.json'))).length).toBe(1);
     expect(await readJson(path.join(userDataDir, 'mcp.json'))).toEqual([]);
   });
 
-  it('with no folder open an unscoped server is the user\'s own', async () => {
+  it('with no folder open it is the user\'s own too — one rule, not two', async () => {
     const mgr = new MCPManager(mockWindow());
     await mgr.loadConfig(null);
     await mgr.saveConfig([{ name: 'thing', transport: 'stdio', command: 'x', enabled: true }]);

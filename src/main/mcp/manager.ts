@@ -138,8 +138,23 @@ export class MCPManager {
    * `scope` itself is never written — it describes which file the entry is in,
    * and a file that carried it would contradict itself when copied.
    */
+  /**
+   * Write each server back to the file it belongs to.
+   *
+   * An entry with no `scope` is one nobody placed — every server read off
+   * disk is given one by `readConfigFile`, so the only producer is
+   * `upsertServer` from the Settings form. It used to default to the OPEN
+   * FOLDER, which put a hand-added server into a per-session sandbox (the
+   * 2026-09-14 report, fixed then only for the catalogue route) or into a
+   * repository's COMMITTED `.vellum/mcp.json` — with whatever the form's env
+   * box holds, which for a stdio server is its token.
+   *
+   * The user's own config is the default, which is the call
+   * `IPC.McpCatalog.Install` already makes explicitly and for the same reason.
+   * A repository's own server is authored in the repository's file.
+   */
   async saveConfig(servers: MCPServerConfig[]): Promise<void> {
-    const defaultScope: 'global' | 'workspace' = this.workspaceConfigPath ? 'workspace' : 'global';
+    const defaultScope: 'global' | 'workspace' = 'global';
     const globals: MCPServerConfig[] = [];
     const locals: MCPServerConfig[] = [];
     for (const server of servers) {
