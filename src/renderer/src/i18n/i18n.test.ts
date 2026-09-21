@@ -1,3 +1,4 @@
+import { quotedLiterals } from '@shared/quoted-literals';
 import { describe, expect, it, beforeEach } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -156,8 +157,14 @@ describe('keys nothing asks for', () => {
 
   it('is empty — every key is named somewhere', () => {
     const haystack = sources();
-    const named = (k: string): boolean =>
-      haystack.includes(`'${k}'`) || haystack.includes(`"${k}"`) || haystack.includes('`' + k + '`');
+    // One pass over 7.1 MB instead of three substring scans per key. The
+    // scan cost 2,108 ms of CPU against 49 ms of file reads, and under a
+    // full parallel run — workers competing for cores — it reached the 25 s
+    // wall and failed about one run in six while passing every time on its
+    // own. `quoted-literals.ts` holds the index and the proof that it
+    // answers the same thing.
+    const literals = quotedLiterals(haystack);
+    const named = (k: string): boolean => literals.has(k);
 
     const DYNAMIC_SUFFIX = /\.(live|done|one|many)$/;
     const alive = (k: string): boolean => {

@@ -1111,6 +1111,33 @@ All five did it with the same two regexes, and that pair is wrong in the directi
   `node scripts/rebuild-native.mjs`, which is what `postinstall` runs.
 - A test that spawns anything (PTY, shell, server) closes it in `afterEach` /
   `afterAll`. `npm run test:guardrail` is the proof the sweep still works.
+- **One test's CPU starves every worker beside it (2026-09-21).**
+  `i18n.test.ts`'s dead-key gate asked
+  `haystack.includes("'" + k + "'")` for 1,296 keys across three quote styles
+  against 7.1 MB of joined source: **2,108 ms of pure CPU**, against 49 ms for
+  the 990 file reads that built the haystack. On its own it passed in 3.3 s; in
+  a full parallel run it reached the 25 s wall and failed about one run in six.
+  The first hypothesis was I/O contention across the 25 tree-walking test files
+  and the measurement killed it — reading is 2% of the cost. `shared/quoted-literals.ts`
+  indexes every quoted string in ONE pass (37 ms) and the lookup is a Set hit.
+  The equivalence is by construction: if `'<k>'` occurs, some index holds that
+  opening quote and the NEXT quote of the same kind is its closing one, so the
+  pair yields `<k>` — which is why the scan advances from every quote position
+  and not from every second one (`'a'b'` holds both `a` and `b`). It is
+  deliberately as LOOSE as the check it replaces, comments included, because
+  this is a speed change and not a stricter rule. Measured: that test 2,282 ms
+  to 84 ms, and the whole renderer suite `tests 77.7 s` to `tests 5.4 s` — the
+  hog was starving the workers beside it, not only itself. A naive
+  literal-extraction regex was tried first and REJECTED by measurement: it
+  answers 967 unnamed against the real 165, because pairing quotes with a
+  regex over 7 MB misaligns on apostrophes, the trap `strip-comments.ts`
+  exists for. The equivalence test re-checks only the keys the index calls
+  ABSENT, since a live key reported dead is the whole failure this could
+  cause and re-scanning all 1,296 would move the flake rather than fix it.
+  The index has exactly ONE caller and a gate COUNTS that rather than
+  asserting it: the other tree-walking gates ask about tens of items —
+  21 hook events, 55 channels, a dozen retired names — so converting them
+  would be churn for no time saved.
 
 ### Memory feedbacks in scope here
 - `feedback_velocity` — ship continuously, no per-step approval
