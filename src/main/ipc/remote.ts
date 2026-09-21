@@ -2,6 +2,7 @@ import { ipcMain } from 'electron';
 import { IPC } from '@shared/ipc-channels';
 import type { RemoteRunner, RemoteOutcome } from '@shared/types';
 import { SseFrames, RemoteTurn } from './remote-events';
+import { normalizeRunnerUrl } from './remote-url';
 import type { SecretStore } from '../secrets';
 import { loadAppSettingsSync, saveAppSettings } from '../settings/app-settings';
 import { logger } from '../core/logger';
@@ -37,12 +38,14 @@ export function registerRemoteHandlers(secrets: SecretStore): void {
     IPC.Remote.Save,
     async (_e, payload: { name?: unknown; url?: unknown; token?: unknown }) => {
       const name = typeof payload?.name === 'string' ? payload.name.trim() : '';
-      const url = typeof payload?.url === 'string' ? payload.url.trim().replace(/\/+$/, '') : '';
       const token = typeof payload?.token === 'string' ? payload.token.trim() : '';
       if (!name || !/^[\w][\w-]{0,31}$/.test(name)) {
         throw new Error('Runner name must be 1–32 word characters or dashes.');
       }
-      if (!/^https?:\/\//i.test(url)) throw new Error('Runner URL must be http(s).');
+      // Scheme-only was not enough: `https://alice:s3cr3t@host/` passed it and
+      // landed in app-settings.json, the plaintext file this module's header
+      // says the token deliberately stays out of. See `remote-url.ts`.
+      const url = normalizeRunnerUrl(typeof payload?.url === 'string' ? payload.url : '');
       if (!token) throw new Error('Runner token is required.');
 
       const next = runners().filter((r) => r.name !== name);
