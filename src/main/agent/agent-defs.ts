@@ -7,7 +7,11 @@
  * agent dispatches to one via `new_task({ subagent_type, prompt })`.
  *
  * Definitions come from three sources, lowest precedence first:
- *   builtin  — every mode (agent/plan/debug/...) plus `general-purpose` + `explore`
+ *   builtin  — `general-purpose` and `explore`, and only those two. It used
+ *              to read "every mode (agent/plan/debug/...) plus" them, from
+ *              before the personas were retired as modes; `new_task`'s own
+ *              description carried the same twelve names until 2026-09-21
+ *              and `agent-names.test.ts` now holds it to this list.
  *   user     — ~/.vellum/agents/<name>.md
  *   project  — <workspaceRoot>/.vellum/agents/<name>.md
  *

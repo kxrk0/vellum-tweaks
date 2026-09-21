@@ -76,7 +76,7 @@ export const newTaskTool: Tool = {
         subagent_type: {
           type: 'string',
           description:
-            'Built-in: general-purpose, explore, plan, reviewer, architect, tester, implementer, debug, investigator, ask, slow, story. Or a custom agent name from `.vellum/agents/`.',
+            'Built-in: general-purpose (full tool access), explore (read-only survey, never edits or runs commands). Or a custom agent name from `.vellum/agents/`.',
         },
         prompt: {
           type: 'string',
