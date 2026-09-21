@@ -2845,7 +2845,10 @@ export interface PulseSnapshot {
   session: PulseSession;
   spend: PulseSpend;
   git: PulseGit;
-  lsp: PulseLsp;
+  /** Null when nobody answered: the diagnostics bridge asks the renderer
+   *  for its Monaco markers, and a timeout or a closed window is not the
+   *  same fact as a clean workspace. */
+  lsp: PulseLsp | null;
   audit: PulseAudit;
   /** Last 10 watcher events, newest first. */
   watcher: PulseWatcherEntry[];

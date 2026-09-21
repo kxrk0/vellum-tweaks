@@ -1296,8 +1296,12 @@ export const api = {
   },
 
   /**
-   * Crash reporting — local-first JSONL log with optional remote stub.
-   * record/list/clear/send are invoke.
+   * Crash reporting — a local JSONL log, read by `vellum doctor`.
+   *
+   * There was a fourth method, `send`, behind which `sendRemote` was a
+   * `// TODO` returning `{ok: false}` forever. Four layers of wiring for a
+   * capability with no endpoint, no consent surface and no service to
+   * receive it — removed 2026-09-21 rather than left as a promise.
    */
   crash: {
     record: (report: Omit<CrashReport, 'id' | 'ts'>): Promise<CrashReport> =>
@@ -1306,8 +1310,6 @@ export const api = {
       ipcRenderer.invoke(IPC.Crash.List),
     clear: (): Promise<void> =>
       ipcRenderer.invoke(IPC.Crash.Clear),
-    send: (payload: { report: CrashReport; endpoint: string }): Promise<{ ok: boolean; error?: string }> =>
-      ipcRenderer.invoke(IPC.Crash.Send, payload),
   },
 
   /**

@@ -174,10 +174,6 @@ export class CrashReporter {
     try { await fs.unlink(this.logPath); } catch { /* ignore */ }
   }
 
-  async sendRemote(_report: CrashReport, _endpoint: string): Promise<{ ok: boolean; error?: string }> {
-    // TODO: opt-in HTTP POST to user-configured endpoint. Stubbed for now.
-    return { ok: false, error: 'Remote crash reporting not configured.' };
-  }
 }
 
 export function installMainProcessHandlers(reporter: CrashReporter) {

@@ -615,7 +615,6 @@ export interface VellumCodeApi {
     record(report: Omit<CrashReport, 'id' | 'ts'>): Promise<CrashReport>;
     list(): Promise<CrashReport[]>;
     clear(): Promise<void>;
-    send(payload: { report: CrashReport; endpoint: string }): Promise<{ ok: boolean; error?: string }>;
   };
   /** Permission modes — agent tool-approval policy. */
   permissions: {

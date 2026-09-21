@@ -1846,7 +1846,11 @@ const pulseCommand: SlashCommand = {
     const agentLines = snap.agents.length === 0
       ? '_(none)_'
       : snap.agents.slice(0, 5).map((a) => `  - ${a.status} · ${a.title}`).join('\n');
-    const lspTotal = snap.lsp.errors + snap.lsp.warnings + snap.lsp.info + snap.lsp.hints;
+    // Nobody answered is not a clean workspace, and this line goes into the
+    // model's prompt — see pulse/lsp-counts.ts.
+    const lspLine = snap.lsp === null
+      ? 'not answered (no editor open)'
+      : `${snap.lsp.errors + snap.lsp.warnings + snap.lsp.info + snap.lsp.hints} diagnostics (${snap.lsp.errors} errors / ${snap.lsp.warnings} warnings)`;
 
     // Scope reminder + permission mode for the current chat.
     const activeChatId = useChatSessions.getState().activeChatId;
@@ -1859,7 +1863,7 @@ const pulseCommand: SlashCommand = {
       `- **Active**: ${sessionLine}`,
       `- **Spend**: ${spendLine}`,
       `- **Git**: ${gitLine}`,
-      `- **LSP**: ${lspTotal} diagnostics (${snap.lsp.errors} errors / ${snap.lsp.warnings} warnings)`,
+      `- **LSP**: ${lspLine}`,
       `- **Scope**: ${scopeLine}`,
       `- **Audit (last hour)**: ${snap.audit.llmRequestsLastHour} LLM · ${snap.audit.writesLastHour} writes · ${snap.audit.editsLastHour} edits · ${snap.audit.readsLastHour} reads · prompt cache ${snap.audit.promptCacheRate == null ? "not reported" : Math.round(snap.audit.promptCacheRate * 100) + "%"} ${snap.audit.distinctPrefixes == null ? "" : "(" + snap.audit.distinctPrefixes + " prefix" + (snap.audit.distinctPrefixes === 1 ? "" : "es") + ")"} · first token p50 ${snap.audit.ttftP50Ms == null ? "not measured" : snap.audit.ttftP50Ms < 1000 ? Math.round(snap.audit.ttftP50Ms) + " ms" : (snap.audit.ttftP50Ms / 1000).toFixed(1) + " s"}`,
       ...(snap.modelToolStats.length > 0

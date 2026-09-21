@@ -473,7 +473,6 @@ const KNOWN_DOORLESS = [
   // returns the same markdown as a STRING, and nothing wants it — a
   // redundant bridge method rather than a missing surface.
   'audit.exportSession',
-  'crash.send',
   'dna.save',
   // The marketplace half of the .vsix loader, doorless on purpose: only
   // themes, grammars and snippets can load at all, so offering to install
@@ -530,7 +529,7 @@ describe('bridged capabilities have a way in', () => {
     // The hole, stated as a fact rather than as prose: each of these is a
     // bridged method with no caller whose NAME the renderer says all the time
     // about something else. A bare-name match cannot report any of them.
-    for (const pair of ['crash.send', 'graph.build', 'extensions.setEnabled', 'dna.save']) {
+    for (const pair of ['graph.build', 'extensions.setEnabled', 'dna.save']) {
       expect(KNOWN_DOORLESS).toContain(pair);
       expect(words.has(pair.split('.')[1]!)).toBe(true);
       expect(calls.has(pair)).toBe(false);

@@ -1049,7 +1049,8 @@ if (!gotLock) {
       backgroundManagerInstance!,  // assigned via chatResult above; invariant holds
       workspace,
       toolMetrics,
-      crashReporter
+      crashReporter,
+      () => chatResult.collectDiagnostics()
     );
     pulseAggregator.start();
     registerPulseHandlers(pulseAggregator);

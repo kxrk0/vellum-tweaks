@@ -36,6 +36,7 @@ import { ComposerQueue } from '../composer/queue';
 import { Compactor } from '../agent/compactor';
 import { DiagnosticsBridge } from '../editor/diagnostics-bridge';
 import { applyProblemsMention } from './problems-mention';
+import type { DiagnosticsAnswer } from './problems-mention';
 import type { ClaudeMdLoader } from '../agent/claudemd-loader';
 import type { RulesLoader } from '../rules/loader';
 import type { MemoryStore } from '../memory/store';
@@ -485,6 +486,9 @@ export function registerChatHandlers(
   /** Expose the FileStateWatcher so diff handlers can subscribe to external
    *  file changes while a diff approval overlay is open. */
   getFileStateWatcher: () => FileStateWatcher;
+  /** The renderer's current Monaco markers. Pulse asks through this so a
+   *  snapshot can tell a clean workspace from nobody answering. */
+  collectDiagnostics: () => Promise<DiagnosticsAnswer>;
   /** Resolve the active provider + model + key — identical closure to the
    *  compactor summariser, exposed so git handlers can reuse it without
    *  duplicating the provider/model state. */
@@ -2477,6 +2481,7 @@ export function registerChatHandlers(
       });
     },
     getFileStateWatcher: () => fileStateWatcher,
+    collectDiagnostics: () => diagnosticsBridge.collect(),
     resolveFastModel: () => resolveFastModel(),
   };
 }

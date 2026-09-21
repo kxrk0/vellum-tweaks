@@ -928,7 +928,6 @@ export const IPC = {
     /** invoke(): void — deletes crashes.jsonl. */
     Clear: 'crash:clear',
     /** invoke({ report, endpoint }): { ok, error? } — stubbed remote send. */
-    Send: 'crash:send',
   },
 
   /**

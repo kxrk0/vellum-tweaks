@@ -5,7 +5,6 @@
  */
 
 import type { BrowserWindow } from 'electron';
-import { IPC } from '@shared/ipc-channels';
 import type {
   PulseSnapshot,
   PulseSession,
@@ -25,6 +24,8 @@ import type { GitService } from '../git/service';
 import type { BackgroundManager } from '../background/manager';
 import type { WorkspaceService } from '../workspace/service';
 import { logger } from '../core/logger';
+import { countDiagnostics } from './lsp-counts';
+import type { DiagnosticsAnswer } from '../ipc/problems-mention';
 
 // ── ring-buffer size for watcher events ──────────────────────────────────────
 const WATCHER_RING_SIZE = 10;
@@ -110,7 +111,11 @@ export class PulseAggregator {
       byModelSnapshot?(root: string | null, minCalls?: number): Array<{ model: string; tool: string; calls: number; errorRate: number; avgTokens: number }>;
     },
     /** The crash log, so the week's failures reach a human through /pulse. */
-    private readonly crashReporter?: { list(): Promise<CrashReport[]> }
+    private readonly crashReporter?: { list(): Promise<CrashReport[]> },
+    /** The renderer's Monaco markers, through DiagnosticsBridge. Optional
+     *  because a host without an editor has nobody to ask — which is the
+     *  `answered: false` case, not a clean workspace. */
+    private readonly collectDiagnostics?: () => Promise<DiagnosticsAnswer>
   ) {}
 
   // ── Public API ─────────────────────────────────────────────────────────────
@@ -170,7 +175,7 @@ export class PulseAggregator {
       session: sessionWithTokens,
       spend,
       git: this.buildGit(),
-      lsp: this.buildLsp(),
+      lsp: await this.buildLsp(),
       audit: this.buildAuditFromRecords(recordsLastHour),
       watcher: [...this.watcherRing],
       agents: this.buildAgents(),
@@ -318,10 +323,25 @@ export class PulseAggregator {
     }
   }
 
-  private buildLsp(): PulseLsp {
-    // TODO(pulse): main-side LSP aggregation — v1 returns zeros; the renderer
-    // overlays its own Monaco diagnostic cache on top of this snapshot.
-    return { errors: 0, warnings: 0, info: 0, hints: 0 };
+  /**
+   * The workspace's diagnostics, or null when nobody answered.
+   *
+   * This returned four zeros with a TODO saying the renderer would overlay
+   * its own cache on top. Nothing overlays anything: the Pulse dashboard
+   * was deleted 2026-09-19 and `/pulse` — which puts this in the MODEL's
+   * prompt — is the only reader left. So every snapshot asserted a clean
+   * workspace. The bridge one module over has had the real answer all
+   * along, including whether anyone was there to give it.
+   */
+  private async buildLsp(): Promise<PulseLsp | null> {
+    if (!this.collectDiagnostics) return null;
+    try {
+      return countDiagnostics(await this.collectDiagnostics());
+    } catch (err) {
+      // A snapshot never throws — and a failed ask is nobody answering.
+      logger.error('[Pulse] buildLsp failed:', err);
+      return null;
+    }
   }
 
   private buildAuditFromRecords(
