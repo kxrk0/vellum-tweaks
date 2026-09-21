@@ -20,9 +20,28 @@ function storePath(): string {
   return path.join(app.getPath('userData'), STORE_FILE);
 }
 
-function canon(root: string): string {
-  const resolved = path.resolve(root);
-  return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+/**
+ * One folder, one key in the allowlist.
+ *
+ * Resolved so `/work/repo/../repo` and `/work/repo` are the same entry, and
+ * case-folded ONLY on Windows, where two spellings really are one directory.
+ * Folding on Linux would trust `/home/a/repo` because the user trusted
+ * `/home/a/Repo` — a different folder, possibly a checkout of something else.
+ *
+ * `platform` is a parameter, and exported, for the reason `isUnder` and
+ * `fromShellPath` next door carry one: a branch on the host's platform can
+ * only ever be exercised on that host, so the half a CI box is not running is
+ * the half that can be inverted with a green suite. This gate decides whether
+ * a folder may spawn its own commands; the fold is the whole of its identity
+ * check.
+ */
+export function canonicalizeTrustRoot(
+  root: string,
+  platform: string = process.platform
+): string {
+  const P = platform === 'win32' ? path.win32 : path.posix;
+  const resolved = P.resolve(root);
+  return platform === 'win32' ? resolved.toLowerCase() : resolved;
 }
 
 function readAll(): Set<string> {
@@ -48,12 +67,12 @@ function writeAll(set: Set<string>): void {
 /** A null/empty root means the global (userData) scope, which is always trusted. */
 export function isWorkspaceTrusted(root: string | null | undefined): boolean {
   if (!root) return true;
-  return readAll().has(canon(root));
+  return readAll().has(canonicalizeTrustRoot(root));
 }
 
 export function setWorkspaceTrusted(root: string, trusted: boolean): void {
   const set = readAll();
-  if (trusted) set.add(canon(root));
-  else set.delete(canon(root));
+  if (trusted) set.add(canonicalizeTrustRoot(root));
+  else set.delete(canonicalizeTrustRoot(root));
   writeAll(set);
 }
