@@ -226,7 +226,7 @@ function AssistantMessageInner({
             // vanished in between (user report 2026-09-10).
             const growing = turn.streaming && i === segments.length - 1;
             if (seg.kind === 'activity') {
-              return <ExploreGroup key={`s${i}`} members={seg.members} growing={growing} turnStreaming={turn.streaming} />;
+              return <ExploreGroup key={`s${i}`} members={seg.members} growing={growing} />;
             }
             if (seg.kind === 'tool') {
               // A sign-off the turn outlived: the summary it wrote too early,
@@ -240,12 +240,12 @@ function AssistantMessageInner({
               }
               // A lone step is a stretch of one — the same line.
               return (
-                <ExploreGroup key={`s${i}`} members={[{ kind: 'tool', id: seg.id }]} growing={growing} turnStreaming={turn.streaming} />
+                <ExploreGroup key={`s${i}`} members={[{ kind: 'tool', id: seg.id }]} growing={growing} />
               );
             }
             if (seg.kind === 'thinking') {
               // Reasoning on its own is a line too: its duration and first words.
-              return <ExploreGroup key={`s${i}`} members={[seg]} growing={growing} turnStreaming={turn.streaming} />;
+              return <ExploreGroup key={`s${i}`} members={[seg]} growing={growing} />;
             }
             // What the model says between steps is prose like any other
             // (user call 2026-09-06: "if it is not a thinking chunk, it is

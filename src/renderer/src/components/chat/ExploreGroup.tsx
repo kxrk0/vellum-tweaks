@@ -42,9 +42,6 @@ import { ThoughtDisclosure } from '../message/ThoughtDisclosure';
  */
 interface Props {
   members: ActivityMember[];
-  /** The TURN is still streaming — not just this run. A run that was open
-   *  while it was being written stays open until the turn is done. */
-  turnStreaming?: boolean;
   /**
    * This is the run the turn is still writing: the turn streams and no text
    * has closed it. It stays open for as long as that lasts.
@@ -262,7 +259,7 @@ const RunThought = memo(function RunThought({
   );
 });
 
-function ExploreGroupInner({ members, growing = false, turnStreaming = false }: Props) {
+function ExploreGroupInner({ members, growing = false }: Props) {
   const tt = useT();
   /**
    * The SHAPE of this run, and nothing else.
@@ -304,9 +301,6 @@ function ExploreGroupInner({ members, growing = false, turnStreaming = false }: 
   const [openOverride, setOpenOverride] = useState<boolean | null>(null);
   const [showAll, setShowAll] = useState(false);
 
-  /** True once this run has been the one being written. See `open` below. */
-  const wasGrowing = useRef(false);
-  if (growing) wasGrowing.current = true;
 
   /** Stable across renders, so a row's memo survives a chunk landing in the
    *  row next to it. */
@@ -439,13 +433,23 @@ function ExploreGroupInner({ members, growing = false, turnStreaming = false }: 
    * `growing` is true only for the LAST segment of a streaming turn, and the
    * model closes a segment simply by typing a sentence — so a run the reader
    * was watching folded itself the moment the next line of narration landed,
-   * mid-work, with the turn still going (user screenshot 2026-09-14). Once a
-   * run has been the one being written it stays open for the rest of the
-   * turn; when the turn settles, it folds with the others.
+   * mid-work, with the turn still going (user screenshot 2026-09-14). The
+   * answer to that was `wasGrowing && turnStreaming`: once a run had been the
+   * one being written it stayed open for the REST OF THE TURN. On a long turn
+   * that is every run at once, and a design loop that screenshots after every
+   * change makes a dozen — a wall of open stretches with the reader scrolling
+   * past the same three rows over and over (user screenshot 2026-09-21).
+   *
+   * `run.live` is the honest form of the same guard and says something true
+   * about THIS run: a call of its own is still pending or running. Narration
+   * landing mid-work no longer folds it, because the work is still there to
+   * see; narration landing after the last call does, because the run is done.
+   * A run that FAILED folds with the rest — its head already counts the
+   * failures into the sentence ("Ran 2 commands (1 failed)"), so nothing is
+   * hidden, and one class of run staying open is the inconsistency the flat
+   * rows were about.
    */
-  const open =
-    openOverride ??
-    (growing || (wasGrowing.current && turnStreaming) || run.live || run.failed > 0);
+  const open = openOverride ?? (growing || run.live);
   // While the run is being written every step stays: a window that hid the
   // middle of a growing list would be the same disappearance by another name.
   const view = growing
@@ -528,6 +532,5 @@ export const ExploreGroup = memo(
   ExploreGroupInner,
   (prev, next) =>
     prev.growing === next.growing &&
-    prev.turnStreaming === next.turnStreaming &&
     sameMembers(prev.members, next.members)
 );

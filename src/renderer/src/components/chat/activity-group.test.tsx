@@ -82,9 +82,14 @@ describe('the fold', () => {
     expect(steps()!.className).not.toMatch(/is-open/);
   });
 
-  it('a run that failed opens itself — the detail is the point', () => {
-    render(<ExploreGroup members={[tool('a'), tool('f')]} />);
-    expect(steps()!.className).toMatch(/is-open/);
+  it('a run that failed folds like the rest, and its head says so', () => {
+    // It used to open itself, on the grounds that the detail is the point.
+    // The head already counts the failures into the sentence, so nothing is
+    // hidden by folding — and one class of run staying open is the same
+    // clutter the flat rows were about (user call 2026-09-21).
+    const { container } = render(<ExploreGroup members={[tool('a'), tool('f')]} />);
+    expect(steps()!.className).not.toMatch(/is-open/);
+    expect(container.querySelector('.vlm-run-head-text')!.textContent).toContain('1 failed');
   });
 
   it('the run the turn is still writing stays open with nothing in flight', () => {
@@ -102,6 +107,35 @@ describe('the fold', () => {
     expect(steps()!.className).toMatch(/is-open/);
     rerender(<ExploreGroup members={[tool('a'), tool('w')]} growing={false} />);
     expect(steps()!.className).not.toMatch(/is-open/);
+  });
+
+  it('folds while the TURN is still going — a finished run is finished', () => {
+    // It used to stay open for the rest of the turn once it had been the one
+    // being written, so a long turn ended as a wall of open runs (user
+    // screenshot 2026-09-21). A run's own work is what decides: the model
+    // typing the next sentence does not reopen the question.
+    const { rerender } = render(
+      <ExploreGroup members={[tool('a'), tool('w')]} growing />
+    );
+    expect(steps()!.className).toMatch(/is-open/);
+    rerender(<ExploreGroup members={[tool('a'), tool('w')]} growing={false} />);
+    expect(steps()!.className).not.toMatch(/is-open/);
+  });
+
+  it('but a call still in flight keeps it open, narration or not', () => {
+    // The 2026-09-14 report: the model closes a segment by typing a sentence,
+    // and a run the reader was watching folded mid-work. `run.live` is what
+    // answers that, and it says something true about THIS run.
+    useChat.setState({
+      toolCalls: {
+        ...BASE,
+        busy: call('busy', 'execute_command', { command: 'npm test' }, { status: 'running' }),
+      },
+    });
+    render(
+      <ExploreGroup members={[tool('a'), tool('busy')]} growing={false} />
+    );
+    expect(steps()!.className).toMatch(/is-open/);
   });
 
   it('a manual fold sticks for the rest of the turn', () => {
