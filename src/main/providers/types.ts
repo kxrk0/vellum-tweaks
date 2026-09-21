@@ -115,6 +115,16 @@ export interface StreamRequest {
    * Reasoning effort — providers with a thinking/reasoning budget map it
    * (Anthropic: low disables extended thinking, medium 4k, high 12k budget
    * tokens). Providers without one ignore it.
+   *
+   * NOTHING SETS IT. The composer had a dial for it until 2026-07-05, when
+   * the user asked for it to go (`91a6f887`) along with the token counter,
+   * and that commit kept this field and the adapters on purpose: "reasoning
+   * budgets stay on each provider's own default until per-model agreements
+   * exist". So a reader finds a live mapping with no caller — deliberate,
+   * not an oversight, and `agent.ts` says the same thing where a request is
+   * built. `AppSettings.reasoningEffort`, the persistence half, did NOT
+   * survive that decision and was removed 2026-09-21; wiring this again
+   * means deciding where the value comes from, not restoring a field.
    */
   effort?: 'low' | 'medium' | 'high';
   signal?: AbortSignal;

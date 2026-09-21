@@ -2582,10 +2582,6 @@ export interface PreparedTheme {
   data: MonacoThemeData;
 }
 
-/** Reasoning effort dial — maps to provider thinking budgets (Anthropic
- *  extended-thinking budget today; other providers ignore it). */
-export type ReasoningEffort = 'low' | 'medium' | 'high';
-
 // ── Best-of-N ────────────────────────────────────────────────────────────────
 
 /** A remote `vellum serve` endpoint reachable from this machine (typically
@@ -2616,8 +2612,6 @@ export interface RemoteRunner {
 export interface AppSettings {
   /** Hardware (GPU) acceleration. Default true. Toggle requires restart. */
   hardwareAcceleration: boolean;
-  /** Reasoning effort for agent turns. Default 'medium'. */
-  reasoningEffort?: ReasoningEffort | null;
   /** Remote runners — named `vellum serve` endpoints for /remote dispatch. */
   remoteRunners?: RemoteRunner[];
   /** Auto-download updates in the background. Default true. Read by the

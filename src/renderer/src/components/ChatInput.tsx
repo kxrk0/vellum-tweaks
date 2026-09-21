@@ -1779,14 +1779,6 @@ export function ChatInput() {
 // ── Sub-components ─────────────────────────────────────────────────────────
 
 /**
- * EffortPill — reasoning-effort dial (Claude Code "ultrathink" idea in one
- * quiet control). Click cycles low → medium → high; the value persists via
- * AppSettings and the agent reads it per turn (Anthropic: thinking budget
- * off / 4k / 12k; other providers ignore it). Letter-coded to stay small.
- */
-
-
-/**
  * Track the rendered width of the input panel so the action row can
  * collapse responsively. Returns the current width (initially 0) and
  * a ref to attach to the element being measured.
