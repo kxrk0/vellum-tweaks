@@ -614,10 +614,8 @@ body {
   /* The same box a step row has, so a thought lands on the run's own baseline
      grid rather than floating at the container edge (user screenshot
      2026-09-14). */
-  padding: 5px 7px;
-  margin: 0 -7px;
+  padding: 5px 0;
   border: 0;
-  border-radius: 8px;
   background: transparent;
   color: var(--think-ink);
   font-family: inherit;
@@ -627,9 +625,9 @@ body {
   line-height: 1.5;
   letter-spacing: 0.003em;
   cursor: pointer;
-  transition: background 160ms var(--ease-glide), color 160ms var(--ease-glide);
+  transition: color 160ms var(--ease-glide);
 }
-.vlm-think-head:hover { background: var(--bg-sidebar); color: var(--ink-body); }
+.vlm-think-head:hover { color: var(--ink-body); }
 
 /* The mark, in the same slot and at the same weight the step rows use — a
    thought is one of them, and it leads with the one icon that is only ever
@@ -15252,10 +15250,8 @@ textarea.vlm-settings-input {
   gap: 9px;
   width: 100%;
   min-width: 0;
-  padding: 5px 7px;
-  margin: 0 -7px;
+  padding: 5px 0;
   border: 0;
-  border-radius: 8px;
   background: transparent;
   color: var(--ink-step);
   font-family: inherit;
@@ -15265,9 +15261,9 @@ textarea.vlm-settings-input {
   letter-spacing: 0.003em;
   text-align: left;
   cursor: pointer;
-  transition: background 160ms var(--ease-glide), color 160ms var(--ease-glide);
+  transition: color 160ms var(--ease-glide);
 }
-.vlm-run-head:hover { background: var(--bg-sidebar); color: var(--ink-body); }
+.vlm-run-head:hover { color: var(--ink-body); }
 /* A run that failed is the one worth reading; it carries more ink. */
 .vlm-run-head.is-trouble { color: var(--text-secondary); }
 .vlm-run-head-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -15357,9 +15353,8 @@ textarea.vlm-settings-input {
 .vlm-run-more {
   align-self: flex-start;
   margin: 0;
-  padding: 4px 6px;
+  padding: 4px 0;
   border: 0;
-  border-radius: 8px;
   background: transparent;
   color: var(--text-muted);
   font-family: 'Geist Mono Variable', ui-monospace, monospace;
@@ -15369,7 +15364,7 @@ textarea.vlm-settings-input {
   cursor: pointer;
   transition: background 160ms var(--ease-out-soft), color 160ms var(--ease-out-soft);
 }
-.vlm-run-more:hover { background: var(--bg-sidebar); color: var(--text-secondary); }
+.vlm-run-more:hover { color: var(--text-secondary); }
 
 /* A fold is state, not motion: with the preference set it changes instantly
    and the steps are simply there or not. */
