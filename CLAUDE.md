@@ -720,7 +720,22 @@ reports candidates and each one is read before it goes. …→ log
     (`fault` / `exit` / `refusal`), written only for errored calls. Its own table and
     not a field on the `tool_result` block, which is canonical provider history and is
     resent verbatim, nor a `ui_meta` scope, which is for the renderer. Its reader is
-    the archive miner
+    the archive miner. **It had never once recorded a `refusal` (2026-09-22)**, which
+    is the one kind nothing else can infer: the write sits at the BOTTOM of
+    `executeTool` and every refusal returns above it. Measured on this machine's
+    archive — 621 tool calls, 46 errored, and `tool_outcomes` holding **six rows,
+    every one `exit`**. Time-bounded against the earliest recorded outcome: ten
+    errored calls, six recorded, and the four missing were three skill-gate refusals
+    and one duplicate-call guard — gates working exactly as written, reported by the
+    miner as "kind not recorded". The write moved into `Agent.settleRefusal`, the
+    chokepoint, and the kind is now a REQUIRED argument at every site: it was
+    optional "for the callers that have not been looked at", and an omitted kind
+    reads as `fault` everywhere downstream, so six gates were counted against
+    `toolFaultRate` by default. The split is per-site and follows the rule already
+    written here — the skill gate, the closing pass, the org policy, the mode gate,
+    both stuck tiers and all five permission refusals are `refusal`; `__invalidJson`
+    and a truncated argument stay `fault`, because nothing declined a call it could
+    have attempted, there was no call to attempt
   - `vec_index(chunk_id, workspace_id, path, start_line, end_line, kind, name,
     content, language, embedding, model_id, updated, content_hash)` — the indexing
     pipeline. There has never been a `vector_chunks` table; the name cost a
@@ -739,6 +754,17 @@ reports candidates and each one is read before it goes. …→ log
 - Streaming events are coalesced into a `requestAnimationFrame` flush in App.tsx so fast providers (50–200 chunks/s) don't melt the renderer.
 - Auto-compact fires between iterations when context ≥ 75% full.
 - Stuck-detector: 3 identical-input tool failures in a row → abort with `'tool-stuck'` error.
+  Its only input is `recentResults`, and **five refusals never reached it (2026-09-22)**
+  — the PreToolUse hook block, the policy `ask` with nobody to ask, the hook's
+  PermissionRequest deny, the user's own deny, and the queue's error each emitted
+  `tool-execute-end` inline and returned, while `refuseCall`'s own doc said "Every
+  refusal now lands here". It bit hardest exactly where it fired: a permission
+  decision is DETERMINISTIC, so a deny rule denies the same call every time and a
+  model re-sending it cannot make progress by definition — the one repetition
+  guaranteed to run to the sixty-minute wall clock was the one the brake could not
+  see. All five go through `settleRefusal` now, which is `refuseCall` minus the
+  `tool-execute-start`: they reject BELOW `executeTool`'s own start, so announcing a
+  second would give one call two rows.
 
 ### Read-before-edit invariant
 Both write tools (`write_to_file`, `replace_in_file`) call `ctx.fileStateTracker.hasBeenRead(path)`; if the file wasn't read first, returns `isError: true` with a refusal message. This stops the model from guessing at file contents.

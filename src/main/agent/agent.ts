@@ -2468,30 +2468,73 @@ export class Agent {
    * Every refusal now lands here: the row settles, the result is recorded
    * under the same fingerprint the tiers compare, and three identical
    * refusals stop the loop like three identical failures do.
+   *
+   * Use this while the row is still UNANNOUNCED — before the single
+   * `tool-execute-start` further down `executeTool`. A rejection after that
+   * point calls `settleRefusal` directly, or the transcript gets two starts
+   * for one call.
    */
   private refuseCall(
     tu: { id: string; name: string; input: Record<string, unknown> },
     resolvedName: string,
     message: string,
-    /** Rides on the EVENT, which is what the renderer and `vellum task
-     *  --json` read. Omitted keeps the old meaning for the callers that
-     *  have not been looked at. */
-    errorKind?: ToolErrorKind
+    errorKind: ToolErrorKind
   ): { content: string; isError: boolean } {
     this.emit({ type: 'tool-execute-start', id: tu.id, name: tu.name, input: tu.input });
+    return this.settleRefusal(tu, resolvedName, message, errorKind);
+  }
+
+  /**
+   * The bookkeeping half, for a rejection whose row is already open.
+   *
+   * Five of them were not doing it: the PreToolUse hook block, the policy
+   * `ask` with nobody to ask, the hook's PermissionRequest deny, the user's
+   * own deny, and the closing-pass refusal below them. Each emitted
+   * `tool-execute-end` inline and returned, so none reached `recentResults` —
+   * and that is the ONLY input the stuck tiers read.
+   *
+   * It bit hardest exactly where it fired. A permission decision is
+   * DETERMINISTIC: a deny rule denies the same call every time, so a model
+   * re-sending it cannot make progress by definition. The one repetition
+   * guaranteed to run to the sixty-minute wall clock was the one the brake
+   * could not see.
+   *
+   * `errorKind` is REQUIRED, on both halves. It used to be optional "for the
+   * callers that have not been looked at" — and an omitted kind reads as
+   * `fault` everywhere downstream, so six gates working exactly as written
+   * were counted against `toolFaultRate` by default. Every caller has been
+   * looked at now; a new refusal site has to say which it is.
+   */
+  private settleRefusal(
+    tu: { id: string; name: string; input: Record<string, unknown> },
+    resolvedName: string,
+    message: string,
+    errorKind: ToolErrorKind
+  ): { content: string; isError: boolean } {
     this.emit({
       type: 'tool-execute-end',
       id: tu.id,
       name: tu.name,
       result: message,
       isError: true,
-      ...(errorKind ? { errorKind } : {})
+      errorKind
     });
     this.recentResults.push({
       fp: `${resolvedName}::${stableStringify(tu.input)}`,
       isError: true,
     });
     if (this.recentResults.length > 5) this.recentResults.shift();
+    /**
+     * WHOSE error it was, for anything that reads the archive back — the same
+     * write the bottom of `executeTool` makes, which no refusal has ever
+     * reached: every one of them returns above it. Measured on this machine's
+     * archive, `tool_outcomes` held six rows and every one was an `exit`, so
+     * the table created to separate the three kinds had never recorded the
+     * kind it was least able to infer from anything else.
+     */
+    if (this.deps.chatPersistence && this.deps.currentChatId) {
+      this.deps.chatPersistence.saveToolOutcome(this.deps.currentChatId, tu.id, errorKind);
+    }
     return { content: message, isError: true };
   }
 
@@ -2568,7 +2611,9 @@ export class Agent {
           `Stopped: "${resolvedName}" failed three times in a row with the same ` +
           `input. The agent loop will end. Reassess the approach — read different ` +
           `files, change arguments, or ask the user before retrying.`;
-        return this.refuseCall(tu, resolvedName, msg);
+        // The harness stopping the loop, not the tool failing: the three
+        // results that got it here carry their own kinds.
+        return this.refuseCall(tu, resolvedName, msg, 'refusal');
       }
 
       // Tier 1 — identical-call repeat: nudge the model, keep looping.
@@ -2580,7 +2625,7 @@ export class Agent {
           `Tool "${resolvedName}" was just invoked twice with identical input. ` +
           `Skipping the third identical call — try different arguments, a ` +
           `different tool, or summarise what you've learned.`;
-        return this.refuseCall(tu, resolvedName, msg);
+        return this.refuseCall(tu, resolvedName, msg, 'refusal');
       }
     }
 
@@ -2595,7 +2640,13 @@ export class Agent {
         tu,
         resolvedName,
         `Your arguments for "${resolvedName}" were not valid JSON and could not be repaired. ` +
-          `Re-issue the tool call with a single well-formed JSON object. Received: ${raw}`
+          `Re-issue the tool call with a single well-formed JSON object. Received: ${raw}`,
+        // A FAULT, not a refusal: `fault` covers the tool's own failure AND a
+        // call the model got wrong — a missing argument, a malformed shape.
+        // Nothing here declined a call it could have attempted; there was no
+        // call to attempt. Reading it as a refusal would take the one thing
+        // `toolFaultRate` most needs to see out of the rate.
+        'fault'
       );
     }
 
@@ -2609,7 +2660,9 @@ export class Agent {
         tu,
         resolvedName,
         `Your arguments for "${resolvedName}" were cut off before they ended, so the call was not run — ` +
-          `nothing changed. Re-issue it. If the argument is large, make the edit smaller or split it across calls.`
+          `nothing changed. Re-issue it. If the argument is large, make the edit smaller or split it across calls.`,
+        // Malformed for the same reason as above — the value ends mid-string.
+        'fault'
       );
     }
 
@@ -2638,7 +2691,7 @@ export class Agent {
           // skill does not apply and write anyway, and a gate that re-fires
           // on that decision is a loop, not a rule.
           this.skillsLoaded.add(id);
-          return this.refuseCall(tu, resolvedName, gateRefusal(id, target));
+          return this.refuseCall(tu, resolvedName, gateRefusal(id, target), 'refusal');
         }
       }
     }
@@ -2656,7 +2709,7 @@ export class Agent {
       const msg =
         `"${resolvedName}" is not available. This turn is over — say what you tried ` +
         `and what you need, and stop.`;
-      return this.refuseCall(tu, resolvedName, msg);
+      return this.refuseCall(tu, resolvedName, msg, 'refusal');
     }
 
     /**
@@ -2724,15 +2777,7 @@ export class Agent {
     });
     if (blockResult?.outcome === 'block') {
       const reason = blockResult.reason ?? 'Blocked by hook';
-      this.emit({
-        type: 'tool-execute-end',
-        id: tu.id,
-        name: tu.name,
-        result: reason,
-        isError: true,
-        errorKind: 'refusal'
-      });
-      return { content: reason, isError: true };
+      return this.settleRefusal(tu, resolvedName, reason, 'refusal');
     }
 
     // Permission engine check — runs after hook check, before tool execution.
@@ -2755,15 +2800,7 @@ export class Agent {
           reason,
           by: 'policy',
         });
-        this.emit({
-          type: 'tool-execute-end',
-          id: tu.id,
-          name: tu.name,
-          result: reason,
-          isError: true,
-          errorKind: 'refusal'
-        });
-        return { content: reason, isError: true };
+        return this.settleRefusal(tu, resolvedName, reason, 'refusal');
       }
 
       /**
@@ -2789,15 +2826,7 @@ export class Agent {
           reason,
           by: 'policy',
         });
-        this.emit({
-          type: 'tool-execute-end',
-          id: tu.id,
-          name: tu.name,
-          result: reason,
-          isError: true,
-          errorKind: 'refusal',
-        });
-        return { content: reason, isError: true };
+        return this.settleRefusal(tu, resolvedName, reason, 'refusal');
       }
 
       if (decision.outcome === 'ask' && this.deps.toolApprovalQueue) {
@@ -2824,15 +2853,7 @@ export class Agent {
             reason,
             by: 'hook',
           });
-          this.emit({
-            type: 'tool-execute-end',
-            id: tu.id,
-            name: tu.name,
-            result: reason,
-            isError: true,
-            errorKind: 'refusal'
-          });
-          return { content: reason, isError: true };
+          return this.settleRefusal(tu, resolvedName, reason, 'refusal');
         }
 
         const approvalDecision = await this.deps.toolApprovalQueue.request({
@@ -2851,15 +2872,7 @@ export class Agent {
             reason,
             by: 'user',
           });
-          this.emit({
-            type: 'tool-execute-end',
-            id: tu.id,
-            name: tu.name,
-            result: reason,
-            isError: true,
-            errorKind: 'refusal'
-          });
-          return { content: reason, isError: true };
+          return this.settleRefusal(tu, resolvedName, reason, 'refusal');
         }
 
         // "Allow & remember" — persist an exact-match allow rule for this
