@@ -314,9 +314,16 @@ export class RulesLoader {
     this.broadcastChanged();
   }
 
+  /**
+   * The rules, to everything listening.
+   *
+   * `list()` and not the map, because `list()` is what computes `active` per
+   * entry and what `IPC.Rules.List` answers with: the initial load and every
+   * update have to be the same shape or the tab renders two of them.
+   */
   private broadcastChanged(): void {
     if (!this.mainWindow.isDestroyed()) {
-      this.mainWindow.webContents.send(IPC.Rules.Changed);
+      this.mainWindow.webContents.send(IPC.Rules.Changed, this.list());
     }
   }
 }
