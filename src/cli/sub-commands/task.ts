@@ -10,7 +10,6 @@
  *   6. Exit 0 on `turn-end`, 1 on `error`
  */
 
-import { fileURLToPath } from 'node:url';
 import { loadMain } from '../bridge/main-modules';
 import path from 'node:path';
 import fs from 'node:fs';

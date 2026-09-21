@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { stripComments } from '@shared/strip-comments';
-import { mcpLine, pluginLine, shortReason } from './doctor-lines';
+import { mcpLine, pluginLine, skillsLine, shortReason } from './doctor-lines';
 
 /**
  * `vellum doctor` could not tell its own failure from an empty setup.
@@ -57,6 +57,48 @@ describe('pluginLine', () => {
   });
 });
 
+describe('skillsLine', () => {
+  const base = { builtIn: 0, user: 0, workspace: 0, workspaceTrusted: false, failure: null };
+
+  it('doctor said nothing about skills at all before this', () => {
+    expect(skillsLine({ ...base, builtIn: 3 })).toContain('3 built-in');
+  });
+
+  it('separates none-found from never-looked', () => {
+    expect(skillsLine(base)).toContain('none found');
+    expect(skillsLine({ ...base, failure: 'EACCES' })).toContain('unavailable');
+  });
+
+  it('names only the sources that have any', () => {
+    const line = skillsLine({ ...base, builtIn: 3, user: 0, workspace: 0 });
+    expect(line).not.toContain('user');
+    expect(line).not.toContain('project');
+  });
+
+  it('and the untrusted case IS the line, with the way out', () => {
+    // This is the failure three ticks of this loop were about, and every one
+    // of them was silent: the trust notice reaches a model mid-turn and
+    // nothing else ever says it.
+    const line = skillsLine({ ...base, builtIn: 3, workspace: 2, workspaceTrusted: false });
+    expect(line).toContain('2 project');
+    expect(line).toContain('not trusted');
+    expect(line).toContain('vellum trust add');
+  });
+
+  it('says nothing about trust once the folder is trusted', () => {
+    const line = skillsLine({ ...base, builtIn: 3, workspace: 2, workspaceTrusted: true });
+    expect(line).toContain('2 project');
+    expect(line).not.toContain('trust');
+  });
+
+  it('nor for a folder with no project skills to withhold', () => {
+    // A repository with none is not in this state, and a warning there would
+    // be noise in every directory a user runs the command from.
+    const line = skillsLine({ ...base, builtIn: 3, workspaceTrusted: false });
+    expect(line).not.toContain('trust');
+  });
+});
+
 describe('shortReason', () => {
   it('takes the sentence, not the stack', () => {
     expect(shortReason('Cannot find module x\n    at foo (bar.js:1:1)')).toBe(
@@ -96,11 +138,22 @@ describe('the loaders record it', () => {
     expect(read('bridge/plugin-loader.ts')).toMatch(recordsTheError);
   });
 
+  it('the skill loader does too', () => {
+    expect(read('bridge/skill-loader.ts')).toMatch(recordsTheError);
+  });
+
+  it('and it BINDS the workspace, or every project reads as having none', () => {
+    // `loadWorkspace()` answers [] until `setWorkspace` is called — the exact
+    // bug `vellum chat` shipped with until 2026-09-20.
+    expect(read('bridge/skill-loader.ts')).toMatch(/loader\.setWorkspace\(\s*workspace\s*\)/);
+  });
+
   it('and doctor prints through the fold rather than building a line itself', () => {
     const src = read('sub-commands/doctor.ts');
     expect(src).toContain("from './doctor-lines'");
     expect(src).toMatch(/lines\.push\(\s*mcpLine\(/);
     expect(src).toMatch(/lines\.push\(\s*pluginLine\(/);
+    expect(src).toMatch(/lines\.push\(\s*skillsLine\(/);
     // The old shapes would go green on a fold that is defined and unreachable.
     expect(src).not.toContain('connected · ');
     expect(src).not.toContain('enabled`');

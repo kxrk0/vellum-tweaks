@@ -30,6 +30,7 @@ const MAIN_MODULES = {
   'api-server/server.ts': () => import('../../main/api-server/server'),
   'api-server/tool-runner.ts': () => import('../../main/api-server/tool-runner'),
   'brain/brain-store.ts': () => import('../../main/brain/brain-store'),
+  'core/workspace-trust.ts': () => import('../../main/core/workspace-trust'),
   'brain/model-call.ts': () => import('../../main/brain/model-call'),
   'brain/workspace-facts.ts': () => import('../../main/brain/workspace-facts'),
   'dependency-graph/parser.ts': () => import('../../main/dependency-graph/parser'),

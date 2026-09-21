@@ -22,6 +22,7 @@
 
 import type { CliMcpSummary } from '../bridge/mcp-loader';
 import type { CliPluginSummary } from '../bridge/plugin-loader';
+import type { CliSkillSummary } from '../bridge/skill-loader';
 
 /** One line, already padded to doctor's label column. */
 function row(label: string, body: string): string {
@@ -50,4 +51,39 @@ export function pluginLine(s: CliPluginSummary): string {
   if (s.failure) return row('plugin', `unavailable — ${shortReason(s.failure)}`);
   if (s.total === 0) return row('plugin', 'none installed');
   return row('plugin', `${s.enabled}/${s.total} enabled`);
+}
+
+/**
+ * Skills, and the one thing a user actually asks about them.
+ *
+ * Doctor said nothing at all about the subsystem whose failures have all been
+ * SILENT: a loader built and never bound answers `[]` for the project's own
+ * skills, and the workspace-trust gate leaves a repository's skills inert with
+ * the notice reaching only a model, mid-turn, inside a resolved body.
+ *
+ * So the untrusted case is not a footnote on a count — it IS the line. It
+ * names the way out, because a refusal with no way forward costs the reader
+ * the guess, and it only fires when the folder HAS skills: a repository with
+ * none is not in this state and a warning there would be noise in every
+ * directory.
+ */
+export function skillsLine(s: CliSkillSummary): string {
+  if (s.failure) return row('skill', `unavailable — ${shortReason(s.failure)}`);
+
+  const total = s.builtIn + s.user + s.workspace;
+  if (total === 0) return row('skill', 'none found');
+
+  const parts = [`${s.builtIn} built-in`];
+  if (s.user > 0) parts.push(`${s.user} user`);
+  if (s.workspace > 0) parts.push(`${s.workspace} project`);
+  const counts = parts.join(', ');
+
+  if (s.workspace > 0 && !s.workspaceTrusted) {
+    return row(
+      'skill',
+      `${counts} — this folder is not trusted, so the project's shell blocks, ` +
+        'tools and checks will not run (vellum trust add)'
+    );
+  }
+  return row('skill', counts);
 }

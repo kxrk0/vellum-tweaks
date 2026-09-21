@@ -12,7 +12,8 @@ import { spawnSync } from 'node:child_process';
 import { loadMcpHeadless } from '../bridge/mcp-loader';
 import { loadPluginsHeadless } from '../bridge/plugin-loader';
 import { listKeyStatus } from '../bridge/secret-store';
-import { mcpLine, pluginLine } from './doctor-lines';
+import { mcpLine, pluginLine, skillsLine } from './doctor-lines';
+import { loadSkillsHeadless } from '../bridge/skill-loader';
 import { parseCrashLog, summarizeCrashes } from '../../main/crash/crash-reporter';
 import { collapseTeardown, collapseRepeats, isDevReloadTransient } from '../../main/crash/teardown';
 import type { DoctorOptions } from '../types';
@@ -177,9 +178,10 @@ export async function runDoctor(opts: DoctorOptions): Promise<void> {
   // ── MCP + plugins ──────────────────────────────────────────────
   // Run in parallel; both swallow their own errors and return zero
   // counts when their subsystem isn't usable from CLI yet.
-  const [mcp, plugins] = await Promise.all([
+  const [mcp, plugins, skills] = await Promise.all([
     loadMcpHeadless(opts.workspace),
     loadPluginsHeadless(),
+    loadSkillsHeadless(opts.workspace),
   ]);
 
   if (sqliteOk) {
@@ -194,6 +196,7 @@ export async function runDoctor(opts: DoctorOptions): Promise<void> {
   }
   lines.push(mcpLine(mcp));
   lines.push(pluginLine(plugins));
+  lines.push(skillsLine(skills));
 
   // ── Key coverage ──────────────────────────────────────────────
   // Through listKeyStatus, not a hand-written env list: this scanned only
