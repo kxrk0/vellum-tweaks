@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { render, screen, cleanup, fireEvent } from '@testing-library/react';
+import { render, cleanup, fireEvent } from '@testing-library/react';
 import { ExploreGroup } from './ExploreGroup';
 import { useChat, type ToolCallView } from '@/stores/chat';
 
@@ -38,7 +38,6 @@ beforeEach(() => {
 });
 
 const tool = (id: string) => ({ kind: 'tool' as const, id });
-const buttons = () => screen.getAllByRole('button');
 /** The clickable step rows, never the head or the window divider. */
 const rows = () => Array.from(document.querySelectorAll('.vlm-run-line')) as HTMLElement[];
 const head = () => document.querySelector('.vlm-run-head');
@@ -73,6 +72,17 @@ describe('the head', () => {
 });
 
 describe('the fold', () => {
+  /**
+   * CLOSED until somebody opens it (user call 2026-09-22).
+   *
+   * Three rules lived here before, each an attempt to guess the moment a
+   * reader wants the steps, and each moved the page under them: `growing`
+   * folded a run mid-work when the model typed a sentence (2026-09-14),
+   * `wasGrowing && turnStreaming` left a long turn a wall of open runs
+   * (2026-09-21), and `run.live` opened a dozen stretches on a design loop
+   * and shut each the instant its last call landed. The steps flowing past
+   * while the work happens is what the register exists to avoid.
+   */
   it('a quiet settled run stays folded; the head opens it', () => {
     render(<ExploreGroup members={[tool('a'), tool('w')]} />);
     expect(steps()!.className).not.toMatch(/is-open/);
@@ -83,75 +93,47 @@ describe('the fold', () => {
   });
 
   it('a run that failed folds like the rest, and its head says so', () => {
-    // It used to open itself, on the grounds that the detail is the point.
-    // The head already counts the failures into the sentence, so nothing is
-    // hidden by folding — and one class of run staying open is the same
-    // clutter the flat rows were about (user call 2026-09-21).
     const { container } = render(<ExploreGroup members={[tool('a'), tool('f')]} />);
     expect(steps()!.className).not.toMatch(/is-open/);
     expect(container.querySelector('.vlm-run-head-text')!.textContent).toContain('1 failed');
   });
 
-  it('the run the turn is still writing stays open with nothing in flight', () => {
-    // The model is thinking or typing between two steps: no call is pending,
-    // and keying the fold on that made the progress vanish mid-turn (user
-    // report 2026-09-10).
-    expect(BASE['a']!.status).toBe('done');
-    expect(BASE['w']!.status).toBe('done');
+  it('the run the turn is still writing stays FOLDED', () => {
     render(<ExploreGroup members={[tool('a'), tool('w')]} growing />);
-    expect(steps()!.className).toMatch(/is-open/);
-  });
-
-  it('…and folds on its own once the work finishes', () => {
-    const { rerender } = render(<ExploreGroup members={[tool('a'), tool('w')]} growing />);
-    expect(steps()!.className).toMatch(/is-open/);
-    rerender(<ExploreGroup members={[tool('a'), tool('w')]} growing={false} />);
     expect(steps()!.className).not.toMatch(/is-open/);
   });
 
-  it('folds while the TURN is still going — a finished run is finished', () => {
-    // It used to stay open for the rest of the turn once it had been the one
-    // being written, so a long turn ended as a wall of open runs (user
-    // screenshot 2026-09-21). A run's own work is what decides: the model
-    // typing the next sentence does not reopen the question.
-    const { rerender } = render(
-      <ExploreGroup members={[tool('a'), tool('w')]} growing />
-    );
-    expect(steps()!.className).toMatch(/is-open/);
-    rerender(<ExploreGroup members={[tool('a'), tool('w')]} growing={false} />);
-    expect(steps()!.className).not.toMatch(/is-open/);
-  });
-
-  it('but a call still in flight keeps it open, narration or not', () => {
-    // The 2026-09-14 report: the model closes a segment by typing a sentence,
-    // and a run the reader was watching folded mid-work. `run.live` is what
-    // answers that, and it says something true about THIS run.
+  it('a call still in flight does not open it either', () => {
     useChat.setState({
       toolCalls: {
         ...BASE,
         busy: call('busy', 'execute_command', { command: 'npm test' }, { status: 'running' }),
       },
     });
-    render(
-      <ExploreGroup members={[tool('a'), tool('busy')]} growing={false} />
-    );
-    expect(steps()!.className).toMatch(/is-open/);
-  });
-
-  it('a manual fold sticks for the rest of the turn', () => {
-    render(<ExploreGroup members={[tool('a'), tool('w')]} growing />);
-    fireEvent.click(head()!);
+    render(<ExploreGroup members={[tool('a'), tool('busy')]} growing={false} />);
     expect(steps()!.className).not.toMatch(/is-open/);
   });
 
-  it('a run in flight opens itself — watching it work is the live view', () => {
+  it('and one the reader opened stays open when the work finishes', () => {
+    // The other half of "nothing auto-folds": the page must not move under a
+    // reader who has just opened it to read something.
     useChat.setState({
       toolCalls: {
         ...BASE,
         live: call('live', 'write_to_file', { path: 'index.html', content: '<html>' }, { status: 'running' }),
       },
     });
-    render(<ExploreGroup members={[tool('a'), tool('live')]} />);
+    const { rerender } = render(<ExploreGroup members={[tool('a'), tool('live')]} growing />);
+    fireEvent.click(head()!);
+    expect(steps()!.className).toMatch(/is-open/);
+
+    useChat.setState({
+      toolCalls: {
+        ...BASE,
+        live: call('live', 'write_to_file', { path: 'index.html', content: '<html>' }, { status: 'done' }),
+      },
+    });
+    rerender(<ExploreGroup members={[tool('a'), tool('live')]} growing={false} />);
     expect(steps()!.className).toMatch(/is-open/);
   });
 });

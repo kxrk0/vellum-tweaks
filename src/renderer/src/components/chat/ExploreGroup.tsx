@@ -17,6 +17,7 @@ import { peekPathOf } from '@/lib/tool-target';
 import { peekFile } from '@/lib/file-peek';
 import { useT, pluralKey } from '@/i18n';
 import { ThoughtDisclosure } from '../message/ThoughtDisclosure';
+import { RunOrb } from './RunOrb';
 
 /**
  * ExploreGroup — a stretch of work reads as a shape, not a list.
@@ -28,17 +29,17 @@ import { ThoughtDisclosure } from '../message/ThoughtDisclosure';
  * the step it led to; what is left gets a header sentence — "Ran 2 commands
  * (4 failed), edited styles.css" — and folds under it.
  *
- *   ▸ Ran 2 commands (4 failed), read styles.css, edited styles.css   ●
+ *   ▸ Ran 2 commands (4 failed), read styles.css, edited styles.css   ◍
  *       ▷ Read styles.css                                    ⟳ 1s
  *       ▷ Edit card:hover selector          ×4   ⟳ 1s      failed
  *       … 6 more steps
  *       ▷ Read index.html                                    ⟳ 1s
  *
- * A run is open the whole time it is being written — watching it work is the
- * point of the live view — and it opens itself when it failed, because that is
- * when the detail is worth a click. The moment the work finishes it folds on
- * its own. The header is the control either way, and every step is one line
- * behind it.
+ * The head is the whole control (user call 2026-09-22). A run is CLOSED until
+ * somebody opens it — nothing auto-opens while the work flows past and nothing
+ * auto-folds when it stops — and `RunOrb` is the `◍`: the one moving thing in
+ * the stretch, showing the class of the call in flight and present only while
+ * there is one.
  */
 interface Props {
   members: ActivityMember[];
@@ -427,29 +428,25 @@ function ExploreGroupInner({ members, growing = false }: Props) {
 
 
   /**
-   * Open while the run is being written, open when it failed, folded when it
-   * is quiet and done. A manual toggle always wins and sticks.
+   * CLOSED until somebody opens it (user call 2026-09-22). Nothing auto-opens
+   * and nothing auto-folds.
    *
-   * `growing` is true only for the LAST segment of a streaming turn, and the
-   * model closes a segment simply by typing a sentence — so a run the reader
-   * was watching folded itself the moment the next line of narration landed,
-   * mid-work, with the turn still going (user screenshot 2026-09-14). The
-   * answer to that was `wasGrowing && turnStreaming`: once a run had been the
-   * one being written it stayed open for the REST OF THE TURN. On a long turn
-   * that is every run at once, and a design loop that screenshots after every
-   * change makes a dozen — a wall of open stretches with the reader scrolling
-   * past the same three rows over and over (user screenshot 2026-09-21).
+   * Every earlier rule here was an attempt to guess the moment a reader wants
+   * the steps, and each guess moved the page under them. `growing` folded a
+   * run mid-work the moment the model typed a sentence (2026-09-14);
+   * `wasGrowing && turnStreaming` kept every run of a long turn open at once
+   * (2026-09-21); `run.live` was the honest version of that and still opened
+   * a dozen stretches on a design loop and shut each one the instant its last
+   * call landed. The steps flowing past while the work happens is the wall
+   * this register exists to avoid, and a fold that predicts is a fold that is
+   * sometimes wrong.
    *
-   * `run.live` is the honest form of the same guard and says something true
-   * about THIS run: a call of its own is still pending or running. Narration
-   * landing mid-work no longer folds it, because the work is still there to
-   * see; narration landing after the last call does, because the run is done.
-   * A run that FAILED folds with the rest — its head already counts the
-   * failures into the sentence ("Ran 2 commands (1 failed)"), so nothing is
-   * hidden, and one class of run staying open is the inconsistency the flat
-   * rows were about.
+   * So the head is the whole control: the orb says a run is live, the
+   * sentence says what it did, and the steps are one press away. A failed run
+   * does not open itself either — its head already counts the failures into
+   * the sentence, so nothing is hidden by leaving it shut.
    */
-  const open = openOverride ?? (growing || run.live);
+  const open = openOverride === true;
   // While the run is being written every step stays: a window that hid the
   // middle of a growing list would be the same disappearance by another name.
   const view = growing
@@ -485,6 +482,10 @@ function ExploreGroupInner({ members, growing = false }: Props) {
         <ChevronRight className={cn('vlm-run-chev', open && 'is-open')} strokeWidth={2} aria-hidden />
         <span className="vlm-run-head-text">{summary}</span>
         {run.failed > 0 && <span className="vlm-run-alert" aria-hidden />}
+        {/* Right of the sentence, where the run's state mark has always sat in
+            this register's own sketch. The chevron on the left is the control;
+            this says whether there is anything still happening. */}
+        <RunOrb tools={run.tools} live={run.live} />
       </button>
 
       {/* Kept mounted so the fold animates both ways — a grid row that goes

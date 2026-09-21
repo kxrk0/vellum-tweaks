@@ -15298,6 +15298,19 @@ textarea.vlm-settings-input {
   border-radius: 50%;
   background: var(--danger);
 }
+/* The live mark, right of the sentence. `margin-left: auto` pushes it to the
+   edge past the ellipsised text; the fixed box is the orb's own 20px preset,
+   reserved so a run that goes live does not shift the sentence sideways. */
+.vlm-run-orb {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-left: auto;
+  opacity: 0.85;
+}
 
 /* The steps, folded under the head — a grid row that goes 1fr ↔ 0fr, the
    same fold the turn header uses. */
