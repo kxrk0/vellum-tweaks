@@ -114,7 +114,15 @@ export function toolsForMode(mode: ModeConfig, mcpManager?: MCPManager): Tool[] 
   return getAllTools(mcpManager).filter((tool) => modeAllowsCapability(mode, tool.capability));
 }
 
-function modeAllowsCapability(mode: ModeConfig, capability: ToolCapability): boolean {
+/**
+ * The one definition of "may this mode hold a tool of this capability".
+ *
+ * Exported since 2026-09-21 because `agent.ts` merges MCP tools into the
+ * turn AFTER `toolsForMode` has run — no host passes it a manager — so it
+ * has to ask the same question itself, and a second copy of the rule is
+ * the duplication this repo keeps removing.
+ */
+export function modeAllowsCapability(mode: ModeConfig, capability: ToolCapability): boolean {
   if (capability === 'interact') return true; // always allowed
   if (mode.allowed.includes(capability)) return true;
   // A mode cleared for ALL MCP tools is implicitly cleared for read-only MCP

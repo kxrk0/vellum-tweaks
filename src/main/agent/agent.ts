@@ -24,6 +24,7 @@ import type { ProviderId } from '@shared/types';
 import { touchedPathsFromInput, repoRelative } from './touched-paths';
 import { profileForModel, familyForModel } from '../providers/model-profile';
 import { loadAgentDefs } from './agent-defs';
+import { mcpCapabilityFor, mcpFlagsFor, modeAllowsMcp, mcpModeRefusal } from './mcp-turn-tools';
 import { hashParts, describePrefixChange, type PartHashes } from './prompts/prefix-watch';
 import { providerErrorShape } from './provider-error-shape';
 import type { SkillLoader } from '../skills/loader';
@@ -1423,11 +1424,16 @@ export class Agent {
     const mcpMetas = this.deps.mcp
       ? allowedMcpByPolicy(this.deps.mcp.listTools(), this.deps.orgPolicy)
       : [];
-    const mcpTools = this.deps.mcp ? mcpMetas.map((meta) => ({
-      capability: (meta.readOnlyHint ? 'mcp-read' : 'mcp-all') as ToolCapability,
-      destructive: !meta.readOnlyHint && meta.destructiveHint === true,
-      parallelSafe: meta.readOnlyHint === true,
-      idempotent: meta.readOnlyHint === true || meta.idempotentHint === true,
+    // The MODE gate, which MCP tools never went through. Every host builds
+    // `deps.tools` with `toolsForMode(mode)` and no manager, so the static
+    // half is filtered and this half was not — `ask` declares
+    // `allowed: ['read', 'mcp-read']` and omits `mcp-all` on purpose, and it
+    // was handed every connected tool including the writers.
+    const mcpTools = this.deps.mcp ? mcpMetas
+      .filter((meta) => modeAllowsMcp(this.deps.mode, meta))
+      .map((meta) => ({
+      capability: mcpCapabilityFor(meta),
+      ...mcpFlagsFor(meta),
       definition: {
         name: mcpToolName(meta.serverName, meta.toolName),
         description: meta.description ?? `MCP tool ${meta.toolName} from ${meta.serverName}`,
@@ -2670,25 +2676,35 @@ export class Agent {
     );
     if (policyBlock) return this.refuseCall(tu, resolvedName, policyBlock, 'refusal');
 
+    // The MCP meta, resolved once: the mode check below and the Tool built
+    // from it must agree, and re-resolving is how two answers drift apart.
+    const mcpTarget = isMcpToolName(resolvedName) && this.deps.mcp
+      ? resolveMcpTool(this.deps.mcp, resolvedName)
+      : null;
+    const mcpMeta = mcpTarget && this.deps.mcp
+      ? this.deps.mcp
+          .listTools()
+          .find((m) => m.serverName === mcpTarget.serverName && m.toolName === mcpTarget.toolName)
+      : undefined;
+
+    // The second gate, the shape the org policy already uses: narrowing the
+    // turn's list is not enough on its own, because a name can come from the
+    // model's own transcript after a mode change. A `refusal`, not a fault —
+    // the harness is declining a call it could otherwise have attempted.
+    const modeBlock = mcpMeta ? mcpModeRefusal(this.deps.mode, mcpMeta) : null;
+    if (modeBlock) return this.refuseCall(tu, resolvedName, modeBlock, 'refusal');
+
     const tool = this.deps.tools.find((t) => t.definition.name === resolvedName) ??
       this.activeSkillTools().find((t) => t.definition.name === resolvedName) ??
-      (isMcpToolName(resolvedName) && this.deps.mcp
+      (mcpTarget && this.deps.mcp
         ? (() => {
             const mgr = this.deps.mcp!;
-            const target = resolveMcpTool(mgr, resolvedName);
-            if (!target) return undefined;
-            const { serverName, toolName } = target;
-            // Classification mirrors the singleTurn MCP wrap — annotations
-            // (readOnlyHint / destructiveHint / idempotentHint) when the
-            // server declares them, conservative defaults otherwise.
-            const meta = mgr
-              .listTools()
-              .find((m) => m.serverName === serverName && m.toolName === toolName);
+            const { serverName, toolName } = mcpTarget;
             return {
-              capability: (meta?.readOnlyHint ? 'mcp-read' : 'mcp-all') as ToolCapability,
-              destructive: !meta?.readOnlyHint && meta?.destructiveHint === true,
-              parallelSafe: meta?.readOnlyHint === true,
-              idempotent: meta?.readOnlyHint === true || meta?.idempotentHint === true,
+              capability: mcpMeta ? mcpCapabilityFor(mcpMeta) : ('mcp-all' as ToolCapability),
+              ...(mcpMeta
+                ? mcpFlagsFor(mcpMeta)
+                : { destructive: false, parallelSafe: false, idempotent: false }),
               definition: { name: resolvedName, description: '', input_schema: { type: 'object' as const, properties: {} } },
               execute: async (input: Record<string, unknown>) => mgr.callTool(serverName, toolName, input)
             };
