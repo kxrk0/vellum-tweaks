@@ -482,14 +482,25 @@ const KNOWN_DOORLESS = [
   'extensions.installFromMarketplace',
   'extensions.searchMarketplace',
   'extensions.setEnabled',
-  'git.addRemote',
   // Both have handlers in `ipc/git.ts`; what they lack is a surface. Blame
   // has never been drawn anywhere, and the diff panel reads its own hunks
   // rather than fetching a file at HEAD. Checked 2026-09-20.
   'git.blameLine',
   'git.getFileAtHead',
+  // A manual rebuild of the dependency graph, and nothing needs one: main
+  // builds it at boot AND on every workspace change, then calls `watch()`,
+  // which keeps it incremental. A button would re-do what a chokidar
+  // handle already did. Checked 2026-09-21.
   'graph.build',
+  // `gh.currentUser()`. The PR surfaces render every `author` as plain
+  // text, so nothing yet distinguishes the reader's own comment from
+  // anyone else's — knowing "me" is what that would need. A feature, not
+  // a repair. Checked 2026-09-21.
   'pr.currentUser',
+  // The snippet STORE reads directories, and `/snippets-list` is its door.
+  // There is no editor: a user writes the .json files, so save and delete
+  // have nothing to call them and `onChanged` has nobody to notify. The
+  // merge with extension snippets (ipc/snippets.ts) is on the LIST path.
   'snippets.delete',
   'snippets.onChanged',
   'snippets.save',

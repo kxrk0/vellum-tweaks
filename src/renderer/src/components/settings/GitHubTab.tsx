@@ -47,18 +47,22 @@ function SmallButton({
   onClick,
   children,
   busy,
-  primary
+  primary,
+  disabled
 }: {
   onClick: () => void;
   children: React.ReactNode;
   busy?: boolean;
   primary?: boolean;
+  /** Not ready yet — a required field is empty. Separate from `busy`, which
+   *  means the request is in flight; the disabled styling is already here. */
+  disabled?: boolean;
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      disabled={busy}
+      disabled={busy || disabled}
       className={
         primary
           ? 'vlm-cta h-7 shrink-0 px-3 text-[11.5px] disabled:opacity-40'
@@ -86,6 +90,14 @@ export function GitHubTab() {
   const refresh = useGitConnection((s) => s.refresh);
 
   const [editingIdentity, setEditingIdentity] = useState(false);
+  // The other half of “this repository has no remote”. `connectionGap()`
+  // names that as a blocking fact in the system prompt every turn, and the
+  // only way out on screen was Publish, which creates a GITHUB repo — so a
+  // GitLab, Gitea or self-hosted remote had nowhere to be typed, while
+  // `git.addRemote` sat handled, bridged and mirrored with no caller.
+  const [addingRemote, setAddingRemote] = useState(false);
+  const [remoteName, setRemoteName] = useState('origin');
+  const [remoteUrl, setRemoteUrl] = useState('');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [token, setToken] = useState('');
@@ -124,6 +136,18 @@ export function GitHubTab() {
       setEditingIdentity(false);
       await refresh(true);
       toast.success(tt('git.identitySaved'));
+    });
+
+  const addRemote = (): Promise<void> =>
+    run('remote', async () => {
+      // The name and the transport are checked in MAIN, which throws a
+      // sentence naming what is wrong, and `run` toasts it. Repeating the
+      // rule here would be a second copy of it that agrees today.
+      await window.api.git.addRemote({ name: remoteName.trim(), url: remoteUrl.trim() });
+      setAddingRemote(false);
+      setRemoteUrl('');
+      await refresh(true);
+      toast.success(tt('git.remoteAdded', { name: remoteName.trim() }));
     });
 
   const signIn = (): Promise<void> =>
@@ -252,26 +276,64 @@ export function GitHubTab() {
           tone={connection?.isRepo ? 'normal' : 'missing'}
         />
 
-        <Row
-          label={tt('git.remote')}
-          value={
-            connection?.remotes.length
-              ? connection.remotes.map((r) => `${r.name} · ${r.url}`).join('   ')
-              : tt('git.noRemote')
-          }
-          tone={connection?.remotes.length ? 'normal' : 'missing'}
-          action={
-            connection?.isRepo && connection.remotes.length === 0 ? (
-              <SmallButton
-                onClick={() =>
-                  window.dispatchEvent(new CustomEvent('vlm:publish-repo'))
-                }
-              >
-                {tt('git.publish')}
-              </SmallButton>
-            ) : undefined
-          }
-        />
+        {addingRemote ? (
+          <div className="flex flex-wrap items-center gap-2 border-b border-border-faint py-2.5 last:border-b-0">
+            <span className="w-[128px] shrink-0 text-[12px] text-text-tertiary">
+              {tt('git.remote')}
+            </span>
+            <input
+              className="h-7 w-[96px] shrink-0 rounded-md border border-border-faint bg-bg-elevated px-2.5 text-[12px] text-text-primary outline-none placeholder:text-text-muted focus:border-border-strong"
+              placeholder={tt('git.remoteName')}
+              value={remoteName}
+              onChange={(e) => setRemoteName(e.target.value)}
+            />
+            <input
+              className="h-7 min-w-0 flex-1 rounded-md border border-border-faint bg-bg-elevated px-2.5 text-[12px] text-text-primary outline-none placeholder:text-text-muted focus:border-border-strong"
+              placeholder={tt('git.remoteUrl')}
+              value={remoteUrl}
+              onChange={(e) => setRemoteUrl(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter' && remoteUrl.trim()) void addRemote(); }}
+            />
+            <SmallButton
+              onClick={() => void addRemote()}
+              busy={busy === 'remote'}
+              disabled={!remoteUrl.trim() || !remoteName.trim()}
+              primary
+            >
+              {tt('git.save')}
+            </SmallButton>
+            <SmallButton onClick={() => setAddingRemote(false)}>{tt('git.cancel')}</SmallButton>
+          </div>
+        ) : (
+          <Row
+            label={tt('git.remote')}
+            value={
+              connection?.remotes.length
+                ? connection.remotes.map((r) => `${r.name} · ${r.url}`).join('   ')
+                : tt('git.noRemote')
+            }
+            tone={connection?.remotes.length ? 'normal' : 'missing'}
+            action={
+              connection?.isRepo && connection.remotes.length === 0 ? (
+                <span className="inline-flex items-center gap-1.5">
+                  {/* Two ways out, because there are two. Publish creates a
+                      GitHub repository; a remote that already exists anywhere
+                      else is typed. */}
+                  <SmallButton onClick={() => setAddingRemote(true)}>
+                    {tt('git.addRemote')}
+                  </SmallButton>
+                  <SmallButton
+                    onClick={() =>
+                      window.dispatchEvent(new CustomEvent('vlm:publish-repo'))
+                    }
+                  >
+                    {tt('git.publish')}
+                  </SmallButton>
+                </span>
+              ) : undefined
+            }
+          />
+        )}
       </div>
 
       <div className="mt-8">
