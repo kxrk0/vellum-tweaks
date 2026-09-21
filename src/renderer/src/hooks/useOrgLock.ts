@@ -33,11 +33,11 @@ import type { OrgPolicyLock } from '@shared/types';
  * `applyOrgPolicy` forces `blockTelemetry` on, and the auto-updater's
  * probe refuses with its own `blocked` state.
  *
- * Five of the seven lock fields are wired to a surface. `providerAllowlist`
- * and `modelAllowlist` are not — no picker carries a disabled state yet.
- * Their POLICY fields are enforced since 2026-09-21 (org/model-gate.ts,
- * at all four places a provider and model are chosen), so this is a
- * missing explanation rather than a missing gate.
+ * All seven lock fields reach a control since 2026-09-21.
+ * `providerAllowlist` and `modelAllowlist` are answered by a sibling hook,
+ * `useOrgAllows`, because those two need the LISTS and not only the reason:
+ * ModelPicker greys the rows it may not offer and `pick()` refuses the
+ * keyboard path. Enforcement is main's either way (org/model-gate.ts).
  *
  * `disabledTools` and `disabledMcpServers` deliberately produce no lock:
  * there is no control to grey out, because the enforcement is the tool

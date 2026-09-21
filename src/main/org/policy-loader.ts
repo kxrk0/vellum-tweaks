@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { app } from 'electron';
 import type { OrgPolicy, ResolvedOrgPolicy, OrgPolicyLock } from '../../shared/types';
+import { allowedByList } from '../../shared/org-allow';
 
 const FILE = 'vellum-org-policy.json';
 
@@ -153,15 +154,11 @@ export class OrgPolicyLoader {
   }
 
   isProviderAllowed(provider: string): boolean {
-    const allow = this.resolved.policy?.allowedProviders;
-    if (!allow || allow.length === 0) return true;
-    return allow.includes(provider);
+    return allowedByList(this.resolved.policy?.allowedProviders, provider);
   }
 
   isModelAllowed(model: string): boolean {
-    const allow = this.resolved.policy?.allowedModels;
-    if (!allow || allow.length === 0) return true;
-    return allow.includes(model);
+    return allowedByList(this.resolved.policy?.allowedModels, model);
   }
 
   /** Returns the system policy file path for this platform (for admin reference). */

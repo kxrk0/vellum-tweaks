@@ -6,6 +6,8 @@ import { useChat } from '@/stores/chat';
 import type { ProviderId } from '@/lib/types';
 import { Popover } from './Popover';
 import { useT } from '@/i18n';
+import { useOrgAllows, lockReason } from '@/hooks/useOrgAllows';
+import { toast } from '@/lib/toast';
 import { siAnthropic, siGoogle, siOpenrouter, siDeepseek, siOllama } from 'simple-icons';
 
 const PROVIDER_LABEL: Record<ProviderId, string> = {
@@ -99,6 +101,10 @@ function ModelPickerInner({ className, compact = false }: Props) {
   const model = useChat((s) => s.model);
   const setModel = useChat((s) => s.setModel);
   const modelsByProvider = useChat((s) => s.modelsByProvider);
+  // An org policy can allow only some providers or models. Main refuses a
+  // forbidden pair either way (org/model-gate.ts); this is what stops the
+  // refusal arriving as a toast after a click on a row that looked fine.
+  const allows = useOrgAllows();
   const configuredProviders = useChat((s) => s.configuredProviders);
   const workspaceRoot = useChat((s) => s.workspaceRoot);
 
@@ -249,6 +255,16 @@ function ModelPickerInner({ className, compact = false }: Props) {
       openProviderSettings();
       return;
     }
+    // The rows are disabled, so a mouse cannot get here — the keyboard can,
+    // and `ChangeModel` throws on a forbidden pair, which would reach the
+    // reader as a bare error toast with no name on it. One chokepoint, the
+    // policy's own words.
+    const blocked =
+      lockReason(allows, 'provider', viewProvider) ?? lockReason(allows, 'model', m.id);
+    if (blocked) {
+      toast.info(blocked);
+      return;
+    }
     commit(viewProvider, m.id);
   };
 
@@ -338,12 +354,19 @@ function ModelPickerInner({ className, compact = false }: Props) {
             {railProviders.map((p) => {
               const isView = p === viewProvider;
               const isConfigured = configuredProviders.includes(p);
+              const locked = lockReason(allows, 'provider', p);
               return (
                 <button
                   key={p}
                   type="button"
                   onClick={() => { setViewProvider(p); setProviderMenuOpen(false); }}
-                  className={cn('vlm-popover-item vlm-popover-item--compact', isView && 'is-active')}
+                  disabled={!!locked}
+                  {...(locked ? { title: locked } : {})}
+                  className={cn(
+                    'vlm-popover-item vlm-popover-item--compact',
+                    isView && 'is-active',
+                    locked && 'is-locked'
+                  )}
                 >
                   {isView && <span aria-hidden className="vlm-popover-item-accent" />}
                   <ProviderMark id={p} />
@@ -407,6 +430,7 @@ function ModelPickerInner({ className, compact = false }: Props) {
           {visible.map((m, idx) => {
             const isActive = m.id === model && viewProvider === provider;
             const isCursor = idx === activeIdx;
+            const locked = lockReason(allows, 'model', m.id);
             return (
               <button
                 key={m.id}
@@ -414,11 +438,13 @@ function ModelPickerInner({ className, compact = false }: Props) {
                 type="button"
                 onClick={() => pick(m)}
                 onMouseEnter={() => setActiveIdx(idx)}
-                title={m.id}
+                disabled={!!locked}
+                title={locked ?? m.id}
                 className={cn(
                   'vlm-popover-item vlm-popover-item--compact',
                   isActive && 'is-active',
-                  isCursor && 'bg-[var(--vlm-soft-bg-hover)]'
+                  locked && 'is-locked',
+                  isCursor && !locked && 'bg-[var(--vlm-soft-bg-hover)]'
                 )}
               >
                 {isActive && <span aria-hidden className="vlm-popover-item-accent" />}

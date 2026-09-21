@@ -8765,6 +8765,18 @@ textarea.vlm-settings-input {
   background: var(--vlm-soft-bg-hover);
 }
 
+/* A row an org policy does not permit. It stays in the list rather than being
+   hidden: a provider that vanished tells the reader nothing, and the title
+   carries the policy's own sentence. No hover, no cursor — the two things
+   that would otherwise say it is still a choice. */
+.vlm-popover-item.is-locked {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.vlm-popover-item.is-locked:hover {
+  background: transparent;
+}
+
 /* One-line rows for a menu that lists hundreds of names: a name, and on the
    right only what changes a choice. The two-line card with a slug, a badge,
    a price and a context size was a catalogue, not a menu. */
