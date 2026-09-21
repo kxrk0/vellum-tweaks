@@ -1314,6 +1314,7 @@ export const en = {
   'settings.updateDownloading': 'Downloading {percent}%',
   'settings.updateReady': 'Ready to install',
   'settings.updateFailed': 'Check failed',
+  'settings.updateBlocked': 'Checks blocked',
   'settings.updateCheckNow': 'Check now',
   'settings.featureTour': 'Feature tour',
   'settings.replayTour': 'Replay tour',

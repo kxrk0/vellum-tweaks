@@ -1307,6 +1307,7 @@ export const tr: Record<TranslationKey, string> = {
   'settings.updateDownloading': 'İndiriliyor %{percent}',
   'settings.updateReady': 'Kuruluma hazır',
   'settings.updateFailed': 'Denetim başarısız',
+  'settings.updateBlocked': 'Denetim engellendi',
   'settings.updateCheckNow': 'Şimdi denetle',
   'settings.featureTour': 'Özellik turu',
   'settings.replayTour': 'Turu tekrar oynat',

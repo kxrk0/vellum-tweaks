@@ -2964,6 +2964,10 @@ const checkUpdateCommand: SlashCommand = {
       toast('success', 'Update available — use the Update button by the settings gear.');
     } else if (status === 'downloaded') {
       toast('success', 'Update ready — click Update by the settings gear to restart.');
+    } else if (status === 'blocked') {
+      // Never fold this into the line below: no check happened, so
+      // "no updates available" would be an answer nobody asked for.
+      toast('info', 'Update check blocked — Settings → Privacy blocks auto-update probes.');
     } else {
       toast('info', 'No updates available right now.');
     }

@@ -29,6 +29,9 @@ export function PrivacySection() {
   // the saved setting, so without this the toggle moved and came back.
   const localOnlyLock = useOrgLock('localOnly');
   const redactLock = useOrgLock('redactSecrets');
+  // `disableTelemetry` has produced this lock since the policy loader was
+  // written, and nothing rendered it.
+  const telemetryLock = useOrgLock('telemetry');
   const [hostInput, setHostInput] = useState('');
   const [testInput, setTestInput] = useState('');
   const [testResult, setTestResult] = useState<RedactionResult | null>(null);
@@ -133,6 +136,7 @@ export function PrivacySection() {
             label={t('privtab.blockTelemetry')}
             checked={settings.blockTelemetry}
             onChange={() => toggle('blockTelemetry')}
+            lock={telemetryLock}
           />
         </SettingsPanel>
 

@@ -1303,6 +1303,7 @@ export const ja: Record<TranslationKey, string> = {
   'settings.updateDownloading': 'ダウンロード中 {percent}%',
   'settings.updateReady': 'インストール準備完了',
   'settings.updateFailed': '確認失敗',
+  'settings.updateBlocked': '確認はブロック済み',
   'settings.updateCheckNow': '今すぐ確認',
   'settings.featureTour': '機能ツアー',
   'settings.replayTour': 'ツアーを再生',

@@ -252,6 +252,7 @@ export function GeneralSection() {
     : updaterState.status === 'available' ? tt('settings.updateAvailable', { version: updaterState.info.version })
     : updaterState.status === 'downloading' ? tt('settings.updateDownloading', { percent: Math.round(updaterState.progress.percent) })
     : updaterState.status === 'downloaded' ? tt('settings.updateReady')
+    : updaterState.status === 'blocked' ? tt('settings.updateBlocked')
     : updaterState.status === 'error' ? tt('settings.updateFailed')
     : tt('settings.updateCheckNow');
 

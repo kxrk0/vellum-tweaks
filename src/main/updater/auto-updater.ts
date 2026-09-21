@@ -27,9 +27,18 @@ export class AutoUpdaterService {
   // and every later send throws "Object has been destroyed" (user-reported
   // via /check-update).
   private getWindow: () => BrowserWindow | null = () => null;
+  // Read per check, not captured: a user who flips the privacy toggle
+  // mid-session must be obeyed by the next scheduled probe without a
+  // restart — the same reason `autoDownload` is re-read below. A host
+  // that passes none behaves exactly as before.
+  private telemetryBlocked: () => boolean = () => false;
 
-  init(getWindow: () => BrowserWindow | null): void {
+  init(
+    getWindow: () => BrowserWindow | null,
+    telemetryBlocked?: () => boolean
+  ): void {
     this.getWindow = getWindow;
+    if (telemetryBlocked) this.telemetryBlocked = telemetryBlocked;
     autoUpdater.autoDownload = loadAppSettingsSync().autoUpdate;
     autoUpdater.autoInstallOnAppQuit = true;
     autoUpdater.allowPrerelease = false;
@@ -109,6 +118,14 @@ export class AutoUpdaterService {
   }
 
   async checkNow(): Promise<UpdateState> {
+    // Above the packaged short-circuit: the block is about intent, not
+    // about whether a feed exists, so a dev build should say the same thing
+    // a packaged one does. 'not-available' is the feed's verdict and would
+    // be an answer to a question nobody asked.
+    if (this.telemetryBlocked()) {
+      this.set({ status: 'blocked' });
+      return this.state;
+    }
     if (!app.isPackaged) {
       this.set({ status: 'not-available' });
       return this.state;

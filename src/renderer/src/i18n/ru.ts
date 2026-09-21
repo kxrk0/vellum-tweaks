@@ -1307,6 +1307,7 @@ export const ru: Record<TranslationKey, string> = {
   'settings.updateDownloading': 'Загрузка {percent}%',
   'settings.updateReady': 'Готово к установке',
   'settings.updateFailed': 'Проверка не удалась',
+  'settings.updateBlocked': 'Проверки заблокированы',
   'settings.updateCheckNow': 'Проверить сейчас',
   'settings.featureTour': 'Обзор функций',
   'settings.replayTour': 'Повторить обзор',

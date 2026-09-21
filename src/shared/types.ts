@@ -1932,6 +1932,10 @@ export type UpdateState =
   | { status: 'checking' }
   | { status: 'available'; info: UpdateInfo }
   | { status: 'not-available' }
+  /** The probe never ran: the privacy setting, or an org policy, blocks
+   *  it. Distinct from 'not-available', which is the feed's answer — one
+   *  is a check that came back empty, the other a check nobody made. */
+  | { status: 'blocked' }
   | { status: 'downloading'; progress: UpdateProgress }
   | { status: 'downloaded'; info: UpdateInfo }
   | { status: 'error'; message: string };

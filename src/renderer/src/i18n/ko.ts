@@ -1303,6 +1303,7 @@ export const ko: Record<TranslationKey, string> = {
   'settings.updateDownloading': '다운로드 중 {percent}%',
   'settings.updateReady': '설치 준비 완료',
   'settings.updateFailed': '확인 실패',
+  'settings.updateBlocked': '확인 차단됨',
   'settings.updateCheckNow': '지금 확인',
   'settings.featureTour': '기능 투어',
   'settings.replayTour': '투어 다시 보기',

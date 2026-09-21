@@ -53,6 +53,9 @@ export class PrivacyManager {
     const overrides: Partial<PrivacySettings> = {};
     if (policy?.forceLocalOnly) overrides.localOnly = true;
     if (policy?.forceRedactSecrets) overrides.redactSecrets = true;
+    // The field's own doc is "Disable telemetry/auto-update", and the
+    // only thing in this app that probes on a timer is the updater.
+    if (policy?.disableTelemetry) overrides.blockTelemetry = true;
     this.policyOverrides = overrides;
     this.notify();
   }
@@ -72,6 +75,17 @@ export class PrivacyManager {
   }
 
   /** Returns true when the given host should be blocked from outbound requests. */
+  /**
+   * Whether the app may reach out on its own behalf — today that means
+   * the auto-updater's feed probe, which runs ten seconds after boot and
+   * every five minutes after that. On by default, and an org policy can
+   * only force it ON: a policy must not switch a user's privacy setting
+   * off.
+   */
+  blocksTelemetry(): boolean {
+    return this.get().blockTelemetry;
+  }
+
   shouldBlock(host: string): boolean {
     const effective = this.get();
     if (!effective.localOnly) return false;

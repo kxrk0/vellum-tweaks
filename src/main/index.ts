@@ -1091,7 +1091,7 @@ if (!gotLock) {
 
     // Auto-updater — electron-updater bridge.
     const updaterService = new AutoUpdaterService();
-    updaterService.init(getWindow);
+    updaterService.init(getWindow, () => privacyManager.blocksTelemetry());
     registerUpdaterHandlers(updaterService);
     // Update detection is near-real-time by user call ("update geldiği gibi
     // boştayken aktifleşip tetiklemesi lazım"): a 5-minute poll while open

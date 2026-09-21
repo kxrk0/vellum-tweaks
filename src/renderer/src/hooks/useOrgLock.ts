@@ -29,10 +29,14 @@ import type { OrgPolicyLock } from '@shared/types';
  * Install controls in PluginManagerSection and every MarketplaceBrowser card
  * are disabled and carry the reason.
  *
- * Four of the seven lock fields are wired to a surface. `telemetry`,
- * `providerAllowlist` and `modelAllowlist` are not, and their policy
- * fields are not enforced anywhere either — `isProviderAllowed` and
- * `isModelAllowed` have no callers outside the loader.
+ * `telemetry` is wired since 2026-09-21: PrivacySection's row carries it,
+ * `applyOrgPolicy` forces `blockTelemetry` on, and the auto-updater's
+ * probe refuses with its own `blocked` state.
+ *
+ * Five of the seven lock fields are wired to a surface. `providerAllowlist`
+ * and `modelAllowlist` are not, and their policy fields are not enforced
+ * anywhere either — `isProviderAllowed` and `isModelAllowed` have no
+ * callers outside the loader.
  *
  * `disabledTools` and `disabledMcpServers` deliberately produce no lock:
  * there is no control to grey out, because the enforcement is the tool

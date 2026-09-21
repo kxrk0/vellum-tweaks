@@ -1300,6 +1300,7 @@ export const zh: Record<TranslationKey, string> = {
   'settings.updateDownloading': '下载中 {percent}%',
   'settings.updateReady': '准备安装',
   'settings.updateFailed': '检查失败',
+  'settings.updateBlocked': '检查已阻止',
   'settings.updateCheckNow': '立即检查',
   'settings.featureTour': '功能导览',
   'settings.replayTour': '重播导览',

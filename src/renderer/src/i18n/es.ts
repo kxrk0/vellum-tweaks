@@ -1307,6 +1307,7 @@ export const es: Record<TranslationKey, string> = {
   'settings.updateDownloading': 'Descargando {percent}%',
   'settings.updateReady': 'Listo para instalar',
   'settings.updateFailed': 'La comprobación falló',
+  'settings.updateBlocked': 'Comprobaciones bloqueadas',
   'settings.updateCheckNow': 'Comprobar ahora',
   'settings.featureTour': 'Tour de funciones',
   'settings.replayTour': 'Repetir tour',
