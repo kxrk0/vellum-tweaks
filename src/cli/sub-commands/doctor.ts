@@ -12,6 +12,7 @@ import { spawnSync } from 'node:child_process';
 import { loadMcpHeadless } from '../bridge/mcp-loader';
 import { loadPluginsHeadless } from '../bridge/plugin-loader';
 import { listKeyStatus } from '../bridge/secret-store';
+import { mcpLine, pluginLine } from './doctor-lines';
 import { parseCrashLog, summarizeCrashes } from '../../main/crash/crash-reporter';
 import { collapseTeardown, collapseRepeats, isDevReloadTransient } from '../../main/crash/teardown';
 import type { DoctorOptions } from '../types';
@@ -191,12 +192,8 @@ export async function runDoctor(opts: DoctorOptions): Promise<void> {
     lines.push(`sqlite  unavailable — ${reason}`);
     lines.push('        fix: run `vellum rebuild` (one-time)');
   }
-  lines.push(
-    `mcp     ${mcp.connectedCount}/${mcp.serverCount} connected · ${mcp.toolCount} tools`
-  );
-  lines.push(
-    `plugin  ${plugins.enabled}/${plugins.total} enabled`
-  );
+  lines.push(mcpLine(mcp));
+  lines.push(pluginLine(plugins));
 
   // ── Key coverage ──────────────────────────────────────────────
   // Through listKeyStatus, not a hand-written env list: this scanned only

@@ -11,6 +11,7 @@
  */
 
 import * as fs from 'node:fs/promises';
+import { cjsDirname } from '../core/module-dir';
 import { guardWatcher } from '../core/watch-guard';
 import * as nodefs from 'node:fs';
 import * as path from 'node:path';
@@ -85,14 +86,12 @@ export function builtInSkillsDir(): string {
 /** `<repo>/resources/skills` found by walking up from this module's own file. */
 function resourcesFromModule(): string | null {
   // `__dirname` exists in the bundled main process (CJS) and not under the
-  // CLI's ESM type-stripping; the CLI sets VELLUM_SKILLS_DIR instead.
-  let dir: string;
-  try {
-    dir = eval('typeof __dirname === "string" ? __dirname : ""') as string;
-  } catch {
-    return null;
-  }
-  if (!dir) return null;
+  // CLI's ESM type-stripping; the CLI sets VELLUM_SKILLS_DIR instead. The
+  // `typeof` guard lives in `core/module-dir` now — it was a direct `eval`
+  // here, which esbuild cannot see through and warns about on every build.
+  const start = cjsDirname();
+  if (!start) return null;
+  let dir = start;
   for (let i = 0; i < 6; i += 1) {
     const candidate = path.join(dir, 'resources', 'skills');
     if (nodefs.existsSync(candidate)) return candidate;

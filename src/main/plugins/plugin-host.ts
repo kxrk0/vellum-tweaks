@@ -10,6 +10,7 @@
  */
 
 import fs from 'node:fs/promises';
+import { cjsDirname } from '../core/module-dir';
 import path from 'node:path';
 import { app } from 'electron';
 import type {
@@ -299,20 +300,37 @@ export class PluginHost {
       // Not present — proceed to seed.
     }
 
-    // Locate bundled resources directory.
-    const resourcesBase = app.isPackaged
-      ? process.resourcesPath
-      : path.join(__dirname, '../../../../resources');
-
-    const src = path.join(resourcesBase, 'plugins', 'example');
-
+    // Every step from here is inside the try, which is what the line below
+    // has always promised. It was not: the path computation sat ABOVE it and
+    // reached for `__dirname`, which does not exist when the CLI loads this
+    // module as ESM — so a `ReferenceError` escaped `seedExample`, escaped
+    // `load()`, and the CLI loaded no plugins at all.
     try {
+      const src = path.join(bundledResourcesDir(), 'plugins', 'example');
       await fs.access(src);
       await fs.cp(src, dest, { recursive: true });
     } catch {
       // Bundled example not found — skip silently. Non-fatal.
     }
   }
+}
+
+/**
+ * Where the files that ship with the app live.
+ *
+ * TOLD, not guessed — the rule `builtInSkillsDir` states next door: a headless
+ * run happens in somebody else's directory, so `process.cwd()` is not the
+ * repository and `__dirname` does not exist at all when the CLI loads this as
+ * ESM. The CLI's bin shim declares `VELLUM_RESOURCES_DIR`; packaged Electron
+ * has `process.resourcesPath`; a dev run of the desktop app is the only case
+ * left, and there `cjsDirname()` really answers.
+ */
+function bundledResourcesDir(): string {
+  const declared = process.env['VELLUM_RESOURCES_DIR'];
+  if (declared) return declared;
+  if (app.isPackaged) return process.resourcesPath;
+  const dir = cjsDirname();
+  return dir ? path.join(dir, '../../../../resources') : path.join(process.cwd(), 'resources');
 }
 
 /** A plugin id becomes a directory name under <userData>/plugins, so it must be

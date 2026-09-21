@@ -37,6 +37,15 @@ if (!process.env.VELLUM_SKILLS_DIR && existsSync(BUILT_IN_SKILLS)) {
   process.env.VELLUM_SKILLS_DIR = BUILT_IN_SKILLS;
 }
 
+// Same rule one directory up, for everything else that ships beside the app —
+// the example plugin `PluginHost.seedExample` copies on a first run. It used
+// `__dirname`, which does not exist when the CLI loads main as ESM, and the
+// ReferenceError took `load()` down: the CLI had never loaded a plugin.
+const BUNDLED_RESOURCES = path.join(ROOT, 'resources');
+if (!process.env.VELLUM_RESOURCES_DIR && existsSync(BUNDLED_RESOURCES)) {
+  process.env.VELLUM_RESOURCES_DIR = BUNDLED_RESOURCES;
+}
+
 if (FROM_SOURCE && !process.execArgv.includes('--experimental-transform-types')) {
   const { spawnSync } = await import('node:child_process');
   // `--no-warnings` silences ExperimentalWarning + MODULE_TYPELESS_PACKAGE_JSON

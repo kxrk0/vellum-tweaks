@@ -1,36 +1,30 @@
 /**
- * plugin-loader — headless `PluginHost` boot for the CLI. Same SDK
- * versioning + manifest discovery as the Electron app; the only
- * difference is `app.getPath('userData')` resolves to our stub's
- * temp dir, so users who want CLI-only plugins should install into
- * `~/.vellum/cli/plugins` (we provide that path via the env override
- * below if it exists).
+ * plugin-loader — headless `PluginHost` boot for the CLI. Same SDK versioning
+ * and manifest discovery as the Electron app.
+ *
+ * `PluginHost` reads `app.getPath('userData')/plugins`, which under the
+ * electron stub IS `~/.vellum/cli/plugins` — the stub's own comment says so.
+ * This header used to claim the stub returned `os.tmpdir`, and below it sat an
+ * EMPTY `if` on that very directory whose comment said the redirect "can't be
+ * done cleanly" and left a "Phase 6 polish" for it. The redirect was already
+ * the behaviour; the block was a placeholder in delivered code that told a CLI
+ * user their plugins go somewhere they do not.
+ *
+ * A failure is REPORTED rather than zeroed, for the reason the MCP loader next
+ * door states: `plugin 0/0` on a doctor snapshot read as a clean machine.
  */
 
-import { fileURLToPath } from 'node:url';
 import { loadMain } from './main-modules';
-import path from 'node:path';
-import fs from 'node:fs';
-import os from 'node:os';
 
 export interface CliPluginSummary {
   total: number;
   enabled: number;
   host: unknown | null;
+  /** Why nothing was measured, or null when it was. */
+  failure: string | null;
 }
 
 export async function loadPluginsHeadless(): Promise<CliPluginSummary> {
-  // Prefer a CLI-specific plugins dir if the user populated one.
-  const cliPluginsDir = path.join(os.homedir(), '.vellum', 'cli', 'plugins');
-  if (fs.existsSync(cliPluginsDir)) {
-    // PluginHost reads `app.getPath('userData')/plugins`. Since the stub
-    // returns `os.tmpdir`, we can't redirect it cleanly without
-    // re-instantiating. Phase 6 polish: thread an explicit dir into
-    // PluginHost's constructor.
-  }
-
-  const __filename = fileURLToPath(import.meta.url);
-  const __dirname = path.dirname(__filename);
   try {
     const { PluginHost } = (await loadMain('plugins/plugin-host.ts')) as {
       PluginHost: new () => {
@@ -46,8 +40,14 @@ export async function loadPluginsHeadless(): Promise<CliPluginSummary> {
       total: all.length,
       enabled: all.filter((p) => p.enabled && !p.loadError).length,
       host,
+      failure: null,
     };
-  } catch {
-    return { total: 0, enabled: 0, host: null };
+  } catch (err) {
+    return {
+      total: 0,
+      enabled: 0,
+      host: null,
+      failure: err instanceof Error ? err.message : String(err),
+    };
   }
 }

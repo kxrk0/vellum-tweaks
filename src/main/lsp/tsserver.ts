@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { cjsFilename } from '../core/module-dir';
 import { guardChild } from '../core/watch-guard';
 import type { ChildProcess } from 'node:child_process';
 import * as path from 'node:path';
@@ -127,10 +128,17 @@ export class TsServerHost {
     const tsserverPaths = [
       path.join(workspaceRoot, 'node_modules', 'typescript', 'lib', 'tsserver.js'),
     ];
-    try {
-      tsserverPaths.push(createRequire(__filename).resolve('typescript/lib/tsserver.js'));
-    } catch {
-      /* app bundle without typescript — workspace copy is the only option */
+    // `cjsFilename()` and not `__filename`: the CLI loads this module as ESM,
+    // where the bare global is a ReferenceError that lands in the catch below
+    // — so the copy the app ships was never found there, under a comment
+    // blaming a bundle without typescript.
+    const here = cjsFilename();
+    if (here) {
+      try {
+        tsserverPaths.push(createRequire(here).resolve('typescript/lib/tsserver.js'));
+      } catch {
+        /* app bundle without typescript — workspace copy is the only option */
+      }
     }
 
     const tsserverPath = tsserverPaths.find((p) => fs.existsSync(p));
