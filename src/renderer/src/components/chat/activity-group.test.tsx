@@ -184,10 +184,10 @@ describe('the lines', () => {
       },
     });
     render(<ExploreGroup members={[tool('q')]} />);
-    expect(buttons()[0]!.textContent).toMatch(/^Delete everything first\?/);
+    expect(rows()[0]!.textContent).toMatch(/^Delete everything first\?/);
     cleanup();
     render(<ExploreGroup members={[tool('qa')]} />);
-    expect(buttons()[0]!.textContent).toMatch(/^Delete everything first\? — Yes/);
+    expect(rows()[0]!.textContent).toMatch(/^Delete everything first\? — Yes/);
   });
 
   it('renders nothing when its tools have not arrived yet', () => {
@@ -244,11 +244,13 @@ describe("a skill's own tools", () => {
   });
 });
 
-describe('the slot, scoped to one row', () => {
-  // The work under a row keeps moving — a write streams its path in, a failed
-  // edit is retried and the same row becomes the one that worked. That change
-  // happens IN the row now: the old wording reels out while the new reels in
-  // (user call 2026-09-14). Nothing is removed from the run to make it happen.
+describe('one row, one wording', () => {
+  // The wording used to REEL: an absolutely positioned copy of the old
+  // sentence rolled out while the new one waited on a delay and rolled in.
+  // Two wordings in one clipped row separated only by a timer, and a second
+  // change inside that window put both on screen at once — the overlap that
+  // kept coming back (user reports 2026-09-14, 2026-09-21). A row is a basic
+  // indicator now, so the wording simply IS the text.
   const call = (over: Record<string, unknown>) => ({
     id: 'w1',
     name: 'write_to_file',
@@ -257,44 +259,34 @@ describe('the slot, scoped to one row', () => {
     ...over,
   });
 
-  it('keeps the outgoing wording mounted while the new one arrives', () => {
+  it('holds exactly one sentence, before and after a change', () => {
     useChat.setState({ toolCalls: { w1: call({ finalInput: { reason: 'Creating file' } }) } } as never);
     const { container, rerender } = render(
       <ExploreGroup members={[{ kind: 'tool', id: 'w1' }]} growing />
     );
-    expect(container.querySelector('.vlm-run-slot-in')!.textContent).toBe('Creating file');
-    expect(container.querySelector('.vlm-run-slot-out')).toBeNull();
+    expect(container.querySelectorAll('.vlm-run-text')).toHaveLength(1);
+    expect(container.querySelector('.vlm-run-text')!.textContent).toBe('Creating file');
 
     useChat.setState({
       toolCalls: { w1: call({ finalInput: { reason: 'Creating index.html' } }) },
     } as never);
     rerender(<ExploreGroup members={[{ kind: 'tool', id: 'w1' }]} growing />);
 
-    expect(container.querySelector('.vlm-run-slot-in')!.textContent).toBe('Creating index.html');
-    // Both are mounted for the length of the handoff, but only one is ever
-    // VISIBLE: the incoming line wears `is-handoff`, whose animation starts
-    // after the outgoing one has finished leaving. Running them together is
-    // what smeared two half-lines into one unreadable row — and a live row is
-    // painted through a background-clip gradient, so neither half had an
-    // opaque fill to hide the other (user screenshot 2026-09-14).
-    expect(container.querySelector('.vlm-run-slot-out')!.textContent).toBe('Creating file');
-    expect(container.querySelector('.vlm-run-slot-in')!.className).toContain('is-handoff');
+    // The whole of the bug: two of these could be mounted at once.
+    expect(container.querySelectorAll('.vlm-run-text')).toHaveLength(1);
+    expect(container.querySelector('.vlm-run-text')!.textContent).toBe('Creating index.html');
   });
 
-  it('a row appearing for the first time does not wait for a handoff', () => {
-    useChat.setState({ toolCalls: { w1: call({ finalInput: { reason: 'Creating file' } }) } } as never);
-    const { container } = render(<ExploreGroup members={[{ kind: 'tool', id: 'w1' }]} growing />);
-    // Without this the delayed animation held an empty box for 240ms on every
-    // new step — a handoff from nothing.
-    expect(container.querySelector('.vlm-run-slot-in')!.className).not.toContain('is-handoff');
-  });
-
-  it('leaves a row alone when its wording did not change', () => {
+  it('leaves no reel behind for a stylesheet to animate', () => {
     useChat.setState({ toolCalls: { w1: call({ finalInput: { reason: 'Creating file' } }) } } as never);
     const { container, rerender } = render(
       <ExploreGroup members={[{ kind: 'tool', id: 'w1' }]} growing />
     );
+    useChat.setState({
+      toolCalls: { w1: call({ finalInput: { reason: 'Creating index.html' } }) },
+    } as never);
     rerender(<ExploreGroup members={[{ kind: 'tool', id: 'w1' }]} growing />);
+    expect(container.querySelector('.vlm-run-slot-in')).toBeNull();
     expect(container.querySelector('.vlm-run-slot-out')).toBeNull();
   });
 });
@@ -437,37 +429,43 @@ describe('a long run', () => {
   });
 });
 
-describe('a step opens in place', () => {
-  it('a line discloses its own detail, and closes on a second click', () => {
-    // The rail is gone (user call 2026-09-14). A step opens under the line
-    // it belongs to, one at a time.
-    const { container } = render(<ExploreGroup members={[tool('a'), tool('f')]} />);
-    const line = rows()[1]!;
-    expect(line.getAttribute('aria-expanded')).toBe('false');
-    fireEvent.click(line);
-    expect(rows()[1]!.getAttribute('aria-expanded')).toBe('true');
-    expect(container.querySelectorAll('.vlm-run-detail.is-open')).toHaveLength(1);
+describe('a step is a basic indicator', () => {
+  // No disclosure, no body, nothing under the line (user call 2026-09-21).
+  // The one thing a click can still do is what `explore-tools.ts` already
+  // wrote down for itself: open the file.
+  it('never renders a detail under a step', () => {
+    const { container } = render(<ExploreGroup members={[tool('a'), tool('f'), tool('w')]} />);
     fireEvent.click(rows()[1]!);
-    expect(rows()[1]!.getAttribute('aria-expanded')).toBe('false');
+    expect(container.querySelectorAll('.vlm-run-detail')).toHaveLength(0);
+    expect(container.querySelector('.vlm-run-open-chev')).toBeNull();
   });
 
-  it('opens one step at a time', () => {
-    const { container } = render(<ExploreGroup members={[tool('x'), tool('f')]} />);
-    fireEvent.click(rows()[0]!);
-    fireEvent.click(rows()[1]!);
-    expect(container.querySelectorAll('.vlm-run-detail.is-open')).toHaveLength(1);
-    expect(rows()[0]!.getAttribute('aria-expanded')).toBe('false');
+  it('no step claims to expand', () => {
+    render(<ExploreGroup members={[tool('a'), tool('f'), tool('w'), tool('p')]} />);
+    for (const row of rows()) expect(row.getAttribute('aria-expanded')).toBeNull();
   });
 
-  it('does not pretend to open a step with nothing under it', () => {
-    // An explore-class call is bodyless by design — its card renders a copy
-    // of the step line, which is what showed the same sentence twice.
-    const { container } = render(<ExploreGroup members={[tool('a'), tool('f')]} />);
-    const flat = rows()[0]!;
-    expect(flat.getAttribute('aria-expanded')).toBeNull();
-    expect(flat.className).toContain('is-flat');
-    fireEvent.click(flat);
-    expect(container.querySelectorAll('.vlm-run-detail')).toHaveLength(1);
+  it('a row that names a file is a button; one that does not is plain text', () => {
+    render(<ExploreGroup members={[tool('a'), tool('f')]} />);
+    // read_file src/app.ts — clickable.
+    expect(rows()[0]!.tagName).toBe('BUTTON');
+    expect(rows()[0]!.className).not.toContain('is-flat');
+    // execute_command npx tsc — nothing to open.
+    expect(rows()[1]!.tagName).toBe('DIV');
+    expect(rows()[1]!.className).toContain('is-flat');
+  });
+
+  it('clicking a file row asks for the peek', () => {
+    const seen: string[] = [];
+    const onPeek = (e: Event) => seen.push((e as CustomEvent<{ path: string }>).detail.path);
+    window.addEventListener('vlm:peek-file', onPeek);
+    try {
+      render(<ExploreGroup members={[tool('w')]} />);
+      fireEvent.click(rows()[0]!);
+      expect(seen).toEqual(['src/x.ts']);
+    } finally {
+      window.removeEventListener('vlm:peek-file', onPeek);
+    }
   });
 
   it('a thought opens and closes on its own header', () => {

@@ -1,5 +1,5 @@
 import type { ChatTimelineState } from '@/lib/chat-reducer';
-import { describeToolEvent } from '@/components/ToolCallCard';
+import { describeToolEvent } from '@/lib/tool-wording';
 import { t } from '@/i18n';
 
 /**

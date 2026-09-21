@@ -17,7 +17,7 @@ import {
 } from '@/lib/turn-body';
 import { useChatSessions } from '@/stores/chat-sessions';
 import { usePermissions } from '@/stores/permissions';
-import { ToolCallCard } from './ToolCallCard';
+import { TurnEndCard } from './chat/TurnEndCard';
 import { ExploreGroup } from './chat/ExploreGroup';
 import { TurnBody } from './chat/TurnBody';
 import { usePendingQuestion } from '@/lib/pending-question';
@@ -152,10 +152,10 @@ function AssistantMessageInner({
         );
         const body = bodyWithoutCompletion;
         const completionEl =
-          completionIds.map((id) => <ToolCallCard key={id} toolId={id} />);
+          completionIds.map((id) => <TurnEndCard key={id} toolId={id} />);
         // The question the turn ended on — its own row under the answer, not a
         // step folded into the work. Answering it happens at the composer.
-        const questionEl = questionIds.map((id) => <ToolCallCard key={id} toolId={id} />);
+        const questionEl = questionIds.map((id) => <TurnEndCard key={id} toolId={id} />);
         /** Render ONE text block. Tools and thinking go through renderBlocks,
          *  which segments them; this only ever sees prose. */
         const renderBlock = (block: { kind: 'text'; text: string }, i: number, isAnswer = false) => {

@@ -9,7 +9,7 @@ import { useSubagents } from '@/stores/subagents';
 import type { SubagentSummary } from '@shared/types';
 import type { ToolCallView } from '@/stores/chat';
 import type { ChatTimelineState } from '@/lib/chat-reducer';
-import { describeToolEvent, TOOL_ICONS } from '../ToolCallCard';
+import { describeToolEvent, TOOL_ICONS } from '@/lib/tool-wording';
 import { formatElapsed } from '@/lib/format-elapsed';
 import { liveStepOf } from '@/lib/subagent-live';
 

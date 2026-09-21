@@ -1142,18 +1142,6 @@ body {
   color: var(--text-secondary);
 }
 
-/* === Diff colors — muted hues, never harsh ================== */
-.vlm-diff-added {
-  background: rgb(var(--success-rgb) / 0.10);
-  border-left: 2px solid var(--success);
-}
-.vlm-diff-removed {
-  background: rgb(var(--danger-rgb) / 0.08);
-  border-left: 2px solid var(--danger);
-  text-decoration: line-through;
-  opacity: 0.7;
-}
-
 /* === Focus ring — soft accent halo ============================
    Keyboard-only (:focus-visible). An accent ring that hugs the
    element's own shape plus a low-spread glow, replacing the old
@@ -6363,74 +6351,11 @@ textarea.vlm-settings-input {
 .is-add .vlm-diff-unified-text,
 .is-del .vlm-diff-unified-text { color: var(--text-primary); }
 
-/* ── Inline review notes on a diff line ───────────────────────────── */
-.vlm-diff-note-add {
-  margin-left: 8px;
-  padding: 0 3px;
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--text-muted);
-  opacity: 0;
-  cursor: pointer;
-  vertical-align: middle;
-  transition: opacity 160ms var(--ease-out-soft), color 160ms var(--ease-out-soft);
-}
+
 .vlm-tool-diff-block pre > div > div:hover .vlm-diff-note-add {
   opacity: 1;
 }
 .vlm-diff-note-add:hover,
-.vlm-diff-note-add:focus-visible {
-  opacity: 1;
-  color: var(--text-primary);
-  outline: none;
-}
-.vlm-diff-note {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 2px 0 2px 24px;
-  padding: 3px 8px;
-  border-left: 2px solid var(--accent);
-  background: var(--bg-elevated);
-  border-radius: 0 6px 6px 0;
-}
-.vlm-diff-note-text {
-  flex: 1 1 auto;
-  min-width: 0;
-  color: var(--text-secondary);
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-.vlm-diff-note-remove {
-  flex: 0 0 auto;
-  display: grid;
-  place-items: center;
-  width: 14px;
-  height: 14px;
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-  transition: color 160ms var(--ease-out-soft), background 160ms var(--ease-out-soft);
-}
-.vlm-diff-note-remove:hover {
-  color: var(--text-primary);
-  background: var(--bg-overlay);
-}
-.vlm-diff-note-input {
-  flex: 1 1 auto;
-  min-width: 0;
-  border: 0;
-  background: transparent;
-  color: var(--text-primary);
-  font: inherit;
-  outline: none;
-}
-.vlm-diff-note-input::placeholder {
-  color: var(--text-muted);
-}
 
 /* Notes tray — appears only once the reviewer has written something. */
 .vlm-review-notes-bar {
@@ -11319,38 +11244,6 @@ textarea.vlm-settings-input {
   color: var(--text-primary);
 }
 
-/* ── Inline diff (StreamingFilePreview) ────────────────────────────── */
-
-.vlm-streaming-preview {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin: 2px 0;
-}
-
-.vlm-streaming-preview-head {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  padding-bottom: 2px;
-}
-
-/* ±line count badge on a tool-card header bar (sits between the label and
-   the disclosure chevron — e.g. "Created x.html  +154  ›"). */
-.vlm-tool-event-diffstat {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  flex-shrink: 0;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.01em;
-  font-variant-numeric: tabular-nums;
-}
-.vlm-diff-stat-add { color: rgba(74, 222, 160, 0.9); }
-.vlm-diff-stat-del { color: rgba(238, 95, 95, 0.9); }
-
 /* ── Subagent rows (Multitask) ────────────────────────────────────────────
    One collapsible row per dispatched subagent, rendered under the `new_task`
    tool card. Reuses the .vlm-tool-event-* chrome (same disclosure feel as the
@@ -11473,79 +11366,6 @@ textarea.vlm-settings-input {
 .vlm-sub-result > :first-child { margin-top: 0; }
 .vlm-sub-result > :last-child { margin-bottom: 0; }
 
-.vlm-streaming-preview-path {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  /* The path is the one thing that says WHICH file these lines belong to. */
-  color: var(--text-primary);
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.vlm-streaming-preview-streaming {
-  margin-left: auto;
-  font-family: var(--font-mono);
-  font-size: 9.5px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--text-muted);
-}
-
-.vlm-streaming-preview-body {
-  max-height: 320px;
-  overflow: auto;
-  background: var(--bg-base);
-  /* 8px, like every other panel since the menus were unified. */
-  border-radius: 8px;
-  border: 1px solid var(--border-default);
-  padding: 4px 0;
-  font-family: var(--font-mono);
-  font-size: 11.5px;
-  line-height: 1.55;
-  /* Code reads down the left edge; a diff that wraps mid-token is unreadable,
-     and this is the one view where a horizontal scrollbar is the right answer.
-     `overscroll-behavior` keeps the tail-follow from dragging the transcript
-     when the block hits its end. */
-  overscroll-behavior: contain;
-}
-
-.vlm-streaming-preview-sep {
-  height: 1px;
-  margin: 4px 8px;
-  background: var(--vlm-soft-border);
-}
-
-/* The foot of a long settled diff: the rest of the file is one click away,
-   and until then it is not in the DOM. */
-.vlm-streaming-preview-more {
-  display: block;
-  width: 100%;
-  padding: 6px 8px;
-  border: 0;
-  background: transparent;
-  color: var(--text-tertiary);
-  font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 11.5px;
-  text-align: left;
-  cursor: pointer;
-  transition: color 120ms ease, background 120ms ease;
-}
-
-.vlm-streaming-preview-more:hover {
-  color: var(--text-secondary);
-  background: var(--bg-elevated);
-}
-
-.vlm-diff-line {
-  display: grid;
-  grid-template-columns: 32px 14px 1fr;
-  align-items: baseline;
-  padding: 0;
-  color: var(--text-secondary);
-}
-
 /* The written lines carry their own weight. This preview and the inline diff
    below it drew the same edit twice (user screenshot 2026-09-13) — the second
    one has gone, and its colouring came up here: a tint you can see, a rule down
@@ -11560,43 +11380,10 @@ textarea.vlm-settings-input {
   from { opacity: 0; transform: translateY(6px); }
   to   { opacity: 1; transform: translateY(0); }
 }
-.vlm-run-swap {
-  animation: vlm-run-swap-in 360ms var(--ease-open) both;
-}
 
-/* The slot: one row, two wordings, one after the other.
-   The window is the row itself, so nothing overflows into its neighbours; the
-   outgoing line leaves the flow (absolute) and the incoming one waits for it,
-   so the row never changes height and never shows both at once. */
-.vlm-run-slot {
-  position: relative;
-  display: block;
-  min-width: 0;
-  overflow: hidden;
-  /* The reel blurs its two halves as they pass. Without containment that
-     repaint is free to invalidate whatever shares the row's paint area, and a
-     model calling four tools at once has four of these turning. The box
-     already clips and already establishes a containing block, so declaring it
-     costs nothing and keeps the work inside the row. */
-  contain: layout paint;
-}
 .vlm-run-slot-in,
-.vlm-run-slot-out {
-  display: block;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.vlm-run-slot-in.is-handoff {
-  animation: vlm-slot-roll-in var(--dur-reel-in) var(--ease-reel) var(--dur-reel-out) both;
-}
-.vlm-run-slot-out {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  animation: vlm-slot-roll-out var(--dur-reel-out) var(--ease-reel) both;
-}
+
+
 /* The travel is the signal; the fade only softens its ends.
    It used to blur by 2px at each end, which reads as depth and costs a full
    re-raster of the text on every frame of every reeling row — and a model
@@ -11608,14 +11395,8 @@ textarea.vlm-settings-input {
   22%  { opacity: 1; }
   to   { transform: translateY(0) scale(1); opacity: 1; }
 }
-@keyframes vlm-slot-roll-out {
-  from { transform: translateY(0) scale(1); opacity: 1; }
-  70%  { opacity: 0; }
-  to   { transform: translateY(-108%) scale(0.985); opacity: 0; }
-}
+
 @media (prefers-reduced-motion: reduce) {
-  .vlm-run-slot-in.is-handoff { animation: none; }
-  .vlm-run-slot-out { display: none; }
 }
 /* The retry chip: what it cost, said once and quietly. */
 .vlm-run-retry {
@@ -11647,32 +11428,8 @@ textarea.vlm-settings-input {
 }
 .vlm-diff-line.is-del:hover { background: rgb(var(--danger-rgb) / 0.19); }
 
-.vlm-diff-line-no {
-  user-select: none;
-  text-align: right;
-  padding-right: 6px;
-  color: var(--text-muted);
-  font-variant-numeric: tabular-nums;
-  font-size: 10.5px;
-}
-
-.vlm-diff-line-sig {
-  user-select: none;
-  text-align: center;
-  font-weight: 600;
-  font-size: 11.5px;
-  color: var(--text-muted);
-}
-
 .vlm-diff-line.is-add .vlm-diff-line-sig { color: var(--success); }
 .vlm-diff-line.is-del .vlm-diff-line-sig { color: var(--danger); }
-
-.vlm-diff-line-text {
-  white-space: pre-wrap;
-  word-break: break-word;
-  padding-right: 8px;
-  min-width: 0;
-}
 
 .vlm-diff-line.is-add .vlm-diff-line-text,
 .vlm-diff-line.is-del .vlm-diff-line-text {
@@ -12197,14 +11954,6 @@ textarea.vlm-settings-input {
    alongside the workspace pill — small + flat so it doesn't compete
    with the primary action row. */
 
-
-
-
-
-
-
-
-
 /* ── Codex-style tool event row ────────────────────────────────────── */
 
 .vlm-tool-event {
@@ -12287,21 +12036,6 @@ textarea.vlm-settings-input {
   text-overflow: ellipsis;
 }
 
-.vlm-tool-event-spinner {
-  width: 11px;
-  height: 11px;
-  flex-shrink: 0;
-  color: var(--text-muted);
-  animation: vlm-spin 1s linear infinite;
-}
-
-.vlm-tool-event-error {
-  width: 12px;
-  height: 12px;
-  flex-shrink: 0;
-  color: var(--danger);
-}
-
 .vlm-tool-event-chev {
   width: 11px;
   height: 11px;
@@ -12319,11 +12053,7 @@ textarea.vlm-settings-input {
 }
 
 /* ── Activity run — one row per stretch of work ───────────────────────── */
-/* The header is a sentence of counts; the diff stat is the only colour in it. */
-.vlm-run-header {
-  display: flex;
-  width: 100%;
-}
+
 .vlm-run-header .vlm-tool-event-label {
   min-width: 0;
   flex: 0 1 auto;
@@ -12379,16 +12109,7 @@ textarea.vlm-settings-input {
   font-size: 13px;
   color: var(--text-secondary);
 }
-.vlm-explore-row-arg {
-  flex-shrink: 0;
-  font-family: 'Geist Mono Variable', ui-monospace, monospace;
-  font-size: 11px;
-  color: var(--text-muted);
-  background: var(--bg-elevated);
-  border-radius: 6px;
-  padding: 0 5px;
-  line-height: 1.7;
-}
+
 /* A failed row says so with one icon and keeps the reason on hover. The red
    paragraph this replaces was the loudest thing inside a fold whose whole point
    is that a stretch of looking around reads as one quiet line. */
@@ -12399,38 +12120,10 @@ textarea.vlm-settings-input {
   color: var(--danger);
   opacity: 0.85;
 }
-.vlm-explore-row-meta {
-  flex-shrink: 0;
-  font-family: 'Geist Mono Variable', ui-monospace, monospace;
-  font-size: 10px;
-  color: var(--text-muted);
-}
-
-/* Collapse animation wrapper — CSS-grid 0fr→1fr transition gives a
-   smooth auto-height open/close without measuring the body ourselves.
-   The inner div carries the actual border-left + indent so the closed
-   state is truly invisible (0fr collapses the row to nothing). */
-.vlm-tool-event-collapse {
-  display: grid;
-  grid-template-rows: 0fr;
-  transition: grid-template-rows var(--dur-close) var(--ease-close);
-}
 
 .vlm-tool-event-collapse.is-open {
   grid-template-rows: 1fr;
   transition: grid-template-rows var(--dur-open) var(--ease-open);
-}
-
-.vlm-tool-event-collapse-inner {
-  overflow: hidden;
-  min-height: 0;
-  opacity: 0;
-  transform: translateY(-4px);
-  /* Out first, and faster than the height: content that is still solid while
-     the shell shrinks looks like it is being cut off. */
-  transition:
-    opacity 150ms var(--ease-close),
-    transform 220ms var(--ease-close);
 }
 
 .vlm-tool-event-collapse.is-open .vlm-tool-event-collapse-inner {
@@ -12441,41 +12134,6 @@ textarea.vlm-settings-input {
   transition:
     opacity 320ms var(--ease-open) 90ms,
     transform 380ms var(--ease-open) 60ms;
-}
-
-.vlm-tool-event-body {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  /* Visual indent that mirrors the icon width — disclosure body lines up
-     under the label, not under the icon, so the tree-like reading order
-     stays clear. */
-  margin: 4px 0 8px 21px;
-  padding-left: 12px;
-  border-left: 1px solid var(--vlm-soft-border);
-  font-family: var(--font-mono);
-  font-size: 11.5px;
-  line-height: 1.55;
-  color: var(--text-tertiary);
-}
-
-.vlm-tool-event-result {
-  position: relative;
-}
-
-.vlm-tool-event-output {
-  margin: 0;
-  padding: 0;
-  background: transparent;
-  border: 0;
-  max-height: 280px;
-  overflow: auto;
-  white-space: pre-wrap;
-  word-break: break-word;
-  color: var(--text-secondary);
-  font-family: var(--font-mono);
-  font-size: 11px;
-  line-height: 1.5;
 }
 
 /* ── verify-fix button ──────────────────────────────────────────────────── */
@@ -12580,36 +12238,6 @@ textarea.vlm-settings-input {
   }
 }
 
-/* === Inline before/after diff in tool result cards =============
-   Toggle button + scrollable diff block rendered inside
-   ToolCallCard for write_to_file / replace_in_file / multi_edit_file.
-   ================================================================ */
-.vlm-tool-diff-wrapper {
-  margin-top: 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.vlm-tool-diff-preview {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 9px;
-  font-family: 'Geist Mono Variable', ui-monospace, monospace;
-  font-size: 10.5px;
-  font-weight: 500;
-  color: var(--text-secondary);
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-default);
-  border-radius: 7px;
-  cursor: pointer;
-  transition: color 120ms var(--ease-out-soft), border-color 120ms var(--ease-out-soft), background 120ms var(--ease-out-soft);
-}
-.vlm-tool-diff-preview:hover {
-  color: var(--text-primary);
-  border-color: var(--border-strong);
-  background: var(--bg-overlay);
-}
 .vlm-tool-diff-block {
   max-height: 240px;
   overflow-y: auto;
@@ -12626,13 +12254,7 @@ textarea.vlm-settings-input {
 .vlm-tool-diff-line-add,
 .vlm-tool-diff-line-del,
 .vlm-tool-diff-line-context,
-.vlm-tool-diff-line-sep {
-  display: block;
-  padding: 0 10px;
-  color: var(--text-secondary);
-  border-left: 2px solid transparent;
-  transition: background 120ms ease;
-}
+
 .vlm-tool-diff-line-add {
   background: rgba(64, 192, 96, 0.10);
   border-left-color: rgba(64, 192, 96, 0.55);
@@ -12655,13 +12277,7 @@ textarea.vlm-settings-input {
 .vlm-tool-diff-line-context {
   color: rgba(255, 255, 255, 0.45);
 }
-.vlm-tool-diff-line-sep {
-  color: var(--text-muted);
-  text-align: center;
-  padding: 1px 0;
-  font-size: 10px;
-  background: rgba(255, 255, 255, 0.01);
-}
+
 
 /* @@ hunk header in a colourised unified diff (git_diff / git_show). */
 .vlm-tool-diff-line-hunk {
@@ -12847,81 +12463,6 @@ textarea.vlm-settings-input {
 .vlm-gitlog-meta {
   font-size: 10px;
   color: var(--text-muted);
-}
-
-/* === read_file two-column listing (FileListingView) =============
-   Line-number gutter + monospace source. Replaces the flat <pre> so
-   the padded numbers read as a gutter, not part of the code.
-   ================================================================ */
-.vlm-tool-codelist {
-  display: flex;
-  flex-direction: column;
-  background: rgba(0, 0, 0, 0.18);
-  border: 1px solid var(--border-faint);
-  border-radius: 9px;
-  overflow: hidden;
-}
-.vlm-tool-codelist-body {
-  max-height: 320px;
-  overflow: auto;
-  padding: 4px 0;
-  font-family: 'Geist Mono Variable', ui-monospace, monospace;
-  font-size: 11px;
-  line-height: 1.55;
-  tab-size: 2;
-}
-.vlm-tool-codeline {
-  display: flex;
-  align-items: flex-start;
-}
-.vlm-tool-codeline:hover {
-  background: rgba(255, 255, 255, 0.025);
-}
-.vlm-tool-codeline-num {
-  flex-shrink: 0;
-  width: 44px;
-  padding-right: 12px;
-  text-align: right;
-  color: var(--text-muted);
-  user-select: none;
-  -webkit-user-select: none;
-}
-.vlm-tool-codeline-text {
-  flex: 1;
-  min-width: 0;
-  white-space: pre;
-  color: var(--text-secondary);
-}
-.vlm-tool-codelist-note {
-  padding: 6px 10px;
-  font-size: 10.5px;
-  line-height: 1.45;
-  color: var(--warning);
-  background: rgb(var(--warning-rgb) / 0.07);
-  border-bottom: 1px solid var(--border-faint);
-}
-.vlm-tool-codelist-trailer {
-  padding: 5px 10px;
-  font-size: 10px;
-  color: var(--text-muted);
-  border-top: 1px solid var(--border-faint);
-}
-.vlm-tool-codelist-more {
-  align-self: flex-start;
-  margin: 2px 8px 6px;
-  padding: 2px 8px;
-  font-family: 'Geist Mono Variable', ui-monospace, monospace;
-  font-size: 10px;
-  color: var(--text-tertiary);
-  background: transparent;
-  border: 1px solid var(--border-faint);
-  border-radius: 6px;
-  cursor: pointer;
-  transition: color 120ms var(--ease-out-soft), border-color 120ms var(--ease-out-soft);
-}
-.vlm-tool-codelist-more:hover {
-  color: var(--text-primary);
-  border-color: var(--border-strong);
 }
 
 /* === search_files grouped results (SearchResultsView) ===========
@@ -13479,33 +13020,6 @@ textarea.vlm-settings-input {
   to { transform: rotate(360deg); }
 }
 
-/* === Live command output ===========================================
-   Streamed stdout shown inline while execute_command is in flight.
-   Framed terminal pane, capped + auto-scrolled (JS pins to bottom).
-   A pulsing left rail signals the stream is still active.
-   ==================================================================== */
-.vlm-tool-live {
-  margin: 4px 0 2px 22px;
-  border: 1px solid var(--border-faint);
-  border-left: 2px solid var(--text-muted);
-  border-radius: 8px;
-  background: rgba(0, 0, 0, 0.22);
-  overflow: hidden;
-  animation: vlm-live-rail 1.6s ease-in-out infinite;
-}
-.vlm-tool-live-output {
-  margin: 0;
-  padding: 7px 10px;
-  max-height: 180px;
-  overflow: auto;
-  font-family: 'Geist Mono Variable', ui-monospace, monospace;
-  font-size: 10.5px;
-  line-height: 1.5;
-  color: var(--text-secondary);
-  white-space: pre-wrap;
-  word-break: break-word;
-  overscroll-behavior: contain;
-}
 @keyframes vlm-live-rail {
   0%, 100% { border-left-color: var(--text-muted); }
   50% { border-left-color: var(--text-secondary); }
@@ -13581,53 +13095,12 @@ textarea.vlm-settings-input {
   border-color: var(--border-strong);
 }
 
-/* === Live elapsed timer on running tool calls ==================
-   Tiny mono badge after the spinner in vlm-tool-event-header.
-   Only renders after the first second; ticks every 1s.
-   ================================================================ */
-.vlm-tool-elapsed {
-  display: inline-flex;
-  align-items: center;
-  margin-left: 6px;
-  padding: 0 5px;
-  font-family: 'Geist Mono Variable', ui-monospace, monospace;
-  font-size: 9.5px;
-  font-weight: 500;
-  letter-spacing: -0.01em;
-  color: var(--text-tertiary);
-  background: var(--vlm-soft-bg);
-  border: 1px solid var(--border-faint);
-  border-radius: 6px;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.5;
-}
-
 /* === Chat mode indicator pill ==================================
    Top-left of ChatTimeline next to ConversationStatusBar.
    Colored dot encodes the current mode; label uses Geist Mono caps.
    ================================================================ */
-/* === Long tool result auto-collapse ============================
-   Mirrors vlm-assistant-collapse-fold styling. Applied inside
-   ToolResultPreview when the tool name is in COLLAPSIBLE_TOOLS.
-   ================================================================ */
-.vlm-tool-result-fold {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  width: 100%;
-  margin: 8px 0;
-  padding: 6px 10px;
-  background: var(--vlm-soft-bg);
-  border-top: 1px solid var(--border-faint);
-  border-bottom: 1px solid var(--border-faint);
-  cursor: pointer;
-  text-align: left;
-  transition: background 120ms var(--ease-out-soft);
-}
-.vlm-tool-result-fold:hover {
-  background: var(--vlm-soft-bg-hover);
-}
+
+
 .vlm-tool-result-fold__count {
   font-family: 'Geist Mono Variable', ui-monospace, monospace;
   font-size: 10px;
@@ -13651,80 +13124,16 @@ textarea.vlm-settings-input {
   color: var(--text-primary);
   text-decoration-color: var(--text-primary);
 }
-.vlm-tool-result-trigger {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 8px;
-  padding: 2px 8px;
-  font-family: 'Geist Mono Variable', ui-monospace, monospace;
-  font-size: 10px;
-  font-weight: 500;
-  letter-spacing: 0.04em;
-  color: var(--text-tertiary);
-  background: transparent;
-  border: 1px solid var(--border-faint);
-  border-radius: 7px;
-  cursor: pointer;
-  transition: color 120ms var(--ease-out-soft), border-color 120ms var(--ease-out-soft);
-}
-.vlm-tool-result-trigger:hover {
-  color: var(--text-primary);
-  border-color: var(--border-strong);
-}
 
 /* === Tool result actions row + copy button ====================
    Action row at the top of ToolResultPreview — groups "Send to
    terminal" and the new Copy button.
    ================================================================ */
-/* The copy button floats over the result's top-right corner and appears
-   on hover. It used to be a row of its own above the text — a 28px band
-   with one small button on the far right and a gap where the result should
-   have started (user screenshot 2026-09-02). */
-.vlm-tool-event-result-actions {
-  position: absolute;
-  top: 0;
-  right: 0;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  opacity: 0;
-  transition: opacity 120ms ease;
-}
+
 .vlm-tool-event-result:hover .vlm-tool-event-result-actions,
-.vlm-tool-event-result-actions:focus-within {
-  opacity: 1;
-}
-.vlm-tool-copy-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 2px 7px;
-  font-family: 'Geist Mono Variable', ui-monospace, monospace;
-  font-size: 10px;
-  font-weight: 500;
-  letter-spacing: 0.02em;
-  color: var(--text-tertiary);
-  background: transparent;
-  border: 1px solid var(--border-faint);
-  border-radius: 7px;
-  cursor: pointer;
-  transition:
-    color 120ms var(--ease-out-soft),
-    border-color 120ms var(--ease-out-soft),
-    background 120ms var(--ease-out-soft);
-}
-.vlm-tool-copy-btn:hover {
-  color: var(--text-primary);
-  border-color: var(--border-strong);
-  background: var(--vlm-soft-bg);
-}
+
 .vlm-tool-copy-btn--copied,
-.vlm-tool-copy-btn--copied:hover {
-  color: rgba(120, 220, 150, 0.95);
-  border-color: rgba(120, 220, 150, 0.32);
-  background: rgba(120, 220, 150, 0.06);
-}
+
 
 /* === Post-update changelog modal =============================== */
 .vlm-changelog-backdrop {
@@ -14643,17 +14052,6 @@ textarea.vlm-settings-input {
   background: #ffffff;
 }
 
-/* Clickable file locations inside tool result views. */
-.vlm-loc-link {
-  cursor: pointer;
-  border-radius: 4px;
-  transition: color 150ms ease;
-}
-.vlm-loc-link:hover {
-  color: var(--text-primary);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
 /* On a standalone explore line the whole header carries vlm-loc-link —
    scope the underline to the verb label so arg chips and meta don't get
    struck through with it. */
@@ -14866,11 +14264,6 @@ textarea.vlm-settings-input {
 }
 .vlm-check-in {
   animation: vlm-check-in 200ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
-}
-
-/* ── Diff hunk line hover — soft tint without changing line height ── */
-.vlm-diff-line:hover {
-  background: rgba(255, 255, 255, 0.025);
 }
 
 /* ===================================================================
@@ -15760,29 +15153,13 @@ textarea.vlm-settings-input {
   .vlm-run-step { animation: none; }
 }
 
-/* A step's own detail, under the step. The rail held this until 2026-09-14;
-   one level, one step open at a time, so the old four-deep accordion cannot
-   come back through the side door. */
-.vlm-run-detail {
-  display: grid;
-  grid-template-rows: 0fr;
-  transition: grid-template-rows var(--dur-close) var(--ease-close);
-}
+
 .vlm-run-detail.is-open {
   grid-template-rows: 1fr;
   transition: grid-template-rows var(--dur-open) var(--ease-open);
 }
-.vlm-run-detail > div { overflow: hidden; min-height: 0; }
-.vlm-run-detail-inner {
-  margin: 2px 0 6px 22px;
-  padding-left: 12px;
-  border-left: 1px solid var(--border-faint);
-  opacity: 0;
-  transform: translateY(-4px);
-  transition:
-    opacity 150ms var(--ease-close),
-    transform 220ms var(--ease-close);
-}
+
+
 .vlm-run-detail.is-open .vlm-run-detail-inner {
   opacity: 1;
   transform: translateY(0);
@@ -15790,15 +15167,7 @@ textarea.vlm-settings-input {
     opacity 320ms var(--ease-open) 90ms,
     transform 380ms var(--ease-open) 60ms;
 }
-/* Reasoning reads the same wherever it is opened — the block above the answer
-   and a step's own detail — so one thought does not look like two different
-   things. Tertiary ink at 12.5px was a footnote of a footnote. */
-.vlm-run-detail-thought {
-  font-size: 13.5px;
-  line-height: 1.78;
-  color: var(--text-secondary);
-  white-space: pre-wrap;
-}
+
 @media (prefers-reduced-motion: reduce) {
   .vlm-run-detail,
   .vlm-run-detail.is-open,
@@ -15815,10 +15184,8 @@ textarea.vlm-settings-input {
   gap: 9px;
   width: 100%;
   min-width: 0;
-  padding: 5px 7px;
-  margin: 0 -7px;
+  padding: 5px 0;
   border: 0;
-  border-radius: 8px;
   background: transparent;
   color: var(--ink-step);
   font-family: inherit;
@@ -15828,37 +15195,20 @@ textarea.vlm-settings-input {
   letter-spacing: 0.003em;
   text-align: left;
   cursor: pointer;
-  transition: background 160ms var(--ease-glide), color 160ms var(--ease-glide);
+  transition: color 160ms var(--ease-glide);
 }
-.vlm-run-line:hover { background: var(--bg-sidebar); color: var(--ink-body); }
+/* The only hover left is the ink. A fill behind the row read as a chip,
+   and a row is a line of the transcript; the ink still answers, which is
+   what says the row has somewhere to go. */
+.vlm-run-line:hover { color: var(--ink-body); }
+/* A row with no file to open is not a control at all. */
 .vlm-run-line.is-flat { cursor: default; }
-.vlm-run-line.is-flat:hover { background: transparent; }
+.vlm-run-line.is-flat:hover { color: var(--ink-step); }
 .vlm-run-line.is-live { color: var(--ink-body); }
 .vlm-run-icon { width: 14px; height: 14px; flex: none; color: var(--text-tertiary); }
 .vlm-run-line.is-live .vlm-run-icon { color: var(--text-secondary); }
 .vlm-run-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* The disclosure mark, quiet until the row is under the pointer — and always
-   visible once the step is open, because then it is the way back. */
-.vlm-run-open-chev {
-  width: 12px;
-  height: 12px;
-  flex: none;
-  margin-left: auto;
-  color: var(--text-muted);
-  opacity: 0;
-  transition:
-    opacity 160ms var(--ease-glide),
-    transform var(--dur-close) var(--ease-close);
-}
-.vlm-run-line:hover .vlm-run-open-chev,
-.vlm-run-line:focus-visible .vlm-run-open-chev { opacity: 1; }
-.vlm-run-open-chev.is-open {
-  opacity: 1;
-  transform: rotate(90deg);
-  transition:
-    opacity 160ms var(--ease-glide),
-    transform var(--dur-open) var(--ease-open);
-}
+
 /* The running mark. Matte: no glow, no gradient, no colour — a hairline ring
    with one brighter quarter, turning slowly enough to read as steady work
    rather than as a loader in trouble. */

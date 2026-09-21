@@ -1,7 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { ChevronRight, Brain, FileText, RotateCw } from 'lucide-react';
 import { useChat, type ToolCallView } from '@/stores/chat';
-import { ToolCallCard } from '../ToolCallCard';
 import { SubagentsFor } from './SubagentRow';
 import { cn } from '@/lib/cn';
 import { toolIdsOf, type ActivityMember } from '@/lib/activity-run';
@@ -13,9 +12,9 @@ import {
   runNeedsHeader,
   type RunStep,
 } from '@/lib/run-present';
-import { isExploreTool } from '@/lib/explore-tools';
-import { DIFF_TOOLS } from '@/lib/tool-view-prefs';
-import { describeToolEvent, iconForTool, TOOL_ICONS } from '../ToolCallCard';
+import { describeToolEvent, iconForTool, TOOL_ICONS } from '@/lib/tool-wording';
+import { peekPathOf } from '@/lib/tool-target';
+import { peekFile } from '@/lib/file-peek';
 import { useT, pluralKey } from '@/i18n';
 import { ThoughtDisclosure } from '../message/ThoughtDisclosure';
 
@@ -60,82 +59,22 @@ interface Props {
 
 const isLive = (t: ToolCallView): boolean => t.status === 'pending' || t.status === 'running';
 
-/** Matches --dur-close: how long a detail keeps its content after closing. */
-const DETAIL_CLOSE_MS = 340;
-
-/** Matches --dur-reel: how long the outgoing wording stays mounted. */
-/** Out (240ms) + in (300ms) + a frame's slack. The outgoing line must be gone
- *  from the DOM once its half of the handoff is over, and no earlier: leaving
- *  it longer is what let a screenshot catch two wordings in one row. */
-const SLOT_MS = 560;
-
 /** Separator inside the run's shape key — a character no id, name, path or
  *  command contains. */
 const SHAPE_SEP = String.fromCharCode(1);
 
 /**
- * A step's wording, reeled rather than swapped.
+ * A step's wording.
  *
- * A row is one piece of work, and the work under it keeps moving: a write
- * streams its path in, a call folds the next identical one into a `×N`, a
- * failed edit is retried and the same row becomes the one that succeeded. All
- * of that used to appear by replacement — the old sentence gone between two
- * frames, the new one simply there.
+ * It used to REEL: the outgoing sentence rolled up and out of an absolutely
+ * positioned copy while the new one waited on a delay and rolled in. Two
+ * wordings in one clipped row, separated only by a timer — and a second
+ * change arriving inside that window put both on screen at once, which is
+ * the overlap that kept coming back (user reports 2026-09-14, 2026-09-21).
  *
- * The slot is back for exactly this and nothing else (user call 2026-09-14):
- * the change happens IN the row it belongs to. The outgoing line rolls up and
- * out, and only THEN does the new one roll in — a handoff, not a crossfade.
- * Running both at once left two half-lines in one clipped row, and a live row
- * paints its text through a background-clip gradient, so neither half had an
- * opaque fill to hide the other: they interleaved into one unreadable smear
- * (user screenshot 2026-09-14).
- *
- * It is deliberately not the old behaviour: nothing is removed from the run,
- * no step stands in for another, and a step that is genuinely new still gets
- * its own line.
+ * A row is a basic indicator now, so the wording simply IS the text. One
+ * element, one sentence, nothing stacked and nothing to time.
  */
-function SlotText({ text, className }: { text: string; className?: string }) {
-  const [leaving, setLeaving] = useState<string | null>(null);
-  const shown = useRef(text);
-  /** The reel's mount key. It changes only for a real change of wording, so a
-   *  sentence still arriving does not restart the animation on every chunk. */
-  const reelKey = useRef(text);
-
-  useEffect(() => {
-    const prev = shown.current;
-    if (prev === text) return;
-    shown.current = text;
-    // A sentence the model is still writing arrives a few characters at a
-    // time — "Creating sr", "Creating src/", "Creating src/x.ts" — and each of
-    // those used to reel the row: the old wording animated out, the new one in,
-    // with a blur on both, dozens of times for one write. That is a sentence
-    // growing, not a row changing its mind, so it simply updates.
-    if (text.startsWith(prev) || prev.startsWith(text)) return;
-    reelKey.current = text;
-    setLeaving(prev);
-    const id = setTimeout(() => setLeaving(null), SLOT_MS);
-    return () => clearTimeout(id);
-  }, [text]);
-
-  return (
-    <span className={cn('vlm-run-slot', className)}>
-      {leaving !== null && (
-        <span className="vlm-run-slot-out" aria-hidden>
-          {leaving}
-        </span>
-      )}
-      {/* The roll-in waits for the outgoing line to leave, so it is only worn
-          when there IS one: a row appearing for the first time would otherwise
-          hold an empty box for the length of a handoff that is not happening. */}
-      <span
-        key={reelKey.current}
-        className={cn('vlm-run-slot-in', leaving !== null && 'is-handoff')}
-      >
-        {text}
-      </span>
-    </span>
-  );
-}
 
 /**
  * The mark a running step wears.
@@ -161,32 +100,6 @@ function RunSpinner({ startedAt }: { startedAt?: number }) {
 /** What `ask_followup_question` and `attempt_completion` return: the loop
  *  handles them, so the tool body is a placeholder, never an answer. */
 const AGENT_CORE_STUB = '(handled by agent core)';
-/**
- * Is there anything under this step worth opening?
- *
- * Three kinds of step have no body, and each of them renders a COPY of the
- * step line when asked for one — which is what put the same sentence twice on
- * the screen (user screenshots 2026-09-14):
- *
- *   - an explore-class call: its output went to the model, and its card is a
- *     single line by design;
- *   - the two interaction calls: the loop handles them, so their tool result
- *     is the placeholder string `(handled by agent core)`, which counts as a
- *     result and is not one;
- *   - `new_task`: the child's report is the body, and it renders as its own
- *     row beneath the step rather than inside it.
- */
-const BODYLESS_TOOLS = new Set([
-  'ask_followup_question',
-  'attempt_completion',
-  'new_task',
-]);
-
-function toolHasDetail(tool: ToolCallView): boolean {
-  if (isExploreTool(tool.name) || BODYLESS_TOOLS.has(tool.name)) return false;
-  return tool.result !== undefined || DIFF_TOOLS.has(tool.name);
-}
-
 /** The icon and the wording a tool step wears. */
 function wordingFor(tool: ToolCallView, live: boolean): { Icon: typeof FileText; sentence: string } {
   if (tool.name === 'ask_followup_question') {
@@ -216,10 +129,6 @@ interface StepRowProps {
   count: number;
   retries: number;
   thoughtSecs: number | null;
-  open: boolean;
-  /** The detail outlives `open` by the length of the close. */
-  mounted: boolean;
-  onToggle: (key: string) => void;
 }
 
 /**
@@ -239,13 +148,9 @@ interface StepRowProps {
  */
 const StepRow = memo(function StepRow({
   id,
-  stepKey,
   count,
   retries,
   thoughtSecs,
-  open,
-  mounted,
-  onToggle,
 }: StepRowProps) {
   const tt = useT();
   // Its own call, so a chunk that lands here does not touch the run above.
@@ -263,74 +168,62 @@ const StepRow = memo(function StepRow({
   // for one renders a second copy of this very line, which is what put
   // "Searched the web for …" under "Searched the web for …" (user
   // screenshots 2026-09-14).
-  const openable = toolHasDetail(tool);
-  const isOpen = openable && open;
+  // A row is a basic indicator: no disclosure, no body, nothing under the
+  // line (user call 2026-09-21). What a click can still do is the one thing
+  // `explore-tools.ts` already wrote down for itself — open the file — so a
+  // row that names one is a button and a row that does not is plain text.
+  const peekPath = peekPathOf(tool);
+
+  const inner = (
+    <>
+      <Icon className="vlm-run-icon" strokeWidth={1.7} aria-hidden />
+      <span className={cn('vlm-run-text', live && 'vlm-live-label')}>{sentence}</span>
+      {/* How long this step has been going. The clock is half of why a
+          running row reads as progress rather than as a row that happens to
+          be lit: the words say what, the seconds say still. */}
+      {live && <RunSpinner startedAt={tool.createdAt} />}
+      {count > 1 && <span className={cn('vlm-run-count', repeatTone)}>×{count}</span>}
+      {retries > 0 && (
+        <span
+          className="vlm-run-retry"
+          title={tt(pluralKey('explore.retried', retries), { count: retries })}
+        >
+          <RotateCw strokeWidth={2} aria-hidden />
+          {retries}
+        </span>
+      )}
+      {thoughtSecs !== null && (
+        <span className="vlm-run-think" title={tt('msg.thoughtFor', { duration: `${thoughtSecs}s` })}>
+          <Brain strokeWidth={1.7} aria-hidden />
+          {thoughtSecs}s
+        </span>
+      )}
+      {meta?.tone === 'diff' ? (
+        <span className="vlm-run-meta">
+          {meta.added > 0 && <span className="vlm-run-diffstat-add">+{meta.added}</span>}
+          {meta.added > 0 && meta.removed > 0 && ' '}
+          {meta.removed > 0 && <span className="vlm-run-diffstat-del">−{meta.removed}</span>}
+        </span>
+      ) : (
+        meta && <span className={cn('vlm-run-meta', `is-${meta.tone}`)}>{meta.text}</span>
+      )}
+    </>
+  );
 
   return (
     <div className="vlm-run-step">
-      <button
-        type="button"
-        className={cn('vlm-run-line', live && 'is-live', isOpen && 'is-open', !openable && 'is-flat')}
-        onClick={openable ? () => onToggle(stepKey) : undefined}
-        {...(openable ? { 'aria-expanded': isOpen } : {})}
-        aria-label={sentence}
-      >
-        <Icon className="vlm-run-icon" strokeWidth={1.7} aria-hidden />
-        {/* Keyed on what the row currently SAYS. A retried step keeps its row
-            and its place in the list, so when the outcome flips the text is
-            the only thing that changes — remounting just this span is what
-            lets the old wording leave upward and the new one arrive, instead
-            of a dead row sitting above a live one. */}
-        <SlotText
-          text={sentence}
-          className={cn('vlm-run-text', live && 'vlm-live-label')}
-        />
-        {/* How long this step has been going. The clock is half of why a
-            running row reads as progress rather than as a row that happens to
-            be lit: the words say what, the seconds say still. */}
-        {live && <RunSpinner startedAt={tool.createdAt} />}
-        {count > 1 && <span className={cn('vlm-run-count', repeatTone)}>×{count}</span>}
-        {retries > 0 && (
-          <span
-            className="vlm-run-retry"
-            title={tt(pluralKey('explore.retried', retries), { count: retries })}
-          >
-            <RotateCw strokeWidth={2} aria-hidden />
-            {retries}
-          </span>
-        )}
-        {thoughtSecs !== null && (
-          <span className="vlm-run-think" title={tt('msg.thoughtFor', { duration: `${thoughtSecs}s` })}>
-            <Brain strokeWidth={1.7} aria-hidden />
-            {thoughtSecs}s
-          </span>
-        )}
-        {meta?.tone === 'diff' ? (
-          <span className="vlm-run-meta">
-            {meta.added > 0 && <span className="vlm-run-diffstat-add">+{meta.added}</span>}
-            {meta.added > 0 && meta.removed > 0 && ' '}
-            {meta.removed > 0 && <span className="vlm-run-diffstat-del">−{meta.removed}</span>}
-          </span>
-        ) : (
-          meta && <span className={cn('vlm-run-meta', `is-${meta.tone}`)}>{meta.text}</span>
-        )}
-        {openable && (
-          <ChevronRight
-            className={cn('vlm-run-open-chev', isOpen && 'is-open')}
-            strokeWidth={2}
-            aria-hidden
-          />
-        )}
-      </button>
-      {/* Kept mounted so it folds both ways, like every other disclosure. */}
-      {openable && (
-        <div className={cn('vlm-run-detail', isOpen && 'is-open')} aria-hidden={!isOpen}>
-          <div>
-            <div className="vlm-run-detail-inner">
-              {mounted && <ToolCallCard toolId={id} forceOpen headless />}
-            </div>
-          </div>
-        </div>
+      {peekPath ? (
+        <button
+          type="button"
+          className={cn('vlm-run-line', live && 'is-live')}
+          onClick={() => peekFile(peekPath)}
+          title={tt('turn.previewFile', { path: peekPath })}
+          aria-label={sentence}
+        >
+          {inner}
+        </button>
+      ) : (
+        <div className={cn('vlm-run-line', 'is-flat', live && 'is-live')}>{inner}</div>
       )}
       {/* A dispatched child is not the step's DETAIL — it is work of its own,
           and it reports whether anyone opened the step or not. Only a dispatch
@@ -408,15 +301,6 @@ function ExploreGroupInner({ members, growing = false, turnStreaming = false }: 
    * went to zero at once and the fold snapped shut while the opening was
    * smooth (user report 2026-09-14: "kapatırken tak diye kapatıyor").
    */
-  const [mountedStep, setMountedStep] = useState<string | null>(null);
-  useEffect(() => {
-    if (openStep !== null) {
-      setMountedStep(openStep);
-      return;
-    }
-    const id = setTimeout(() => setMountedStep(null), DETAIL_CLOSE_MS);
-    return () => clearTimeout(id);
-  }, [openStep]);
   const [openOverride, setOpenOverride] = useState<boolean | null>(null);
   const [showAll, setShowAll] = useState(false);
 
@@ -491,14 +375,11 @@ function ExploreGroupInner({ members, growing = false, turnStreaming = false }: 
           count={step.count}
           retries={step.retries}
           thoughtSecs={step.thought?.secs ?? null}
-          open={openStep === step.key}
-          mounted={mountedStep === step.key}
-          onToggle={toggleStep}
         />
       );
     }
     return map;
-  }, [run, openStep, mountedStep, toggleStep]);
+  }, [run]);
 
   /**
    * Nothing renderable here at all — every call this run names is gone from

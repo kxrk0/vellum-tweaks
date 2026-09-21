@@ -19,8 +19,8 @@ import { useChat, type ToolCallView } from '@/stores/chat';
 
 let rowRenders = 0;
 
-vi.mock('../ToolCallCard', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../ToolCallCard')>();
+vi.mock('@/lib/tool-wording', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/tool-wording')>();
   return {
     ...actual,
     describeToolEvent: (...args: Parameters<typeof actual.describeToolEvent>) => {

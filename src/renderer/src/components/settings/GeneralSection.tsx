@@ -9,12 +9,6 @@ import { toast } from '@/lib/toast';
 import { unwrapIpcError } from '@/lib/ipc-error';
 import { resetTour, FeatureTour } from '../onboarding/FeatureTour';
 import { LOCALES, pluralKey, t, useLocaleStore, useT } from '@/i18n';
-import {
-  autoExpandShell,
-  setAutoExpandShell,
-  autoExpandDiffs,
-  setAutoExpandDiffs,
-} from '@/lib/tool-view-prefs';
 
 const LOCALSTORAGE_EXPORT_PREFIXES = ['vellum:', 'vellum.'];
 const SETTINGS_EXPORT_VERSION = 1 as const;
@@ -170,18 +164,6 @@ export function GeneralSection() {
     }
   };
 
-  // Tool-card auto-expand prefs (localStorage-backed; new cards follow).
-  const [expandShell, setExpandShell] = useState(autoExpandShell);
-  const [expandDiffs, setExpandDiffs] = useState(autoExpandDiffs);
-  const handleExpandShell = (v: boolean) => {
-    setExpandShell(v);
-    setAutoExpandShell(v);
-  };
-  const handleExpandDiffs = (v: boolean) => {
-    setExpandDiffs(v);
-    setAutoExpandDiffs(v);
-  };
-
   useEffect(() => {
     void window.api.appSettings
       .get()
@@ -269,8 +251,6 @@ export function GeneralSection() {
   const restoreDefaults = () => {
     handleAutoUpdate(true);
     handleHwAccel(true);
-    handleExpandShell(false);
-    handleExpandDiffs(false);
   };
 
   // Settings export — bundles every localStorage entry under vellum:* or
@@ -355,24 +335,6 @@ export function GeneralSection() {
           description={tt('settings.osNotificationsDesc')}
           checked={osNotifications}
           onChange={handleOsNotifications}
-        />
-      </SettingsPanel>
-
-      <SettingsPanel
-        title={tt('settings.panelTranscript')}
-        note={tt('settings.panelTranscriptNote')}
-      >
-        <SettingsRow
-          variant="toggle"
-          label={tt('settings.autoExpandShell')}
-          checked={expandShell}
-          onChange={handleExpandShell}
-        />
-        <SettingsRow
-          variant="toggle"
-          label={tt('settings.autoExpandDiffs')}
-          checked={expandDiffs}
-          onChange={handleExpandDiffs}
         />
       </SettingsPanel>
 
