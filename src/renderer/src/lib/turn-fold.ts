@@ -59,3 +59,42 @@ export function turnStepsOpen(s: TurnFoldState): boolean {
   // on to explaining it.
   return !s.answering;
 }
+
+/**
+ * A fold is a PREDICTION that the run is over, and it is made once.
+ *
+ * The two timers above are right about each moment and wrong about the turn:
+ * every stretch of prose is a candidate answer, so the block folds; every step
+ * says work resumed, so it opens. A model maintaining a plan writes prose,
+ * takes a small step, writes prose, takes a small step — so the block pulsed
+ * open and shut about once a second for the whole turn (user report
+ * 2026-09-21).
+ *
+ * The next step is what disproves the prediction. Having been disproved once,
+ * it is not made again in the same turn: the run stays open until `streaming`
+ * goes false, which is the fold "Worked for" actually means and which this
+ * cannot block.
+ */
+export interface FoldMemory {
+  /** The dwell has folded the block at least once this turn. */
+  predicted: boolean;
+  /** Work resumed after a fold, so the prediction was wrong. */
+  disproved: boolean;
+}
+
+export const NO_FOLD_YET: FoldMemory = { predicted: false, disproved: false };
+
+/** May the dwell fold the block right now? */
+export function mayPredictEnd(m: FoldMemory): boolean {
+  return !m.disproved;
+}
+
+/** The dwell folded it. */
+export function onPredictedEnd(m: FoldMemory): FoldMemory {
+  return { ...m, predicted: true };
+}
+
+/** Work resumed — and if something had been folded away, it was a bad call. */
+export function onWorkResumed(m: FoldMemory): FoldMemory {
+  return m.predicted ? { predicted: true, disproved: true } : m;
+}
