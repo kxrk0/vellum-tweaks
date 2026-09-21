@@ -29,7 +29,15 @@ describe('mcpToolCapability', () => {
   });
 });
 
-function fakeManager(tools: { serverName: string; toolName: string }[]): MCPManager {
+interface FakeTool {
+  serverName: string;
+  toolName: string;
+  readOnlyHint?: boolean;
+  destructiveHint?: boolean;
+  idempotentHint?: boolean;
+}
+
+function fakeManager(tools: FakeTool[]): MCPManager {
   return {
     listTools: () =>
       tools.map((t) => ({
@@ -37,6 +45,9 @@ function fakeManager(tools: { serverName: string; toolName: string }[]): MCPMana
         toolName: t.toolName,
         description: `${t.toolName} desc`,
         inputSchema: { type: 'object', properties: {} },
+        ...(t.readOnlyHint !== undefined ? { readOnlyHint: t.readOnlyHint } : {}),
+        ...(t.destructiveHint !== undefined ? { destructiveHint: t.destructiveHint } : {}),
+        ...(t.idempotentHint !== undefined ? { idempotentHint: t.idempotentHint } : {}),
       })),
     callTool: vi.fn(async () => ({ content: 'ok', isError: false })),
   } as unknown as MCPManager;
@@ -53,6 +64,69 @@ describe('mcpToolsAsVellumTools', () => {
     const byName = Object.fromEntries(tools.map((t) => [t.definition.name, t.capability]));
     expect(byName['mcp__gh__get_issue']).toBe('mcp-read');
     expect(byName['mcp__gh__create_issue']).toBe('mcp-all');
+  });
+
+  /**
+   * The registry path threw away every annotation the server sent.
+   *
+   * `capability` came from the leading verb alone and `destructive` was the
+   * literal `false`, while `singleTurn`'s per-turn merge reads all three
+   * hints. Those two paths are not alternatives: the PARENT's tools come
+   * from the merge and a dispatched CHILD's come from here, through
+   * `toolsForChild(toolsForMode(baseMode, parentDeps.mcp), …)`. So a server
+   * that declares `readOnlyHint: false` on a `get_`-prefixed tool had it
+   * refused for the parent in ask mode and handed to its child, and a tool
+   * the server marked `destructiveHint` reached a child with nothing
+   * flagging it for the approval overlay.
+   */
+  it('takes the server at its word over the verb', () => {
+    const tools = mcpToolsAsVellumTools(
+      fakeManager([
+        { serverName: 'gh', toolName: 'get_issue', readOnlyHint: false },
+        { serverName: 'gh', toolName: 'delete_stale', readOnlyHint: true },
+      ])
+    );
+    const byName = Object.fromEntries(tools.map((t) => [t.definition.name, t.capability]));
+    expect(byName['mcp__gh__get_issue'], 'a declared writer kept its read verb').toBe('mcp-all');
+    expect(byName['mcp__gh__delete_stale'], 'a declared reader was guessed from its verb').toBe(
+      'mcp-read'
+    );
+  });
+
+  it('carries destructiveHint instead of hardcoding false', () => {
+    const [plain, nasty] = mcpToolsAsVellumTools(
+      fakeManager([
+        { serverName: 'db', toolName: 'list_tables' },
+        { serverName: 'db', toolName: 'drop_table', destructiveHint: true },
+      ])
+    );
+    expect(plain!.destructive).toBe(false);
+    expect(nasty!.destructive, 'a server-declared destructive tool is not flagged').toBe(true);
+  });
+
+  it('never marks a declared read-only tool destructive', () => {
+    const [t] = mcpToolsAsVellumTools(
+      fakeManager([
+        { serverName: 'x', toolName: 'y', readOnlyHint: true, destructiveHint: true },
+      ])
+    );
+    expect(t!.destructive).toBe(false);
+  });
+
+  it('agrees with the per-turn merge, which is the point', async () => {
+    // The two paths classify the same tool for the parent and for its child.
+    // They disagreed in the unsafe direction: the child got the looser one.
+    const { mcpCapabilityFor } = await import('./mcp-bridge');
+    const metas: FakeTool[] = [
+      { serverName: 's', toolName: 'get_issue' },
+      { serverName: 's', toolName: 'get_issue2', readOnlyHint: false },
+      { serverName: 's', toolName: 'wipe', readOnlyHint: true },
+      { serverName: 's', toolName: 'create_thing' },
+    ];
+    const bridged = mcpToolsAsVellumTools(fakeManager(metas));
+    for (let i = 0; i < metas.length; i++) {
+      expect(bridged[i]!.capability, metas[i]!.toolName).toBe(mcpCapabilityFor(metas[i]!));
+    }
   });
 
   it('namespaces the tool name and delegates execute to callTool', async () => {

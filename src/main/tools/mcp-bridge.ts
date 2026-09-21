@@ -30,6 +30,56 @@ export function mcpToolCapability(toolName: string): ToolCapability {
   return MCP_READ_VERBS.has(first) ? 'mcp-read' : 'mcp-all';
 }
 
+/** The annotation fields an MCP server may send about one of its tools. */
+export interface McpHints {
+  toolName: string;
+  readOnlyHint?: boolean;
+  destructiveHint?: boolean;
+  idempotentHint?: boolean;
+}
+
+/**
+ * Whether an MCP tool is read-class, from the server's word first.
+ *
+ * Three cases, and the middle one is why this is not a one-liner:
+ *
+ * - `readOnlyHint === true` — the server says it reads. Take it.
+ * - `readOnlyHint === false` — the server says it WRITES. Take that too: a
+ *   name guess must never overrule a declaration, and `get_and_delete` is the
+ *   shape that would.
+ * - absent — most servers send no annotations at all, and the `mcp-read`
+ *   bucket is dead without the heuristic above.
+ *
+ * It lives HERE, beside the heuristic it falls back to, because both paths
+ * that build MCP tools need it and only one of them may import the mode
+ * layer: `registry.ts` imports this file, so the rule cannot live above it.
+ */
+export function mcpCapabilityFor(meta: McpHints): ToolCapability {
+  if (meta.readOnlyHint === true) return 'mcp-read';
+  if (meta.readOnlyHint === false) return 'mcp-all';
+  return mcpToolCapability(meta.toolName);
+}
+
+/**
+ * The other three flags, annotation-ONLY and deliberately so.
+ *
+ * A leading verb is enough to decide whether to OFFER a tool in a read-only
+ * mode, where the alternative is offering nothing. It is not enough to claim
+ * a call is safe to run in parallel or safe to retry: there the conservative
+ * default is already correct and a guess could only make it wrong.
+ */
+export function mcpFlagsFor(meta: McpHints): {
+  destructive: boolean;
+  parallelSafe: boolean;
+  idempotent: boolean;
+} {
+  return {
+    destructive: !meta.readOnlyHint && meta.destructiveHint === true,
+    parallelSafe: meta.readOnlyHint === true,
+    idempotent: meta.readOnlyHint === true || meta.idempotentHint === true,
+  };
+}
+
 /**
  * A tool name every provider will accept.
  *
@@ -97,8 +147,12 @@ export function mcpToolLabel(name: string): string {
  */
 export function mcpToolsAsVellumTools(manager: MCPManager): Tool[] {
   return manager.listTools().map((meta) => ({
-    capability: mcpToolCapability(meta.toolName),
-    destructive: false,
+    // The server's own annotations, not the verb alone. This path builds a
+    // dispatched CHILD's tools (`toolsForChild(toolsForMode(mode, mcp), …)`)
+    // while `singleTurn`'s merge builds the PARENT's, so a second answer here
+    // is a child holding what its parent was refused.
+    capability: mcpCapabilityFor(meta),
+    ...mcpFlagsFor(meta),
     definition: {
       name: mcpToolName(meta.serverName, meta.toolName),
       description:
