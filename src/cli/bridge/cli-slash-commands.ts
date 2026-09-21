@@ -8,6 +8,7 @@
  * the App doesn't paginate.
  */
 
+import { formatAgentRows, customAgentHint } from './agent-rows';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -2028,20 +2029,17 @@ export const cliSlashCommands: CliSlash[] = [
   },
   {
     id: 'agents-list',
-    description: 'List custom agent definitions (.vellum/agents/*.md + global)',
+    description: 'List the agents new_task can dispatch (built-in + .vellum/agents/*.md)',
     tags: ['plugins'],
     async run(_a, ctx) {
       if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
+      // Everything `new_task` can dispatch, which is what a reader wants,
+      // and the built-ins are part of it — `loadAgentDefs` always returns
+      // them, so the old `length === 0` guard could only be reached from the
+      // catch and the hint under it never fired.
       const defs = await ctx.bridge.listCustomAgents();
-      if (defs.length === 0) {
-        return ctx.notice(
-          '(no custom agents — drop a frontmatter .md file into .vellum/agents/)',
-          'gray'
-        );
-      }
-      ctx.notice(
-        defs.map((d) => `  ${d.name.padEnd(20)} ${d.mode.padEnd(10)} tools: ${d.tools.length}`)
-      );
+      const hint = customAgentHint(defs);
+      ctx.notice([...formatAgentRows(defs), ...(hint ? [hint] : [])]);
     },
   },
   {

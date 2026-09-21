@@ -25,6 +25,7 @@ import {
 import { createDiffHandler, type DiffHandler } from './diff-handler';
 import { createApprovalHandler, type ApprovalHandler } from './approval-handler';
 import { createShellRunner } from './shell-runner';
+import type { AgentRow } from './agent-rows';
 import { readSecret } from './secret-store';
 import { envVarFor } from './provider-catalog';
 
@@ -156,7 +157,7 @@ export interface AgentBridge {
   listSkills(): Array<{ id: string; name: string; description: string; source: string }>;
 
   // Custom agents ---------------------------------------------------
-  listCustomAgents(): Promise<Array<{ name: string; mode: string; tools: string[] }>>;
+  listCustomAgents(): Promise<AgentRow[]>;
 
   // Tool registry ---------------------------------------------------
   listTools(): Array<{ name: string; description: string; capability: string }>;
@@ -1309,9 +1310,12 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     listCustomAgents: async () => {
       try {
         const mod = await import(urlForSrc('agent/agent-defs.ts'));
-        const loader = mod.loadAgentDefs as (root: string | null) => Promise<
-          Array<{ name: string; mode: string; tools: string[] }>
-        >;
+        // A `*Like` may narrow, and this one narrowed away the two fields
+        // that matter: `description` says what an agent is FOR and `source`
+        // says whose it is, and without them `/agents-list` could not have
+        // printed either. TypeScript cannot catch that — the module arrives
+        // through `import(urlForSrc(...))` and is cast.
+        const loader = mod.loadAgentDefs as (root: string | null) => Promise<AgentRow[]>;
         return await loader(opts.workspace);
       } catch {
         return [];
