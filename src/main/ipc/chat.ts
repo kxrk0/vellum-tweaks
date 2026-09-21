@@ -66,6 +66,8 @@ import type { GhService } from '../gh/service';
 import type { RailBrowserBridge } from '../browser/rail-browser';
 import type { PermissionEngine } from '../permissions/permission-engine';
 import type { OrgToolPolicy } from '../agent/org-tools';
+import { modelRefusal, agentBlockMessage } from '../org/model-gate';
+import type { OrgModelPolicy, AgentBlock } from '../org/model-gate';
 import type { ToolApprovalQueue } from '../permissions/tool-approval-queue';
 import type { LLMAuditLog } from '../privacy/llm-audit-log';
 import type { PrivacyManager } from '../privacy/privacy-manager';
@@ -461,7 +463,7 @@ export function registerChatHandlers(
   verify?: VerificationRunner,
   toolMetrics?: ToolMetricsStore,
   toolOutputStore?: ToolOutputStore,
-  orgPolicy?: OrgToolPolicy
+  orgPolicy?: OrgToolPolicy & OrgModelPolicy
 ): {
   subagentManager: SubagentManager;
   backgroundManager: BackgroundManager;
@@ -878,8 +880,14 @@ export function registerChatHandlers(
   async function resolveFastModel(): Promise<{ fastProvider: Provider; fastModel: string; fastApiKey: string } | null> {
     if (!privacy?.get().localOnly) {
       const cheap = await resolveCheapModel(store, currentProvider).catch(() => null);
-      if (cheap) return cheap;
+      // The cheap tier picks on its own, so nobody can be told it was
+      // refused — fall through to the current handle instead, which the
+      // line below gates in turn.
+      if (cheap && !modelRefusal(cheap.fastProvider.id, cheap.fastModel, orgPolicy)) {
+        return cheap;
+      }
     }
+    if (modelRefusal(currentProvider, currentModel, orgPolicy)) return null;
     const p = getProvider(currentProvider);
     if (!p) return null;
     const workspaceRoot = workspace.getRoot() ?? undefined;
@@ -888,14 +896,28 @@ export function registerChatHandlers(
     return { fastProvider: p, fastModel: currentModel, fastApiKey: apiKey };
   }
 
-  async function ensureAgent(): Promise<Agent | null> {
-    if (agent) return agent;
+  /**
+   * The agent for this session, or WHY there is none. It used to answer
+   * `null` for both of its failures and every call site printed the
+   * missing-key line, so an unknown provider id sent the user to add a key
+   * for something with no row in Settings.
+   */
+  async function ensureAgent(): Promise<{ ok: true; agent: Agent } | { ok: false; block: AgentBlock }> {
+    if (agent) return { ok: true, agent };
+    // The backstop for the org policy: a model reaches here from a
+    // persisted chat row, from workspace settings, or from lastModel
+    // written before the policy landed — none of them a choice anybody
+    // made today.
+    const refused = modelRefusal(currentProvider, currentModel, orgPolicy);
+    if (refused) return { ok: false, block: { kind: 'policy', reason: refused } };
     const provider = getProvider(currentProvider);
-    if (!provider) return null;
+    if (!provider) {
+      return { ok: false, block: { kind: 'no-provider', provider: currentProvider } };
+    }
     // Pass the workspace path so workspace-scoped keys take priority over global.
     const workspaceRoot = workspace.getRoot() ?? undefined;
     const apiKey = await store.getApiKey(currentProvider, workspaceRoot);
-    if (!apiKey) return null;
+    if (!apiKey) return { ok: false, block: { kind: 'no-key', provider: currentProvider } };
     // Cache the resolved key so SubagentManager's deps factory can use it synchronously.
     currentApiKey = apiKey;
     const mode = getMode(currentMode);
@@ -961,6 +983,9 @@ export function registerChatHandlers(
         if (fbProvider === currentProvider && fbModel === currentModel) return null;
         // localOnly: never fail over to a cloud vendor the user opted out of.
         if (privacy?.get().localOnly && fbProvider !== 'ollama') return null;
+        // Same shape as the line above: nobody chose this swap, so a
+        // refusal has nobody to tell — declining to swap is the answer.
+        if (modelRefusal(fbProvider, fbModel, orgPolicy)) return null;
         const p = getProvider(fbProvider);
         if (!p) return null;
         const key = await store.getApiKey(fbProvider, workspace.getRoot() ?? undefined);
@@ -1037,7 +1062,7 @@ export function registerChatHandlers(
     // because most chats never change one — which is why every row on this
     // machine held three nulls.
     persistSessionMeta();
-    return agent;
+    return { ok: true, agent };
   }
 
   /**
@@ -1262,15 +1287,12 @@ export function registerChatHandlers(
     }
 
     await invalidateStaleAgent();
-    const a = await ensureAgent();
-    if (!a) {
-      // No key configured — surface to renderer via a synthetic error event.
-      broadcast({
-        type: 'error',
-        message: `No API key configured for ${currentProvider}. Open Settings to add one.`,
-      });
+    const ready = await ensureAgent();
+    if (!ready.ok) {
+      broadcast({ type: 'error', message: agentBlockMessage(ready.block) });
       return;
     }
+    const a = ready.agent;
     const turnStarted = Date.now();
     try {
       await a.sendMessage(augmented);
@@ -1397,14 +1419,12 @@ export function registerChatHandlers(
     }
 
     await invalidateStaleAgent();
-    const a = await ensureAgent();
-    if (!a) {
-      broadcast({
-        type: 'error',
-        message: `No API key configured for ${currentProvider}. Open Settings to add one.`,
-      });
+    const ready = await ensureAgent();
+    if (!ready.ok) {
+      broadcast({ type: 'error', message: agentBlockMessage(ready.block) });
       return;
     }
+    const a = ready.agent;
 
     // RichContentBlock maps 1:1 to providers/types ContentBlock for text + image.
     // Image blocks use the same base64 source shape Anthropic expects, so we can
@@ -1498,6 +1518,11 @@ export function registerChatHandlers(
   });
 
   ipcMain.handle(IPC.Chat.ChangeModel, (_e, provider: ProviderId, model: string) => {
+    // The one place a human chooses. Refusing here is what keeps the
+    // status line from naming a model every send would reject; the throw
+    // reaches `/model`'s own catch and the picker's.
+    const refused = modelRefusal(provider, model, orgPolicy);
+    if (refused) throw new Error(refused);
     currentProvider = provider;
     currentModel = model;
     // Manual override — disable workspace override.
@@ -1556,11 +1581,12 @@ export function registerChatHandlers(
   ipcMain.handle(
     IPC.Chat.EditAndResubmit,
     async (_e, messageIndex: number, newText: string): Promise<void> => {
-      const a = await ensureAgent();
-      if (!a) {
-        broadcast({ type: 'error', message: 'No API key configured. Open Settings to add one.' });
+      const ready = await ensureAgent();
+      if (!ready.ok) {
+        broadcast({ type: 'error', message: agentBlockMessage(ready.block) });
         return;
       }
+      const a = ready.agent;
       // Walk agent.history to find the Nth user-role entry (0-based messageIndex)
       // and keep only what precedes it, then re-run with newText. Tool_result
       // frames are role:'user' too — skip them so the count matches the

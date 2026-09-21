@@ -10,6 +10,7 @@
  */
 
 import type { ModeId, ProviderId, AgentEvent } from './types';
+import { unwrapIpcError } from './ipc-error';
 import type { DeepLink, ImportCandidate, IntentGroupResult, PermissionMode, PermissionRule, PermissionRuleSet, Project } from '@shared/types';
 import type {
   AccountPhase,
@@ -814,7 +815,13 @@ class Host {
         void api.chat.changeMode(msg.mode);
         break;
       case 'change-model':
-        void api.chat.changeModel(msg.provider, msg.model);
+        // The handler REFUSES a model an org policy forbids, and this is
+        // the path the pickers take — a bare `void` would lose the reason
+        // as an unhandled rejection while the picker showed the switch as
+        // done. `/model` has had its own catch all along.
+        void api.chat.changeModel(msg.provider, msg.model).catch((err: unknown) => {
+          this.dispatch({ type: 'toast', tone: 'error', message: unwrapIpcError(err) });
+        });
         break;
       case 'set-api-key':
         void api.secrets.setKey(msg.provider, msg.key).then(async () => {

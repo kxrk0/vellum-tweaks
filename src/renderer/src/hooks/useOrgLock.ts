@@ -34,9 +34,10 @@ import type { OrgPolicyLock } from '@shared/types';
  * probe refuses with its own `blocked` state.
  *
  * Five of the seven lock fields are wired to a surface. `providerAllowlist`
- * and `modelAllowlist` are not, and their policy fields are not enforced
- * anywhere either — `isProviderAllowed` and `isModelAllowed` have no
- * callers outside the loader.
+ * and `modelAllowlist` are not — no picker carries a disabled state yet.
+ * Their POLICY fields are enforced since 2026-09-21 (org/model-gate.ts,
+ * at all four places a provider and model are chosen), so this is a
+ * missing explanation rather than a missing gate.
  *
  * `disabledTools` and `disabledMcpServers` deliberately produce no lock:
  * there is no control to grey out, because the enforcement is the tool
