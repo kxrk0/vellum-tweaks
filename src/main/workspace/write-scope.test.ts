@@ -3,9 +3,107 @@ import * as path from 'node:path';
 import { fromShellPath, classifyWriteTarget, isForbiddenWrite } from './write-scope';
 
 const win = process.platform === 'win32';
+/** A literal backslash, so the Windows cases read the same on any host. */
+const SEP = String.fromCharCode(92);
 const HOME = win ? path.join('C:', 'Users', 'dev') : '/home/dev';
 const ROOT = win ? path.join('C:', 'work', 'repo') : '/work/repo';
 const SCRATCH = win ? path.join('C:', 'appdata', 'vellum', 'scratch') : '/appdata/vellum/scratch';
+
+/**
+ * The refusal list, checked on ANY machine.
+ *
+ * `systemPrefixes()` branched on `process.platform` internally, so on the
+ * Linux boxes every CI job runs on, the four Windows prefixes — Windows,
+ * Program Files, Program Files (x86), ProgramData — were never exercised at
+ * all, and the tests above hide it behind a ternary that checks `/etc/hosts`
+ * instead. Tightening that list, or dropping a line from it, was green all
+ * the way through.
+ *
+ * That is the argument `fromShellPath` already makes in its own doc, about
+ * its own early return, in this same file — "a function that early-returns
+ * off win32 cannot be exercised there at all, so the three tests covering
+ * this were skipped on every push". It stopped one level short of the
+ * function that decides whether a write may land on a credential store.
+ */
+describe('the system refusal list, from any platform', () => {
+  const WINHOME = 'C:' + SEP + 'Users' + SEP + 'dev';
+
+  it('refuses each Windows system prefix', () => {
+    for (const dir of ['Windows', 'Program Files', 'Program Files (x86)', 'ProgramData']) {
+      const target = 'C:' + SEP + dir + SEP + 'x.dll';
+      expect(isForbiddenWrite(target, WINHOME, 'win32'), target).toBe(true);
+    }
+  });
+
+  it('refuses each POSIX system prefix', () => {
+    for (const dir of ['/etc', '/usr', '/bin', '/sbin', '/boot', '/dev', '/proc', '/sys']) {
+      expect(isForbiddenWrite(`${dir}/x`, '/home/dev', 'linux'), dir).toBe(true);
+    }
+  });
+
+  it('allows an ordinary Windows user folder', () => {
+    expect(isForbiddenWrite(WINHOME + SEP + 'Desktop' + SEP + 'snake.html', WINHOME, 'win32')).toBe(
+      false
+    );
+  });
+
+  it('refuses a Windows credential store', () => {
+    expect(isForbiddenWrite(WINHOME + SEP + '.ssh' + SEP + 'id_rsa', WINHOME, 'win32')).toBe(true);
+    expect(isForbiddenWrite(WINHOME + SEP + '.config/gh' + SEP + 'h', WINHOME, 'win32')).toBe(true);
+  });
+
+  it('refuses a bare Windows drive root', () => {
+    expect(isForbiddenWrite('C:' + SEP, WINHOME, 'win32')).toBe(true);
+  });
+
+  it('folds case on Windows and not on Linux', () => {
+    // Two spellings are one directory there and two here — the reason
+    // `isUnder` takes the platform at all.
+    expect(isForbiddenWrite('c:' + SEP + 'wInDoWs' + SEP + 'x.dll', WINHOME, 'win32')).toBe(true);
+    expect(isForbiddenWrite('/ETC/hosts', '/home/dev', 'linux')).toBe(false);
+  });
+});
+
+/**
+ * The classifier that stands on it, same treatment.
+ */
+describe('classifyWriteTarget, from any platform', () => {
+  const WINHOME = 'C:' + SEP + 'Users' + SEP + 'dev';
+  const WINROOT = 'C:' + SEP + 'work' + SEP + 'repo';
+  const WINSCRATCH = 'C:' + SEP + 'appdata' + SEP + 'vellum';
+
+  it('reads the MSYS spelling as a path inside the root', () => {
+    const t = classifyWriteTarget('/c/work/repo/src/a.ts', WINROOT, WINSCRATCH, WINHOME, 'win32');
+    expect(t.scope).toBe('inside');
+    expect(t.abs).toBe(WINROOT + SEP + 'src' + SEP + 'a.ts');
+  });
+
+  it('reads the WSL spelling the same way', () => {
+    const t = classifyWriteTarget('/mnt/c/work/repo/a.ts', WINROOT, WINSCRATCH, WINHOME, 'win32');
+    expect(t.scope).toBe('inside');
+  });
+
+  it('still refuses a system location written the shell way', () => {
+    expect(() =>
+      classifyWriteTarget('/c/Windows/evil.dll', WINROOT, WINSCRATCH, WINHOME, 'win32')
+    ).toThrow(/system or credential/);
+  });
+
+  it('leaves a POSIX path alone when the platform is POSIX', () => {
+    const t = classifyWriteTarget('/work/repo/a.ts', '/work/repo', '/scratch', '/home/dev', 'linux');
+    expect(t.scope).toBe('inside');
+  });
+
+  it('does NOT translate a shell spelling when the platform is POSIX', () => {
+    // The direction that proves the platform is threaded rather than
+    // defaulted: on Linux `/c/work` is a real directory called `c`, not
+    // drive C. A mutant that dropped the argument survived on a Windows
+    // developer machine precisely because the default agreed with it there.
+    const t = classifyWriteTarget('/c/work/a.ts', '/c/work', '/scratch', '/home/dev', 'linux');
+    expect(t.abs).toBe('/c/work/a.ts');
+    expect(t.scope).toBe('inside');
+  });
+});
 
 describe('isForbiddenWrite', () => {
   it('refuses system locations', () => {

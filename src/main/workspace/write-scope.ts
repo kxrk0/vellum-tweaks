@@ -61,15 +61,37 @@ export interface WriteTarget {
 /** Directories under the user's home that hold credentials or keys. */
 const HOME_FORBIDDEN = ['.ssh', '.aws', '.gnupg', '.kube', '.docker', '.config/gh'];
 
-/** Absolute prefixes no write may target, per platform. */
-function systemPrefixes(): string[] {
-  if (process.platform === 'win32') {
+/**
+ * The path rules of a NAMED platform, not of the host.
+ *
+ * On the real platform this is `path` itself, so nothing about production
+ * changes; it is what lets a test ask the Windows questions on Linux and the
+ * POSIX ones on Windows. The same reason `fromShellPath` takes a platform,
+ * stated in its own doc a few lines up — a branch that only runs on win32
+ * cannot be exercised on a Linux CI box at all, and the tests covering it
+ * were skipped on every push while the behaviour regressed.
+ */
+function pathFor(platform: string): path.PlatformPath {
+  return platform === 'win32' ? path.win32 : path.posix;
+}
+
+/**
+ * Absolute prefixes no write may target, per platform.
+ *
+ * Branched on `process.platform` internally until 2026-09-21, so the four
+ * Windows entries were dead code on every CI run and the POSIX ones were
+ * dead on a developer's Windows machine. Whichever half you are not on is
+ * the half that can be tightened, or emptied, without a test noticing.
+ */
+function systemPrefixes(platform: string): string[] {
+  if (platform === 'win32') {
+    const p = path.win32;
     const sysDrive = process.env['SystemDrive'] ?? 'C:';
     return [
-      path.join(sysDrive, 'Windows'),
-      path.join(sysDrive, 'Program Files'),
-      path.join(sysDrive, 'Program Files (x86)'),
-      path.join(sysDrive, 'ProgramData'),
+      p.join(sysDrive, 'Windows'),
+      p.join(sysDrive, 'Program Files'),
+      p.join(sysDrive, 'Program Files (x86)'),
+      p.join(sysDrive, 'ProgramData'),
     ];
   }
   return ['/etc', '/usr', '/bin', '/sbin', '/boot', '/dev', '/proc', '/sys', '/System', '/Library'];
@@ -80,29 +102,39 @@ function systemPrefixes(): string[] {
  *  they are two. The workspace guard in service.ts compares through here too,
  *  so read and write cannot disagree about what "inside the root" means. */
 export function isUnder(child: string, parent: string, platform: string = process.platform): boolean {
-  const c = path.resolve(child);
-  const p = path.resolve(parent);
+  // Resolved with the NAMED platform's rules: `path.resolve` on POSIX reads
+  // a backslash as an ordinary character, so a Windows path handed to it
+  // comes back as one long filename under the cwd and every comparison below
+  // answers false.
+  const P = pathFor(platform);
+  const c = P.resolve(child);
+  const p = P.resolve(parent);
   if (platform === 'win32') {
     const cl = c.toLowerCase();
     const pl = p.toLowerCase();
-    return cl === pl || cl.startsWith(pl + path.sep);
+    return cl === pl || cl.startsWith(pl + P.sep);
   }
-  return c === p || c.startsWith(p + path.sep);
+  return c === p || c.startsWith(p + P.sep);
 }
 
 /**
  * @param home  the user's home directory — passed in so this stays pure and
  *              testable across platforms.
  */
-export function isForbiddenWrite(abs: string, home: string): boolean {
-  const resolved = path.resolve(abs);
+export function isForbiddenWrite(
+  abs: string,
+  home: string,
+  platform: string = process.platform
+): boolean {
+  const P = pathFor(platform);
+  const resolved = P.resolve(abs);
   // The filesystem root itself, and any bare drive root on Windows.
-  if (path.dirname(resolved) === resolved) return true;
-  for (const prefix of systemPrefixes()) {
-    if (isUnder(resolved, prefix)) return true;
+  if (P.dirname(resolved) === resolved) return true;
+  for (const prefix of systemPrefixes(platform)) {
+    if (isUnder(resolved, prefix, platform)) return true;
   }
   for (const rel of HOME_FORBIDDEN) {
-    if (isUnder(resolved, path.join(home, ...rel.split('/')))) return true;
+    if (isUnder(resolved, P.join(home, ...rel.split('/')), platform)) return true;
   }
   return false;
 }
@@ -115,25 +147,27 @@ export function classifyWriteTarget(
   relOrAbs: string,
   root: string | null,
   scratchRoot: string,
-  home: string
+  home: string,
+  platform: string = process.platform
 ): WriteTarget {
-  const raw = fromShellPath(relOrAbs.trim());
+  const P = pathFor(platform);
+  const raw = fromShellPath(relOrAbs.trim(), platform);
   if (!raw) throw new Error('Empty path.');
 
-  if (path.isAbsolute(raw)) {
-    const abs = path.resolve(raw);
-    if (isForbiddenWrite(abs, home)) {
+  if (P.isAbsolute(raw)) {
+    const abs = P.resolve(raw);
+    if (isForbiddenWrite(abs, home, platform)) {
       throw new Error(
         `Refusing to write to "${abs}" — it is a system or credential location. ` +
           'Pick a path inside the project, or a normal user folder.'
       );
     }
-    if (root && isUnder(abs, root)) return { abs, scope: 'inside' };
+    if (root && isUnder(abs, root, platform)) return { abs, scope: 'inside' };
     // The app's own scratch tree is not "outside" just because the model
     // spelled the path in full. It is where a project-less chat works, the
     // session folder the harness itself chose for it, and a write there needs
     // no more ceremony than the relative form of the same path.
-    if (isUnder(abs, scratchRoot)) return { abs, scope: 'scratch' };
+    if (isUnder(abs, scratchRoot, platform)) return { abs, scope: 'scratch' };
     return { abs, scope: 'outside' };
   }
 
@@ -141,12 +175,12 @@ export function classifyWriteTarget(
   // when there is none. `..` that climbs out of either is treated as an
   // outside write and needs the same approval.
   const base = root ?? scratchRoot;
-  const abs = path.resolve(base, raw);
-  if (isForbiddenWrite(abs, home)) {
+  const abs = P.resolve(base, raw);
+  if (isForbiddenWrite(abs, home, platform)) {
     throw new Error(
       `Refusing to write to "${abs}" — it is a system or credential location.`
     );
   }
-  if (isUnder(abs, base)) return { abs, scope: root ? 'inside' : 'scratch' };
+  if (isUnder(abs, base, platform)) return { abs, scope: root ? 'inside' : 'scratch' };
   return { abs, scope: 'outside' };
 }

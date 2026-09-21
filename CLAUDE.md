@@ -937,6 +937,33 @@ the deps entry.
 ### Path traversal hardening
 `workspace.resolvePath()` normalises + checks the canonical resolved path stays inside `currentRoot` (with separator boundary so `/work` and `/workspace-extra` don't both pass). **Every file tool funnels through this** — closes the traversal vector at the chokepoint.
 
+**The refusal list was half dead on every machine (2026-09-21).**
+`systemPrefixes()` branched on `process.platform` INSIDE itself, so the four
+Windows entries — Windows, Program Files, Program Files (x86), ProgramData —
+never ran on the Linux boxes CI uses, and the POSIX ten never run on a
+developer's Windows machine. The test above it hides that behind a ternary
+that checks `/etc/hosts` instead. Whichever half you are not on is the half
+that can be tightened, or emptied, with a green suite — and that is not a
+hypothetical here: `fromShellPath` makes exactly this argument in its own doc
+about its own early return, recording that "the three tests covering this were
+skipped on every push" while a Windows user's write into their own session
+folder started asking for approval again. The fix stopped one level short of
+the function that decides whether a write may land on a credential store.
+`systemPrefixes`, `isForbiddenWrite` and `classifyWriteTarget` all take the
+platform now, and `isUnder` — which already took one — resolves through
+`path.win32` or `path.posix` rather than the host's `path`, because POSIX
+`resolve` reads a backslash as an ordinary character and turns a Windows path
+into one long filename under the cwd. **Production behaviour is unchanged by
+construction**: on the real platform `pathFor(platform)` IS `path`, so the
+parameter only matters when a test names the other one. `resolvePath` is the
+one that cannot take it — it resolves against a real root with real `fs` — so
+its Windows-only case stays `it.skip` off win32 and a SOURCE gate holds what
+that case was the only guard for: that it calls `fromShellPath` at all, and
+compares through `isUnder` rather than a bare `startsWith`. Nine mutants, nine
+killed, and one earned its own case — a mutant dropping the platform argument
+from the shell translation SURVIVED on a Windows machine, because the default
+agreed with it there, which is the whole asymmetry in one line.
+
 ### Permission engine layers
 1. Mode-level default (`ask` / `accept-edits` / `bypass-permissions` / `plan`)
 2. Workspace permission rules (`.vellum/permissions.json`)

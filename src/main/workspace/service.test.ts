@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { stripComments } from '@shared/strip-comments';
 import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
 import * as path from 'node:path';
 import * as os from 'node:os';
@@ -420,5 +422,40 @@ describe('isScratchPath — what may never become a project', () => {
 
   it('is false for no path at all', () => {
     expect(service.isScratchPath(null)).toBe(false);
+  });
+});
+
+/**
+ * The wiring the Windows-only case above is the only behavioural guard for.
+ *
+ * `resolvePath` resolves against a real root with the host's own `path`, so
+ * it cannot take a platform the way `fromShellPath` and `classifyWriteTarget`
+ * now do — which means on the Linux boxes CI runs on, NOTHING checks that the
+ * read path translates a shell spelling at all. The translation itself is
+ * covered on any platform in `write-scope.test.ts`; what is left is whether
+ * this function calls it, and that is decidable from the source anywhere.
+ */
+describe('the read path translates a shell spelling, on any machine', () => {
+  const source = stripComments(
+    readFileSync(path.join(process.cwd(), 'src', 'main', 'workspace', 'service.ts'), 'utf-8')
+  ).split('\r\n').join('\n');
+
+  it('resolvePath hands the path through fromShellPath', () => {
+    const body = /resolvePath\(relOrAbs: string\): string \{([\s\S]*?)\n {2}\}/.exec(source);
+    expect(body, 'resolvePath is no longer a method this can read').not.toBeNull();
+    expect(
+      body![1],
+      'a Git Bash path reaches path.resolve untranslated, which puts it outside every root'
+    ).toContain('fromShellPath(');
+  });
+
+  it('and compares through isUnder rather than a bare startsWith', () => {
+    // The case fold and the separator boundary both live there; `/work` and
+    // `/workspace-extra` must not both pass.
+    const body = /resolvePath\(relOrAbs: string\): string \{([\s\S]*?)\n {2}\}/.exec(source);
+    expect(body![1]).toContain('isUnder(');
+    expect(body![1], 'the root check went back to a bare prefix compare').not.toMatch(
+      /\.startsWith\(/
+    );
   });
 });
