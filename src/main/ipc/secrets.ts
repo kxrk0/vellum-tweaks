@@ -5,18 +5,24 @@ import { logger } from '../core/logger';
 import type { ProviderId } from '@shared/types';
 
 /**
- * Never hand a decrypted key to the renderer — a renderer XSS (malicious
- * markdown, a compromised extension/webview) could otherwise read every
- * provider key via this channel. Return only a masked hint the UI can show
- * ("configured, ends in 1234"); the agent/stream code reads the real key
- * from SecretStore directly in the main process.
+ * Never hand a decrypted key to the renderer.
+ *
+ * A renderer XSS — malicious markdown, a compromised extension or webview —
+ * could otherwise read every provider key through this namespace. So no
+ * handler here returns key material: writes answer a boolean, reads answer
+ * WHICH providers are configured, and the agent and stream code take the real
+ * key from `SecretStore` in the main process. `secrets.test.ts` holds that by
+ * calling every registered handler and looking for the key in what comes
+ * back, including its last four characters.
+ *
+ * This header used to describe a `maskKey` helper returning "a masked hint the
+ * UI can show (configured, ends in 1234)". The helper was declared here and
+ * called from nowhere, and no channel provides such a hint — the desktop's
+ * reveal toggle flips an input the user is TYPING into between `password` and
+ * `text`, which is their own keystrokes rather than a stored secret. It is
+ * gone; the CLI's `maskKey` in `bridge/secret-store.ts` is the live one, and
+ * it prints to a terminal instead of crossing a bridge.
  */
-function maskKey(key: string | null): string | null {
-  if (!key) return null;
-  const tail = key.slice(-4);
-  return `${'•'.repeat(Math.min(20, Math.max(4, key.length - 4)))}${tail}`;
-}
-
 export function registerSecretsHandlers(store: SecretStore): void {
 
   ipcMain.handle(IPC.Secrets.SetKey, async (_e, provider: ProviderId, key: string) => {
