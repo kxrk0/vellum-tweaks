@@ -224,8 +224,8 @@ const permissionEngine = new PermissionEngine();
 const permissionRulesStore = new PermissionRulesStore();
 const gitService = new GitService();
 const ghService = new GhService();
-/** The credential GitHub work runs under: our stored PAT when there is one,
- *  otherwise gh's own keyring (which needs nothing from us). */
+/** The fallback credential GitHub work runs under: gh's own keyring wins
+ *  wherever it answers, and this is what is exported when it does not. */
 const githubToken = async (): Promise<string | null> => store.getKey(GITHUB_TOKEN_KEY);
 const gitConnection = new GitConnectionService({
   root: () => workspace.getRoot(),

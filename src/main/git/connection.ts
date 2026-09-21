@@ -38,6 +38,13 @@ export interface GitConnectionDeps {
 export class GitConnectionService {
   private cache: { ts: number; value: GitConnection } | null = null;
   private inFlight: Promise<GitConnection> | null = null;
+  /**
+   * Whether gh answered as SOMEBODY without help from us — its own keyring
+   * credential, or a GH_TOKEN the user set in their own environment. Null
+   * until the first probe. It is a field rather than a local because
+   * `githubEnv` reads it: a clone runs long after the probe that learned it.
+   */
+  private ghOwnsCredential: boolean | null = null;
 
   constructor(private readonly deps: GitConnectionDeps) {}
 
@@ -63,6 +70,7 @@ export class GitConnectionService {
   /** Drop the cache so the next read re-probes (login, logout, clone, remote add). */
   invalidate(): void {
     this.cache = null;
+    this.ghOwnsCredential = null;
   }
 
   /**
@@ -79,14 +87,31 @@ export class GitConnectionService {
   }
 
   /**
-   * Environment for a child process that talks to GitHub. gh keeps its own
-   * credential in the OS keyring and needs no help; the PAT is only exported
-   * when there is one, and it never lands in a config file the workspace
-   * could commit.
+   * Environment for a child process that talks to GitHub.
+   *
+   * The PAT is a FALLBACK, said three ways: `GitConnectionDeps.token` above
+   * ("gh's own credential wins over it"), this header before it was true, and
+   * the Settings field's own hint in all eleven locales ("Used when the GitHub
+   * CLI is unavailable"). Exporting it unconditionally made it the opposite.
+   * Measured on gh 2.94.0 against a machine with a keyring credential:
+   * `gh auth status` reports that account as `Active account: true`, and
+   * `GH_TOKEN=... gh auth status` reports the env token as active and demotes
+   * the keyring one to `Active account: false`.
+   *
+   * So a stale, revoked or narrow PAT silently took over from a working
+   * `gh auth login` for every clone, publish and repository listing, and made
+   * the probe answer `login: null` — which `connectionGap` turns into "not
+   * signed in to GitHub" in the system prompt, on every turn.
+   *
+   * It never lands in a config file the workspace could commit.
    */
   async githubEnv(): Promise<NodeJS.ProcessEnv> {
     const token = await this.deps.token();
     if (!token) return { ...process.env };
+    // A clone can be the first GitHub work of a session, so the fact is
+    // learned rather than assumed. Cached 15s like everything else here.
+    if (this.ghOwnsCredential === null) await this.status().catch(() => undefined);
+    if (this.ghOwnsCredential) return { ...process.env };
     return { ...process.env, GH_TOKEN: token, GITHUB_TOKEN: token };
   }
 
@@ -211,10 +236,11 @@ export class GitConnectionService {
 
   private async probeGithub(): Promise<GitConnection['github']> {
     const installed = await this.gh(['--version']).then(() => true).catch(() => false);
+    const token = await this.deps.token();
     if (!installed) {
       // No gh: a PAT still authenticates the MCP server and any HTTPS remote
       // that reads GITHUB_TOKEN, so it is a credential even with no CLI.
-      const token = await this.deps.token();
+      this.ghOwnsCredential = false;
       return {
         cliInstalled: false,
         login: null,
@@ -223,29 +249,46 @@ export class GitConnectionService {
       };
     }
 
-    const env = await this.githubEnv();
-    const login = await this.gh(['api', 'user', '--jq', '.login'], env)
-      .then((s) => s.trim() || null)
-      .catch(() => null);
-    if (!login) {
-      return { cliInstalled: true, login: null, tokenSource: null, scopes: [] };
+    // Ask gh as ITSELF first. Handing it our PAT makes it answer AS the PAT,
+    // so a probe with the token exported can never tell us whether gh has a
+    // credential of its own — which is the fact that decides whether the
+    // fallback applies at all.
+    let env: NodeJS.ProcessEnv = { ...process.env };
+    let login = await this.ghLogin(env);
+    this.ghOwnsCredential = login !== null;
+
+    if (!login && token) {
+      env = { ...process.env, GH_TOKEN: token, GITHUB_TOKEN: token };
+      login = await this.ghLogin(env);
     }
-    const token = await this.deps.token();
-    // `gh auth status` names the source and the scopes; it writes to stderr on
-    // older versions, which execFile hands back on the error path — hence the
-    // catch returning the raw text instead of nothing.
+
+    if (!login) {
+      // Same reasoning as the no-CLI branch: the secret is still there and
+      // still signs the MCP server's header. A gh that cannot use it is not
+      // the same fact as there being nothing to use.
+      return { cliInstalled: true, login: null, tokenSource: token ? 'pat' : null, scopes: [] };
+    }
+
+    // `gh auth status` names the scopes; it writes to stderr on older
+    // versions, which execFile hands back on the error path — hence the catch
+    // returning the raw text instead of nothing. It runs under the env that
+    // ANSWERED, or it would describe a different account.
     const statusText = await this.gh(['auth', 'status'], env).catch((err: unknown) =>
       err instanceof Error && 'stderr' in err ? String((err as { stderr?: string }).stderr ?? '') : ''
     );
-    const scopes = parseScopes(statusText);
     return {
       cliInstalled: true,
       login,
-      // gh answered as somebody. If we exported a PAT into its environment,
-      // that PAT is who it answered as — gh prefers GH_TOKEN over its keyring.
-      tokenSource: token ? 'pat' : 'gh',
-      scopes
+      tokenSource: this.ghOwnsCredential ? 'gh' : 'pat',
+      scopes: parseScopes(statusText)
     };
+  }
+
+  /** Who gh says it is under `env`, or null if it says nobody. */
+  private async ghLogin(env: NodeJS.ProcessEnv): Promise<string | null> {
+    return this.gh(['api', 'user', '--jq', '.login'], env)
+      .then((s) => s.trim() || null)
+      .catch(() => null);
   }
 
   // ── Shell ──────────────────────────────────────────────────────────────────
