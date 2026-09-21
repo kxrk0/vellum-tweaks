@@ -8,7 +8,9 @@ import * as nodePath from 'node:path';
 const fakeUserData = vi.hoisted(() => ({ dir: '' }));
 vi.mock('electron', () => ({ app: { getPath: () => fakeUserData.dir } }));
 
-import { isWorkspaceTrusted, setWorkspaceTrusted, canonicalizeTrustRoot } from './workspace-trust';
+import { isWorkspaceTrusted, setWorkspaceTrusted, canonicalizeTrustRoot,
+  listTrustedWorkspaces
+} from './workspace-trust';
 
 /**
  * The module that decides whether a folder may run its own code, and it had
@@ -143,5 +145,16 @@ describe('a store it cannot read fails CLOSED', () => {
   it('a missing file trusts nothing', () => {
     expect(fs.existsSync(store())).toBe(false);
     expect(isWorkspaceTrusted(ROOT)).toBe(false);
+  });
+
+  it('lists every root, in a stable order', () => {
+    // `vellum trust list` prints this, and a listing whose order depends on
+    // insertion reads as a different answer every time a folder is added.
+    fs.writeFileSync(store(), JSON.stringify(['/z/last', '/a/first', '/m/middle']), 'utf-8');
+    expect(listTrustedWorkspaces()).toEqual(['/a/first', '/m/middle', '/z/last']);
+  });
+
+  it('and nothing at all when the store is missing', () => {
+    expect(listTrustedWorkspaces()).toEqual([]);
   });
 });

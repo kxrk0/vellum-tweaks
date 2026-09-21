@@ -70,6 +70,17 @@ export function isWorkspaceTrusted(root: string | null | undefined): boolean {
   return readAll().has(canonicalizeTrustRoot(root));
 }
 
+/**
+ * Every root in the allowlist, canonical, sorted.
+ *
+ * The store is per-machine and shared by both halves of the product, so a
+ * surface that GRANTS trust has to be able to show what is already granted —
+ * otherwise the only way to read the decision back is to open the JSON.
+ */
+export function listTrustedWorkspaces(): string[] {
+  return [...readAll()].sort();
+}
+
 export function setWorkspaceTrusted(root: string, trusted: boolean): void {
   const set = readAll();
   if (trusted) set.add(canonicalizeTrustRoot(root));

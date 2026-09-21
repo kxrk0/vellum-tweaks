@@ -76,7 +76,11 @@ export function trustNotice(root: string | null, withheld: WithheldByTrust): str
     `[vellum] This skill ships inside ${where}, which has not been trusted to ` +
     `run its own code, so ${joinList(parts)}. ` +
     (advice.length > 0 ? `${advice.join(' ')} ` : '') +
-    'The user trusts a folder by reopening it and accepting the prompt.'
+    // Both routes, because this module is read on both hosts and naming only
+    // the desktop's was an instruction that could not be followed on the CLI
+    // — which had no route at all until `vellum trust` landed.
+    'The user grants trust by reopening the folder and accepting the prompt, ' +
+    'or by running `vellum trust add` in it.'
   );
 }
 

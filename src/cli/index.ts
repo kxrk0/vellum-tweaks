@@ -33,6 +33,7 @@ import { runMcp } from './sub-commands/mcp';
 import { runKeys } from './sub-commands/keys';
 import { runUpgrade } from './sub-commands/upgrade';
 import { runConfig } from './sub-commands/config';
+import { runTrust } from './sub-commands/trust';
 import { disableColor } from './themes';
 import { CLI_MODE_IDS } from './types';
 import type { ModeId, ProviderId, TaskOptions } from './types';
@@ -237,6 +238,19 @@ export async function main(): Promise<void> {
     .command('keys <action> [...args]', 'Manage ~/.vellum/cli/secrets.json (list / set / unset / show)')
     .action(async (action: string, args: string[]) => {
       await runKeys({ action, args: args ?? [] });
+    });
+
+  cli
+    .command(
+      'trust [action] [path]',
+      'Let a folder run its own .vellum code (list / add / remove)'
+    )
+    .action(async (action: string | undefined, p: string | undefined, options: Record<string, unknown>) => {
+      await runTrust({
+        action: action ?? 'list',
+        args: p ? [p] : [],
+        workspace: (options['workspace'] as string) ?? process.cwd()
+      });
     });
 
   cli
