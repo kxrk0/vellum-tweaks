@@ -2135,20 +2135,12 @@ export interface WorkspaceSettings {
   defaultProvider?: ProviderId;
   /** Workspace-scoped default mode id. */
   defaultMode?: ModeId;
-  /** Providers that have a workspace-scoped API key stored in SecretStore.
-   *  The actual key lives under `workspace:<workspaceId>:<providerId>`.
-   *  The record value is always `true` — the map is used as a Set. */
-  providerKeyOverrides?: Partial<Record<ProviderId, true>>;
-  /** Disallow MCP server names (security gate). */
-  disallowMcp?: string[];
-  /** Override hooks dir. */
-  hooksDir?: string;
-  /** Override skills dir. */
-  skillsDir?: string;
-  /** Disable indexing for this workspace. */
+  /** Skip the AUTOMATIC index for this workspace — the boot pass and the
+   *  one after a workspace change. A reindex the user asks for still runs,
+   *  the same call the read budget makes about an explicit range. Read by
+   *  `startAutoIndex`; the cost it stops is in `runFullReindex`'s own
+   *  comment, a paid embedder taking the whole repository each launch. */
   disableIndexing?: boolean;
-  /** Per-workspace tools allowed list. */
-  allowedTools?: string[];
   /** Custom env vars exposed to terminal/tools. */
   env?: Record<string, string>;
 }

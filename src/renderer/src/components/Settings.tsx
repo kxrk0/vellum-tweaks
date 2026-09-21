@@ -332,7 +332,6 @@ function ProviderRow({
   // Anthropic 1M-context opt-in (global app setting). Only surfaced for the
   // Anthropic row once a key is configured.
   const [oneM, setOneM] = useState(false);
-  const wsSettings = useWorkspaceSettings((s) => s.settings);
   const setModel = useChat((s) => s.setModel);
   const clearProviderModels = useChat((s) => s.clearProviderModels);
   const tt = useT();
@@ -433,13 +432,8 @@ function ProviderRow({
         if (!ok) { setWsSavingState('idle'); return; }
         setWsHasKey(true);
         setWsDraft('');
-        // Mark this provider as having a workspace key in .vellum/settings.json.
-        void useWorkspaceSettings.getState().save({
-          providerKeyOverrides: {
-            ...wsSettings.providerKeyOverrides,
-            [entry.id]: true
-          }
-        });
+        // Nothing to mirror into .vellum/settings.json: the row above reads
+        // `secrets.listWorkspaceKeys`, which is where the key actually is.
         setWsSavingState('saved');
         const t = setTimeout(() => setWsSavingState('idle'), 1400);
         return () => clearTimeout(t);
@@ -450,10 +444,6 @@ function ProviderRow({
     if (!workspacePath) return;
     void window.api?.secrets?.deleteWorkspaceKey(entry.id, workspacePath).then(() => {
       setWsHasKey(false);
-      // Remove from providerKeyOverrides.
-      const overrides = { ...wsSettings.providerKeyOverrides };
-      delete overrides[entry.id];
-      void useWorkspaceSettings.getState().save({ providerKeyOverrides: overrides });
     });
   };
 

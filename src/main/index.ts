@@ -80,6 +80,8 @@ import { registerSnippetHandlers } from './ipc/snippets';
 import { Chunker } from './index/chunker';
 import { VectorStore } from './index/vector-store';
 import { IndexingPipeline } from './index/pipeline';
+import { startAutoIndex } from './index/auto-index';
+import { WorkspaceSettingsLoader } from './settings/workspace-settings';
 import { buildCodeSearch } from './index/code-search';
 import { registerIndexHandlers, initIndexEmbedder } from './ipc/index';
 import { MCPManager } from './mcp/manager';
@@ -754,16 +756,35 @@ if (!gotLock) {
     registerIndexHandlers(indexPipeline, vecStore, store);
     await initIndexEmbedder(indexPipeline, store);
 
+    // Both AUTOMATIC starts go through `startAutoIndex`, which is where
+    // `.vellum/settings.json`'s `disableIndexing` is read. The reindex the
+    // user asks for (the Index panel's button, an embedder change) is not
+    // gated — see that module. Its own loader, because the cache is per path
+    // and this path only ever reads one key.
+    const autoIndexSettings = new WorkspaceSettingsLoader();
+    const autoIndex = (root: string): void => {
+      void startAutoIndex(
+        {
+          loadSettings: (r) => autoIndexSettings.load(r),
+          reindex: () => void indexPipeline.runFullReindex(),
+          log: (m) => console.warn(m)
+        },
+        root
+      );
+    };
+
     // Wire up the workspace-change callback now that the pipeline exists.
     onWorkspaceChanged = (root: string): void => {
       vecStore.setWorkspace(root);
       indexPipeline.cancel();
-      void indexPipeline.runFullReindex();
+      autoIndexSettings.invalidate(root);
+      autoIndex(root);
     };
 
     // Kick off initial index if a workspace is already open.
-    if (workspace.getRoot()) {
-      void indexPipeline.runFullReindex();
+    const openRoot = workspace.getRoot();
+    if (openRoot) {
+      autoIndex(openRoot);
     }
 
     // MCP manager — connects to external MCP servers and vends their tools
