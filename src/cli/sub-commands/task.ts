@@ -11,6 +11,7 @@
  */
 
 import { fileURLToPath } from 'node:url';
+import { loadMain } from '../bridge/main-modules';
 import path from 'node:path';
 import fs from 'node:fs';
 import type { TaskOptions } from '../types';
@@ -59,19 +60,11 @@ export async function runTask(opts: TaskOptions): Promise<void> {
     fatal(`No key for ${provider}. Set ${envVar} in your shell, or run: vellum keys set ${provider} <key>`);
   }
 
-  // Resolve src/main directory at runtime.
-  const __filename = fileURLToPath(import.meta.url);
-  const __dirname = path.dirname(__filename);
-  const ROOT = path.resolve(__dirname, '..', '..', '..');
-  function srcUrl(rel: string): string {
-    return new URL('file:///' + path.join(ROOT, 'src', 'main', rel).replace(/\\/g, '/')).href;
-  }
-
-  const providerRegistry = await import(srcUrl('providers/registry.ts'));
+  const providerRegistry = await loadMain('providers/registry.ts');
   const providerInstance = providerRegistry.getProvider(provider);
   if (!providerInstance) fatal(`Provider '${provider}' not found in registry`);
 
-  const agentMod = await import(srcUrl('agent/agent.ts'));
+  const agentMod = await loadMain('agent/agent.ts');
   const { Agent } = agentMod;
 
   // The read-before-edit invariant needs somewhere to keep its snapshots, and
@@ -79,7 +72,7 @@ export async function runTask(opts: TaskOptions): Promise<void> {
   // tracker it does not fail, it does nothing. Both CLI paths shipped without
   // one, which made the whole invariant a no-op in the process `npm run eval`
   // drives.
-  const trackerMod = await import(srcUrl('agent/file-state-tracker.ts'));
+  const trackerMod = await loadMain('agent/file-state-tracker.ts');
   const fileStateTracker = new trackerMod.FileStateTracker();
 
   // `redactSecrets` defaults to TRUE, and agent.ts guards the whole redaction
@@ -88,19 +81,19 @@ export async function runTask(opts: TaskOptions): Promise<void> {
   // model had read: `sk-…`, `AKIA…`, `ghp_…`, private keys, env values.
   // Settings load from the CLI home in the background; DEFAULTS apply until
   // they land, which is the safe direction to be wrong in.
-  const privacyMod = await import(srcUrl('privacy/privacy-manager.ts'));
+  const privacyMod = await loadMain('privacy/privacy-manager.ts');
   const privacy = new privacyMod.PrivacyManager();
   await privacy.load().catch(() => {});
 
-  const modesMod = await import(srcUrl('agent/modes.ts'));
+  const modesMod = await loadMain('agent/modes.ts');
   const { getMode } = modesMod;
   const mode = getMode(modeId);
   if (!mode) fatal(`Unknown mode: ${modeId}`);
 
-  const toolRegistry = await import(srcUrl('tools/registry.ts'));
+  const toolRegistry = await loadMain('tools/registry.ts');
   const { toolsForMode } = toolRegistry;
 
-  const wsMod = await import(srcUrl('workspace/service.ts'));
+  const wsMod = await loadMain('workspace/service.ts');
   const { WorkspaceService } = wsMod;
 
   // A root that does not exist is a run that answers from nothing: the model
@@ -183,7 +176,7 @@ export async function runTask(opts: TaskOptions): Promise<void> {
   // `loaded: CLAUDE.md (48KB)` from a bare statSync, and `/init` scaffolded an
   // AGENTS.md whose text says Code reads it on every turn.
   // One shot, so it loads and never watches.
-  const claudemdMod = await import(srcUrl('agent/claudemd-loader.ts'));
+  const claudemdMod = await loadMain('agent/claudemd-loader.ts');
   const claudemd = new claudemdMod.ClaudeMdLoader(stubWindow);
   // Read below, after the hook manager: a load is what announces
   // InstructionsLoaded, and nothing between here and there reads it.
@@ -192,7 +185,7 @@ export async function runTask(opts: TaskOptions): Promise<void> {
   // scoped rules the agent picks up via the system prompt." Nothing in the CLI
   // constructed a loader, so nothing picked them up. `setWorkspace` does the
   // load and starts the watcher.
-  const rulesMod = await import(srcUrl('rules/loader.ts'));
+  const rulesMod = await loadMain('rules/loader.ts');
   const rules = new rulesMod.RulesLoader(stubWindow);
   rules.setWorkspace(workspace.getRoot());
 
@@ -212,7 +205,7 @@ export async function runTask(opts: TaskOptions): Promise<void> {
     fire: (event: string, payload: Record<string, unknown>) => Promise<unknown>;
   } | null = null;
   try {
-    const hookMod = await import(srcUrl('hooks/manager.ts'));
+    const hookMod = await loadMain('hooks/manager.ts');
     hooks = new hookMod.HookManager(stubWindow);
     hooks?.setWorkspace(workspace.getRoot());
     await hooks?.load();
@@ -241,7 +234,7 @@ export async function runTask(opts: TaskOptions): Promise<void> {
   // that refuses to start.
   let auditLog: { record: (r: unknown) => Promise<unknown> } | null = null;
   try {
-    const auditMod = await import(srcUrl('privacy/llm-audit-log.ts'));
+    const auditMod = await loadMain('privacy/llm-audit-log.ts');
     auditLog = new auditMod.LLMAuditLog();
   } catch {
     auditLog = null;
@@ -251,7 +244,7 @@ export async function runTask(opts: TaskOptions): Promise<void> {
     null;
   if (auditLog) {
     try {
-      const spendMod = await import(srcUrl('spend/spend-manager.ts'));
+      const spendMod = await loadMain('spend/spend-manager.ts');
       spendManager = new spendMod.SpendManager(auditLog);
       await spendManager?.load?.();
     } catch {
@@ -283,8 +276,8 @@ export async function runTask(opts: TaskOptions): Promise<void> {
     dependents: (rel: string, transitive?: boolean) => string[];
   } | null = null;
   try {
-    const parserMod = await import(srcUrl('dependency-graph/parser.ts'));
-    const storeMod = await import(srcUrl('dependency-graph/store.ts'));
+    const parserMod = await loadMain('dependency-graph/parser.ts');
+    const storeMod = await loadMain('dependency-graph/store.ts');
     const parser = new parserMod.DependencyGraphParser(workspace);
     const store = new storeMod.DependencyGraphStore(parser, stubWindow);
     const root = workspace.getRoot();
@@ -310,7 +303,7 @@ export async function runTask(opts: TaskOptions): Promise<void> {
   // that kept the git connection probe off this path.
   let churnLines: string[] = [];
   try {
-    const gitMod = await import(srcUrl('git/service.ts'));
+    const gitMod = await loadMain('git/service.ts');
     const gitService = new gitMod.GitService();
     const root = workspace.getRoot();
     if (root) churnLines = await gitService.warmChurn(root);
@@ -334,7 +327,7 @@ export async function runTask(opts: TaskOptions): Promise<void> {
     flush: () => void;
   } | null = null;
   try {
-    const metricsMod = await import(srcUrl('telemetry/tool-metrics.ts'));
+    const metricsMod = await loadMain('telemetry/tool-metrics.ts');
     const electron = await import('electron');
     toolMetrics = new metricsMod.ToolMetricsStore(
       path.join(electron.app.getPath('userData'), 'tool-metrics.json')
@@ -361,7 +354,7 @@ export async function runTask(opts: TaskOptions): Promise<void> {
   let toolOutputStore: { bound: (c: string, id: string) => Promise<{ content: string }> } | null =
     null;
   try {
-    const outMod = await import(srcUrl('tools/output-store.ts'));
+    const outMod = await loadMain('tools/output-store.ts');
     const store = outMod.ToolOutputStore.default();
     workspace.setManagedReadDir(outMod.MOUNT, store.directory);
     void store.sweep().catch(() => {});
@@ -386,7 +379,7 @@ export async function runTask(opts: TaskOptions): Promise<void> {
   // One `readFile` of a capped `MEMORY.md`, once per session.
   let memory: { setWorkspace: (r: string | null) => void } | null = null;
   try {
-    const memMod = await import(srcUrl('memory/store.ts'));
+    const memMod = await loadMain('memory/store.ts');
     memory = new memMod.MemoryStore(stubWindow);
     memory?.setWorkspace(workspace.getRoot());
   } catch {
@@ -413,7 +406,7 @@ export async function runTask(opts: TaskOptions): Promise<void> {
     listTools: () => unknown[];
   } | null = null;
   try {
-    const mcpMod = await import(srcUrl('mcp/manager.ts'));
+    const mcpMod = await loadMain('mcp/manager.ts');
     mcp = new mcpMod.MCPManager(stubWindow);
     await mcp?.loadConfig(workspace.getRoot());
     const started = await startMcpWithin(mcp!);
@@ -443,7 +436,7 @@ export async function runTask(opts: TaskOptions): Promise<void> {
   // `vellum chat` is deliberately left without one: an interactive user
   // types `rm -rf build`, this gate catches it, and a refusal with no way to
   // say yes would remove a capability they have today.
-  const permMod = await import(srcUrl('permissions/permission-engine.ts'));
+  const permMod = await loadMain('permissions/permission-engine.ts');
   const permissionEngine = new permMod.PermissionEngine();
 
   const agentDeps = {
@@ -491,7 +484,7 @@ export async function runTask(opts: TaskOptions): Promise<void> {
   // Without this, `new_task` answered "not available in the current mode" on
   // the one path the evals drive, and delegate-survey passed only because the
   // model gave up on delegating and read the files itself.
-  const subMod = await import(srcUrl('agent/subagent-manager.ts'));
+  const subMod = await loadMain('agent/subagent-manager.ts');
   const subagentManager = new subMod.SubagentManager(() => agentDeps, stubWindow);
   agent.updateDeps({ subagentManager });
 
@@ -507,7 +500,7 @@ export async function runTask(opts: TaskOptions): Promise<void> {
   // manager closes over that object: a child dispatched by `new_task` reads
   // the same deps and would otherwise be the one that cannot compact.
   try {
-    const compactorMod = await import(srcUrl('agent/compactor.ts'));
+    const compactorMod = await loadMain('agent/compactor.ts');
     const compactor = new compactorMod.Compactor({
       agent,
       // One shot: the provider, model and key are fixed for the whole run.
@@ -532,7 +525,7 @@ export async function runTask(opts: TaskOptions): Promise<void> {
   // resolve. A procedure the user installed and the agent cannot see is not a
   // procedure. Failure is non-fatal: no skills is a valid state.
   try {
-    const skillMod = await import(srcUrl('skills/loader.ts'));
+    const skillMod = await loadMain('skills/loader.ts');
     const skillLoader = new skillMod.SkillLoader(stubWindow);
     skillLoader.setWorkspace(workspace.getRoot());
     await skillLoader.loadAll();

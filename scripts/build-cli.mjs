@@ -63,6 +63,10 @@ const result = await build({
     '@electron-toolkit/utils',
     'better-sqlite3',
     'node-pty',
+    // Ships sibling files it require()s at run time (`xhr-sync-worker.js`),
+    // so a bundled copy dies on the first construction. It is a real
+    // `dependencies` entry, so npm installs it beside the bundle.
+    'jsdom',
   ],
 });
 

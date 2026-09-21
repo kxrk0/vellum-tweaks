@@ -11,7 +11,7 @@
  *   5. fires `onConfigChange` so the App's hint bar re-renders
  */
 
-import { fileURLToPath } from 'node:url';
+import { loadMain } from './main-modules';
 import path from 'node:path';
 import { CLI_MODE_IDS } from '../types';
 import type { ChatOptions, ModeId, ProviderId } from '../types';
@@ -219,16 +219,6 @@ async function scanAndSaveDna(
     /* no fingerprint this session */
   }
 }
-
-function srcMain(): string {
-  const __filename = fileURLToPath(import.meta.url);
-  const __dirname = path.dirname(__filename);
-  return path.resolve(__dirname, '..', '..', 'main');
-}
-function urlForSrc(rel: string): string {
-  return new URL('file:///' + path.join(srcMain(), rel).replace(/\\/g, '/')).href;
-}
-
 function resolveApiKey(provider: ProviderId): string {
   const envVar = envVarFor(provider);
   if (envVar === undefined) {
@@ -272,11 +262,11 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
   let model: string = opts.model;
   let modeId: ModeId = opts.mode ?? 'agent';
 
-  const providerRegistry = (await import(urlForSrc('providers/registry.ts'))) as ProviderRegistry;
+  const providerRegistry = (await loadMain('providers/registry.ts')) as ProviderRegistry;
   const provider = providerRegistry.getProvider(providerId);
   if (!provider) throw new Error(`Provider '${providerId}' not found in registry`);
 
-  const agentMod = await import(urlForSrc('agent/agent.ts'));
+  const agentMod = await loadMain('agent/agent.ts');
   const { Agent } = agentMod as { Agent: new (deps: unknown) => unknown };
 
   // The read-before-edit invariant needs somewhere to keep its snapshots, and
@@ -284,7 +274,7 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
   // tracker it does not fail, it does nothing. Both CLI paths shipped without
   // one, which made the whole invariant a no-op in the process `npm run eval`
   // drives.
-  const trackerMod = (await import(urlForSrc('agent/file-state-tracker.ts'))) as {
+  const trackerMod = (await loadMain('agent/file-state-tracker.ts')) as {
     FileStateTracker: new () => unknown;
   };
   const fileStateTracker = new trackerMod.FileStateTracker();
@@ -295,18 +285,18 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
   // model had read: `sk-…`, `AKIA…`, `ghp_…`, private keys, env values.
   // Settings load from the CLI home in the background; DEFAULTS apply until
   // they land, which is the safe direction to be wrong in.
-  const privacyMod = (await import(urlForSrc('privacy/privacy-manager.ts'))) as {
+  const privacyMod = (await loadMain('privacy/privacy-manager.ts')) as {
     PrivacyManager: new () => { load(): Promise<void> };
   };
   const privacy = new privacyMod.PrivacyManager();
   void privacy.load().catch(() => {});
 
-  const modesMod = (await import(urlForSrc('agent/modes.ts'))) as ModesMod;
+  const modesMod = (await loadMain('agent/modes.ts')) as ModesMod;
   const mode = modesMod.getMode(modeId);
   if (!mode) throw new Error(`Unknown mode: ${modeId}`);
 
-  const toolsMod = (await import(urlForSrc('tools/registry.ts'))) as ToolsMod;
-  const wsMod = await import(urlForSrc('workspace/service.ts'));
+  const toolsMod = (await loadMain('tools/registry.ts')) as ToolsMod;
+  const wsMod = await loadMain('workspace/service.ts');
   const workspace = new wsMod.WorkspaceService();
   workspace.setRoot(opts.workspace);
 
@@ -381,7 +371,7 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
   // LLM audit log — pulled up so spend manager (below) can subscribe.
   let auditLog: { record: (r: unknown) => Promise<unknown>; list: (opts?: unknown) => Promise<unknown[]> } | null = null;
   try {
-    const auditMod = await import(urlForSrc('privacy/llm-audit-log.ts'));
+    const auditMod = await loadMain('privacy/llm-audit-log.ts');
     const AuditClass = auditMod.LLMAuditLog as new () => typeof auditLog;
     auditLog = new AuditClass() as never;
   } catch {
@@ -409,7 +399,7 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
   // project's own instructions — while the welcome card printed
   // `loaded: CLAUDE.md (48KB)` from a bare statSync, and `/init` scaffolded an
   // AGENTS.md whose text says Code reads it on every turn.
-  const claudemdMod = (await import(urlForSrc('agent/claudemd-loader.ts'))) as {
+  const claudemdMod = (await loadMain('agent/claudemd-loader.ts')) as {
     ClaudeMdLoader: new (win: unknown) => {
       load(root: string | null): Promise<unknown>;
       watch(root: string | null): void;
@@ -425,7 +415,7 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
   // scoped rules the agent picks up via the system prompt." Nothing in the CLI
   // constructed a loader, so nothing picked them up. `setWorkspace` does the
   // load and starts the watcher.
-  const rulesMod = (await import(urlForSrc('rules/loader.ts'))) as {
+  const rulesMod = (await loadMain('rules/loader.ts')) as {
     RulesLoader: new (win: unknown) => { setWorkspace(root: string | null): void };
   };
   const rules = new rulesMod.RulesLoader(stubWindow);
@@ -446,7 +436,7 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
   // say yes, which is a capability taken away rather than a guard added.
   let permissionEngine: unknown = undefined;
   try {
-    const permMod = (await import(urlForSrc('permissions/permission-engine.ts'))) as {
+    const permMod = (await loadMain('permissions/permission-engine.ts')) as {
       PermissionEngine: new () => unknown;
     };
     permissionEngine = new permMod.PermissionEngine();
@@ -457,7 +447,7 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
   let snapshotStore: SnapshotStoreLike | null = null;
   if (persistence) {
     try {
-      const snapMod = await import(urlForSrc('snapshots/store.ts'));
+      const snapMod = await loadMain('snapshots/store.ts');
       // SnapshotStore is constructed with (db, workspace). Pull the db
       // out of ChatPersistence via a back-channel — both ride on the
       // same handle.
@@ -483,7 +473,7 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
   };
   let skillLoader: SkillLoaderLike | null = null;
   try {
-    const skillMod = await import(urlForSrc('skills/loader.ts'));
+    const skillMod = await loadMain('skills/loader.ts');
     const SkillLoaderClass = skillMod.SkillLoader as new (mainWindow: unknown) => SkillLoaderLike;
     skillLoader = new SkillLoaderClass(stubWindow);
     // `loadWorkspace()` opens `${workspaceRoot}/.vellum/skills` and answers
@@ -514,7 +504,7 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     flush: () => void;
   } | null = null;
   try {
-    const metricsMod = await import(urlForSrc('telemetry/tool-metrics.ts'));
+    const metricsMod = await loadMain('telemetry/tool-metrics.ts');
     const electron = await import('electron');
     toolMetrics = new metricsMod.ToolMetricsStore(
       path.join(electron.app.getPath('userData'), 'tool-metrics.json')
@@ -547,8 +537,8 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     dependents: (rel: string, transitive?: boolean) => string[];
   } | null = null;
   try {
-    const parserMod = await import(urlForSrc('dependency-graph/parser.ts'));
-    const storeMod = await import(urlForSrc('dependency-graph/store.ts'));
+    const parserMod = await loadMain('dependency-graph/parser.ts');
+    const storeMod = await loadMain('dependency-graph/store.ts');
     const parser = new parserMod.DependencyGraphParser(workspace);
     const store = new storeMod.DependencyGraphStore(parser, stubWindow);
     const root = workspace.getRoot();
@@ -570,7 +560,7 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
   // value instead, and `warmChurn` exists for exactly that difference.
   let churnGit: { churnSummary: (root: string) => string[] } | null = null;
   try {
-    const gitSvcMod = await import(urlForSrc('git/service.ts'));
+    const gitSvcMod = await loadMain('git/service.ts');
     churnGit = new gitSvcMod.GitService();
   } catch {
     churnGit = null;
@@ -594,7 +584,7 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
   let toolOutputStore: { bound: (c: string, id: string) => Promise<{ content: string }> } | null =
     null;
   try {
-    const outMod = await import(urlForSrc('tools/output-store.ts'));
+    const outMod = await loadMain('tools/output-store.ts');
     const store = outMod.ToolOutputStore.default();
     workspace.setManagedReadDir(outMod.MOUNT, store.directory);
     void store.sweep().catch(() => {});
@@ -615,7 +605,7 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
   };
   let mcpManager: MCPManagerLike | null = null;
   try {
-    const mcpMod = await import(urlForSrc('mcp/manager.ts'));
+    const mcpMod = await loadMain('mcp/manager.ts');
     const MCPManagerClass = mcpMod.MCPManager as new (mainWindow: unknown) => MCPManagerLike;
     mcpManager = new MCPManagerClass(stubWindow);
     await mcpManager.loadConfig(opts.workspace);
@@ -637,7 +627,7 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
   };
   let hookManager: HookManagerLike | null = null;
   try {
-    const hookMod = await import(urlForSrc('hooks/manager.ts'));
+    const hookMod = await loadMain('hooks/manager.ts');
     const HookManagerClass = hookMod.HookManager as new (mainWindow: unknown) => HookManagerLike;
     hookManager = new HookManagerClass(stubWindow);
     // A hook's command defaults to `workspaceRoot ?? process.cwd()`, and
@@ -698,7 +688,7 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
   let gitConnection: GitConnLike | null = null;
   let forPrompt: ((c: unknown) => unknown) | null = null;
   try {
-    const connMod = await import(urlForSrc('git/connection.ts'));
+    const connMod = await loadMain('git/connection.ts');
     forPrompt = connMod.gitConnectionForPrompt as (c: unknown) => unknown;
     gitConnection = new connMod.GitConnectionService({
       root: () => workspace.getRoot(),
@@ -714,8 +704,8 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
 
   let dnaScanner: DNAScannerLike | null = null;
   try {
-    const dnaMod = await import(urlForSrc('dna/scanner.ts'));
-    const gitMod = await import(urlForSrc('git/service.ts'));
+    const dnaMod = await loadMain('dna/scanner.ts');
+    const gitMod = await loadMain('git/service.ts');
     const DNAScannerClass = dnaMod.DNAScanner as new (
       workspace: unknown,
       git: unknown
@@ -751,7 +741,7 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
   let spendManager: SpendManagerLike | null = null;
   if (auditLog) {
     try {
-      const spendMod = await import(urlForSrc('spend/spend-manager.ts'));
+      const spendMod = await loadMain('spend/spend-manager.ts');
       const SpendManagerClass = spendMod.SpendManager as new (auditLog: unknown) => SpendManagerLike;
       spendManager = new SpendManagerClass(auditLog);
       void spendManager.load?.();
@@ -780,7 +770,7 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
   };
   let recipeStore: RecipeStoreLike | null = null;
   try {
-    const recMod = await import(urlForSrc('recipes/store.ts'));
+    const recMod = await loadMain('recipes/store.ts');
     recipeStore = recMod.recipeStore as RecipeStoreLike;
     recipeStore.setWorkspace(opts.workspace);
   } catch {
@@ -798,7 +788,7 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
   };
   let memoryStore: MemoryStoreLike | null = null;
   try {
-    const memMod = await import(urlForSrc('memory/store.ts'));
+    const memMod = await loadMain('memory/store.ts');
     const MemoryStoreClass = memMod.MemoryStore as new (mainWindow: unknown) => MemoryStoreLike;
     memoryStore = new MemoryStoreClass(stubWindow);
     memoryStore.setWorkspace(opts.workspace);
@@ -934,7 +924,7 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
   };
   let subagentManager: SubagentManagerLike | null = null;
   try {
-    const subMod = await import(urlForSrc('agent/subagent-manager.ts'));
+    const subMod = await loadMain('agent/subagent-manager.ts');
     const SubagentManagerClass = subMod.SubagentManager as new (
       factory: () => unknown,
       mainWindow: unknown
@@ -983,7 +973,7 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
   };
   let compactor: CompactorLike | null = null;
   try {
-    const compactorMod = await import(urlForSrc('agent/compactor.ts'));
+    const compactorMod = await loadMain('agent/compactor.ts');
     const CompactorClass = compactorMod.Compactor as new (deps: unknown) => CompactorLike;
     compactor = new CompactorClass({
       agent,
@@ -1309,7 +1299,7 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
 
     listCustomAgents: async () => {
       try {
-        const mod = await import(urlForSrc('agent/agent-defs.ts'));
+        const mod = await loadMain('agent/agent-defs.ts');
         // A `*Like` may narrow, and this one narrowed away the two fields
         // that matter: `description` says what an agent is FOR and `source`
         // says whose it is, and without them `/agents-list` could not have

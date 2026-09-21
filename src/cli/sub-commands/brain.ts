@@ -15,9 +15,11 @@
  */
 
 import fs from 'node:fs';
+import { loadMain } from '../bridge/main-modules';
+import * as secretMod from '../bridge/secret-store';
 import type { BrainSectionStatus } from '@shared/types';
+import type { ProviderId } from '../types';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 
 export interface BrainOptions {
   workspace: string;
@@ -65,10 +67,6 @@ function readFaults(file: string | undefined): FaultShape[] {
   }
 }
 
-function srcUrl(rel: string): string {
-  return pathToFileURL(path.join(import.meta.dirname, '..', '..', 'main', rel)).href;
-}
-
 export async function runBrain(opts: BrainOptions): Promise<void> {
   if (!fs.existsSync(opts.workspace) || !fs.statSync(opts.workspace).isDirectory()) {
     console.error(`Workspace is not a directory: ${opts.workspace}`);
@@ -76,14 +74,14 @@ export async function runBrain(opts: BrainOptions): Promise<void> {
     return;
   }
 
-  const wsMod = await import(srcUrl('workspace/service.ts'));
+  const wsMod = await loadMain('workspace/service.ts');
   const workspace = new wsMod.WorkspaceService();
   workspace.setRoot(opts.workspace);
 
-  const parserMod = await import(srcUrl('dependency-graph/parser.ts'));
-  const gitMod = await import(srcUrl('git/service.ts'));
-  const factsMod = await import(srcUrl('brain/workspace-facts.ts'));
-  const storeMod = await import(srcUrl('brain/brain-store.ts'));
+  const parserMod = await loadMain('dependency-graph/parser.ts');
+  const gitMod = await loadMain('git/service.ts');
+  const factsMod = await loadMain('brain/workspace-facts.ts');
+  const storeMod = await loadMain('brain/brain-store.ts');
 
   const parser = new parserMod.DependencyGraphParser(workspace);
   const gitService = new gitMod.GitService();
@@ -101,12 +99,12 @@ export async function runBrain(opts: BrainOptions): Promise<void> {
   };
 
   if (distilling) {
-    const profileMod = await import(srcUrl('providers/model-profile.ts'));
-    const callMod = await import(srcUrl('brain/model-call.ts'));
-    const secretMod = await import(
-      pathToFileURL(path.join(import.meta.dirname, '..', 'bridge', 'secret-store.ts')).href
-    );
-    const provider = opts.provider as string;
+    const profileMod = await loadMain('providers/model-profile.ts');
+    const callMod = await loadMain('brain/model-call.ts');
+    // Narrowed rather than widened: the secret store is typed by provider,
+    // and the computed import this replaced was `any`, so the cast was never
+    // checked against it.
+    const provider = opts.provider as ProviderId;
     const model = opts.model as string;
     if (!secretMod.hasKey(provider)) {
       console.error(`No API key for ${provider}. Run: vellum keys set ${provider} <key>`);

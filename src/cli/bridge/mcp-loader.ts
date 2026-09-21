@@ -13,6 +13,7 @@
  */
 
 import { fileURLToPath } from 'node:url';
+import { loadMain } from './main-modules';
 import path from 'node:path';
 
 export interface CliMcpSummary {
@@ -25,16 +26,8 @@ export interface CliMcpSummary {
 export async function loadMcpHeadless(workspace: string): Promise<CliMcpSummary> {
   const __filename = fileURLToPath(import.meta.url);
   const __dirname = path.dirname(__filename);
-  const mainDir = path.resolve(__dirname, '..', '..', 'main');
-
-  function urlFor(rel: string): string {
-    return new URL(
-      'file:///' + path.join(mainDir, rel).replace(/\\/g, '/')
-    ).href;
-  }
-
   try {
-    const { MCPManager } = (await import(urlFor('mcp/manager.ts'))) as {
+    const { MCPManager } = (await loadMain('mcp/manager.ts')) as {
       MCPManager: new (mainWindow: unknown) => {
         loadConfig(root?: string | null): Promise<void>;
         startAll(): Promise<void>;

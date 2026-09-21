@@ -8,6 +8,7 @@
  */
 
 import { fileURLToPath } from 'node:url';
+import { loadMain } from './main-modules';
 import path from 'node:path';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -30,16 +31,8 @@ export async function loadPluginsHeadless(): Promise<CliPluginSummary> {
 
   const __filename = fileURLToPath(import.meta.url);
   const __dirname = path.dirname(__filename);
-  const mainDir = path.resolve(__dirname, '..', '..', 'main');
-
-  function urlFor(rel: string): string {
-    return new URL(
-      'file:///' + path.join(mainDir, rel).replace(/\\/g, '/')
-    ).href;
-  }
-
   try {
-    const { PluginHost } = (await import(urlFor('plugins/plugin-host.ts'))) as {
+    const { PluginHost } = (await loadMain('plugins/plugin-host.ts')) as {
       PluginHost: new () => {
         load(): Promise<void>;
         list(): Array<{ enabled: boolean; loadError?: string }>;

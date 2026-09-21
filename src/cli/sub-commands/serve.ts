@@ -14,6 +14,7 @@
  */
 
 import { fileURLToPath } from 'node:url';
+import { loadMain } from '../bridge/main-modules';
 import path from 'node:path';
 import { getCliPersistence } from '../bridge/persistence';
 import { resolveProviderModel } from '../bridge/secret-store';
@@ -25,19 +26,11 @@ import type { ServeOptions } from '../types';
 export async function runServe(opts: ServeOptions): Promise<void> {
   const __filename = fileURLToPath(import.meta.url);
   const __dirname = path.dirname(__filename);
-  const mainDir = path.resolve(__dirname, '..', '..', 'main');
-
-  function urlFor(rel: string): string {
-    return new URL(
-      'file:///' + path.join(mainDir, rel).replace(/\\/g, '/')
-    ).href;
-  }
-
-  const wsMod = await import(urlFor('workspace/service.ts'));
+  const wsMod = await loadMain('workspace/service.ts');
   const workspace = new wsMod.WorkspaceService();
   workspace.setRoot(opts.workspace);
 
-  const gitMod = await import(urlFor('git/service.ts'));
+  const gitMod = await loadMain('git/service.ts');
   const git = new gitMod.GitService();
 
   // Persistence is optional — better-sqlite3 ships a prebuilt for the
@@ -60,7 +53,7 @@ export async function runServe(opts: ServeOptions): Promise<void> {
   // because nothing in the CLI builds a vector store, and the runner leaves
   // `search_code` out of the advertised list rather than offering a tool that
   // can only refuse.
-  const runnerMod = await import(urlFor('api-server/tool-runner.ts'));
+  const runnerMod = await loadMain('api-server/tool-runner.ts');
   const toolRunner = runnerMod.buildHttpToolRunner(workspace, git, persistence);
 
   // The agent every `/remote <name> <task>` lands on. Built eagerly so the
@@ -89,7 +82,7 @@ export async function runServe(opts: ServeOptions): Promise<void> {
     }
   );
 
-  const apiMod = await import(urlFor('api-server/server.ts'));
+  const apiMod = await loadMain('api-server/server.ts');
   const server = new apiMod.ApiServer({
     chatPersistence: persistence,
     workspace,
