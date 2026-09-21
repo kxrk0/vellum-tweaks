@@ -59,6 +59,15 @@ export interface BuildPromptArgs {
   memoryDigest?: string;
   /** Installed skills the model may load with `run_skill`. */
   skills?: { id: string; description: string; paths?: string[] }[];
+  /**
+   * Agents `new_task` can dispatch. Session-stable, so it sits here rather
+   * than in the volatile half — the set changes when a user edits
+   * `.vellum/agents/`, not per turn.
+   *
+   * The CALLER decides whether to pass it: a list of agents is a lie in a
+   * mode that carries no `new_task`.
+   */
+  agents?: { name: string; description: string; source?: 'builtin' | 'user' | 'project' }[];
   /** Auto-detected project conventions from .vellum/dna.json. */
   dna?: ProjectDNA;
   /** User-authored design taste profile — .vellum/taste.md verbatim. */
@@ -162,7 +171,7 @@ export interface VolatileContextArgs {
 }
 
 export function buildSystemPrompt(args: BuildPromptArgs): string {
-  const { mode, family, modelName, parallelToolCalls, workspaceRoot, claudemd, memoryDigest, skills, dna, taste, brainMap, brainMapGeneratedOn, shell } =
+  const { mode, family, modelName, parallelToolCalls, workspaceRoot, claudemd, memoryDigest, skills, agents, dna, taste, brainMap, brainMapGeneratedOn, shell } =
     args;
   const platform = `${os.platform()} ${os.release()}`;
 
@@ -214,6 +223,34 @@ export function buildSystemPrompt(args: BuildPromptArgs): string {
       // is stated instead, and the model matches it against the work.
       const scope = s.paths && s.paths.length > 0 ? ` (applies to ${s.paths.join(', ')})` : '';
       parts.push(`- \`${s.id}\` — ${s.description}${scope}`);
+    }
+  }
+
+  // The catalogue `new_task` dispatches from. Until 2026-09-21 nothing put it
+  // in front of the model: `loadAgentDefs` was read at dispatch, by the
+  // Settings tab and by the CLI bridge, so a user's own
+  // `.vellum/agents/<name>.md` could only be reached by naming it in the
+  // prompt. The tool's schema points at the directory and cannot say what is
+  // in it.
+  if (agents && agents.length > 0) {
+    parts.push('');
+    parts.push('## Available agents');
+    parts.push(
+      '`new_task` runs one of these as a child with its own context. Delegate a ' +
+        'repo-wide question or a self-contained sub-task to the one that fits — it ' +
+        'shares no history with you, so its prompt must carry every path, error and ' +
+        'piece of context it needs.'
+    );
+    for (const a of agents) {
+      // Where it came from is a fact about authority, not bookkeeping: one the
+      // user wrote for THIS repository is their considered instruction, and a
+      // built-in is only this app's default.
+      const origin = a.source === 'project' || a.source === 'user'
+        ? a.source === 'project'
+          ? ' (defined by this project)'
+          : ' (defined by you)'
+        : '';
+      parts.push(`- \`${a.name}\` — ${a.description}${origin}`);
     }
   }
 

@@ -23,6 +23,7 @@ import type { DiagnosticsBridge } from '../editor/diagnostics-bridge';
 import type { ProviderId } from '@shared/types';
 import { touchedPathsFromInput, repoRelative } from './touched-paths';
 import { profileForModel, familyForModel } from '../providers/model-profile';
+import { loadAgentDefs } from './agent-defs';
 import { hashParts, describePrefixChange, type PartHashes } from './prompts/prefix-watch';
 import { providerErrorShape } from './provider-error-shape';
 import type { SkillLoader } from '../skills/loader';
@@ -362,6 +363,18 @@ export class Agent {
   private abortRequested = false;
   /** Cached memory digest — invalidated after save_to_memory / forget_memory. */
   private memoryDigest: string = '';
+  /**
+   * The agent catalogue for the cacheable half, loaded once per workspace.
+   *
+   * `loadAgentDefs` reads two directories from disk, so it cannot run inside
+   * the synchronous prompt builder, and the result has to be byte-stable for
+   * the session or the provider's prefix cache restarts every turn. Keyed on
+   * the ROOT because a workspace switch rebinds without rebuilding the agent,
+   * and a root change already moves the prefix on its own. `undefined` means
+   * never loaded, which `null` — no folder open — does not.
+   */
+  private agentDefs: { name: string; description: string; source?: 'builtin' | 'user' | 'project' }[] = [];
+  private agentDefsRoot: string | null | undefined = undefined;
   /**
    * Rolling window of recent tool-execute *results* — (fingerprint, isError).
    * Pre-execute check looks at the tail-3 for two patterns:
@@ -1453,6 +1466,25 @@ export class Agent {
 
     // Lazily load project DNA from .vellum/dna.json (cached by caller).
     const workspaceRoot = this.deps.workspace.getRoot();
+
+    // The agent catalogue, but only when this turn can actually dispatch one.
+    // `effectiveTools` is the list after the mode filter, the host's removals
+    // and the org policy, so this asks the one question that matters: is
+    // `new_task` in front of the model right now. Listing agents it cannot
+    // reach is the same lie as naming a built-in that does not exist.
+    const canDispatch = effectiveTools.some((t) => t.definition.name === 'new_task');
+    if (canDispatch && this.agentDefsRoot !== workspaceRoot) {
+      this.agentDefsRoot = workspaceRoot;
+      this.agentDefs = await loadAgentDefs(workspaceRoot)
+        .then((defs) =>
+          defs.map((d) => ({
+            name: d.name,
+            description: d.description || d.name,
+            source: d.source,
+          }))
+        )
+        .catch(() => []);
+    }
     const dna = workspaceRoot && this.deps.dnaScanner
       ? await this.deps.dnaScanner.load(workspaceRoot).catch(() => null)
       : undefined;
@@ -1539,6 +1571,7 @@ export class Agent {
           ? { paths: s.frontmatter.paths }
           : {}),
       })),
+      agents: canDispatch ? this.agentDefs : undefined,
       claudemd: this.deps.claudemd?.getCached(),
       memoryDigest: this.memoryDigest || undefined,
       dna: dna ?? undefined,
