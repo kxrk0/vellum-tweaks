@@ -20,6 +20,7 @@ import * as yaml from 'js-yaml';
 import chokidar, { type FSWatcher } from 'chokidar';
 import { IPC } from '@shared/ipc-channels';
 import { isWorkspaceTrusted } from '../core/workspace-trust';
+import { trustNotice, INERT_BLOCK } from './trust-notice';
 import type {
   SkillEntry,
   SkillFrontmatter,
@@ -502,10 +503,24 @@ export class SkillLoader {
     // (they ship in the opened repo's .vellum/skills). Executing them just
     // because the user ran an innocuous-looking slash command is RCE. For an
     // untrusted workspace, leave the blocks inert instead of running them.
+    //
+    // Inert is NOT the empty string, and it used to be. A body reading
+    // `Current branch: !`git branch`` reached the model as `Current branch: `
+    // — a refusal rendered as a command that printed nothing, which is a
+    // statement about the repository rather than an absence of one. The two
+    // other effects of the same gate are just as quiet: `toolDefsFor` returns
+    // [] while the skill's own prose goes on naming its tools, and
+    // `checksFor` returns [] while its protocol promises verification. One
+    // line at the end says which of the three applied; `trust-notice.ts`
+    // holds the wording.
     const execAllowed =
       skill.source !== 'workspace' || isWorkspaceTrusted(this.workspaceRoot);
-    const runDynamic = (code: string): string =>
-      execAllowed ? execSync(code.trim(), this.workspaceRoot ?? undefined).trimEnd() : '';
+    let inertBlocks = 0;
+    const runDynamic = (code: string): string => {
+      if (execAllowed) return execSync(code.trim(), this.workspaceRoot ?? undefined).trimEnd();
+      inertBlocks++;
+      return INERT_BLOCK;
+    };
 
     // Dynamic command injection — multiline first (```!\n...\n```)
     // Matches: ```!\n<shell-script>\n``` (any content between)
@@ -513,6 +528,15 @@ export class SkillLoader {
 
     // Single-line: !`<command>`
     body = body.replace(/!`([^`]+)`/g, (_m, cmd: string) => runDynamic(cmd));
+
+    if (!execAllowed) {
+      const notice = trustNotice(this.workspaceRoot, {
+        blocks: inertBlocks,
+        tools: skill.frontmatter.tools?.length ?? 0,
+        checks: skill.frontmatter.checks?.length ?? 0
+      });
+      if (notice) body = `${body.trimEnd()}\n\n${notice}\n`;
+    }
 
     return body;
   }
