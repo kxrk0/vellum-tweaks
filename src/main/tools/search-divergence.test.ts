@@ -200,3 +200,97 @@ describe('describeMatchFailures with a divergence', () => {
     expect(msg).toMatch(/matches 2 places/);
   });
 });
+
+/**
+ * The anchor is an ALIGNMENT, and `indexOf` is a guess at one.
+ *
+ * `nearestRegion` anchors on the first NON-BLANK line of the SEARCH; this
+ * function anchored on `wanted[0]`, whatever that is. The two disagree in two
+ * ordinary cases, and when they do the walk is offset — so every comparison
+ * after it is between unrelated lines and the report names a specific file
+ * line, prints two sides, and says "Fix that line". A region dump is verbose;
+ * this is wrong, which is worse, and it replaced the dump.
+ */
+describe('firstDivergence aligns on the block, not on the first hit', () => {
+  it('ignores a leading blank line, which is what built the region', () => {
+    // A model padding its block is ordinary, and `nearestRegion` skips those
+    // — it anchors on the first NON-BLANK line, which is how the window came
+    // to sit where it does. Anchoring on `wanted[0]` instead lands on the
+    // region's own first blank, at a different offset, and everything after
+    // it is compared against an unrelated line.
+    const search = ['', 'def main():', '    x = 1'].join('\n');
+    const d = firstDivergence(
+      search,
+      region(54, ['', '    return pos', '', 'def main():', '    x = 2'])
+    )!;
+    expect(d).not.toBeNull();
+    expect(d.sent).toBe('    x = 1');
+    expect(d.found).toBe('    x = 2');
+    expect(d.fileLine).toBe(58);
+  });
+
+  it('and picks the occurrence that actually agrees when the first line repeats', () => {
+    // `}` opens the SEARCH and appears three times in the region. Taking the
+    // first one aligns the block against the wrong function.
+    const search = ['}', '', 'function b() {', '  return 2;'].join('\n');
+    const d = firstDivergence(
+      search,
+      region(10, ['}', '', 'function a() {', '  return 1;', '}', '', 'function b() {', '  return 3;'])
+    )!;
+    expect(d).not.toBeNull();
+    expect(d.sent).toBe('  return 2;');
+    expect(d.found).toBe('  return 3;');
+    expect(d.fileLine).toBe(17);
+  });
+
+  it('and still points when the padding reaches above the window', () => {
+    // The region begins AT the match — `nearestRegion` centres on the anchor
+    // and there is nothing above it to compare the model's blank lines
+    // against. Anchoring on `wanted[0]` finds no blank line here at all and
+    // gives up, so the precise line is lost and the region is dumped instead.
+    const search = ['', '', 'def f():', '    a = 1'].join('\n');
+    const d = firstDivergence(search, region(57, ['def f():', '    a = 2']))!;
+    expect(d).not.toBeNull();
+    expect(d.sent).toBe('    a = 1');
+    expect(d.found).toBe('    a = 2');
+    expect(d.fileLine).toBe(58);
+  });
+
+  it('reports a leading blank the file does not have, when there is room to see it', () => {
+    const d = firstDivergence(['', 'def f():'].join('\n'), region(10, ['x = 1', 'def f():']))!;
+    expect(d).not.toBeNull();
+    expect(d.searchLine).toBe(1);
+    expect(d.sent).toBe('');
+    expect(d.found).toBe('x = 1');
+  });
+
+  it('keeps the earliest placement when two agree equally', () => {
+    // Nothing distinguishes them, so the answer has to be deterministic — and
+    // the earliest is what this did before the alignment was a search.
+    const d = firstDivergence(
+      ['def f():', '    a = 1'].join('\n'),
+      region(20, ['def f():', '    a = 2', 'z', 'def f():', '    a = 3'])
+    )!;
+    expect(d.fileLine).toBe(21);
+    expect(d.found).toBe('    a = 2');
+  });
+
+  it('answers nothing for a SEARCH with no line to anchor on', () => {
+    // Unreachable through `replace_in_file` — `nearestRegion` returns null for
+    // the same input, so `nearest` is null one guard earlier — but this is
+    // exported and called directly, and an all-blank anchor matches every
+    // blank line in the region.
+    expect(firstDivergence('\n\n', region(1, ['', '', 'x']))).toBeNull();
+  });
+
+  it('never names a line the region holds, correctly, further down', () => {
+    // The property behind both cases, and the one that makes the whole
+    // message worth printing: the line it tells the model to change must be
+    // a line the file really disagrees with. Under a wrong alignment it
+    // named `def main():` — which sits in the region, spelled exactly as
+    // sent — and said "Fix that line to what the file has".
+    const search = ['', 'def main():', '    x = 1'].join('\n');
+    const d = firstDivergence(search, region(54, ['', '    return pos', '', 'def main():', '    x = 2']))!;
+    expect(d.sent).not.toBe('def main():');
+  });
+});

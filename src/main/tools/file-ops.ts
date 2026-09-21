@@ -1554,9 +1554,30 @@ export interface SearchDivergence {
  * function whose opener was on line 57 exactly as sent. The model was left to
  * diff a page by eye, and paid for the page.
  *
- * Aligning on the SEARCH's first line is what makes this safe to say. Without
- * an anchor the two are unrelated texts and "line 1 differs" is true and
- * useless, so this returns null and the region is shown as before.
+ * Aligning on the SEARCH is what makes this safe to say. Without an alignment
+ * the two are unrelated texts and "line 1 differs" is true and useless, so
+ * this returns null and the region is shown as before.
+ *
+ * The alignment is a SEARCH, not a first hit, and it used to be `indexOf` of
+ * `wanted[0]`. Two ordinary shapes broke that, and both broke it the same
+ * way — the walk came out offset, so every comparison after it was between
+ * unrelated lines and the report named a real file line, printed two sides,
+ * and said "Fix that line". A region dump is verbose; this is WRONG, which is
+ * worse, and it replaced the dump.
+ *
+ *   - A LEADING BLANK LINE, which is how a model pads a block. `nearestRegion`
+ *     skips those — it anchors on the first non-blank line, which is why the
+ *     window sits where it does — while `indexOf('')` landed on the region's
+ *     own first blank, wherever that was. Measured against the archive's own
+ *     failure: it named `def main():`, a line the region holds spelled exactly
+ *     as sent, as the line to change.
+ *   - A FIRST LINE THAT REPEATS — `}`, `  });`, a bare `return`. The first
+ *     occurrence is rarely the block's, so the SEARCH was diffed against the
+ *     wrong function.
+ *
+ * So: anchor on the same line `nearestRegion` did, and among its occurrences
+ * take the one that agrees longest. Ties keep the earliest, which is the old
+ * behaviour where the old behaviour was right.
  */
 export function firstDivergence(
   search: string,
@@ -1564,24 +1585,51 @@ export function firstDivergence(
 ): SearchDivergence | null {
   if (!nearest || nearest.lines.length === 0) return null;
   const wanted = normalizeEol(search).split('\n');
-  const head = wanted[0];
-  if (head === undefined) return null;
 
-  // The anchor is the first line of the SEARCH, found anywhere in the region:
-  // the region is a window around the match, so the block can start partway
-  // down it.
-  const anchor = nearest.lines.indexOf(head);
-  if (anchor === -1) return null;
+  const anchorIdx = wanted.findIndex((l) => l.trim().length > 0);
+  if (anchorIdx === -1) return null;
+  const anchorLine = wanted[anchorIdx]!;
 
-  for (let i = 1; i < wanted.length; i++) {
-    const there = nearest.lines[anchor + i];
+  // How far the SEARCH keeps agreeing from a candidate placement of its
+  // anchor, so the best placement can be chosen rather than the first.
+  const agreementFrom = (at: number): number => {
+    let n = 0;
+    // Running off the end of the region needs no test of its own: `undefined`
+    // is never equal to a line, and the bound on the left keeps the right
+    // side a string.
+    while (anchorIdx + n < wanted.length && nearest.lines[at + n] === wanted[anchorIdx + n]) {
+      n++;
+    }
+    return n;
+  };
+
+  let best = -1;
+  let bestAgreement = -1;
+  for (let i = 0; i < nearest.lines.length; i++) {
+    if (nearest.lines[i] !== anchorLine) continue;
+    const agreement = agreementFrom(i);
+    if (agreement > bestAgreement) {
+      bestAgreement = agreement;
+      best = i;
+    }
+  }
+  if (best === -1) return null;
+
+  // Where `wanted[0]` sits in the region. Negative when the SEARCH's padding
+  // reaches above the window, and then there is nothing above to compare
+  // against, so the walk starts at the anchor instead of inventing lines.
+  const offset = best - anchorIdx;
+  const from = offset < 0 ? anchorIdx : 0;
+
+  for (let i = from; i < wanted.length; i++) {
+    const there = nearest.lines[offset + i];
     // The region ran out before the SEARCH did. Nothing here disagrees; the
     // window is simply too short to say, so let the region speak.
     if (there === undefined) return null;
     if (there !== wanted[i]) {
       return {
         searchLine: i + 1,
-        fileLine: nearest.startLine + anchor + i,
+        fileLine: nearest.startLine + offset + i,
         sent: wanted[i] ?? '',
         found: there,
       };

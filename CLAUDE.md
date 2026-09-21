@@ -212,6 +212,26 @@ bill. …→ log
   symbols with their line numbers. An explicit start_line/end_line lifts the
   ceiling to `MAX_WINDOW_LINES` (2000): asking for a range IS the model
   choosing, and the budget exists to make it choose, not to overrule it. …→ log
+  **A failed SEARCH names the one line that drifted (`firstDivergence`), and
+  the alignment it names it from is a SEARCH, not a first hit (2026-09-22).**
+  The answer to a long block with one line of drift used to be the whole
+  nearest region — in the archive, a 102-line dump for a ninety-five line
+  SEARCH whose opener was on line 57 exactly as sent. Naming the line replaced
+  that, and the naming anchored on `indexOf(wanted[0])`: the FIRST occurrence
+  of the SEARCH's first line, whatever that line is. `nearestRegion` anchors
+  on the first NON-BLANK line, which is why the window sits where it does, so
+  the two disagreed the moment a model padded its block — and a bare `}` or
+  `});` opening a SEARCH rarely occurs first where the block starts. Either
+  way the walk came out offset, every comparison after it was between
+  unrelated lines, and the report named a real file line, printed both sides
+  and said "Fix that line". Measured against the archive's own failure it named
+  `def main():` — a line the region holds, spelled exactly as sent. A region
+  dump is verbose; that is WRONG, which is worse, and it had replaced the dump.
+  It now anchors on the same line `nearestRegion` did and, among that line's
+  occurrences, takes the one whose following lines agree longest; ties keep
+  the earliest. Nine mutants, six killed by the suite and three judged
+  equivalent — one of them unreachable because `nearestRegion` refuses the
+  same input a guard earlier.
 - `tools/search.ts` — `list_files`, `search_files`. …→ log
 - `tools/semantic-search.ts` — `search_code`: embedding search over the workspace index, wired through `ToolContext.semanticSearch` (assembled in `agent.ts` from `vectorStore` + `indexEmbedder`). Clears the "why can't the shell do it" bar because a weak model writes bad regex — it greps `handleAuth` when the function is `verifySession`, gets nothing, and burns turns guessing synonyms. …→ log
 - `tools/exec.ts` — `execute_command` (PTY via TerminalManager, 10-min
