@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ThinkingOrb, type OrbState } from 'thinking-orbs';
+import { ThinkingOrb, type OrbState, type OrbTheme } from 'thinking-orbs';
 import { runClass, type RunClass } from '@/lib/explore-tools';
 import type { ToolCallView } from '@/stores/chat';
 
@@ -68,6 +68,41 @@ function usePrefersReducedMotion(): boolean {
 }
 
 /**
+ * The app's own theme, as the orb's palette.
+ *
+ * NOT `theme="auto"`, and that is the whole of why the orb was invisible on
+ * first ship. `auto` looks for `data-theme="dark|light"` or a `dark`/`light`
+ * class on an ancestor and otherwise falls back to the OS
+ * `prefers-color-scheme` — and `appearance.ts` DELETES `data-theme` for this
+ * app's dark theme (it is the bare `:root`) and writes `hc` for the
+ * high-contrast one, neither of which that resolver recognises. So on a
+ * machine whose OS is set to light, the orb painted dark ink onto a `#101010`
+ * canvas; `hc` reached the same place from the other side, on a `#000000`
+ * background.
+ *
+ * One source of truth: what the user picked here. `light` is the only light
+ * theme this app has — dark and `hc` (`--bg-base: #000000`) both want light
+ * ink.
+ */
+export function orbThemeFor(dataTheme: string | undefined): OrbTheme {
+  return dataTheme === 'light' ? 'light' : 'dark';
+}
+
+function useOrbTheme(): OrbTheme {
+  const read = (): OrbTheme => orbThemeFor(document.documentElement.dataset['theme']);
+  const [theme, setTheme] = useState<OrbTheme>(read);
+  useEffect(() => {
+    const observer = new MutationObserver(() => setTheme(read()));
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-theme'],
+    });
+    return () => observer.disconnect();
+  }, []);
+  return theme;
+}
+
+/**
  * Which animation this run is wearing, or null when it is not live.
  *
  * Exported and pure so the decision can be asked a question: the component
@@ -91,15 +126,14 @@ export function RunOrb({
   live: boolean;
 }): React.ReactElement | null {
   const reduced = usePrefersReducedMotion();
+  const theme = useOrbTheme();
   const state = orbStateFor(tools, live);
   if (!state) return null;
   return (
     <span className="vlm-run-orb" aria-hidden>
       {/* 20 is the package's inline-text preset — its own tuning for a row of
-          type, not 64 scaled down. `theme="auto"` reads the `data-theme` this
-          app already sets on :root, so light and high-contrast follow without
-          a second source of truth. */}
-      <ThinkingOrb state={state} size={20} theme="auto" paused={reduced} />
+          type, not 64 scaled down. */}
+      <ThinkingOrb state={state} size={20} theme={theme} paused={reduced} />
     </span>
   );
 }

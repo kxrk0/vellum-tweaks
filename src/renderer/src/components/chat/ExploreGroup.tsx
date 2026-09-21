@@ -484,8 +484,15 @@ function ExploreGroupInner({ members, growing = false }: Props) {
         {run.failed > 0 && <span className="vlm-run-alert" aria-hidden />}
         {/* Right of the sentence, where the run's state mark has always sat in
             this register's own sketch. The chevron on the left is the control;
-            this says whether there is anything still happening. */}
-        <RunOrb tools={run.tools} live={run.live} />
+            this says whether there is anything still happening.
+            `growing || run.live`, not `run.live` alone: `growing` is the run
+            the turn is still writing, and between two steps the model is
+            thinking or typing with nothing pending — which is most of a turn,
+            and is exactly the state the orb is FOR (user screenshot
+            2026-09-22: a streaming turn, every call in the run settled, no
+            mark anywhere). It is the same fact `run.live` alone got wrong for
+            the fold on 2026-09-10. */}
+        <RunOrb tools={run.tools} live={growing || run.live} />
       </button>
 
       {/* Kept mounted so the fold animates both ways — a grid row that goes

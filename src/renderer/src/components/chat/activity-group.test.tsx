@@ -71,6 +71,47 @@ describe('the head', () => {
   });
 });
 
+describe('the orb', () => {
+  const orb = () => document.querySelector('.vlm-run-orb');
+
+  it('is there while the TURN is writing, with every call settled', () => {
+    // The screenshot that found this (2026-09-22): a streaming turn, the run's
+    // calls all done, the model thinking — and no mark anywhere. Keyed on
+    // `run.live` alone the orb is present only while a call is actually
+    // executing, which is the narrow part of a turn, and it is the thinking
+    // state the orb is FOR. Same fact `run.live` got wrong for the fold on
+    // 2026-09-10.
+    expect(BASE['a']!.status).toBe('done');
+    expect(BASE['w']!.status).toBe('done');
+    render(<ExploreGroup members={[tool('a'), tool('w')]} growing />);
+    expect(orb()).not.toBeNull();
+  });
+
+  it('is there while a call of its own is in flight, turn or no turn', () => {
+    useChat.setState({
+      toolCalls: {
+        ...BASE,
+        busy: call('busy', 'execute_command', { command: 'npm test' }, { status: 'running' }),
+      },
+    });
+    render(<ExploreGroup members={[tool('a'), tool('busy')]} growing={false} />);
+    expect(orb()).not.toBeNull();
+  });
+
+  it('and gone the moment the run is settled and the turn has moved on', () => {
+    // Motion here means work in progress and nothing else: a frozen canvas on
+    // every finished stretch would put a permanent mark on every row.
+    render(<ExploreGroup members={[tool('a'), tool('w')]} growing={false} />);
+    expect(orb()).toBeNull();
+  });
+
+  it('says nothing about the fold — the steps stay shut either way', () => {
+    render(<ExploreGroup members={[tool('a'), tool('w')]} growing />);
+    expect(orb()).not.toBeNull();
+    expect(steps()!.className).not.toMatch(/is-open/);
+  });
+});
+
 describe('the fold', () => {
   /**
    * CLOSED until somebody opens it (user call 2026-09-22).

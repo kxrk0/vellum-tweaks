@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { orbStateFor } from './RunOrb';
+import { orbStateFor, orbThemeFor } from './RunOrb';
 import type { ToolCallView } from '@/stores/chat';
 
 /**
@@ -57,5 +57,30 @@ describe('orbStateFor', () => {
     // `runClass` answers `other` for anything unmapped — an MCP tool, a plugin
     // tool, a skill tool — and a live run with no mark would read as settled.
     expect(orbStateFor([call('mcp__probe__ping', 'running')], true)).toBe('working');
+  });
+});
+
+describe('orbThemeFor', () => {
+  /**
+   * The orb shipped with `theme="auto"` and was INVISIBLE (user screenshot
+   * 2026-09-22). `auto` looks for `data-theme="dark|light"` or a `dark`/`light`
+   * class on an ancestor and otherwise falls back to the OS
+   * `prefers-color-scheme` — and `appearance.ts` DELETES the attribute for this
+   * app's dark theme, which is the bare `:root`. So on a machine whose OS is
+   * light, the orb painted dark ink onto `#101010`.
+   */
+  it('reads the absent attribute as this app\'s DARK theme, not as the OS', () => {
+    expect(orbThemeFor(undefined)).toBe('dark');
+    expect(orbThemeFor('')).toBe('dark');
+  });
+
+  it('gives high contrast light ink too — its background is #000000', () => {
+    // `auto` did not recognise `hc` either, so it reached the OS fallback from
+    // the other side.
+    expect(orbThemeFor('hc')).toBe('dark');
+  });
+
+  it('and only `light` is light', () => {
+    expect(orbThemeFor('light')).toBe('light');
   });
 });
