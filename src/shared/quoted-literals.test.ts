@@ -128,7 +128,10 @@ describe('the gate it was written for uses it', () => {
         if (e.isDirectory()) {
           if (e.name !== 'node_modules') walk(p);
         } else if (/\.tsx?$/.test(e.name) && !p.endsWith('quoted-literals.test.ts')) {
-          if (readFileSync(p, 'utf8').includes('quoted-literals')) importers.push(p);
+          // An IMPORT, not a mention: a doc comment naming this module is
+          // not a caller, and counting one as a caller failed the moment
+          // `test-names.test.ts` cited it as a precedent.
+          if (/from '[^']*quoted-literals'/.test(readFileSync(p, 'utf8'))) importers.push(p);
         }
       }
     };

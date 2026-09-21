@@ -18,7 +18,7 @@ import { stripComments } from '@shared/strip-comments';
  *
  * Two call sites build a key at runtime and are named here rather than
  * guessed at, because a scan that cannot see them reports their keys as dead:
- * `PRDetailOverlay` builds `prdetail.tab_<name>`, and `ToolCallCard` builds
+ * `PRDetailOverlay` builds `prdetail.tab_<name>`, and `lib/tool-wording.ts` builds
  * `<base>.live` / `<base>.done` for every tool verb — 96 of the dictionary's
  * keys, which is what a first pass of this wrongly called unused.
  */
@@ -28,8 +28,27 @@ const RENDERER = path.resolve(I18N, '..');
 
 /** Prefixes whose keys are completed at runtime. */
 const BUILT_AT_RUNTIME = ['prdetail.tab_'];
-/** Suffixes `ToolCallCard` appends to a verb base. */
+/** Suffixes `describeToolEvent` appends to a verb base. */
 const TENSES = ['.live', '.done'];
+
+/**
+ * The exemption names a file, so the file is asked.
+ *
+ * It used to name `ToolCallCard`, which was deleted on 2026-09-21 with the
+ * wording moved to `lib/tool-wording.ts` — and 96 of the dictionary's keys
+ * are exempt on the strength of that sentence. A prose claim about where a
+ * key comes from is worth exactly as much as the check behind it.
+ */
+it('the file the exemption names is the one that builds the tense', () => {
+  const wording = fs.readFileSync(
+    path.join(process.cwd(), 'src', 'renderer', 'src', 'lib', 'tool-wording.ts'),
+    'utf8'
+  );
+  expect(wording, 'tool-wording.ts no longer appends a tense').toContain('${base}.${tense}');
+  for (const tense of TENSES) {
+    expect(wording, `no branch produces ${tense}`).toContain(`'${tense.slice(1)}'`);
+  }
+});
 
 function walk(dir: string, out: string[] = []): string[] {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -64,7 +83,7 @@ describe('every key a component asks for', () => {
       if (defined.has(key)) continue;
       // `pluralKey('x', n)` resolves to `x.one` / `x.many`.
       if (defined.has(key + '.one') || defined.has(key + '.many')) continue;
-      // A verb base: ToolCallCard appends the tense.
+      // A verb base: `tool-wording.ts` appends the tense.
       if (TENSES.some((suffix) => defined.has(key + suffix))) continue;
       if (BUILT_AT_RUNTIME.some((p) => key.startsWith(p))) continue;
       missing.push(`${key}  asked for by ${files.join(', ')}`);

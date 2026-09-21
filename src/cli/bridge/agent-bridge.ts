@@ -741,7 +741,7 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
   // It used to declare `getStatus()`, which SpendManager has never had: the
   // call returned undefined, `?? null` made that look deliberate, and the
   // status slash printed "(no spend data yet)" on every machine forever.
-  // `spend-shape.test.ts` now holds this type against the real class.
+  // `bridge-shapes.test.ts` now holds this type against the real class.
   type SpendManagerLike = {
     status(): Promise<unknown>;
     dailySeries(days: number): Promise<unknown>;

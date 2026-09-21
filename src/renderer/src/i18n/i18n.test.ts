@@ -129,7 +129,7 @@ describe('keys nothing asks for', () => {
    * source as a literal, so a key is alive when the source names it OR names
    * the base it is a suffix of:
    *
-   *   ToolCallCard     t(`${base}.${tense}`)      tool.read.live / .done
+   *   tool-wording.ts  t(`${base}.${tense}`)      tool.read.live / .done
    *   i18n/index.ts    t(`${base}.${one|many}`)   the plural forms
    *   PRDetailOverlay  t(`prdetail.tab_${tb}`)    the one whole-segment case
    *
