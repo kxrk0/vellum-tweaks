@@ -6,6 +6,7 @@ import type { MarketplaceListing, MarketplaceRegistry } from '../../shared/types
 import { SITE_URL } from '@shared/brand';
 import { loadTrustedPublishers, verifyPublisherSignature } from './publisher-verify';
 import { logger } from '../core/logger';
+import { assertOutboundAllowed } from '../privacy/egress-gate';
 
 const REGISTRY_URL = `${SITE_URL}/plugins.json`;
 const CACHE_FILE = 'marketplace-cache.json';
@@ -79,6 +80,10 @@ export class MarketplaceFetcher {
   }
 
   private fetchFromUrl(url: string): Promise<MarketplaceRegistry> {
+    // `net.request` is Chromium's stack, so the egress gate's patches on
+    // `globalThis.fetch` and node's http/https cannot see it. Local-only has
+    // to be asked here or it does not apply to this module at all.
+    assertOutboundAllowed(url);
     return new Promise<MarketplaceRegistry>((resolve, reject) => {
       const req = net.request({ url, redirect: 'follow' });
       let body = '';
@@ -131,6 +136,9 @@ export class MarketplaceFetcher {
   }
 
   private downloadTo(url: string, destPath: string): Promise<void> {
+    // The sharper of the two: this URL comes from the REGISTRY, so it is a
+    // host the remote document chose, not one this app ships.
+    assertOutboundAllowed(url);
     return new Promise((resolve, reject) => {
       const req = net.request({ url, redirect: 'follow' });
       const chunks: Buffer[] = [];

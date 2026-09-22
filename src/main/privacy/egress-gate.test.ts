@@ -1,7 +1,15 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { stripComments } from '@shared/strip-comments';
 import http from 'node:http';
 import https from 'node:https';
-import { hostFromRequestArgs, installEgressGate, LocalOnlyError } from './egress-gate';
+import {
+  assertOutboundAllowed,
+  hostFromRequestArgs,
+  installEgressGate,
+  LocalOnlyError,
+} from './egress-gate';
 import type { PrivacyManager } from './privacy-manager';
 
 /**
@@ -103,5 +111,87 @@ describe('installing the gate', () => {
     expect(globalThis.fetch).toBe(afterFirst.fetch);
     expect(http.request).toBe(afterFirst.request);
     expect(https.get).toBe(afterFirst.get);
+  });
+});
+
+/**
+ * One outbound path in main is not a patch away.
+ *
+ * `plugins/marketplace-fetcher.ts` uses Electron's `net.request`, which runs
+ * on Chromium's network stack — not undici, not node's `http` — so none of the
+ * three things this module patches can see it, and the registry fetch plus
+ * every plugin TARBALL (a URL the remote registry supplies) went out in
+ * local-only mode. The module's own doc claimed it patched "every outbound
+ * HTTP entry point in the main process", which is the sentence that let it
+ * through.
+ *
+ * The decision is exported rather than re-implemented there: one rule, one
+ * error, one wording.
+ */
+describe('a path the patches cannot reach', () => {
+  it('refuses a blocked host, naming it', () => {
+    installEgressGate(blocking('vellumcode.com'));
+    expect(() => assertOutboundAllowed('https://vellumcode.com/plugins.json')).toThrow(
+      LocalOnlyError
+    );
+    expect(() => assertOutboundAllowed('https://vellumcode.com/plugins.json')).toThrow(
+      /vellumcode\.com/
+    );
+  });
+
+  it('lets an allowed host through', () => {
+    installEgressGate(blocking('vellumcode.com'));
+    expect(() => assertOutboundAllowed('https://registry.npmjs.org/x.tgz')).not.toThrow();
+  });
+
+  it('lets a malformed URL through, to fail where it would have failed anyway', () => {
+    installEgressGate(blocking('vellumcode.com'));
+    expect(() => assertOutboundAllowed('not a url')).not.toThrow();
+  });
+
+  it('is inert before any manager exists — no policy is not a deny', async () => {
+    // A FRESH module instance, because `current` is module state and every
+    // test above has already installed one. Written without this, the case
+    // passed for the wrong reason and a mutant that refuses everything before
+    // boot survived the sweep.
+    vi.resetModules();
+    const fresh = await import('./egress-gate');
+    expect(() => fresh.assertOutboundAllowed('https://anything.example/x')).not.toThrow();
+  });
+});
+
+/**
+ * The rule, not this one call site. `net.request` is the only outbound path in
+ * main that the patches cannot see, and the next one added would be silent in
+ * exactly the same way — which is how this one survived a module whose own
+ * doc claimed it covered every entry point.
+ */
+describe('every Chromium-stack request in main asks first', () => {
+  function walk(dir: string, out: string[] = []): string[] {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, e.name);
+      if (e.isDirectory()) walk(full, out);
+      else if (e.name.endsWith('.ts') && !e.name.endsWith('.test.ts')) out.push(full);
+    }
+    return out;
+  }
+
+  it('guards each of them with assertOutboundAllowed', () => {
+    const root = path.resolve(__dirname, '..');
+    const offenders: string[] = [];
+    for (const file of walk(root)) {
+      const src = stripComments(fs.readFileSync(file, 'utf8'));
+      if (!/\bnet\.request\(/.test(src)) continue;
+      if (!src.includes('assertOutboundAllowed')) offenders.push(path.relative(root, file));
+    }
+    expect(offenders, 'these reach Chromium\u2019s network stack ungated').toEqual([]);
+  });
+
+  it('and there is at least one, or the sweep proves nothing', () => {
+    const root = path.resolve(__dirname, '..');
+    const users = walk(root).filter((f) =>
+      /\bnet\.request\(/.test(stripComments(fs.readFileSync(f, 'utf8')))
+    );
+    expect(users.length).toBeGreaterThan(0);
   });
 });

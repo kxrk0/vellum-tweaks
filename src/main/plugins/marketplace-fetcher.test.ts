@@ -8,6 +8,13 @@ import { stripComments } from '@shared/strip-comments';
 /** Swapped per test so the cache file lands somewhere disposable. */
 const userData = { dir: '/tmp/vellum-mp-test' };
 
+/**
+ * Hoisted, because `vi.mock`'s factory reads it by VALUE and runs before the
+ * file body. `userData` gets away with a plain const only because the factory
+ * closes over it (`getPath: () => userData.dir`) instead of reading it.
+ */
+const netStub = vi.hoisted(() => ({}) as { request?: (...a: unknown[]) => unknown });
+
 vi.mock('electron', () => ({
   app: {
     getPath: () => userData.dir,
@@ -15,12 +22,16 @@ vi.mock('electron', () => ({
       return false;
     },
   },
-  // Every test below drives the UNREACHABLE case, which is what a missing
-  // `request` produces: the fetch throws before it ever opens a socket.
-  net: {},
+  // Most tests below drive the UNREACHABLE case, which is what a missing
+  // `request` produces: the fetch throws before it ever opens a socket. The
+  // local-only tests install one that RECORDS, because the property there is
+  // that it is never reached.
+  net: netStub,
 }));
 
-import { safeArtifactBase } from './marketplace-fetcher';
+import { MarketplaceFetcher, safeArtifactBase } from './marketplace-fetcher';
+import { installEgressGate, LocalOnlyError } from '../privacy/egress-gate';
+import type { PrivacyManager } from '../privacy/privacy-manager';
 
 describe('safeArtifactBase — registry version/id cannot become a path', () => {
   it('passes a normal id+semver through unchanged', () => {
@@ -115,5 +126,77 @@ describe('an unreachable registry', () => {
       readFileSync(path.join(process.cwd(), 'src', 'main', 'plugins', 'marketplace-fetcher.ts'), 'utf-8')
     );
     expect(src).not.toContain('marketplace-stub');
+  });
+});
+
+/**
+ * Local-only mode, and the one outbound path the egress gate cannot see.
+ *
+ * `installEgressGate` patches `globalThis.fetch` and node's `http`/`https`.
+ * This module uses Electron's `net.request`, which runs on Chromium's network
+ * stack and is none of those — so with local-only on, the registry fetch went
+ * out, and so did every plugin TARBALL, whose URL the remote registry supplies.
+ * A user who has said "nothing leaves this machine" was reaching an arbitrary
+ * third-party host to install a plugin.
+ */
+describe('local-only and Chromium\u2019s own network stack', () => {
+  const savedFetch = globalThis.fetch;
+  let reached: string[];
+
+  beforeEach(() => {
+    reached = [];
+    // Records, then fails fast. A stub that merely hangs would make the
+    // unfixed state time out rather than say what went wrong.
+    netStub.request = (opts: unknown): unknown => {
+      reached.push((opts as { url: string }).url);
+      const handlers: Record<string, (e: unknown) => void> = {};
+      return {
+        on: (ev: string, cb: (e: unknown) => void) => {
+          handlers[ev] = cb;
+        },
+        end: () => {
+          setTimeout(() => handlers['error']?.(new Error('stub: reached the network')), 0);
+        },
+      };
+    };
+    userData.dir = '/tmp/vellum-mp-localonly';
+  });
+
+  afterEach(() => {
+    delete netStub.request;
+    globalThis.fetch = savedFetch;
+  });
+
+  /**
+   * Blocks by HOST, not everything. A manager that refuses all of them cannot
+   * tell a guard asking about the right URL from one asking about localhost —
+   * which is exactly the mutant that survived the first sweep.
+   */
+  function block(...hosts: string[]): void {
+    installEgressGate({
+      shouldBlock: (h: string) => hosts.includes(h),
+    } as unknown as PrivacyManager);
+  }
+
+  it('does not fetch the registry', async () => {
+    block('vellumcode.com');
+    await expect(new MarketplaceFetcher().fetchRegistry({ force: true })).rejects.toBeInstanceOf(
+      LocalOnlyError
+    );
+    expect(reached).toEqual([]);
+  });
+
+  it('does not download a tarball from a host the registry named', async () => {
+    block('cdn.somewhere.example');
+    const listing = {
+      id: 'x',
+      version: '1.0.0',
+      tarball: 'https://cdn.somewhere.example/x-1.0.0.tar.gz',
+      sha256: '0'.repeat(64),
+    };
+    await expect(
+      new MarketplaceFetcher().downloadAndVerify(listing as never)
+    ).rejects.toBeInstanceOf(LocalOnlyError);
+    expect(reached).toEqual([]);
   });
 });

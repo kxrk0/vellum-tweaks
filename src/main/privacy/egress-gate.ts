@@ -88,11 +88,39 @@ function patchModule(
 }
 
 /**
- * Patches every outbound HTTP entry point in the main process — global fetch
- * (undici) plus node's `http`/`https` request/get — so a request to a
+ * The same decision, asked directly, for an outbound path no patch can reach.
+ *
+ * `plugins/marketplace-fetcher.ts` uses Electron's `net.request`, which runs
+ * on Chromium's network stack — not undici, not node's `http` — so none of the
+ * three things installed below can see it. In local-only mode the registry
+ * fetch went out, and so did every plugin TARBALL, whose URL the remote
+ * registry supplies: a user who had said "nothing leaves this machine" was
+ * reaching an arbitrary third-party host to install a plugin.
+ *
+ * Exported rather than re-implemented there, so there is one rule, one error
+ * and one wording. A malformed URL passes, the same policy the fetch wrapper
+ * takes: it fails where it would have failed anyway.
+ */
+export function assertOutboundAllowed(url: string): void {
+  let host = '';
+  try {
+    host = new URL(url).hostname;
+  } catch {
+    return;
+  }
+  if (blocks(host)) throw new LocalOnlyError(host);
+}
+
+/**
+ * Patches the outbound HTTP entry points main reaches through Node — global
+ * fetch (undici) plus node's `http`/`https` request/get — so a request to a
  * non-allowlisted host throws LocalOnlyError when privacy.localOnly is on.
  * Without the node-module layer, any tool or dependency using `http.request`
  * directly would sail past a fetch-only gate.
+ *
+ * It is NOT every entry point, which this comment used to claim: Chromium's
+ * own stack is reached through Electron's `net`, and a caller there asks
+ * `assertOutboundAllowed` above.
  *
  * Call it after a PrivacyManager exists. Calling it again re-points the
  * gate at the newer manager without adding a second layer of wrappers.
