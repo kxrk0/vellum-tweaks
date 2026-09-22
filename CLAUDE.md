@@ -778,7 +778,24 @@ and renders each plugin's `loadError` itself, and `/pulse` calls
 
 **What is no longer here.** A module with no importer is not dead by itself —
 it may be reached lazily, by a string path, or only by a test — so the sweep
-reports candidates and each one is read before it goes. …→ log
+reports candidates and each one is read before it goes. **`module-reach.test.ts`
+is that sweep, standing (2026-09-22).** It found two: ~~`components/TokenMeter.tsx`~~
+(110 lines), whose replacement `ContextGauge` says in its own header that
+TokenMeter "was mounted nowhere" while `ContextInspectorOverlay` still cites it
+as the palette to mirror; and ~~`chat/GitDiffText.tsx`~~ (60 lines), which opens by
+describing itself as "shared by the git_diff/git_show tool cards" — tools the
+registry lost going from 118 to 17 — and is named nowhere in `src`, not even in
+prose. Both gone, with the 66 lines of `vlm-tool-diff-*` CSS only they used,
+including a `.vlm-diff-note-add:hover,` left dangling by the review-notes
+removal and silently joined onto `.vlm-review-notes-bar`'s rule by its comma.
+The bundle did not move (2,210 kB), which is the confirmation: they were
+already tree-shaken out of the shipped artifact and alive only for a reader.
+Lazy imports COUNT — `OnboardingWizard` and `ConversationGraph` are reached only
+through `React.lazy(() => import(...))` and the first version of this sweep
+called them dead, so that is the case it is written around. `orphansIn` is pure
+and exported for the reason `classify` is in `node-env-coverage`: a sweep over
+a tree that is already correct cannot tell a working rule from one that answers
+"reached" to everything. Seven mutants, seven killed. …→ log
 
 ### Renderer components by area
 

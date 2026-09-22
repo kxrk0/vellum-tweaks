@@ -6350,10 +6350,6 @@ textarea.vlm-settings-input {
 .is-del .vlm-diff-unified-text { color: var(--text-primary); }
 
 
-.vlm-tool-diff-block pre > div > div:hover .vlm-diff-note-add {
-  opacity: 1;
-}
-.vlm-diff-note-add:hover,
 
 /* Notes tray — appears only once the reviewer has written something. */
 .vlm-review-notes-bar {
@@ -12246,72 +12242,6 @@ textarea.vlm-settings-input {
   .vlm-jump-pill {
     animation: none;
   }
-}
-
-.vlm-tool-diff-block {
-  max-height: 240px;
-  overflow-y: auto;
-  padding: 4px 0;
-  font-family: 'Geist Mono Variable', ui-monospace, monospace;
-  font-size: 11px;
-  line-height: 1.55;
-  background: rgba(0, 0, 0, 0.18);
-  border: 1px solid var(--border-faint);
-  border-radius: 9px;
-  white-space: pre;
-  tab-size: 2;
-}
-.vlm-tool-diff-line-add,
-.vlm-tool-diff-line-del,
-.vlm-tool-diff-line-context,
-
-.vlm-tool-diff-line-add {
-  background: rgba(64, 192, 96, 0.10);
-  border-left-color: rgba(64, 192, 96, 0.55);
-  color: #d6f0dc;
-}
-.vlm-tool-diff-line-add:hover {
-  background: rgba(64, 192, 96, 0.18);
-}
-.vlm-tool-diff-line-del {
-  background: rgba(255, 80, 80, 0.10);
-  border-left-color: rgba(255, 80, 80, 0.55);
-  color: #f5d4d4;
-}
-.vlm-tool-diff-line-del:hover {
-  background: rgba(255, 80, 80, 0.18);
-}
-.vlm-tool-diff-line-context:hover {
-  background: rgba(255, 255, 255, 0.025);
-}
-.vlm-tool-diff-line-context {
-  color: rgba(255, 255, 255, 0.45);
-}
-
-
-/* @@ hunk header in a colourised unified diff (git_diff / git_show). */
-.vlm-tool-diff-line-hunk {
-  display: block;
-  padding: 0 10px;
-  border-left: 2px solid transparent;
-  color: var(--accent);
-  opacity: 0.85;
-}
-
-/* "show N more lines" expander inside a diff block — button reset so it sits
-   flush with the diff lines. */
-.vlm-tool-diff-more {
-  width: 100%;
-  text-align: left;
-  background: transparent;
-  border: 0;
-  border-left: 2px solid transparent;
-  cursor: pointer;
-  font: inherit;
-}
-.vlm-tool-diff-more:hover {
-  color: var(--text-secondary);
-  background: var(--vlm-soft-bg);
 }
 
 /* === web_search clickable result list ============================== */
