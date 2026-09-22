@@ -146,6 +146,14 @@ export function extractFirstArg(toolName: string, input: unknown): string | null
     case 'web_fetch':
       return typeof i.url === 'string' ? i.url : null;
 
+    // The ACTION, because that is what a user would write a rule about. The
+    // tool reads other chats, steers them and — since 2026-09-22 — deletes
+    // them, and only the last of those is worth denying: `sessions(delete)`
+    // is the pattern. Without this the extractor answered null and no rule
+    // could match any of it.
+    case 'sessions':
+      return typeof i.action === 'string' ? i.action : null;
+
     default:
       return null;
   }

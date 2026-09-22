@@ -126,3 +126,17 @@ describe('shellRuleArgs sees the command, not the token before it', () => {
     expect(shellRuleArgs('FOO=1')).toEqual([]);
   });
 });
+
+describe('sessions — the action is the thing a rule is about', () => {
+  it('answers the action, so `sessions(delete)` can be denied', () => {
+    // It answered null before, so no rule could match any use of this tool —
+    // including the one that removes chats for good.
+    expect(extractFirstArg('sessions', { action: 'delete', ids: ['a'] })).toBe('delete');
+    expect(extractFirstArg('sessions', { action: 'list' })).toBe('list');
+  });
+
+  it('and null when there is no action to name', () => {
+    expect(extractFirstArg('sessions', {})).toBeNull();
+    expect(extractFirstArg('sessions', { action: 7 })).toBeNull();
+  });
+});

@@ -21,10 +21,12 @@ const DEFAULT_TURNS = 12;
 const MAX_TURNS = 60;
 const MAX_TEXT_CHARS = 1200;
 
-type Action = 'list' | 'read' | 'search' | 'send';
+type Action = 'list' | 'read' | 'search' | 'send' | 'delete';
 
 function isAction(v: unknown): v is Action {
-  return v === 'list' || v === 'read' || v === 'search' || v === 'send';
+  return (
+    v === 'list' || v === 'read' || v === 'search' || v === 'send' || v === 'delete'
+  );
 }
 
 function clip(s: string, n = MAX_TEXT_CHARS): string {
@@ -75,12 +77,23 @@ export const sessionsTool: Tool = {
     description:
       'Other chat sessions in this app. list = every session with id, title, project and whether it is running; ' +
       'read = the last turns of one session (its answers and the tools it used); search = full-text search across every transcript; ' +
-      'send = hand a message to a live session, which it reads as steering if running or as a new turn if idle. ' +
+      'send = hand a message to a live session, which it reads as steering if running or as a new turn if idle; '
+      + 'delete = remove sessions for good (needs ids and confirm: true), which is what to use when the user asks to clear chats — '
+      + 'never reach into the database yourself, it leaves snapshot blobs and live agents behind. ' +
       'Use it when the user refers to another conversation ("the other chat", "what did the survey session find") or asks you to check on or direct one.',
     input_schema: {
       type: 'object',
       properties: {
-        action: { type: 'string', enum: ['list', 'read', 'search', 'send'] },
+        action: { type: 'string', enum: ['list', 'read', 'search', 'send', 'delete'] },
+        ids: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'delete: the sessions to remove. Prefixes are fine.',
+        },
+        confirm: {
+          type: 'boolean',
+          description: 'delete: must be true. Deleting a session cannot be undone.',
+        },
         id: { type: 'string', description: 'Session id (from list) for read and send. A unique prefix is enough.' },
         query: { type: 'string', description: 'search: words to look for.' },
         text: { type: 'string', description: 'send: the message, in the language that session is in.' },
@@ -96,7 +109,7 @@ export const sessionsTool: Tool = {
     }
     const action = input['action'];
     if (!isAction(action)) {
-      return { content: 'sessions: "action" must be one of list, read, search, send.', isError: true, errorKind: 'fault' };
+      return { content: 'sessions: "action" must be one of list, read, search, send, delete.', isError: true, errorKind: 'fault' };
     }
     const limit = typeof input['limit'] === 'number' && input['limit'] > 0 ? Math.floor(input['limit']) : undefined;
 
@@ -112,6 +125,63 @@ export const sessionsTool: Tool = {
       return {
         content: hits.map((h) => `${h.chatId}  ${h.title}\n  ${clip(h.snippet, 300)}`).join('\n'),
       };
+    }
+
+    if (action === 'delete') {
+      /**
+       * Irreversible, so the model has to mean it.
+       *
+       * `confirm` is not ceremony: without it a `delete` the model typed
+       * while reaching for `list` clears real transcripts, and there is no
+       * undo. An EMPTY list refuses for the same reason — "nothing named"
+       * must never be read as "everything".
+       *
+       * What is deliberately NOT here is a second approval prompt. The
+       * user asked for this in words; making them confirm again is the
+       * feature refusing the request it exists for. The seam that remains
+       * theirs is a rule — `extractFirstArg` answers `delete` for this
+       * tool, so `sessions(delete)` is a pattern `.vellum/permissions.json`
+       * can deny.
+       */
+      if (input['confirm'] !== true) {
+        return {
+          content:
+            'sessions: delete removes those chats for good. Re-issue with confirm: true ' +
+            'once the user has asked for it.',
+          isError: true,
+          errorKind: 'refusal',
+        };
+      }
+      const raw = Array.isArray(input['ids']) ? (input['ids'] as unknown[]) : [];
+      const wanted = raw.filter((v): v is string => typeof v === 'string' && v.trim() !== '');
+      if (wanted.length === 0) {
+        return {
+          content: 'sessions: delete needs "ids" — the sessions to remove. Call list for them.',
+          isError: true,
+          errorKind: 'fault',
+        };
+      }
+      const unknownIds: string[] = [];
+      const ids: string[] = [];
+      for (const w of wanted) {
+        const full = sessions.resolve(w.trim());
+        if (full) ids.push(full);
+        else unknownIds.push(w.trim());
+      }
+      if (ids.length === 0) {
+        return {
+          content: `sessions: none of those ids match a session (${unknownIds.join(', ')}). Call list.`,
+          isError: true,
+          errorKind: 'fault',
+        };
+      }
+      const outcome = await sessions.remove(ids);
+      const lines = [`Deleted ${outcome.deleted.length} session(s): ${outcome.deleted.join(', ')}`];
+      for (const r of outcome.refused) lines.push(`Kept ${r.id} — ${r.reason}`);
+      for (const u of unknownIds) lines.push(`No session matches "${u}".`);
+      // Partly done is not failed: the chats that went really are gone, and
+      // reporting the whole call as an error invites the model to try again.
+      return { content: lines.join('\n') };
     }
 
     const rawId = typeof input['id'] === 'string' ? input['id'].trim() : '';

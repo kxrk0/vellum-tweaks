@@ -195,7 +195,7 @@ ships 12, Cursor ~15. Thirty-four of ours were shell wrappers — `git diff` and
 `npx tsc --noEmit` are one `execute_command` away, and a model drives a shell
 from training rather than from seventeen tool descriptions it must read first. …→ log
 
-Measured cost of the seventeen: **13.5 KB of definitions ≈ 3,467 tokens on
+Measured cost of the seventeen: **13.95 KB of definitions ≈ 3,583 tokens on
 every request**, the single largest block of the per-turn floor. (It read 13.2
 KB / 3,376 until `replace_in_file` gained its `edits` array on 2026-09-19 — 46
 tokens a request against a failure class that cost a whole round trip every

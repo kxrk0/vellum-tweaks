@@ -63,7 +63,7 @@ export interface SessionReaderDeps {
 /** How far back `resolve` and `search` look for a title. */
 const LOOKUP_LIMIT = 500;
 
-export function buildSessionReader(deps: SessionReaderDeps): Omit<SessionControl, 'send'> {
+export function buildSessionReader(deps: SessionReaderDeps): Omit<SessionControl, 'send' | 'remove'> {
   const all = (limit: number): ChatRow[] => deps.persistence?.listAllChats(limit) ?? [];
 
   return {

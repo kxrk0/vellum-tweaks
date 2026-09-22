@@ -1740,6 +1740,35 @@ export function registerChatHandlers(
     async send(chatId, text) {
       return sendToSession(chatId, text);
     },
+    /**
+     * The door `removeChatSession` needed.
+     *
+     * Asked to clear the chats belonging to no project, the model opened
+     * `vellum.db` and ran DELETE itself — which frees rows and leaves the
+     * content-addressed snapshot BLOBS on disk, leaves a parked agent
+     * pointing at a chat that is gone, and leaves the sidebar rendering it
+     * until the next reload. `removeChatSession` does all three; there was
+     * simply no way to ask for it.
+     *
+     * The ACTIVE session is refused rather than handled. `removeChatSession`
+     * copes with it — it resets the agent and clears `currentChatId` — but
+     * the model deleting the conversation it is answering in is a surprise
+     * nobody asked for, and the model had already reasoned its way to keeping
+     * it. Refusing by name says so instead of leaving it to luck.
+     */
+    async remove(chatIds) {
+      const deleted: string[] = [];
+      const refused: Array<{ id: string; reason: string }> = [];
+      for (const id of chatIds) {
+        if (id === currentChatId) {
+          refused.push({ id, reason: 'this is the session you are in' });
+          continue;
+        }
+        removeChatSession(id);
+        deleted.push(id);
+      }
+      return { deleted, refused };
+    },
   };
 
   ipcMain.handle(

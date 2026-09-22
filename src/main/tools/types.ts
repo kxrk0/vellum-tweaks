@@ -308,4 +308,21 @@ export interface SessionControl {
   read(chatId: string, turns: number): Array<{ role: 'user' | 'assistant'; text: string; tools?: string[] }>;
   search(query: string, limit: number): Array<{ chatId: string; title: string; snippet: string }>;
   send(chatId: string, text: string): Promise<{ ok: boolean; queued: boolean; error?: string }>;
+  /**
+   * Delete sessions, the way the app deletes them.
+   *
+   * Asked to clear the chats that belong to no project, the model went under
+   * the app and ran DELETE against `vellum.db` itself — which frees rows and
+   * leaves the snapshot BLOBS on disk, leaves a parked agent pointing at a
+   * chat that is gone, and leaves the sidebar showing it. The host owns what
+   * deleting means; this is the door to it.
+   *
+   * Takes the ids together so clearing twenty chats is one decision rather
+   * than twenty, and answers with both halves: what went, and what was
+   * refused and why.
+   */
+  remove(chatIds: string[]): Promise<{
+    deleted: string[];
+    refused: Array<{ id: string; reason: string }>;
+  }>;
 }
