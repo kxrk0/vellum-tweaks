@@ -1232,8 +1232,22 @@ loader hook (`src/cli/stubs/electron-stub.mjs`), hand off to
   `persistence/db.ts`.
 - Adding a **provider**? Implement `Provider` from `providers/types.ts`,
   extend `OpenAICompatibleProvider` when possible, register in
-  `providers/registry.ts`, add env-var name to CLI's ENV_MAP and
-  `/api-keys` slash.
+  `providers/registry.ts`, and add the env-var name to
+  **`shared/provider-env.ts`** — one map, typed `Record<ProviderId, string>`,
+  so a provider added to the union without a variable does not compile. This
+  line used to say "CLI's ENV_MAP and `/api-keys` slash", which was two of the
+  four hand copies. `provider-catalog.ts` had already diagnosed it in its own
+  words — "this is the ONE place the mapping lives, because four hand-copied
+  versions of it is how Ollama came to be treated as keyless in three of them"
+  — and three of its four callers were never converted (2026-09-22): the CLI's
+  `/env` listed six names with no `OLLAMA_API_KEY`, the CLI's `/api-keys`
+  listed six providers with no ollama row at all, and the desktop's `/api-keys`
+  showed `Ollama (local)` / `(local — no key)`. `providers/ollama.ts` is Ollama
+  CLOUD — `https://ollama.com/v1`, Bearer key from ollama.com/settings/keys —
+  and it is where 100% of this install's measured traffic goes, so all three
+  surfaces were wrong about the one provider the user actually runs on. The map
+  lives in `shared` because the renderer is one of the readers and cannot
+  import from `src/cli`. Seven mutants, seven killed.
 
 ## Don'ts (also in CLAUDE.md root + global)
 - No premature abstraction — three similar lines beats a wrong abstraction

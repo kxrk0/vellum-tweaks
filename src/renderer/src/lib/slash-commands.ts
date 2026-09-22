@@ -8,6 +8,7 @@
  */
 
 import { host } from './host';
+import { PROVIDER_ENV_VARS } from '@shared/provider-env';
 import { formatSpendCost } from './format-cost';
 import { useChat } from '../stores/chat';
 import { useChatSessions } from '../stores/chat-sessions';
@@ -2762,15 +2763,21 @@ const apiKeysCommand: SlashCommand = {
       toast('error', unwrapIpcError(err));
       return;
     }
-    const all: Array<{ id: string; label: string; envHint: string }> = [
-      { id: 'anthropic', label: 'Anthropic', envHint: 'ANTHROPIC_API_KEY' },
-      { id: 'openai', label: 'OpenAI', envHint: 'OPENAI_API_KEY' },
-      { id: 'google', label: 'Google (Gemini)', envHint: 'GEMINI_API_KEY' },
-      { id: 'openrouter', label: 'OpenRouter', envHint: 'OPENROUTER_API_KEY' },
-      { id: 'groq', label: 'Groq', envHint: 'GROQ_API_KEY' },
-      { id: 'deepseek', label: 'DeepSeek', envHint: 'DEEPSEEK_API_KEY' },
-      { id: 'ollama', label: 'Ollama (local)', envHint: '(local — no key)' },
-    ];
+    // `Ollama (local)` with `(local — no key)` was wrong: `providers/ollama.ts`
+    // is Ollama CLOUD at https://ollama.com/v1 with a Bearer key. A reader
+    // took that line at face value and did not set one.
+    const LABELS: Record<string, string> = {
+      anthropic: 'Anthropic',
+      openai: 'OpenAI',
+      google: 'Google (Gemini)',
+      openrouter: 'OpenRouter',
+      groq: 'Groq',
+      deepseek: 'DeepSeek',
+      ollama: 'Ollama Cloud',
+    };
+    const all: Array<{ id: string; label: string; envHint: string }> = Object.entries(
+      PROVIDER_ENV_VARS
+    ).map(([id, envHint]) => ({ id, label: LABELS[id] ?? id, envHint }));
     const set = new Set(configured);
     const lines: string[] = ['# Provider keys', ''];
     for (const p of all) {

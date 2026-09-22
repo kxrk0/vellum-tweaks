@@ -5,6 +5,7 @@
  */
 
 import type { ProviderId } from '../types';
+import { PROVIDER_ENV_VARS } from '@shared/provider-env';
 import { AnthropicProvider } from '../../main/providers/anthropic';
 import { OllamaProvider } from '../../main/providers/ollama';
 
@@ -26,9 +27,12 @@ const OLLAMA_MODELS = new OllamaProvider().models.map((m) => m.id);
 export interface ProviderInfo {
   id: ProviderId;
   label: string;
-  /** Env var name. Every provider here authenticates — this is the ONE place
-   *  the mapping lives, because four hand-copied versions of it is how Ollama
-   *  came to be treated as keyless in three of them. */
+  /** Env var name, from `@shared/provider-env`. Every provider here
+   *  authenticates. This file used to BE the one place the mapping lived, and
+   *  three of its four callers were never converted — which is how Ollama went
+   *  on being treated as keyless in all of them. The map moved to `shared`
+   *  because the renderer is one of those callers and cannot import from
+   *  `src/cli`. */
   envVar: string;
   /** Short helper shown under the input box. */
   hint: string;
@@ -43,7 +47,7 @@ export const PROVIDERS: ProviderInfo[] = [
   {
     id: 'anthropic',
     label: 'Anthropic',
-    envVar: 'ANTHROPIC_API_KEY',
+    envVar: PROVIDER_ENV_VARS.anthropic,
     hint: 'Keys at console.anthropic.com — sk-ant-…',
     description: '(API key)',
     group: 'Popular',
@@ -52,7 +56,7 @@ export const PROVIDERS: ProviderInfo[] = [
   {
     id: 'openai',
     label: 'OpenAI',
-    envVar: 'OPENAI_API_KEY',
+    envVar: PROVIDER_ENV_VARS.openai,
     hint: 'Keys at platform.openai.com — sk-…',
     description: '(ChatGPT Plus/Pro or API key)',
     group: 'Popular',
@@ -61,7 +65,7 @@ export const PROVIDERS: ProviderInfo[] = [
   {
     id: 'google',
     label: 'Google',
-    envVar: 'GEMINI_API_KEY',
+    envVar: PROVIDER_ENV_VARS.google,
     hint: 'Keys at aistudio.google.com',
     description: '(Gemini API key)',
     group: 'Popular',
@@ -70,7 +74,7 @@ export const PROVIDERS: ProviderInfo[] = [
   {
     id: 'openrouter',
     label: 'OpenRouter',
-    envVar: 'OPENROUTER_API_KEY',
+    envVar: PROVIDER_ENV_VARS.openrouter,
     hint: 'Keys at openrouter.ai — sk-or-…',
     description: '(multi-provider router)',
     group: 'Other',
@@ -79,7 +83,7 @@ export const PROVIDERS: ProviderInfo[] = [
   {
     id: 'groq',
     label: 'Groq',
-    envVar: 'GROQ_API_KEY',
+    envVar: PROVIDER_ENV_VARS.groq,
     hint: 'Keys at console.groq.com — gsk-…',
     description: '(fast inference)',
     group: 'Other',
@@ -88,7 +92,7 @@ export const PROVIDERS: ProviderInfo[] = [
   {
     id: 'deepseek',
     label: 'DeepSeek',
-    envVar: 'DEEPSEEK_API_KEY',
+    envVar: PROVIDER_ENV_VARS.deepseek,
     hint: 'Keys at platform.deepseek.com — sk-…',
     description: '(API key)',
     group: 'Other',
@@ -97,7 +101,7 @@ export const PROVIDERS: ProviderInfo[] = [
   {
     id: 'ollama',
     label: 'Ollama',
-    envVar: 'OLLAMA_API_KEY',
+    envVar: PROVIDER_ENV_VARS.ollama,
     hint: 'Keys at ollama.com/settings/keys — Bearer token',
     description: '(API key)',
     group: 'Other',

@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 import type { AgentBridge } from './agent-bridge';
 import { CLI_MODE_IDS } from '../types';
 import { HOOK_EVENTS } from '@shared/hook-events';
+import { PROVIDER_ENV_VARS } from '@shared/provider-env';
 import type { ModeId, ProviderId } from '../types';
 import { readAuditEntries, bucketByDay, sparkline, percentile } from './metrics';
 import { saveSecret, listKeyStatus, maskKey } from './secret-store';
@@ -185,18 +186,16 @@ export const cliSlashCommands: CliSlash[] = [
     description: 'Print vellum-related env vars (keys masked)',
     tags: ['system'],
     run(_a, ctx) {
+      // The key names come from the map, not from a copy: this list carried
+      // six of the seven and the one it dropped is the provider this install
+      // runs on.
       const interesting = [
         'NODE_ENV',
         'EDITOR',
         'NO_COLOR',
         'TERM',
         'WT_SESSION',
-        'ANTHROPIC_API_KEY',
-        'OPENAI_API_KEY',
-        'GEMINI_API_KEY',
-        'OPENROUTER_API_KEY',
-        'GROQ_API_KEY',
-        'DEEPSEEK_API_KEY',
+        ...Object.values(PROVIDER_ENV_VARS),
         'HTTP_PROXY',
         'HTTPS_PROXY',
       ];
@@ -1953,16 +1952,13 @@ export const cliSlashCommands: CliSlash[] = [
     description: 'Show which provider env vars are set on this shell',
     tags: ['metrics'],
     run(_a, ctx) {
-      const envs: Array<[string, string]> = [
-        ['anthropic', 'ANTHROPIC_API_KEY'],
-        ['openai', 'OPENAI_API_KEY'],
-        ['google', 'GEMINI_API_KEY'],
-        ['openrouter', 'OPENROUTER_API_KEY'],
-        ['groq', 'GROQ_API_KEY'],
-        ['deepseek', 'DEEPSEEK_API_KEY'],
-      ];
+      // Every provider, from the one map. Written out by hand this listed
+      // six and left out ollama entirely — on a command whose whole job is to
+      // say which provider keys are set.
       ctx.notice(
-        envs.map(([name, env]) => `${process.env[env] ? '✓' : '·'}  ${name}  (${env})`)
+        Object.entries(PROVIDER_ENV_VARS).map(
+          ([name, env]) => `${process.env[env] ? '✓' : '·'}  ${name}  (${env})`
+        )
       );
     },
   },
