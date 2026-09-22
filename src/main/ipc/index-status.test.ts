@@ -26,8 +26,12 @@ const _event = {} as Electron.IpcMainInvokeEvent;
  * unavailable, which it once did forever with the reason in a log line.
  */
 
-function pipelineWith(embedder: { displayName: string; modelId: string } | null) {
+function pipelineWith(
+  embedder: { displayName: string; modelId: string } | null,
+  lastError: string | null = null
+) {
   return {
+    getLastError: () => lastError,
     getProgress: () => ({ state: 'idle' as const, current: 0, total: 0 }),
     getEmbedder: () => embedder ?? undefined,
     runFullReindex: vi.fn(),
@@ -40,12 +44,15 @@ function pipelineWith(embedder: { displayName: string; modelId: string } | null)
 
 const store = { count: () => 1240, listDocSources: () => [] };
 
-async function status(embedder: { displayName: string; modelId: string } | null): Promise<IndexStatus> {
+async function status(
+  embedder: { displayName: string; modelId: string } | null,
+  lastError: string | null = null
+): Promise<IndexStatus> {
   handlers.clear();
   vi.resetModules();
   const { registerIndexHandlers } = await import('./index');
   registerIndexHandlers(
-    pipelineWith(embedder) as unknown as Parameters<typeof registerIndexHandlers>[0],
+    pipelineWith(embedder, lastError) as unknown as Parameters<typeof registerIndexHandlers>[0],
     store as unknown as Parameters<typeof registerIndexHandlers>[1]
   );
   const handler = handlers.get(IPC.Index.Status);
@@ -171,5 +178,25 @@ describe('Index.SetSettings — clearing', () => {
     expect(writes).toEqual([]);
     // And the index is rebuilt against whatever the keys now resolve to.
     expect(pipeline.runFullReindex).toHaveBeenCalled();
+  });
+});
+
+/**
+ * And WHY the last pass did not run.
+ *
+ * `IPC.Index.Error` is a broadcast; `CodebaseIndexRow` subscribes when
+ * Settings → General is opened, which is long after boot. So the message
+ * explaining an empty index went to a channel nobody was on and was gone —
+ * measured 2026-09-22, when neither registered project had a single chunk and
+ * the status could say the state was `error` but not what the error was.
+ */
+describe('Index.Status carries the reason, not just the state', () => {
+  it('answers with the pipeline’s last error', async () => {
+    const s = await status(null, 'No embedder configured.');
+    expect(s.lastError).toBe('No embedder configured.');
+  });
+
+  it('and null when the last pass had nothing to report', async () => {
+    expect((await status({ displayName: 'OpenRouter', modelId: 'm' })).lastError).toBeNull();
   });
 });

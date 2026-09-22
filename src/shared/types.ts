@@ -438,6 +438,17 @@ export interface IndexStatus {
    * never touched OpenAI, with the reason in a log line nobody reads.
    */
   embedder: { name: string; model: string } | null;
+  /**
+   * Why the last pass did not run, or null.
+   *
+   * `IPC.Index.Error` is a broadcast, and the panel that shows it opens
+   * long after boot — so the message that explains an empty index was
+   * sent to a channel nobody was on. The state survived, the reason did
+   * not. Same reading as `CliMcpSummary.failure`: a reader must be able
+   * to tell "nothing indexed" from "nothing could be indexed, and here
+   * is why".
+   */
+  lastError: string | null;
 }
 
 export type EmbedderProvider = 'openai' | 'openrouter' | 'voyage' | 'ollama' | 'local';

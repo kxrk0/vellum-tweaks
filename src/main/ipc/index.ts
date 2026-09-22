@@ -54,6 +54,7 @@ export function registerIndexHandlers(
     return {
       count: store.count(),
       progress: pipeline.getProgress(),
+      lastError: pipeline.getLastError(),
       embedder: embedder ? { name: embedder.displayName, model: embedder.modelId } : null,
     };
   });

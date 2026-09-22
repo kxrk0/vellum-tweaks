@@ -45,7 +45,13 @@ export function CodebaseIndexRow() {
   const refresh = useCallback((): void => {
     void window.api.index
       .getStatus()
-      .then(setStatus)
+      .then((s) => {
+        setStatus(s);
+        // The other half of the live subscription below: the failure this
+        // panel was not open for. Without it, opening Settings after a
+        // boot that could not index showed an empty index and no reason.
+        setError(s?.lastError ?? null);
+      })
       .catch(() => undefined);
   }, []);
 

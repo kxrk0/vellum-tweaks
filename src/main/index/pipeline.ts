@@ -106,6 +106,22 @@ export class IndexingPipeline {
    * few seconds of CPU, with a paid model it is the whole repository through
    * the API each launch — ~2M tokens here — for an index that had not changed.
    */
+  /**
+   * Why the last pass could not run, for a reader who was not watching.
+   *
+   * `IPC.Index.Error` is a broadcast and the panel that renders it is in
+   * Settings → General, which nobody has open at boot — so the one
+   * message that explains an empty index went to a channel with no
+   * listener and was gone. Measured 2026-09-22: neither registered
+   * project had a single chunk, and `getStatus` could say the state was
+   * `error` and not what the error WAS.
+   */
+  private lastError: string | null = null;
+
+  getLastError(): string | null {
+    return this.lastError;
+  }
+
   async runFullReindex(): Promise<void> {
     /**
      * A restart must not be swallowed by the run it is replacing.
@@ -136,10 +152,14 @@ export class IndexingPipeline {
   /** Runs after whatever was in front of it has exited. */
   private async fullPass(): Promise<void> {
     this.cancelled = false;
+    // A new pass owns the answer: keeping the last one would report a
+    // failure the user has already fixed.
+    this.lastError = null;
     // A controller that has fired cannot be reused; this run gets its own.
     this.abort = new AbortController();
     if (!this.embedder) {
       this.setState('error');
+      this.lastError = 'No embedder configured.';
       this.broadcast(IPC.Index.Error, 'No embedder configured.');
       return;
     }
@@ -198,6 +218,7 @@ export class IndexingPipeline {
         failed++;
         if (!firstFailure) firstFailure = `${this.relPath(absPath)}: ${msg}`;
         logger.warn(`[index] failed to index ${absPath}: ${msg}`);
+        this.lastError = `Failed to index ${absPath}: ${msg}`;
         this.broadcast(IPC.Index.Error, `Failed to index ${absPath}: ${msg}`);
       }
 
@@ -313,6 +334,7 @@ export class IndexingPipeline {
       await this.indexOne(absPath);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
+      this.lastError = `Failed to re-index ${absPath}: ${msg}`;
       this.broadcast(IPC.Index.Error, `Failed to re-index ${absPath}: ${msg}`);
     }
   }
