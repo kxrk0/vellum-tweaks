@@ -273,3 +273,73 @@ describe('Redactor — every provider in the registry', () => {
     expect(redact(`token ${opaque}`).text).toContain(opaque);
   });
 });
+
+/**
+ * A build knob is not a credential, and the model reads its own commands back.
+ *
+ * The env catch-all matches on the NAME — `[A-Z][A-Z0-9]*(_[A-Z0-9]+)+`, an
+ * underscore-separated SHOUTY word — and that is a weak signal. Found in this
+ * machine's archive on 2026-09-21: the model ran
+ *
+ *     SDL_VIDEODRIVER=dummy python -c …
+ *
+ * and read its own command back as `SDL_VIDEODRIVER=[REDACTED]`. The redactor
+ * runs on the OUTBOUND prompt, so the value is gone from the history the model
+ * reasons over: it cannot vary the flag, cannot reproduce the run, and cannot
+ * see what it set. That target is one of the five failures in the archive the
+ * model never returned to.
+ *
+ * The rule already has this exact history one step down — `[A-Z][A-Z0-9]*` used
+ * to match `const D=require(…)` and sent a node SyntaxError back into the
+ * transcript (2026-09-13). Tightening the NAME fixed that one; this is the same
+ * false positive with a name that really is an env var.
+ *
+ * So the carve-out is on the VALUE, and deliberately narrow: a BARE, short,
+ * all-lowercase-alphanumeric value carries no secret worth hiding. Anything
+ * with a dot, a slash, a dash, an uppercase letter, a symbol or a quote stays
+ * redacted, and a NAME that says credential is redacted whatever its value.
+ */
+describe('the env catch-all and the values that cannot be secrets', () => {
+  const r = new Redactor();
+  const go = (text: string) => r.redact(text, { enableSecrets: true });
+
+  it('leaves the build knob the archive caught it mangling', () => {
+    const out = go('SDL_VIDEODRIVER=dummy python -c "import pygame"');
+    expect(out.text).toContain('SDL_VIDEODRIVER=dummy');
+    expect(out.matches).toEqual([]);
+  });
+
+  it('and the other flags a run is made of', () => {
+    for (const s of ['NODE_ENV=production', 'RUST_BACKTRACE=1', 'CGO_ENABLED=0', 'LOG_LEVEL=debug']) {
+      expect(go(s).text, s).toBe(s);
+    }
+  });
+
+  it('but a structured value still goes — a host is not a flag', () => {
+    // Kept deliberately: `DB_HOST=prod.internal` was an existing case and the
+    // conservative direction is to keep it.
+    expect(go('Run with DB_HOST=prod.internal then go').text).toContain('DB_HOST=[REDACTED]');
+    expect(go('AWS_REGION=us-east-1').text).toContain('AWS_REGION=[REDACTED]');
+    expect(go('DATA_DIR=/var/lib/app').text).toContain('DATA_DIR=[REDACTED]');
+  });
+
+  it('and anything that does not read as a plain word', () => {
+    for (const s of ['MY_VAR=aG9sZHRoaXM=', 'SOME_THING=Mixed123Case', 'A_B=this-is-long-enough-to-worry']) {
+      expect(go(s).text, s).toContain('=[REDACTED]');
+    }
+  });
+
+  it('a name that says credential is redacted whatever the value looks like', () => {
+    // The carve-out must never reach these: the name is the strong signal.
+    for (const s of ['DB_PASSWORD=hunter2', 'API_TOKEN=abc123', 'MY_SECRET=letmein', 'X_KEY=short']) {
+      expect(go(s).text, s).toContain('=[REDACTED]');
+    }
+  });
+
+  it('and a skipped value is not counted as a redaction', () => {
+    // `redactionCount` rides in the audit log. Counting a match that changed
+    // nothing would report redactions that never happened.
+    expect(go('SDL_VIDEODRIVER=dummy').matches).toHaveLength(0);
+    expect(go('DB_HOST=prod.internal').matches).toHaveLength(1);
+  });
+});

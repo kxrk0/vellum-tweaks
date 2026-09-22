@@ -93,7 +93,34 @@ const PATTERNS: PatternDef[] = [
     // either underscore-separated or ends in a word that names a credential.
     kind: 'env',
     re: /\b([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+|[A-Z0-9]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|PWD|CREDENTIALS?|AUTH))=(?!\[REDACTED)("[^"]*"|'[^']*'|`[^`]*`|[^\s"'`,;]+)/g,
-    replacement: (m) => `${m.split('=')[0]}=[REDACTED]`
+    /**
+     * The NAME is a weak signal, so the VALUE gets a look.
+     *
+     * `SDL_VIDEODRIVER=dummy` came back as `SDL_VIDEODRIVER=[REDACTED]` in the
+     * model's own transcript (this machine's archive, 2026-09-21) — and the
+     * redactor runs on the OUTBOUND prompt, so the value is gone from the
+     * history the model reasons over: it cannot vary the flag, reproduce the
+     * run, or see what it set. That target is one of five failures in the
+     * archive the model never returned to. The rule already has this history
+     * one step down: `[A-Z][A-Z0-9]*` used to match `const D=require(…)` and
+     * fed a node SyntaxError back into the transcript (2026-09-13).
+     *
+     * So: a name that NAMES a credential is redacted whatever it holds, and
+     * otherwise a bare, short, all-lowercase-alphanumeric value is left alone
+     * — a build knob is not a secret. Anything with a dot, a slash, a dash, an
+     * uppercase letter, a symbol or a quote still goes, which keeps
+     * `DB_HOST=prod.internal` and `DATABASE_URL=postgres://…` redacted.
+     */
+    replacement: (m) => {
+      const eq = m.indexOf('=');
+      const name = m.slice(0, eq);
+      const value = m.slice(eq + 1);
+      if (/KEY|TOKEN|SECRET|PASSWORD|PASSWD|PWD|CREDENTIALS?|AUTH/.test(name)) {
+        return `${name}=[REDACTED]`;
+      }
+      if (/^[a-z0-9]{1,12}$/.test(value)) return m;
+      return `${name}=[REDACTED]`;
+    }
   },
   {
     kind: 'email',
@@ -169,6 +196,11 @@ export class Redactor {
         // _args: captured groups..., offset, fullString
         const offset = (_args[_args.length - 2] as number) ?? 0;
         const replacement = def.replacement(m);
+        // A rule that hands the text back has DECLINED — see the env
+        // catch-all, which matches on a name and then looks at the value.
+        // Counting that as a redaction would put it in `redactionCount`, which
+        // rides in the audit log: a number of redactions that never happened.
+        if (replacement === m) return m;
         matches.push({ start: offset, end: offset + m.length, kind: def.kind, replacement });
         return replacement;
       });
