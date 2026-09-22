@@ -112,10 +112,17 @@ describe('the command and the bridge carry it', () => {
     // matter. TypeScript cannot see it: the bridge reaches main through
     // `await import(urlForSrc(...))` and casts.
     const bridge = read('src', 'cli', 'bridge', 'agent-bridge.ts');
-    const decl = /listCustomAgents\(\): Promise<([A-Za-z0-9_]+)\[\]>/.exec(bridge);
+    // `AgentRow[]` or `ListOutcome<AgentRow>` — the wrapper says whether the
+    // list was READ, which is a different question from what a row carries.
+    // What this gate is about is the ELEMENT: a named type, never an inline
+    // shape, because an inline one is what dropped the two fields last time.
+    const decl =
+      /listCustomAgents\(\): Promise<(?:ListOutcome<([A-Za-z0-9_]+)>|([A-Za-z0-9_]+)\[\])>/.exec(
+        bridge
+      );
     expect(
       decl,
-      'listCustomAgents no longer returns a NAMED array type — an inline shape is what dropped the two fields last time'
+      'listCustomAgents no longer returns a NAMED element type — an inline shape is what dropped the two fields last time'
     ).not.toBeNull();
 
     // One hop, so the gate holds the property rather than the spelling: the

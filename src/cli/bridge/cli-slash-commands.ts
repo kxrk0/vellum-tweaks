@@ -22,6 +22,7 @@ import { saveSecret, listKeyStatus, maskKey } from './secret-store';
 import { readPrefs, writePrefs, type Prefs } from './prefs-store';
 import { getScope, setScope, clearScope } from './scope-store';
 import { detectLang, tint } from './syntax-tint';
+import { listFailureNotice } from './list-outcome';
 
 export interface SlashContext {
   bridge: AgentBridge | undefined;
@@ -2037,7 +2038,11 @@ export const cliSlashCommands: CliSlash[] = [
       // and the built-ins are part of it — `loadAgentDefs` always returns
       // them, so the old `length === 0` guard could only be reached from the
       // catch and the hint under it never fired.
-      const defs = await ctx.bridge.listCustomAgents();
+      const agents = await ctx.bridge.listCustomAgents();
+      if (agents.failure) {
+        return ctx.notice(listFailureNotice('agents', agents.failure), 'yellow');
+      }
+      const defs = agents.items;
       const hint = customAgentHint(defs);
       ctx.notice([...formatAgentRows(defs), ...(hint ? [hint] : [])]);
     },
@@ -2085,7 +2090,14 @@ export const cliSlashCommands: CliSlash[] = [
     tags: ['plugins'],
     async run(_a, ctx) {
       if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
-      const entries = await ctx.bridge.listMemory();
+      const memory = await ctx.bridge.listMemory();
+      // The failure branch first: an empty list plus a failure is still a
+      // failure, and reporting the count is how `vellum doctor` came to
+      // read a broken machine as a clean one.
+      if (memory.failure) {
+        return ctx.notice(listFailureNotice('memory entries', memory.failure), 'yellow');
+      }
+      const entries = memory.items;
       if (entries.length === 0) return ctx.notice('(no memory entries)');
       ctx.notice(
         entries.map((e) => `  ${e.id}  [${e.type}]  ${e.description}`)
@@ -2114,7 +2126,11 @@ export const cliSlashCommands: CliSlash[] = [
     tags: ['plugins'],
     async run(_a, ctx) {
       if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
-      const list = await ctx.bridge.listRecipes();
+      const recipes = await ctx.bridge.listRecipes();
+      if (recipes.failure) {
+        return ctx.notice(listFailureNotice('recipes', recipes.failure), 'yellow');
+      }
+      const list = recipes.items;
       if (list.length === 0) return ctx.notice('(no recipes)');
       ctx.notice(
         list.map((r) => `  ${r.id}  [${r.source}]  ${r.description || r.name}`)
@@ -2737,7 +2753,11 @@ export const cliSlashCommands: CliSlash[] = [
     tags: ['plugins'],
     run(_a, ctx) {
       if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
-      const skills = ctx.bridge.listSkills();
+      const loaded = ctx.bridge.listSkills();
+      if (loaded.failure) {
+        return ctx.notice(listFailureNotice('skills', loaded.failure), 'yellow');
+      }
+      const skills = loaded.items;
       if (skills.length === 0) return ctx.notice('(no skills loaded)');
       ctx.notice(
         skills.map((s) => `  ${s.id}  [${s.source}]  ${s.description.slice(0, 60)}`)

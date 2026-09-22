@@ -28,6 +28,7 @@ import { createShellRunner } from './shell-runner';
 import type { AgentRow } from './agent-rows';
 import { readSecret, cliSecretStore } from './secret-store';
 import { readPrefs } from './prefs-store';
+import { listed, listFailed, type ListOutcome } from './list-outcome';
 import { envVarFor } from './provider-catalog';
 
 import type { AgentEvent } from '../../main/agent/agent';
@@ -134,12 +135,12 @@ export interface AgentBridge {
   setWorkspaceRoot(absPath: string): boolean;
 
   // Memory store -----------------------------------------------------
-  listMemory(): Promise<Array<{ id: string; name: string; description: string; type: string; updatedAt: number }>>;
+  listMemory(): Promise<ListOutcome<{ id: string; name: string; description: string; type: string; updatedAt: number }>>;
   saveMemory(body: string, opts?: { name?: string; type?: string }): Promise<string>;
   forgetMemory(idPrefix: string): Promise<string | null>;
 
   // Recipe store -----------------------------------------------------
-  listRecipes(): Promise<Array<{ id: string; name: string; description: string; source: string }>>;
+  listRecipes(): Promise<ListOutcome<{ id: string; name: string; description: string; source: string }>>;
   runRecipe(idPrefix: string, args?: Record<string, string>): Promise<string | null>;
 
   // Hooks / DNA / Spend ---------------------------------------------
@@ -159,10 +160,10 @@ export interface AgentBridge {
   mcpRestart(name: string): Promise<boolean>;
 
   // Skills ----------------------------------------------------------
-  listSkills(): Array<{ id: string; name: string; description: string; source: string }>;
+  listSkills(): ListOutcome<{ id: string; name: string; description: string; source: string }>;
 
   // Custom agents ---------------------------------------------------
-  listCustomAgents(): Promise<AgentRow[]>;
+  listCustomAgents(): Promise<ListOutcome<AgentRow>>;
 
   // Tool registry ---------------------------------------------------
   listTools(): Array<{ name: string; description: string; capability: string }>;
@@ -1257,12 +1258,13 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     },
 
     listMemory: async () => {
-      if (!memoryStore) return [];
+      // A store that was never built is not a store with nothing in it.
+      if (!memoryStore) return listFailed('the memory store was not built for this session');
       try {
         const idx = await memoryStore.list();
-        return idx.entries;
-      } catch {
-        return [];
+        return listed(idx.entries);
+      } catch (err) {
+        return listFailed(err);
       }
     },
 
@@ -1297,17 +1299,19 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     },
 
     listRecipes: async () => {
-      if (!recipeStore) return [];
+      if (!recipeStore) return listFailed('the recipe store was not built for this session');
       try {
         const all = await recipeStore.list();
-        return all.map((r) => ({
-          id: r.id,
-          name: r.name,
-          description: r.description,
-          source: r.source,
-        }));
-      } catch {
-        return [];
+        return listed(
+          all.map((r) => ({
+            id: r.id,
+            name: r.name,
+            description: r.description,
+            source: r.source,
+          }))
+        );
+      } catch (err) {
+        return listFailed(err);
       }
     },
 
@@ -1340,7 +1344,13 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
       }
     },
 
-    listSkills: () => skillLoader?.list() ?? [],
+    // `?? []` answered the same for a loader that was never built as for a
+    // project with no skills — the bug `vellum chat` shipped with until
+    // 2026-09-19, and the one `vellum doctor` now prints a line for.
+    listSkills: () =>
+      skillLoader
+        ? listed(skillLoader.list())
+        : listFailed('the skill loader was not built for this session'),
 
     listTools: () => {
       // Reach into the original mode-filtered tools list passed to AgentDeps.
@@ -1361,9 +1371,9 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
         // printed either. TypeScript cannot catch that — the module arrives
         // through `import(urlForSrc(...))` and is cast.
         const loader = mod.loadAgentDefs as (root: string | null) => Promise<AgentRow[]>;
-        return await loader(opts.workspace);
-      } catch {
-        return [];
+        return listed(await loader(opts.workspace));
+      } catch (err) {
+        return listFailed(err);
       }
     },
 
