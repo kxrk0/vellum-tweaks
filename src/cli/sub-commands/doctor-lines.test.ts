@@ -4,6 +4,7 @@ import * as path from 'node:path';
 import { stripComments } from '@shared/strip-comments';
 import {
   mcpLine,
+  crashLines,
   pluginLine,
   skillsLine,
   lspLine,
@@ -165,9 +166,13 @@ describe('the loaders record it', () => {
     expect(src).toMatch(/lines\.push\(\s*lspLine\(/);
     expect(src).toMatch(/lines\.push\(\s*archLine\(/);
     expect(src).toMatch(/lines\.push\(\s*instructionsLine\(/);
+    expect(src).toMatch(/lines\.push\(\s*\.\.\.crashLines\(/);
     // The old shapes would go green on a fold that is defined and unreachable.
     expect(src).not.toContain('connected · ');
     expect(src).not.toContain('enabled`');
+    // The crash block's old shape: a count and a message, with no date.
+    expect(src).not.toContain('in 7d${aside}');
+    expect(src).not.toContain('from hot reloads');
   });
 });
 
@@ -339,5 +344,103 @@ describe('instructionsLine', () => {
       { path: 'a', source: 'project', tokens: 1234567 },
     ] });
     expect(line).toContain('1,234,567');
+  });
+});
+
+/**
+ * A crash with no date reads as a crash that just happened.
+ *
+ * `summarizeCrashes` has computed `lastTs` per class since it was written and
+ * nothing has ever shown it: it is used as a tiebreak in the sort and then
+ * dropped, and `vellum doctor` prints `4×  <message>` with nothing to say
+ * WHEN. The window in the line above it is seven days, which is the only hint
+ * a reader gets.
+ *
+ * It cost this loop a measure-and-verify pass on 2026-09-22. Doctor reported
+ *
+ *     crash   vellum-code-dev: 4 in 7d (+17 from hot reloads, not reproducible)
+ *               1×  live is not defined
+ *               1×  isWorkspaceTrusted is not defined
+ *
+ * and both are history. `isWorkspaceTrusted` crashed on 09-19 inside
+ * `out/main/index.js`, a BUILD that has been replaced since, and the import it
+ * names sits at `ipc/workspace.ts:10` today. `live` crashed on 09-22 against a
+ * dev-server module with no `?t=` marker, which is why `isDevReloadTransient`
+ * kept it — rightly, since that rule was narrowed on purpose after dismissing
+ * a real `SettingsLayout` bug. The classifier cannot read the source; a date
+ * lets the reader do what the classifier cannot.
+ *
+ * It is the remedy the archive miner already took: "a wall is current or it is
+ * history, and the count alone cannot tell them apart."
+ *
+ * The SOURCE rides with it because it decides how much to care: one of those
+ * two was an unhandled rejection in the main process and the other was a React
+ * render, and the line gave a reader no way to tell.
+ */
+describe('crashLines', () => {
+  const day = (iso: string): number => Date.parse(iso);
+  const cls = (message: string, count: number, lastTs: number, source: 'main' | 'renderer' = 'main') => ({
+    message,
+    count,
+    lastTs,
+    source,
+  });
+
+  it('says none, and still counts what it set aside', () => {
+    expect(crashLines('vellum-code', { windowMs: 0, total: 0, classes: [] }, 17)).toEqual([
+      'crash   vellum-code: none in 7d (+17 from hot reloads, not reproducible)',
+    ]);
+  });
+
+  it('leaves the aside off when nothing was set aside', () => {
+    expect(crashLines('vellum-code', { windowMs: 0, total: 0, classes: [] }, 0)).toEqual([
+      'crash   vellum-code: none in 7d',
+    ]);
+  });
+
+  it('dates every class and names where it came from', () => {
+    const lines = crashLines(
+      'vellum-code-dev',
+      {
+        windowMs: 0,
+        total: 2,
+        classes: [
+          cls('isWorkspaceTrusted is not defined', 1, day('2026-09-19T00:23:57Z'), 'main'),
+          cls('live is not defined', 1, day('2026-09-22T01:41:48Z'), 'renderer'),
+        ],
+      },
+      17
+    );
+    expect(lines[0]).toBe(
+      'crash   vellum-code-dev: 2 in 7d (+17 from hot reloads, not reproducible)'
+    );
+    expect(lines[1]).toContain('2026-09-19');
+    expect(lines[1]).toContain('main');
+    expect(lines[1]).toContain('isWorkspaceTrusted is not defined');
+    expect(lines[2]).toContain('2026-09-22');
+    expect(lines[2]).toContain('renderer');
+  });
+
+  it('keeps the count, which is what ranks them', () => {
+    const lines = crashLines(
+      'p',
+      { windowMs: 0, total: 5, classes: [cls('boom', 5, day('2026-09-20T10:00:00Z'))] },
+      0
+    );
+    expect(lines[1]).toContain('5×');
+  });
+
+  it('says undated rather than 1970 when a row carries no timestamp', () => {
+    // The rule `mine-transcripts.mjs` states: zero is a date in 1970, and
+    // not-measured is not measured-as-the-epoch.
+    const lines = crashLines('p', { windowMs: 0, total: 1, classes: [cls('boom', 1, 0)] }, 0);
+    expect(lines[1]).toContain('undated');
+    expect(lines[1]).not.toContain('1970');
+  });
+
+  it('trims a message that would run past the column', () => {
+    const long = 'x'.repeat(200);
+    const lines = crashLines('p', { windowMs: 0, total: 1, classes: [cls(long, 1, day('2026-09-20T10:00:00Z'))] }, 0);
+    expect(lines[1]!.length).toBeLessThan(140);
   });
 });

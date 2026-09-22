@@ -26,6 +26,7 @@ import type { CliSkillSummary } from '../bridge/skill-loader';
 import type { CliLspSummary } from '../bridge/lsp-probe';
 import type { CliArchSummary } from '../bridge/arch-probe';
 import type { CliInstructionsSummary } from '../bridge/instructions-probe';
+import type { CrashSummary } from '../../main/crash/crash-reporter';
 
 /** One line, already padded to doctor's label column. */
 function row(label: string, body: string): string {
@@ -182,4 +183,54 @@ export function skillsLine(s: CliSkillSummary): string {
     );
   }
   return row('skill', counts);
+}
+
+/**
+ * A date, or a mark that says there was none.
+ *
+ * The rule `mine-transcripts.mjs` states for the same reason: zero is a date
+ * in 1970, and not-measured is not measured-as-the-epoch.
+ */
+function crashDay(ts: number): string {
+  return ts > 0 ? new Date(ts).toISOString().slice(0, 10) : ' undated ';
+}
+
+/**
+ * The crash block, dated.
+ *
+ * `summarizeCrashes` has computed `lastTs` per class since it was written and
+ * nothing ever showed it — it is a tiebreak in the sort and then dropped — so
+ * doctor printed `4× <message>` with no way to tell a crash from this morning
+ * from one in a build that has been replaced since. That cost a full
+ * measure-and-verify pass on 2026-09-22: of the two rows this machine reported,
+ * `isWorkspaceTrusted is not defined` was 09-19 inside `out/main/index.js`, a
+ * build long gone whose import sits at `ipc/workspace.ts:10` today, and `live
+ * is not defined` was a dev-server module with no `?t=` marker — which
+ * `isDevReloadTransient` keeps on purpose, since narrowing that rule is what
+ * stopped it dismissing a real `SettingsLayout` bug. The classifier cannot
+ * read the source; a date lets the reader do what the classifier cannot.
+ *
+ * The SOURCE rides with it because it decides how much to care: one of those
+ * two was an unhandled rejection in the main process and the other was a React
+ * render, and the line gave no way to tell.
+ */
+export function crashLines(
+  profile: string,
+  summary: CrashSummary,
+  transient: number
+): string[] {
+  const aside = transient > 0 ? ` (+${transient} from hot reloads, not reproducible)` : '';
+  if (summary.total === 0) return [row('crash', `${profile}: none in 7d${aside}`)];
+
+  const lines = [row('crash', `${profile}: ${summary.total} in 7d${aside}`)];
+  for (const c of summary.classes) {
+    // Doctor is a snapshot someone pastes into a report; the message is
+    // already capped at 120 by `summarizeCrashes`, and the date and source in
+    // front of it take a column each.
+    lines.push(
+      `        ${crashDay(c.lastTs)}  ${c.source.padEnd(8)} ` +
+        `${String(c.count).padStart(3)}×  ${c.message.slice(0, 96)}`
+    );
+  }
+  return lines;
 }

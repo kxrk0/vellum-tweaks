@@ -19,6 +19,7 @@ import {
   lspLine,
   archLine,
   instructionsLine,
+  crashLines,
 } from './doctor-lines';
 import { probeLsp } from '../bridge/lsp-probe';
 import { probeArchitecture } from '../bridge/arch-probe';
@@ -257,16 +258,7 @@ export async function runDoctor(opts: DoctorOptions): Promise<void> {
     // something someone can act on.
     const live = rows.filter((r) => !isDevReloadTransient(r));
     const transient = rows.length - live.length;
-    const summary = summarizeCrashes(live);
-    const aside = transient > 0 ? ` (+${transient} from hot reloads, not reproducible)` : '';
-    if (summary.total === 0) {
-      lines.push(`crash   ${profile}: none in 7d${aside}`);
-      continue;
-    }
-    lines.push(`crash   ${profile}: ${summary.total} in 7d${aside}`);
-    for (const c of summary.classes) {
-      lines.push(`        ${String(c.count).padStart(3)}×  ${c.message}`);
-    }
+    lines.push(...crashLines(profile, summarizeCrashes(live), transient));
   }
 
   process.stdout.write(lines.join('\n') + '\n');
