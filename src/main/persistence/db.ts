@@ -2,6 +2,7 @@ import Database from 'better-sqlite3';
 import { app } from 'electron';
 import * as path from 'node:path';
 import * as fs from 'node:fs';
+import { reclaimFreeSpace } from './reclaim';
 
 let dbInstance: Database.Database | null = null;
 
@@ -55,6 +56,10 @@ export function getDb(): Database.Database {
   dbInstance.pragma('journal_mode = WAL');
   dbInstance.pragma('foreign_keys = ON');
   migrate(dbInstance);
+  // BEFORE the backup, which copies the file whole and keeps five of them:
+  // the dev build carried 3.0 GB of backups beside a 601 MB live file for
+  // 3.5 MB of data. Reclaiming after would have backed up the bloat.
+  reclaimFreeSpace(dbInstance);
   backupIfDue(dbInstance, dbPath);
   return dbInstance;
 }

@@ -33,9 +33,18 @@ const hostBinding = ((): string | undefined => {
 })();
 
 export function openMemoryDb(): Database.Database {
-  return hostBinding
-    ? new Database(':memory:', { nativeBinding: hostBinding })
-    : new Database(':memory:');
+  return openDbAt(':memory:');
+}
+
+/**
+ * A database on DISK, through the same binding.
+ *
+ * Almost every suite here wants `:memory:`. `reclaim.test.ts` cannot: the
+ * property it checks is that the FILE shrinks, and an in-memory database has
+ * no file to measure.
+ */
+export function openDbAt(file: string): Database.Database {
+  return hostBinding ? new Database(file, { nativeBinding: hostBinding }) : new Database(file);
 }
 
 export const nativeSqliteAvailable = ((): boolean => {
