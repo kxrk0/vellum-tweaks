@@ -1145,6 +1145,7 @@ export const es: Record<TranslationKey, string> = {
   'hub.deleteConfirmBody':
     'El historial de la conversación se eliminará del almacenamiento local. Esto no se puede deshacer.',
   'hub.folderGone': 'La carpeta de {name} ya no está — elige otra',
+  'hub.openingSession': 'Abriendo sesión…',
   'hub.noProjectsYet': 'Aún no hay proyectos.',
   'hub.newProject': 'Nuevo proyecto',
   'hub.showPinnedOnly': 'Mostrar solo fijados',

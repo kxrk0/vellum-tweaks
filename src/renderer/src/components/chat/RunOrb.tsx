@@ -114,7 +114,11 @@ export function orbStateFor(tools: readonly ToolCallView[], live: boolean): OrbS
     .reverse()
     .find((t) => t.status === 'pending' || t.status === 'running');
   const subject = pending ?? tools[tools.length - 1];
-  if (!subject) return null;
+  // Live with nothing to characterise is still live — a session being opened,
+  // or a run before its first call has landed. `null` here meant the caller
+  // asked for a mark and got an empty box, which is the one answer a live
+  // indicator must not give.
+  if (!subject) return 'working';
   return STATE_FOR[runClass(subject.name)];
 }
 

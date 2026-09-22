@@ -33,6 +33,17 @@ export async function openSession(
   if (!api) return;
   // Light-up the sidebar row immediately.
   setActive(chatId);
+  /**
+   * Hold the centre column until all three steps below are done.
+   *
+   * The transcript used to paint after step two and the rest of the
+   * session arrived behind it, so a card appeared under a conversation
+   * the reader was already looking at. There is no timer on this: it
+   * ends when the work does, which is the whole reason it can be shown
+   * at all.
+   */
+  useChat.getState().setSessionLoading(true);
+  try {
 
   // Rebind the workspace to the session's project BEFORE switching. ChatSessions
   // .Switch rebuilds the agent eagerly against the CURRENT workspace root, so
@@ -86,11 +97,16 @@ export async function openSession(
   // to reopen the transcript's last assistant turn, or the reader is left
   // looking at the finish card of something that has not finished.
   try {
-    const live = await api.switch(chatId);
-    if (live?.running) useChat.getState().resumeLiveTurn(live.partial ?? '');
-  } catch (err) {
-    // eslint-disable-next-line no-console
-    console.error('[hub] chatSessions.switch failed for', chatId, err);
+      const live = await api.switch(chatId);
+      if (live?.running) useChat.getState().resumeLiveTurn(live.partial ?? '');
+    } catch (err) {
+      // eslint-disable-next-line no-console
+      console.error('[hub] chatSessions.switch failed for', chatId, err);
+    }
+  } finally {
+    // Every path, including the ones that logged and carried on: a view
+    // held open by a failure nobody sees is worse than the flicker.
+    useChat.getState().setSessionLoading(false);
   }
 }
 

@@ -1145,6 +1145,7 @@ export const de: Record<TranslationKey, string> = {
   'hub.deleteConfirmBody':
     'Der Gesprächsverlauf wird aus dem lokalen Speicher entfernt. Das kann nicht rückgängig gemacht werden.',
   'hub.folderGone': 'Der Ordner für {name} ist weg — wähle einen anderen',
+  'hub.openingSession': 'Sitzung wird geöffnet…',
   'hub.noProjectsYet': 'Noch keine Projekte.',
   'hub.newProject': 'Neues Projekt',
   'hub.showPinnedOnly': 'Nur angeheftete zeigen',

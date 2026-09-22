@@ -1145,6 +1145,7 @@ export const pt: Record<TranslationKey, string> = {
   'hub.deleteConfirmBody':
     'O histórico da conversa será removido do armazenamento local. Isso não pode ser desfeito.',
   'hub.folderGone': 'A pasta de {name} desapareceu — escolhe outra',
+  'hub.openingSession': 'Abrindo sessão…',
   'hub.noProjectsYet': 'Ainda não há projetos.',
   'hub.newProject': 'Novo projeto',
   'hub.showPinnedOnly': 'Mostrar apenas fixados',

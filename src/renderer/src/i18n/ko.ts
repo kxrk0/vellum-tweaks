@@ -1142,6 +1142,7 @@ export const ko: Record<TranslationKey, string> = {
   'hub.deleteConfirmTitle': '"{title}"을(를) 삭제할까요?',
   'hub.deleteConfirmBody': '대화 기록이 로컬 저장소에서 삭제됩니다. 되돌릴 수 없습니다.',
   'hub.folderGone': '{name} 폴더가 사라졌습니다 — 다른 폴더를 선택하세요',
+  'hub.openingSession': '세션을 여는 중…',
   'hub.noProjectsYet': '아직 프로젝트가 없습니다.',
   'hub.newProject': '새 프로젝트',
   'hub.showPinnedOnly': '고정된 항목만 표시',

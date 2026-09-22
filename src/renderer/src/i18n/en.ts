@@ -1152,6 +1152,7 @@ export const en = {
   'hub.deleteConfirmBody':
     'The conversation history will be removed from local storage. This cannot be undone.',
   'hub.folderGone': 'The folder for {name} is gone — pick another',
+  'hub.openingSession': 'Opening session…',
   'hub.noProjectsYet': 'No projects yet.',
   'hub.newProject': 'New project',
   'hub.showPinnedOnly': 'Show pinned only',

@@ -1139,6 +1139,7 @@ export const zh: Record<TranslationKey, string> = {
   'hub.deleteConfirmTitle': '删除"{title}"？',
   'hub.deleteConfirmBody': '对话历史将从本地存储中删除。此操作无法撤销。',
   'hub.folderGone': '{name} 的文件夹已不存在 — 请选择另一个',
+  'hub.openingSession': '正在打开会话…',
   'hub.noProjectsYet': '还没有项目。',
   'hub.newProject': '新建项目',
   'hub.showPinnedOnly': '仅显示已固定',

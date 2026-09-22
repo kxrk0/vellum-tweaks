@@ -1145,6 +1145,7 @@ export const tr: Record<TranslationKey, string> = {
   'hub.deleteConfirmBody':
     'Konuşma geçmişi yerel depodan kaldırılacak. Bu işlem geri alınamaz.',
   'hub.folderGone': '{name} klasörü artık yok — başka bir tane seç',
+  'hub.openingSession': 'Oturum açılıyor…',
   'hub.noProjectsYet': 'Henüz proje yok.',
   'hub.newProject': 'Yeni proje',
   'hub.showPinnedOnly': 'Yalnızca sabitlenenler',

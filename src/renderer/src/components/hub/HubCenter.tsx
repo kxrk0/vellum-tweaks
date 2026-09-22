@@ -20,6 +20,7 @@ import { useBackground } from '@/stores/background';
 import { useProjects } from '@/stores/projects';
 import { ChatTimeline } from '../ChatTimeline';
 import { ChatInput } from '../ChatInput';
+import { RunOrb } from '../chat/RunOrb';
 import { openReviewChanges } from '@/lib/open-changes';
 import { TypedHeadline } from './TypedHeadline';
 import { useGit } from '@/stores/git';
@@ -151,6 +152,7 @@ export function HubCenter() {
   // the array re-rendered the whole centre column on every streamed delta, to
   // decide a boolean that changes once.
   const hasMessages = useChat((s) => s.turns.length > 0);
+  const sessionLoading = useChat((s) => s.sessionLoading);
   const workspaceRoot = useChat((s) => s.workspaceRoot);
   const gitStatus = useGit((s) => s.status);
 
@@ -158,6 +160,33 @@ export function HubCenter() {
   const activeProjectId = useProjects((s) => s.activeProjectId);
   const activeProject = projects.find((p) => p.id === activeProjectId) ?? null;
 
+
+  /**
+   * Opening a session is three steps and only the middle one paints.
+   *
+   * Reading the transcript is a ~5ms SQLite read; `switch` rebuilds the agent
+   * and can take 200ms+. Painting between them showed the conversation and
+   * then let the rest of it arrive underneath — a card appearing below what
+   * the reader was already reading (user screenshot 2026-09-22). The column
+   * waits instead, and the orb is the same mark the transcript uses for work
+   * in progress.
+   *
+   * No timer, no minimum: it ends when the session is actually there. A
+   * spinner with a floor of its own would make every switch slower than the
+   * work it is covering.
+   */
+  if (sessionLoading) {
+    return (
+      <main className="vlm-hub-center">
+        <div className="vlm-hub-center-stack">
+          <div className="vlm-hub-loading" role="status" aria-busy="true" aria-live="polite">
+            <RunOrb tools={[]} live />
+            <span className="vlm-hub-loading-text">{t('hub.openingSession')}</span>
+          </div>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className="vlm-hub-center">

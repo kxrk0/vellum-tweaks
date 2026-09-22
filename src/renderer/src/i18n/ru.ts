@@ -1145,6 +1145,7 @@ export const ru: Record<TranslationKey, string> = {
   'hub.deleteConfirmBody':
     'История разговора будет удалена из локального хранилища. Это действие необратимо.',
   'hub.folderGone': 'Папка {name} больше не существует — выберите другую',
+  'hub.openingSession': 'Открывается сессия…',
   'hub.noProjectsYet': 'Проектов пока нет.',
   'hub.newProject': 'Новый проект',
   'hub.showPinnedOnly': 'Только закреплённые',

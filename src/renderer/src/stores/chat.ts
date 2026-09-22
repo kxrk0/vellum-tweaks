@@ -172,6 +172,17 @@ interface ChatState {
   initialised: boolean;
   version: string;
   busy: boolean;
+  /**
+   * A session is being opened and is NOT yet showable.
+   *
+   * Opening one is three steps — rebind the workspace, read the
+   * transcript, then `switch`, which rebuilds the agent and can take
+   * 200ms+ when a key check round-trips DPAPI. Painting after step two
+   * put the old conversation on screen and let the finish card arrive
+   * afterwards (user screenshot 2026-09-22). This holds the centre column
+   * until all three are done.
+   */
+  sessionLoading: boolean;
   // Settings dump (host-driven)
   mode: ModeId;
   provider: ProviderId;
@@ -221,6 +232,7 @@ interface ChatState {
   setMode(m: ModeId): void;
   setModel(provider: ProviderId, model: string): void;
   setBusy(b: boolean): void;
+  setSessionLoading(v: boolean): void;
   setConfiguredProviders(p: ProviderId[]): void;
   setWorkspaceRoot(root: string | null, isScratch?: boolean): void;
   setModels(provider: ProviderId, models: ModelMetadataMsg[]): void;
@@ -280,6 +292,7 @@ export const useChat = create<ChatState>((set) => ({
   initialised: false,
   version: '',
   busy: false,
+  sessionLoading: false,
   mode: 'agent',
   provider: 'anthropic',
   model: 'claude-sonnet-4-6',
@@ -305,6 +318,7 @@ export const useChat = create<ChatState>((set) => ({
   setMode: (mode) => set({ mode }),
   setModel: (provider, model) => set({ provider, model }),
   setBusy: (busy) => set({ busy }),
+  setSessionLoading: (sessionLoading) => set({ sessionLoading }),
   setConfiguredProviders: (configuredProviders) => set({ configuredProviders }),
   setWorkspaceRoot: (workspaceRoot, workspaceIsScratch = false) =>
     set((s) => {

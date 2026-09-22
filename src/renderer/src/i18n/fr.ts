@@ -1145,6 +1145,7 @@ export const fr: Record<TranslationKey, string> = {
   'hub.deleteConfirmBody':
     'L\'historique de la conversation sera supprimé du stockage local. Cette action est irréversible.',
   'hub.folderGone': 'Le dossier de {name} a disparu — choisis-en un autre',
+  'hub.openingSession': 'Ouverture de la session…',
   'hub.noProjectsYet': 'Pas encore de projets.',
   'hub.newProject': 'Nouveau projet',
   'hub.showPinnedOnly': 'Afficher les épinglés',

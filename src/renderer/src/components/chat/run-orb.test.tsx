@@ -18,8 +18,13 @@ describe('orbStateFor', () => {
     expect(orbStateFor([call('read_file')], false)).toBeNull();
   });
 
-  it('shows nothing for a live run with no calls at all', () => {
-    expect(orbStateFor([], true)).toBeNull();
+  it('but live with no calls yet is still live, and says so generically', () => {
+    // This asserted `null` while ExploreGroup was the only caller, where a
+    // run always has members. The session-opening state asks for exactly
+    // this case — live, with nothing yet to characterise — and answering
+    // null there gave the caller an empty box where it had asked for a
+    // mark, which is the one answer a live indicator must not give.
+    expect(orbStateFor([], true)).toBe('working');
   });
 
   it('follows the call IN FLIGHT, not the first or the loudest', () => {

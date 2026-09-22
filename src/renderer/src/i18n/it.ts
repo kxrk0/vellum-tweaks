@@ -1145,6 +1145,7 @@ export const it: Record<TranslationKey, string> = {
   'hub.deleteConfirmBody':
     'La cronologia della conversazione sarà rimossa dall\'archiviazione locale. Non può essere annullato.',
   'hub.folderGone': 'La cartella di {name} non c\'è più — scegline un\'altra',
+  'hub.openingSession': 'Apertura sessione…',
   'hub.noProjectsYet': 'Ancora nessun progetto.',
   'hub.newProject': 'Nuovo progetto',
   'hub.showPinnedOnly': 'Mostra solo i fissati',

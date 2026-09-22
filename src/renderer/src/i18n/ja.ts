@@ -1142,6 +1142,7 @@ export const ja: Record<TranslationKey, string> = {
   'hub.deleteConfirmTitle': '「{title}」を削除しますか？',
   'hub.deleteConfirmBody': '会話履歴はローカルストレージから削除されます。元に戻せません。',
   'hub.folderGone': '{name} のフォルダーが見つかりません — 別のフォルダーを選んでください',
+  'hub.openingSession': 'セッションを開いています…',
   'hub.noProjectsYet': 'まだプロジェクトがありません。',
   'hub.newProject': '新しいプロジェクト',
   'hub.showPinnedOnly': 'ピン留めのみ表示',
