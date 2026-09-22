@@ -14,6 +14,33 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import os from 'node:os';
+import { readFileSync } from 'node:fs';
+
+/**
+ * This package's real version, for `app.getVersion()`.
+ *
+ * It was the literal `'0.1.0'`, written when the app was on the 0.1 line and
+ * never touched again, while `src/cli/index.ts` read the true one the whole
+ * time — so `vellum --version` printed 0.4.3 and `GET /v1/status`, the single
+ * unauthenticated route on `vellum serve`, told every dashboard and every
+ * remote-runner client 0.1.0.
+ *
+ * `ROOT` is the package root in BOTH layouts, which is why nothing is guessed
+ * here: this file sits at `src/cli/stubs/` in a checkout and the build copies
+ * it verbatim to `dist/cli/stubs/`, three levels down either way.
+ *
+ * `0.0.0` when it cannot be read — the same sentinel `readPkgVersion` uses.
+ * A version that is merely unknown is a fact; one that is confidently wrong is
+ * the bug this replaces.
+ */
+export function readPackageVersion(root) {
+  try {
+    const raw = readFileSync(path.join(root, 'package.json'), 'utf8');
+    return JSON.parse(raw).version ?? '0.0.0';
+  } catch {
+    return '0.0.0';
+  }
+}
 
 export async function installElectronStub() {
   const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
@@ -23,16 +50,18 @@ export async function installElectronStub() {
   // (plugins dir, audit log, etc.) lands under here so the user can wipe
   // the CLI state with `rm -rf ~/.vellum/cli` and have a clean slate.
   const cliUserData = path.join(os.homedir(), '.vellum', 'cli');
+  const appVersion = readPackageVersion(ROOT);
 
   const electronMockCode = /* js */`
 const noop = () => {};
 const _cliUserData = ${JSON.stringify(cliUserData)};
 const _tmpDir = ${JSON.stringify(os.tmpdir())};
+const _appVersion = ${JSON.stringify(appVersion)};
 const app = {
   getPath: (name) => name === 'temp' ? _tmpDir : _cliUserData,
   on: noop, whenReady: () => Promise.resolve(),
   requestSingleInstanceLock: () => true, quit: noop,
-  isReady: () => true, getName: () => 'vellum-cli', getVersion: () => '0.1.0',
+  isReady: () => true, getName: () => 'vellum-cli', getVersion: () => _appVersion,
   isPackaged: false,
   getLocale: () => 'en-US',
   setAppUserModelId: noop, setAsDefaultProtocolClient: noop,
