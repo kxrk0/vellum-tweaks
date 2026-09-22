@@ -1222,6 +1222,17 @@ export const replaceInFileTool: Tool = {
         };
       }
 
+      const escaped = blocks.findIndex(isDoubleEscapedReplace);
+      if (escaped >= 0) {
+        return {
+          content:
+            `Block ${escaped + 1}'s replacement has no line breaks, only the two characters "\\n" where they should be — ` +
+            'the text was escaped twice. Nothing was applied: written as sent, the file would collapse onto one line. ' +
+            'Send the replacement with real line breaks, exactly as the search text has them.',
+          isError: true,
+        };
+      }
+
       // Match in normalised space; restore the file's own ending before it is
       // shown to the user or written back. See normalizeEol.
       const eol = detectEol(onDisk);
@@ -1251,7 +1262,12 @@ export const replaceInFileTool: Tool = {
           continue;
         }
         if (match.kind === 'ambiguous') {
-          failures.push({ search: b.search, nearest: null, ambiguous: match.lines });
+          failures.push({
+            search: b.search,
+            nearest: null,
+            ambiguous: match.lines,
+            neighbours: neighboursOf(proposed, match.lines, b.search),
+          });
           continue;
         }
         // Fast-model re-anchor: repair the stale SEARCH text against the real
@@ -1497,6 +1513,54 @@ export interface MatchFailure {
   nearest: NearestRegion | null;
   /** 1-based line numbers where the SEARCH matched — more than one, so none was edited. */
   ambiguous?: number[];
+  /** The file line just above and just below each ambiguous match, in the
+   *  same order — the text that can tell the copies apart. */
+  neighbours?: Array<{ above: string | null; below: string | null }>;
+}
+
+/**
+ * A replacement that was JSON-escaped one time too many.
+ *
+ * Measured 2026-09-22 on gpt-oss:20b: a multi-line SEARCH matched, and its
+ * REPLACE arrived as one line carrying `\n` as two characters. The tool
+ * applied it and said so; `src/math.js` became a single line that no longer
+ * parsed, and the model spent twenty calls reading it back. The syntax note
+ * after the write came too late — the file was already broken.
+ *
+ * The shape is narrow on purpose: the SEARCH spans lines, the REPLACE spans
+ * none, and it holds at least two escaped newlines. A one-line replacement
+ * that legitimately contains `'\n'` in a string literal replaces a one-line
+ * SEARCH, and passes.
+ */
+export function isDoubleEscapedReplace(block: { search: string; replace: string }): boolean {
+  if (!block.search.replace(/\n+$/, '').includes('\n')) return false;
+  if (block.replace.includes('\n')) return false;
+  return (block.replace.match(/\\n/g) ?? []).length >= 2;
+}
+
+/**
+ * The line above and the line below each place a SEARCH matched.
+ *
+ * "Include enough surrounding lines" was the whole of the advice, and the
+ * model had no surrounding lines to include: it had sent the text it wanted
+ * gone, and the file held that text twice. Measured 2026-09-22 on
+ * gpt-oss:120b, deleting a pasted duplicate of a function body: six calls,
+ * six identical rejections, each resending the same block with a newline
+ * moved, then a whole-file rewrite. The two copies differ one line out —
+ * one sits under its `function` header, the other under the previous
+ * function's closing brace — so showing that line IS the fix.
+ */
+export function neighboursOf(
+  content: string,
+  starts: readonly number[],
+  search: string
+): Array<{ above: string | null; below: string | null }> {
+  const lines = content.split('\n');
+  const searchLines = search.replace(/\n+$/, '').split('\n').length;
+  return starts.map((start) => ({
+    above: start >= 2 ? lines[start - 2] ?? null : null,
+    below: lines[start - 1 + searchLines] ?? null,
+  }));
 }
 
 /**
@@ -1684,7 +1748,18 @@ export function describeMatchFailures(failures: ReadonlyArray<MatchFailure>, tot
       // Nothing was edited: the old matcher took the first occurrence and
       // said nothing, which rewrote the wrong function.
       out.push(`${label} matches ${f.ambiguous.length} places (lines ${f.ambiguous.join(', ')}), so nothing was edited.`);
-      out.push('Include enough surrounding lines that the SEARCH matches exactly one place.');
+      const shown = (v: string | null): string => (v === null ? '(start/end of file)' : v.trim() ? v.trimEnd() : '(blank)');
+      const around = f.neighbours ?? [];
+      for (let i = 0; i < around.length && i < f.ambiguous.length; i++) {
+        const n = around[i]!;
+        out.push(`  line ${f.ambiguous[i]} │ above: ${shown(n.above)}`);
+        out.push(`  ${' '.repeat(String(f.ambiguous[i]).length + 5)}│ below: ${shown(n.below)}`);
+      }
+      out.push(
+        around.length > 0
+          ? 'Add the neighbouring line that differs between them to your SEARCH (and to REPLACE, if it should stay), so it matches exactly one place.'
+          : 'Include enough surrounding lines that the SEARCH matches exactly one place.'
+      );
       continue;
     }
     out.push(`${label} is not in the file.`);

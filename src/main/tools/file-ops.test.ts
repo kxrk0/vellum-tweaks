@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { readFileTool, writeToFileTool, replaceInFileTool, buildEslintInvocation, parseSearchReplace, diagnoseSearchReplace, nearestRegion, describeMatchFailures } from './file-ops';
+import { readFileTool, writeToFileTool, replaceInFileTool, buildEslintInvocation, parseSearchReplace, diagnoseSearchReplace, nearestRegion, describeMatchFailures, neighboursOf, isDoubleEscapedReplace } from './file-ops';
 import { FileStateTracker } from '../agent/file-state-tracker';
 import type { ToolContext } from './types';
 
@@ -626,6 +626,66 @@ describe('describeMatchFailures — an ambiguous SEARCH', () => {
     expect(msg).toContain('matches 2 places (lines 3, 7)');
     expect(msg).toContain('nothing was edited');
     expect(msg).toContain('exactly one place');
+  });
+
+  it('shows the line that tells two identical copies apart', () => {
+    // The eval fixture's shape (2026-09-22): a function body pasted twice,
+    // the second copy stray under the previous function's closing brace.
+    const file = [
+      'export function titleCase(s) {',
+      '  return s.replace(/\\w\\S*/g, (w) => w[0].toUpperCase() + w.slice(1).toLowerCase());',
+      '}',
+      '  return s.replace(/\\w\\S*/g, (w) => w[0].toUpperCase() + w.slice(1).toLowerCase());',
+      '}',
+      'export function slug(s) {',
+    ].join('\n');
+    const search = `${file.split('\n')[1]}\n}\n`;
+    const neighbours = neighboursOf(file, [2, 4], search);
+    expect(neighbours).toEqual([
+      { above: 'export function titleCase(s) {', below: '  return s.replace(/\\w\\S*/g, (w) => w[0].toUpperCase() + w.slice(1).toLowerCase());' },
+      { above: '}', below: 'export function slug(s) {' },
+    ]);
+
+    const msg = describeMatchFailures([{ search, nearest: null, ambiguous: [2, 4], neighbours }], 1);
+    expect(msg).toContain('line 2 │ above: export function titleCase(s) {');
+    expect(msg).toContain('below: export function slug(s) {');
+    expect(msg).toContain('neighbouring line that differs');
+  });
+
+  it('names the file edge rather than inventing a neighbour', () => {
+    expect(neighboursOf('a\nb\na', [1, 3], 'a')).toEqual([
+      { above: null, below: 'b' },
+      { above: 'b', below: null },
+    ]);
+  });
+});
+
+describe('replace_in_file: a replacement escaped twice', () => {
+  const search = 'function sub(a, b) {\n  return a - b;\n}';
+  const doubled = "function sub(a, b) {\\n  if (typeof a !== 'number') throw new TypeError('sub');\\n  return a - b;\\n}";
+
+  it('is recognised by shape', () => {
+    expect(isDoubleEscapedReplace({ search, replace: doubled })).toBe(true);
+    // Real line breaks: the ordinary edit.
+    expect(isDoubleEscapedReplace({ search, replace: doubled.replace(/\\n/g, '\n') })).toBe(false);
+    // A one-line edit whose code holds '\n' in a string literal.
+    expect(isDoubleEscapedReplace({ search: "s.split(',')", replace: "s.split('\\n').join('\\n')" })).toBe(false);
+    // Collapsing a block to one line with no escapes at all is a choice, not this.
+    expect(isDoubleEscapedReplace({ search, replace: 'const sub = (a, b) => a - b;' })).toBe(false);
+  });
+
+  it('is refused before it is written, and the file is untouched', async () => {
+    const target = path.join(tmpRoot, 'math.js');
+    await fs.writeFile(target, `${search}\n`, 'utf-8');
+    const tracker = new FileStateTracker();
+    tracker.recordRead(target, `${search}\n`);
+    const result = await replaceInFileTool.execute(
+      { path: 'math.js', edits: [{ search, replace: doubled }] },
+      makeCtx({ tracker })
+    );
+    expect(result.isError).toBe(true);
+    expect(result.content).toMatch(/escaped twice/);
+    expect(await fs.readFile(target, 'utf-8')).toBe(`${search}\n`);
   });
 });
 
