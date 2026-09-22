@@ -16,6 +16,7 @@ import { execSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import type { AgentBridge } from './agent-bridge';
 import { CLI_MODE_IDS } from '../types';
+import { HOOK_EVENTS } from '@shared/hook-events';
 import type { ModeId, ProviderId } from '../types';
 import { readAuditEntries, bucketByDay, sparkline, percentile } from './metrics';
 import { saveSecret, listKeyStatus, maskKey } from './secret-store';
@@ -2625,7 +2626,21 @@ export const cliSlashCommands: CliSlash[] = [
     run(_a, ctx) {
       if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
       const hooks = ctx.bridge.listHooks();
-      if (hooks.length === 0) return ctx.notice('(no hooks configured)');
+      if (hooks.length === 0) {
+        // The desktop has a Settings tab listing every event; a terminal had
+        // nothing — not the path, not one name. `vellum init` scaffolds
+        // `.vellum/rules/` with a README and `.vellum/env.yaml` with a comment
+        // per key, and hooks got neither, so the feature was undiscoverable
+        // from here. Same argument as `vellum trust`: a surface that can only
+        // say "none" is the feature removed.
+        return ctx.notice([
+          'no hooks configured.',
+          `Write them to ${path.join(os.homedir(), '.vellum', 'cli', 'hooks.json')} as`,
+          '  { "hooks": [ { "event": "PreToolUse", "matcher": { "tool": "execute_command" },',
+          '                 "handler": { "type": "command", "command": "..." } } ] }',
+          `Events (${HOOK_EVENTS.length}): ${HOOK_EVENTS.join(', ')}`,
+        ]);
+      }
       ctx.notice(
         hooks.map((h) => `  ${h.event}${h.pattern ? `[${h.pattern}]` : ''}  → ${h.command.slice(0, 60)}`)
       );

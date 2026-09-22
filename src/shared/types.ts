@@ -983,28 +983,16 @@ export interface ClaudeMdLoaded {
    Hooks system — event-driven automation                       */
 /* ============================================================ */
 
-export type HookEvent =
-  | 'SessionStart'
-  | 'SessionEnd'
-  | 'UserPromptSubmit'
-  | 'PreToolUse'
-  | 'PostToolUse'
-  | 'PostToolUseFailure'
-  | 'PostToolBatch'
-  | 'Stop'
-  | 'PreCompact'
-  | 'PostCompact'
-  | 'PermissionRequest'
-  | 'PermissionDenied'
-  | 'TaskCreated'
-  | 'TaskCompleted'
-  | 'SubagentStart'
-  | 'SubagentEnd'
-  | 'FileChanged'
-  | 'CwdChanged'
-  | 'ConfigChange'
-  | 'InstructionsLoaded'
-  | 'WorktreeCreate';
+/**
+ * Derived from `HOOK_EVENTS` rather than written beside it. A union cannot be
+ * iterated, so every surface that OFFERS an event kept its own array — and
+ * `HookEvent[]` rejects a name the union lacks while saying nothing about a
+ * name the array lost.
+ */
+import { HOOK_EVENTS, type HookEvent } from './hook-events';
+
+export { HOOK_EVENTS };
+export type { HookEvent };
 
 export type HookHandlerKind = 'command' | 'http' | 'prompt' | 'mcp_tool';
 

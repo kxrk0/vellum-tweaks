@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { stripComments } from '@shared/strip-comments';
+import { HOOK_EVENTS } from '@shared/hook-events';
 
 /**
  * Which declared hook events nothing fires.
@@ -36,11 +37,13 @@ describe('every hook event the dropdown offers', () => {
     return out.join('\n');
   })();
 
-  const events = ((): string[] => {
-    const types = readFileSync(join(process.cwd(), 'src', 'shared', 'types.ts'), 'utf-8');
-    const union = /export type HookEvent =([^;]+);/.exec(types)?.[1] ?? '';
-    return [...union.matchAll(/'([A-Za-z]+)'/g)].map((m) => m[1]!);
-  })();
+  // The list itself, since 2026-09-22. It used to be TEXT-PARSED out of the
+  // union in `types.ts`, which is what a union forces — and the moment the
+  // union became `typeof HOOK_EVENTS[number]` the regex found nothing and this
+  // gate reported zero events rather than failing on one. `hook-events.ts`
+  // holds the value; importing it is both simpler and unbreakable by a
+  // reformat.
+  const events: string[] = [...HOOK_EVENTS];
 
   /**
    * Declared, offered, and deliberately not produced.
@@ -55,23 +58,24 @@ describe('every hook event the dropdown offers', () => {
   const KNOWN_PRODUCERLESS: Record<string, string> = {};
 
   it('is either produced or listed here with its reason', () => {
-    expect(events.length, 'HookEvent stopped being a readable union').toBeGreaterThan(15);
+    expect(events.length, 'HookEvent lost its events').toBeGreaterThan(15);
     const unproduced = events.filter((e) => !sources.includes(`fire('${e}'`));
     expect(unproduced.sort()).toEqual(Object.keys(KNOWN_PRODUCERLESS).sort());
   });
 
-  it('is offered in the dropdown, and only if declared', () => {
+  it('is offered in the dropdown, which reads the list rather than copying it', () => {
     // The other half: an event produced but never OFFERED cannot be
-    // configured either, so the two lists are held against each other.
+    // configured either. This used to compare two hand-written lists; the tab
+    // now renders `HOOK_EVENTS` itself, so the only thing left to hold is
+    // that it has not gone back to a copy.
     const tab = stripComments(
       readFileSync(
         join(process.cwd(), 'src', 'renderer', 'src', 'components', 'settings', 'HooksTab.tsx'),
         'utf-8'
       )
     );
-    const listed = /const HOOK_EVENTS: HookEvent\[\] = \[([^\]]+)\]/.exec(tab)?.[1] ?? '';
-    const offered = [...listed.matchAll(/'([A-Za-z]+)'/g)].map((m) => m[1]!);
-    expect(offered.sort()).toEqual([...events].sort());
+    expect(tab).toMatch(/HOOK_EVENTS/);
+    expect(tab, 'the tab kept its own list again').not.toMatch(/HOOK_EVENTS(: HookEvent\[\])? = \[/);
   });
 });
 

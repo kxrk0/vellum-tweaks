@@ -22,33 +22,9 @@ import type {
   HookMcpToolHandler,
   HookExecutionResult,
 } from '@shared/types';
-import type { ProviderId } from '@shared/types';
+import { HOOK_EVENTS, type ProviderId } from '@shared/types';
 
 /* ── Constants ───────────────────────────────────────────────────── */
-
-const HOOK_EVENTS: HookEvent[] = [
-  'SessionStart',
-  'SessionEnd',
-  'UserPromptSubmit',
-  'PreToolUse',
-  'PostToolUse',
-  'PostToolUseFailure',
-  'PostToolBatch',
-  'Stop',
-  'PreCompact',
-  'PostCompact',
-  'PermissionRequest',
-  'PermissionDenied',
-  'TaskCreated',
-  'TaskCompleted',
-  'SubagentStart',
-  'SubagentEnd',
-  'FileChanged',
-  'CwdChanged',
-  'ConfigChange',
-  'InstructionsLoaded',
-  'WorktreeCreate',
-];
 
 const PROVIDER_IDS: ProviderId[] = [
   'anthropic',
