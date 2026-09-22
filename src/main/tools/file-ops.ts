@@ -24,11 +24,11 @@ import { execFile, type ExecFileOptionsWithStringEncoding } from 'node:child_pro
 import { promisify } from 'node:util';
 import * as vm from 'node:vm';
 import { findSearchMatch, applySearchMatch } from './search-match';
-import { numberLines, gutterWidth } from './line-gutter';
+import { numberLines } from './line-gutter';
+import { renderOutline } from './outline-view';
 import type { Tool, ToolContext, ToolResult } from './types';
 import { rejectionContent, editedApplyNote } from './types';
 import type { ArchRuleViolation, ToolDisplay, VerifyStage } from '@shared/types';
-import type { OutlineSymbol } from '../lsp/lsp-host';
 import { reanchorSearch, MAX_REANCHOR_BLOCKS_PER_CALL } from './reanchor';
 import { sendIfAlive } from '../core/send-if-alive';
 import { unchangedReadNotice } from './unchanged-read';
@@ -661,35 +661,22 @@ async function lspPreflight(
  * input. The old default handed that over on request with nothing steering
  * against it.
  *
- * 500 covers 92% of the source files in this repo outright, so the common
- * read is unchanged. Past that the model gets the head, an exact count of
- * what is hidden, and — when a language server can answer — the file's
+ * 500 covers 90% of the source files in this repo outright (562 of 622,
+ * re-measured 2026-09-22 — this said 92% when the repo was smaller), so the
+ * common read is unchanged. Past that the model gets the head, an exact count
+ * of what is hidden, and — when a language server can answer — the file's
  * outline, which is the shape of the other 1,700 lines for a few hundred
  * tokens instead of seventeen thousand. An explicit start_line/end_line
  * still reads up to MAX_WINDOW_LINES: asking for a range is the model
  * choosing, and this budget exists to make it choose, not to overrule it.
+ *
+ * The ceiling itself was re-examined when the outline started working and
+ * kept: 1,206-2,262 characters of outline buys the shape of a 1,500-line
+ * remainder, against ~17,500 tokens to paste it. `outline-view.ts` is what
+ * decides which symbols go in it.
  */
 const DEFAULT_WINDOW_LINES = 500;
 const MAX_WINDOW_LINES = 2000;
-/** Outline entries shown before it stops being cheaper than the file. */
-const MAX_OUTLINE_SYMBOLS = 60;
-
-function renderOutline(symbols: readonly OutlineSymbol[], totalLines: number): string {
-  const shown = symbols.slice(0, MAX_OUTLINE_SYMBOLS);
-  // Padded to the FILE's last line, not to the widest symbol: entries
-  // range over the whole file and the reader is being told where in it
-  // they sit, so the column width is a property of the file.
-  const width = gutterWidth(totalLines);
-  const rows = shown.map((sym) => {
-    const indent = '  '.repeat(sym.depth + 1);
-    return `${String(sym.line).padStart(width)}\t${indent}${sym.kind} ${sym.name}`;
-  });
-  const more =
-    symbols.length > shown.length
-      ? `\n  (+${symbols.length - shown.length} more symbols)`
-      : '';
-  return `\n\nOutline of the whole file (${totalLines} lines) — read a range to see any of it:\n${rows.join('\n')}${more}`;
-}
 
 /**
  * read_file — read a file's content. Returns line-numbered content; without an
@@ -825,8 +812,13 @@ export const readFileTool: Tool = {
         // knows only that lines exist, which is not enough to choose a range.
         // `text` is already in hand — the server is asked about the same
         // bytes the model was just shown.
+        //
+        // The WINDOW goes with it, and that is the whole point: an outline
+        // of lines already on screen costs ~400 tokens and answers nothing,
+        // which is what three of eight real files in this repository
+        // produced when the cap took the head of the server's own ordering.
         const symbols = await ctx.lsp?.outline(filePath, 2, text);
-        if (symbols?.length) trailer += renderOutline(symbols, total);
+        if (symbols?.length) trailer += renderOutline(symbols, total, start, lastShown);
       }
 
       return { content: staleWarning + display + trailer };

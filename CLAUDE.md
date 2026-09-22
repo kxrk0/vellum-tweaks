@@ -211,7 +211,38 @@ bill. …→ log
   and — when a language server can supply one — `LspHost.outline`, the file's
   symbols with their line numbers. An explicit start_line/end_line lifts the
   ceiling to `MAX_WINDOW_LINES` (2000): asking for a range IS the model
-  choosing, and the budget exists to make it choose, not to overrule it. …→ log
+  choosing, and the budget exists to make it choose, not to overrule it. 500
+  covers 90% of this repo's source files outright (562 of 622, re-measured
+  2026-09-22; the comment said 92% from when the repo was smaller), and the
+  ceiling was re-examined the day the outline started working and kept. …→ log
+  **The outline described the lines the model had just READ (2026-09-22).**
+  `tools/outline-view.ts` is the rule now; it was `symbols.slice(0, 60)` — the
+  first sixty of a list in whatever order the language server returned, which
+  for tsserver is NOT file order. Measured against eight real files in this
+  repository with a live server: on `ipc/chat.ts`, `terminal/manager.ts` and
+  `cli/bridge/agent-bridge.ts` **all sixty rows sat at line ≤ 500**, the window
+  just printed, under a header reading "Outline of the whole file" — so the
+  entire ~400-token block said nothing about the hidden 1,000-2,000 lines,
+  which got one parenthesis ("+635 more symbols"). On `slash-commands.ts` the
+  rows ran L4184 → L1693 and on `agent.ts` L347, L521, L595, L357, L1292: not
+  a map, in either direction. Two causes, both measured. The cap took the head
+  of an unsorted list, and the list is mostly not landmarks — of 5,824 symbols
+  across those files, 468 were `alias` (import and export specifiers, every
+  one at depth 0 and at the top of the file) and over 3,000 sat at depth 2,
+  which inside a class is a method's own `const` and `let`. The sixty slots
+  went to those. `selectOutline` names what the window LEFT OUT (both sides —
+  a mid-file read leaves unseen lines above it too, which the trailer beside
+  the block already says), in file order, striding with both ends pinned when
+  there is more of it than the cap, so `omitted` reads "(+N more symbols
+  between these)" and counts only landmarks — counted off the raw list it
+  would promise structure the filter deliberately removed. Same cost: the
+  biggest stretch of the hidden part with no row in it falls from 104% to 11%
+  on `ipc/chat.ts` (over 100% because there was no row in it at all), 107% to
+  22% on `terminal/manager.ts`, 54% to 4% on `slash-commands.ts`, at
+  1,206-2,262 characters against the old ~1,500. It fixes the generic
+  `documentSymbol` path with it, since the ordering was never TypeScript's
+  alone. Eleven mutants, eleven killed — the survivor was the `omitted` count,
+  which is the one number in the block the model cannot check.
   **The line-number gutter was six columns wide whatever the file, until
   2026-09-22.** Four sites wrote `String(n).padStart(6)` plus a tab — seven
   characters a line, always. Measured over every `read_file` result in this

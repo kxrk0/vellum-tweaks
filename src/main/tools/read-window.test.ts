@@ -214,11 +214,50 @@ describe('read_file window', () => {
     };
     const r = await readFileTool.execute({ path: 'big.ts' }, ctxFor(ws, lsp));
 
-    expect(r.content).toContain('Outline of the whole file (2000 lines)');
-    expect(r.content).toContain('class Agent');
+    expect(r.content).toContain('Outline of what you have NOT seen (file is 2000 lines)');
     // A symbol past the window is exactly the point of the outline.
     expect(r.content).toContain('method runLoop');
     expect(r.content).toContain('536');
+  });
+
+  it('spends no row on the window it just printed', async () => {
+    // The tool has to HAND the selector its own window, and nothing was
+    // asking: with the server answering in its own order, three of eight
+    // real files in this repository filled all sixty rows with symbols at
+    // line <= 500 — the lines the model had just been shown — under a
+    // header that claimed to outline the whole file.
+    await fs.writeFile(path.join(dir, 'big.ts'), numbered(2000));
+    const lsp = {
+      outline: vi.fn(async () => [
+        { line: 12, name: 'ImportedThing', kind: 'interface', depth: 0 },
+        { line: 499, name: 'LastOneOnScreen', kind: 'const', depth: 0 },
+        { line: 1400, name: 'OffScreen', kind: 'function', depth: 0 },
+      ]),
+    };
+    const r = await readFileTool.execute({ path: 'big.ts' }, ctxFor(ws, lsp));
+
+    expect(r.content).toContain('function OffScreen');
+    expect(r.content).not.toContain('ImportedThing');
+    expect(r.content).not.toContain('LastOneOnScreen');
+  });
+
+  it('excludes the window a MID-FILE read showed, not the file head', async () => {
+    // `start_line: 1000` on a 4,000-line file leaves unseen lines on both
+    // sides, and the selector is told the real span rather than assuming
+    // every read starts at 1.
+    await fs.writeFile(path.join(dir, 'big.ts'), numbered(4000));
+    const lsp = {
+      outline: vi.fn(async () => [
+        { line: 40, name: 'AboveIt', kind: 'function', depth: 0 },
+        { line: 1500, name: 'OnScreen', kind: 'function', depth: 0 },
+        { line: 3500, name: 'BelowIt', kind: 'function', depth: 0 },
+      ]),
+    };
+    const r = await readFileTool.execute({ path: 'big.ts', start_line: 1000 }, ctxFor(ws, lsp));
+
+    expect(r.content).toContain('function AboveIt');
+    expect(r.content).toContain('function BelowIt');
+    expect(r.content).not.toContain('function OnScreen');
   });
 
   it('does not ask for an outline when the whole file fit', async () => {
@@ -242,14 +281,18 @@ describe('read_file window', () => {
     await fs.writeFile(path.join(dir, 'big.ts'), numbered(2000));
     const lsp = {
       outline: vi.fn(async () =>
+        // Past the window, spread over the hidden 1,500 lines.
         Array.from({ length: 200 }, (_, i) => ({
-          line: i + 1, name: `sym${i}`, kind: 'function', depth: 0,
+          line: 501 + i * 7, name: `sym${i}`, kind: 'function', depth: 0,
         }))
       ),
     };
     const r = await readFileTool.execute({ path: 'big.ts' }, ctxFor(ws, lsp));
-    expect(r.content).toContain('(+140 more symbols)');
-    expect(r.content).not.toContain('sym199');
+    expect(r.content).toContain('(+140 more symbols between these)');
+    // Both ends of the hidden span are named; what goes is the middle.
+    expect(r.content).toContain('sym0');
+    expect(r.content).toContain('sym199');
+    expect(r.content).not.toContain('sym1 ');
   });
 });
 
