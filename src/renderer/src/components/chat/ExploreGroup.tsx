@@ -447,6 +447,8 @@ function ExploreGroupInner({ members, growing = false }: Props) {
    * the sentence, so nothing is hidden by leaving it shut.
    */
   const open = openOverride === true;
+  /** Whether anything about this run is still moving — see the head below. */
+  const live = growing || run.live;
   // While the run is being written every step stays: a window that hid the
   // middle of a growing list would be the same disappearance by another name.
   const view = growing
@@ -476,23 +478,31 @@ function ExploreGroupInner({ members, growing = false }: Props) {
         type="button"
         className={cn('vlm-run-head', run.failed > 0 && 'is-trouble')}
         aria-expanded={open}
+        aria-busy={live}
         aria-label={open ? tt('explore.collapseRun') : tt('explore.expandRun')}
         onClick={() => setOpenOverride(!open)}
       >
-        <ChevronRight className={cn('vlm-run-chev', open && 'is-open')} strokeWidth={2} aria-hidden />
-        <span className="vlm-run-head-text">{summary}</span>
-        {run.failed > 0 && <span className="vlm-run-alert" aria-hidden />}
-        {/* Right of the sentence, where the run's state mark has always sat in
-            this register's own sketch. The chevron on the left is the control;
-            this says whether there is anything still happening.
+        {/* One leading slot, and the orb stands IN it — at the head of the
+            row, not adrift at the far right where `margin-left: auto` had put
+            it (user screenshots, 2026-09-22). While the run is live the mark
+            is what leads the line; when it settles the chevron takes the slot
+            back. The slot is a fixed box so the sentence does not move on the
+            swap, which is the one thing a live indicator must not do.
+
             `growing || run.live`, not `run.live` alone: `growing` is the run
             the turn is still writing, and between two steps the model is
             thinking or typing with nothing pending — which is most of a turn,
-            and is exactly the state the orb is FOR (user screenshot
-            2026-09-22: a streaming turn, every call in the run settled, no
-            mark anywhere). It is the same fact `run.live` alone got wrong for
-            the fold on 2026-09-10. */}
-        <RunOrb tools={run.tools} live={growing || run.live} />
+            and is exactly the state the orb is FOR. It is the same fact
+            `run.live` alone got wrong for the fold on 2026-09-10. */}
+        <span className="vlm-run-lead" aria-hidden>
+          {live ? (
+            <RunOrb tools={run.tools} live />
+          ) : (
+            <ChevronRight className={cn('vlm-run-chev', open && 'is-open')} strokeWidth={2} />
+          )}
+        </span>
+        <span className="vlm-run-head-text">{summary}</span>
+        {run.failed > 0 && <span className="vlm-run-alert" aria-hidden />}
       </button>
 
       {/* Kept mounted so the fold animates both ways — a grid row that goes

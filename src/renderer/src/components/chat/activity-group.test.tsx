@@ -73,6 +73,8 @@ describe('the head', () => {
 
 describe('the orb', () => {
   const orb = () => document.querySelector('.vlm-run-orb');
+  const lead = () => document.querySelector('.vlm-run-lead');
+  const chev = () => document.querySelector('.vlm-run-chev');
 
   it('is there while the TURN is writing, with every call settled', () => {
     // The screenshot that found this (2026-09-22): a streaming turn, the run's
@@ -585,5 +587,51 @@ describe('a question the turn outlived', () => {
     });
     render(<ExploreGroup members={[tool('q'), tool('a')]} />);
     expect(rows()[0]!.getAttribute('aria-expanded')).toBeNull();
+  });
+});
+
+/**
+ * Where it stands.
+ *
+ * `margin-left: auto` put the orb at the far right of the head, adrift from
+ * the sentence and from the chevron — user screenshots, 2026-09-22, with the
+ * mark floating alone against the right edge. It leads the row now: while the
+ * run is live the orb IS the leading glyph, and when it settles the chevron
+ * takes the slot back.
+ *
+ * The slot is the part that has to hold. A live indicator that resizes its own
+ * box moves the text beside it every time work starts and stops, which is the
+ * one thing the loading-feedback guidance says not to do — so both states sit
+ * in a fixed `.vlm-run-lead`, and only its contents change.
+ */
+describe('the orb leads the row', () => {
+  const lead = () => document.querySelector('.vlm-run-lead');
+  const orb = () => document.querySelector('.vlm-run-orb');
+  const chev = () => document.querySelector('.vlm-run-chev');
+
+  it('stands in the leading slot while the run is live, and the chevron steps out', () => {
+    render(<ExploreGroup members={[tool('a'), tool('w')]} growing />);
+    expect(lead()).not.toBeNull();
+    expect(lead()!.contains(orb())).toBe(true);
+    expect(chev()).toBeNull();
+  });
+
+  it('and hands the slot back when it settles', () => {
+    render(<ExploreGroup members={[tool('a'), tool('w')]} growing={false} />);
+    expect(orb()).toBeNull();
+    expect(lead()!.contains(chev())).toBe(true);
+  });
+
+  it('the slot is there in both states, so the sentence never moves', () => {
+    const { unmount } = render(<ExploreGroup members={[tool('a'), tool('w')]} growing />);
+    expect(lead()).not.toBeNull();
+    unmount();
+    render(<ExploreGroup members={[tool('a'), tool('w')]} growing={false} />);
+    expect(lead()).not.toBeNull();
+  });
+
+  it('and the head says it is busy, for a reader that cannot see the motion', () => {
+    render(<ExploreGroup members={[tool('a'), tool('w')]} growing />);
+    expect(document.querySelector('.vlm-run-head')!.getAttribute('aria-busy')).toBe('true');
   });
 });

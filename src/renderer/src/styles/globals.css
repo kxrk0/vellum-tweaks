@@ -15279,6 +15279,14 @@ textarea.vlm-settings-input {
 /* A run that failed is the one worth reading; it carries more ink. */
 .vlm-run-head.is-trouble { color: var(--text-secondary); }
 .vlm-run-head-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vlm-run-lead {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+}
 .vlm-run-chev {
   width: 13px;
   height: 13px;
@@ -15308,7 +15316,6 @@ textarea.vlm-settings-input {
   justify-content: center;
   width: 20px;
   height: 20px;
-  margin-left: auto;
   opacity: 0.85;
 }
 
