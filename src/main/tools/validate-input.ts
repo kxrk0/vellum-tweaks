@@ -61,30 +61,51 @@ export function repairNearMissFields(
   schema: ToolInputSchema | undefined,
   input: Record<string, unknown>,
 ): { input: Record<string, unknown>; renamed: RenamedField[] } {
-  const required = schema?.required;
-  if (!Array.isArray(required) || required.length === 0) return { input, renamed: [] };
   const declared = schema?.properties ?? {};
+  const required = Array.isArray(schema?.required) ? schema.required : [];
   const renamed: RenamedField[] = [];
   const out = { ...input };
+  const spareKeys = (): string[] => Object.keys(out).filter((k) => !(k in declared));
+  const absent = (key: string): boolean => out[key] === undefined || out[key] === null;
   const take = (from: string, to: string): void => {
     out[to] = out[from];
     delete out[from];
     renamed.push({ from, to });
   };
+
+  /**
+   * Aliases first, over every DECLARED field — not only the required ones.
+   *
+   * An alias is an identity this codebase asserts by hand: `file_path` IS
+   * `path`, `cmd` IS `command`. Gating it on `required` made it unreachable
+   * for any tool that declares none, and `execute_command` declares
+   * `required: []` on purpose — marking `command` required rejected a correct
+   * `session_id`-only call to `background: "stop"`. So the most-called tool in
+   * the archive could not be repaired at all, and answered `"command" is
+   * required for a normal run` instead: the exact turn this exists to save.
+   *
+   * Still safe by construction: the alias key must be one the schema does not
+   * declare, the canonical field must BE declared, and a canonical the call
+   * already carries is never overwritten.
+   */
+  for (const key of Object.keys(declared)) {
+    if (!absent(key)) continue;
+    const alias = spareKeys().find((k) => ARG_ALIASES[k] === key);
+    if (alias) take(alias, key);
+  }
+
+  /**
+   * Near misses only where the schema says the field is REQUIRED.
+   *
+   * This half is a guess from spelling rather than a stated identity, and a
+   * guess needs the stronger signal: without it, `commands` on a tool that
+   * merely declares an optional `command` could be a field the caller meant
+   * and this schema does not have.
+   */
   for (const key of required) {
     if (typeof key !== 'string') continue;
-    if (out[key] !== undefined && out[key] !== null) continue;
-    const spare = Object.keys(out).filter((k) => !(k in declared));
-
-    // A known alias first: `file_path` for `path`, `todos` for `steps`. These
-    // are the names the tools we alias BY NAME actually take, and none of them
-    // differs by a prefix, so the rule below cannot see any of them.
-    const alias = spare.find((k) => ARG_ALIASES[k] === key);
-    if (alias) {
-      take(alias, key);
-      continue;
-    }
-
+    if (!absent(key)) continue;
+    const spare = spareKeys();
     const typo = nearMiss(key, spare);
     if (!typo) continue;
     // Two spare keys that both look like this one is a guess, not a repair.
