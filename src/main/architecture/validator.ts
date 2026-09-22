@@ -221,6 +221,15 @@ export class ArchitectureValidator {
       case 'custom':
         logger.debug(`[arch] Rule "${rule.id}" is kind=custom — deferred (requires model evaluation).`);
         return [];
+      default:
+        // TOTAL, because the config comes from YAML and not from the type.
+        // Without this the switch fell off the end for an unknown kind and
+        // returned undefined; the caller's `violations.push(...v)` threw
+        // `v is not iterable` and took the evaluation of every OTHER rule in
+        // the file with it. `ArchitectureLoader` refuses such a file now, so
+        // this is the backstop for a config that did not come from it.
+        logger.warn(`[arch] Rule "${rule.id}" has unknown kind "${String(rule.kind)}" — skipped.`);
+        return [];
     }
   }
 

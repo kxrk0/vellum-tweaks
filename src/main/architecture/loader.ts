@@ -34,6 +34,7 @@ export type {
 } from '@shared/types';
 
 import type { ArchitectureConfig } from '@shared/types';
+import { ruleProblemSummary } from './rule-shape';
 
 const EMPTY_CONFIG: ArchitectureConfig = { rules: [] };
 
@@ -160,6 +161,20 @@ export class ArchitectureLoader {
       // what both of those did.
       const rules = (parsed as { rules?: unknown } | null | undefined)?.rules;
       if (parsed && typeof parsed === 'object' && Array.isArray(rules)) {
+        // And each entry, because a typo in ONE is a typo in all of them:
+        // measured, `kind: forbidden_import` made `validateProposed` throw
+        // `v is not iterable`, which aborts the loop over every other rule
+        // and lands in `file-ops.ts`'s catch as an empty list. Refusing the
+        // file names the rule instead; `lastError()` reaches the desktop
+        // through `WorkspaceSignalsListener` and a terminal through
+        // `vellum doctor`.
+        const ruleProblem = ruleProblemSummary(rules);
+        if (ruleProblem) {
+          this.config = EMPTY_CONFIG;
+          this.parseError = `${ruleProblem} (${configPath})`;
+          logger.warn(`[architecture] ${this.parseError}`);
+          return;
+        }
         this.config = parsed as ArchitectureConfig;
         this.parseError = null;
       } else {

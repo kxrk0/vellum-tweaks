@@ -42,6 +42,10 @@ afterEach(() => {
 
 describe('the architecture rules file', () => {
   it('loads the rules a valid file declares', async () => {
+    // The `forbiddenImport:` block is part of being valid, and this fixture
+    // did not carry one — a rule of that kind with no block returns [] from
+    // its own evaluator and can never fire, so the file was not the "valid
+    // file" this test says it is.
     writeConfig(
       [
         'rules:',
@@ -49,6 +53,9 @@ describe('the architecture rules file', () => {
         '    kind: forbidden-import',
         '    description: the renderer may not import main',
         '    severity: error',
+        '    forbiddenImport:',
+        '      source: "src/renderer/**"',
+        '      forbidden: "../main/**"',
       ].join('\n')
     );
     loader.setWorkspace(root);
@@ -121,6 +128,71 @@ describe('the architecture rules file', () => {
 
     writeConfig('rules: []\n');
     await loader.load();
+    expect(loader.lastError()).toBeNull();
+  });
+});
+
+describe('a rule that cannot be applied', () => {
+  it('refuses the file and names the rule, rather than switching it off in silence', async () => {
+    // Measured against the real validator: an unknown kind makes
+    // `evaluateRule` return undefined, `violations.push(...v)` throws
+    // `v is not iterable`, the loop over EVERY rule aborts, and `file-ops.ts`
+    // catches it into `[]`. One misspelling disabled the whole file and said
+    // nothing — which is what this loader's own comment exists to prevent.
+    writeConfig(
+      [
+        'rules:',
+        '  - id: domain-pure',
+        '    kind: forbidden_import',
+        '    description: domain depends on nothing',
+        '    severity: error',
+        '',
+      ].join('\n')
+    );
+    loader.setWorkspace(root);
+    const loaded = await loader.load();
+
+    expect(loaded.rules).toEqual([]);
+    expect(loader.lastError()).toContain('forbidden_import');
+    expect(loader.lastError()).toContain('domain-pure');
+  });
+
+  it('refuses a kind that carries no block to work from', async () => {
+    writeConfig(
+      [
+        'rules:',
+        '  - id: domain-pure',
+        '    kind: forbidden-import',
+        '    description: domain depends on nothing',
+        '    severity: error',
+        '',
+      ].join('\n')
+    );
+    loader.setWorkspace(root);
+    const loaded = await loader.load();
+
+    expect(loaded.rules).toEqual([]);
+    expect(loader.lastError()).toContain('forbiddenImport');
+  });
+
+  it('loads a file whose rules are all applicable', async () => {
+    writeConfig(
+      [
+        'rules:',
+        '  - id: domain-pure',
+        '    kind: forbidden-import',
+        '    description: domain depends on nothing',
+        '    severity: error',
+        '    forbiddenImport:',
+        '      source: "src/domain/**"',
+        '      forbidden: "axios"',
+        '',
+      ].join('\n')
+    );
+    loader.setWorkspace(root);
+    const loaded = await loader.load();
+
+    expect(loaded.rules).toHaveLength(1);
     expect(loader.lastError()).toBeNull();
   });
 });
