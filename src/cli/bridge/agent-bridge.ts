@@ -80,6 +80,7 @@ export type { CompactResult as CompactSummary } from '@shared/types';
 import type { CompactResult as CompactSummary } from '@shared/types';
 import type { RestoreOutcome } from '@shared/types';
 import { rewindTo, type RewindResult } from './rewind';
+import { buildSessionReader } from '../../main/tools/session-reader';
 
 export interface AgentBridge {
   workspace: string;
@@ -841,6 +842,34 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
       : {}),
     chatPersistence: persistence ?? undefined,
     currentChatId: chatId ?? undefined,
+    /**
+     * What earlier runs in this workspace found.
+     *
+     * `AgentDeps.sessions` was set in exactly one place — `ipc/chat.ts` — so
+     * the tool sat in the CLI's list through every run and answered
+     * `not available in this host`: 1,036 characters of definition, ~259
+     * tokens a request, spent on a refusal. Three of its four actions are
+     * direct calls on the persistence this bridge already opens and already
+     * hands the Agent, so it was one composition away rather than a feature.
+     *
+     * `send` is the one that stays refused, and by name: it needs live agents
+     * and a steering queue, and a terminal runs one session. Answering "ok"
+     * and dropping the message would be the worse half of the same gap.
+     */
+    sessions: {
+      ...buildSessionReader({
+        persistence: persistence ?? null,
+        current: () => chatId ?? null,
+      }),
+      send: async (target: string) => ({
+        ok: false,
+        queued: false,
+        error:
+          target === chatId
+            ? 'That is this session — say it here instead.'
+            : 'The CLI runs one session, so there is nobody to send to. Read the other chat with action "read"; only the desktop app has live sessions to steer.',
+      }),
+    },
     auditLog: auditLog ?? undefined,
     memory: memoryStore ?? undefined,
     hooks: hookManager ?? undefined,

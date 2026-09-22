@@ -53,6 +53,7 @@ import { projectForWorkspaceId, setProjectChatSweeper } from './projects';
 import { existsSync } from 'node:fs';
 import * as path from 'node:path';
 import type { SessionControl } from '../tools/types';
+import { buildSessionReader } from '../tools/session-reader';
 import type { ChatSession, FileAuthorship } from '@shared/types';
 import type { VectorStore } from '../index/vector-store';
 import type { IndexingPipeline } from '../index/pipeline';
@@ -1731,64 +1732,17 @@ export function registerChatHandlers(
   );
 
   // The `sessions` tool's view: what the sidebar knows, in the model's hands.
+  // The read half is shared with the CLI, which had no SessionControl at all
+  // and so answered every call with a refusal — see `tools/session-reader.ts`.
+  // Only `send` is the desktop's own: it needs the live agents and the
+  // steering queue, which a terminal running one session does not have.
   const sessionControl: SessionControl = {
-    get current() {
-      return currentChatId;
-    },
-    list(limit) {
-      if (!chatPersistence) return [];
-      return chatPersistence
-        .listAllChats(limit)
-        .filter((c) => !c.archived)
-        .map((c) => ({
-          id: c.id,
-          title: c.title,
-          updated: c.updated,
-          workspaceName: c.workspaceId ? (projectForWorkspaceId(c.workspaceId)?.name ?? null) : null,
-          running: runningChats.has(c.id),
-          messageCount: c.messageCount,
-        }));
-    },
-    resolve(prefix) {
-      if (!chatPersistence) return null;
-      const all = chatPersistence.listAllChats(500);
-      const exact = all.find((c) => c.id === prefix);
-      if (exact) return exact.id;
-      const hits = all.filter((c) => c.id.startsWith(prefix));
-      return hits.length === 1 ? hits[0]!.id : null;
-    },
-    read(chatId, turns) {
-      if (!chatPersistence) return [];
-      const history = chatPersistence.loadHistory(chatId);
-      const out: Array<{ role: 'user' | 'assistant'; text: string; tools?: string[] }> = [];
-      for (const m of history) {
-        if (m.role !== 'user' && m.role !== 'assistant') continue;
-        const blocks: Array<Record<string, unknown>> =
-          typeof m.content === 'string'
-            ? [{ type: 'text', text: m.content }]
-            : (m.content as unknown as Array<Record<string, unknown>>);
-        const text = blocks
-          .filter((b) => b['type'] === 'text' && typeof b['text'] === 'string')
-          .map((b) => b['text'] as string)
-          .join('\n')
-          .trim();
-        const tools = blocks
-          .filter((b) => b['type'] === 'tool_use' && typeof b['name'] === 'string')
-          .map((b) => b['name'] as string);
-        // A tool_result frame is a user message with no words of the user's.
-        if (!text && tools.length === 0) continue;
-        if (m.role === 'user' && !text) continue;
-        out.push({ role: m.role, text, ...(tools.length > 0 ? { tools } : {}) });
-      }
-      return out.slice(-turns);
-    },
-    search(query, limit) {
-      if (!chatPersistence) return [];
-      const titles = new Map(chatPersistence.listAllChats(500).map((c) => [c.id, c.title] as const));
-      return chatPersistence
-        .searchChats(query, limit)
-        .map((h) => ({ chatId: h.chatId, title: titles.get(h.chatId) ?? '(untitled)', snippet: h.snippet }));
-    },
+    ...buildSessionReader({
+      persistence: chatPersistence ?? null,
+      current: () => currentChatId,
+      isRunning: (id) => runningChats.has(id),
+      workspaceName: (workspaceId) => projectForWorkspaceId(workspaceId)?.name ?? null,
+    }),
     async send(chatId, text) {
       return sendToSession(chatId, text);
     },
