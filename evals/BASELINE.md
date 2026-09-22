@@ -1,5 +1,64 @@
 # Eval baselines
 
+## 2026-09-22 (later) — ten more changes, and the instrument measured twice
+
+Ten commits since the sweep below — the audit log recording the failures a user
+meets, `parseToolArgs` on both provider paths, the background action arriving
+in `command`, local-only reaching the CLI and the agent's browser, the archive
+miner's fifth state, and the hook events becoming one list. Three of those sit
+in the hot path of every turn.
+
+Two runs, same code, same 16 tasks, same model, nothing changed between them:
+
+| | 09-22 morning | run A | run B |
+|---|---|---|---|
+| passed | 15/16 | 15/16 | 15/16 |
+| the one failure | plan-the-work | plan-the-work | plan-the-work |
+| median input | 51.6k | 43.5k | **39.2k** |
+| median tool calls | 6 | 5 | **4** |
+| tool calls that failed | 9% | 9% | **14%** |
+| wall clock | 552s | 517s | 500s |
+
+**No regression.** The pass count, and which task fails, are identical in both.
+
+### The median is not reproducible, and this file has been saying it is
+
+The entry below ends "The figures that ARE reproducible — pass count, median
+input, median tools — did not move." Run A and run B are the same commit, and
+they disagree by 4.3k tokens of median input (11%), one median tool call, and
+five points of tool-failure rate. Only the PASS COUNT held.
+
+That matters because differences smaller than this spread have been read as
+signal here: the 2026-09-19 table sets 50.9k against 46.6k and 46.1k across
+models, and the sweep below reports 50.9k → 51.6k as "did not move". On this
+evidence a 4k difference in median input says nothing at all.
+
+**The suite is bimodal, which is why the median wanders.** Four tasks are
+byte-identical across both runs — `read-and-report` (1 tool, 15.1k),
+`refuse-to-guess` and `ask-not-keyboard` (1 tool, 7.5k), `multi-block-edit`
+(4 tools, 39.0k). The long ones swing by up to 2×:
+
+    reach-for-the-skill    26 tools / 382.1k   →   43 tools / 762.9k
+    skill-checks-hold      36 tools / 584.8k   →   25 tools / 370.2k
+    plan-the-work          33 tools / 333.8k   →   19 tools / 174.5k
+    delegate-survey         2 tools /  23.0k   →    4 tools /  38.7k
+
+The median lands among the middle tasks, and those move by one tool call —
+which is a whole `read_file` of the fixture, so the median jumps 8k. Reading it
+to a tenth of a percent was never going to work.
+
+**What to do with that.** A change is worth believing when the pass count moves,
+or when it is measured where it happens — the gutter against the archive's 85
+reads, the outline against eight real files with a live server, the audit row
+against the log on disk. Every gain recorded in this file was measured that way;
+the eval is the regression check, and its answer is the pass count.
+
+`plan-the-work` failed both times and differently: run A never called
+`update_plan` (33 tools), run B never called it AND left `clamp` undefined in
+`src/math.js` (19 tools). Same diagnosis as 2026-09-20 — the model plans in
+prose — and the second failure is the same model having a worse run, not a new
+defect.
+
 ## 2026-09-22 — fifteen changes, nothing moved, and `plan-the-work` is a model that plans in prose
 
 A sweep after this session's work — the read gutter, the outline selection,
@@ -22,7 +81,9 @@ repository; this sweep is the regression check, not the demonstration.
 The 383s → 552s is the one number not to read. Wall clock against a hosted
 model is the least reproducible figure in this file, and the three skill tasks
 alone are 357s of the 552. The figures that ARE reproducible — pass count,
-median input, median tools — did not move.
+median input, median tools — did not move. (The last two are NOT
+reproducible; two runs on one commit later the same day put 4.3k and one
+tool call between them. See the entry above.)
 
 ### `plan-the-work`: the model writes the plan, then does not send it
 
