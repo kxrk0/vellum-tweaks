@@ -67,6 +67,7 @@ import type { ToolApprovalQueue } from '../permissions/tool-approval-queue';
 import type { ToolCapabilityClass } from '@shared/types';
 import type { ToolCapability } from './modes';
 import { extractFirstArg } from '../permissions/tool-arg-extractor';
+import { frameUntrustedResult, untrustedSourceOf } from '../permissions/untrusted-sources';
 import { TOOL_ALIASES, suggestToolName } from './tool-aliases';
 import { getTool as registryGetTool, getAllTools } from '../tools/registry';
 import { isToolParallelSafe, isToolIdempotent } from '../tools/tool-traits';
@@ -405,6 +406,14 @@ export class Agent {
   /** True for the single pass that follows a stuck turn, in which the model
    *  holds only the two tools that end a turn. See STUCK_HANDOFF. */
   private closingOut = false;
+  /**
+   * The first external source (web page, search, browser, MCP answer) whose
+   * result entered history this turn, or null. While set, a shell command
+   * that reaches the network asks first — see `egress-command.ts`. Per turn,
+   * because an injected instruction acts where it lands: the model reads it
+   * and calls the next tool in the same run.
+   */
+  private untrustedSource: string | null = null;
 
   /** Mid-run steering — user messages typed while the loop is running. runLoop
    *  drains this between iterations (and before exiting on end_turn, which
@@ -848,6 +857,7 @@ export class Agent {
     const MAX_WALLCLOCK_MS = 60 * 60 * 1000;
     const loopStart = Date.now();
     this.stuck = false;
+    this.untrustedSource = null;
     this.closingOut = false;
     this.recentFaults = [];
     this.abortRequested = false;
@@ -2120,9 +2130,13 @@ export class Agent {
             // vision model actually SEES the rendered page. Text-only providers
             // drop the image blocks in their own translation layer.
             const toResultBlock = (
-              tu: { id: string },
-              result: { content: string; isError?: boolean; images?: Array<{ mediaType: string; base64: string }> },
-            ): ContentBlock => ({
+              tu: { id: string; name: string; input: Record<string, unknown> },
+              raw: { content: string; isError?: boolean; images?: Array<{ mediaType: string; base64: string }> },
+            ): ContentBlock => {
+              const source = raw.isError ? null : untrustedSourceOf(TOOL_ALIASES[tu.name] ?? tu.name, tu.input);
+              if (source) this.untrustedSource ??= source;
+              const result = source ? { ...raw, content: frameUntrustedResult(raw.content, source) } : raw;
+              return {
               type: 'tool_result',
               tool_use_id: tu.id,
               content:
@@ -2136,7 +2150,8 @@ export class Agent {
                     ]
                   : result.content,
               is_error: result.isError
-            });
+              };
+            };
 
             if (batch.parallel) {
               const blocks = await Promise.all(
@@ -2814,7 +2829,13 @@ export class Agent {
       // deny rule keyed to `Bash` still blocks a call the model emitted as
       // `execute_command`. extractFirstArg + decideForTool must agree on name.
       const firstArg = extractFirstArg(resolvedName, tu.input);
-      const decision = this.deps.permissionEngine.decideForTool(resolvedName, firstArg, capClass, tu.input);
+      const decision = this.deps.permissionEngine.decideForTool(
+        resolvedName,
+        firstArg,
+        capClass,
+        tu.input,
+        this.untrustedSource
+      );
 
       if (decision.outcome === 'deny') {
         const reason = decision.reason ?? `Tool "${tu.name}" is not allowed in the current permission mode.`;
@@ -2889,6 +2910,7 @@ export class Agent {
           details: JSON.stringify(tu.input ?? {}, null, 2),
           destructive: tool.destructive ?? false,
           capability: toolCapabilityToApprovalCap(tool.capability),
+          ...(decision.source === 'seatbelt' ? { seatbelt: true, reason: decision.reason } : {}),
         });
 
         if (approvalDecision.decision === 'deny') {

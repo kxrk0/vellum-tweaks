@@ -91,6 +91,21 @@ describe('ToolApprovalQueue', () => {
     expect(q.pendingCount()).toBe(0);
   });
 
+  it('a seatbelt ask in bypass-permissions mode is NOT auto-allowed — it reaches the renderer', async () => {
+    // The engine asks in bypass mode only when the danger or egress gate
+    // fired; auto-allowing those turned both into no-ops in the default mode.
+    const { win, sent } = makeMainWindow();
+    const q = new ToolApprovalQueue(win);
+    q.setPermissionEngine({ getMode: () => 'bypass-permissions' } as unknown as PermissionEngine);
+
+    const pending = q.request({ ...BASE_REQUEST, seatbelt: true, reason: 'Destructive command detected' });
+    expect(sent).toHaveLength(1);
+    expect(q.pendingCount()).toBe(1);
+
+    q.resolve({ id: (sent[0]!.payload as { id: string }).id, decision: 'deny' });
+    expect((await pending).decision).toBe('deny');
+  });
+
   it('PermissionEngine in ask mode → request() goes through normal flow and broadcasts', async () => {
     const { win, sent } = makeMainWindow();
     const q = new ToolApprovalQueue(win);

@@ -2281,8 +2281,12 @@ export type PermissionMode = 'ask' | 'accept-edits' | 'bypass-permissions' | 'pl
 export interface ToolPermissionDecision {
   outcome: 'allow' | 'ask' | 'deny';
   reason?: string;
-  /** Whether the decision was driven by the active mode, a specific rule, or the default fallback. */
-  source: 'mode' | 'rule' | 'fallback';
+  /**
+   * What drove the decision: the active mode, a specific rule, the default
+   * fallback, or a `seatbelt` — the danger and egress gates, whose `ask`
+   * holds even in bypass-permissions mode.
+   */
+  source: 'mode' | 'rule' | 'fallback' | 'seatbelt';
 }
 
 /**
@@ -2347,6 +2351,10 @@ export interface ToolApprovalRequest {
   destructive: boolean;
   /** Capability class for colouring / iconography. */
   capability: 'read' | 'edit' | 'write' | 'shell' | 'network' | 'interact' | 'mcp-all';
+  /** Why the harness is asking, when a seatbelt asked rather than the mode. */
+  reason?: string;
+  /** A seatbelt asked: the queue must not auto-allow it in bypass mode. */
+  seatbelt?: boolean;
 }
 
 /**

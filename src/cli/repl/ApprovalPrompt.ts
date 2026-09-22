@@ -64,6 +64,7 @@ export function ApprovalPrompt(props: ApprovalPromptProps): ReactElement {
     ),
     h(Text, null, summary),
     request.destructive ? h(Text, { color: 'yellow' }, 'This tool declares itself destructive.') : null,
+    request.reason ? h(Text, { color: 'yellow' }, request.reason) : null,
     h(Fragment, null, h(Text, { color: 'gray' }, 'y run it    n / Esc refuse'))
   );
 }

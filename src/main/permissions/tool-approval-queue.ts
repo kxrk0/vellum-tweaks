@@ -39,14 +39,18 @@ export class ToolApprovalQueue {
    * Broadcast an approval request to the renderer and await the decision.
    * Generates the correlation id internally — callers pass everything except id.
    *
-   * Short-circuits in bypass-permissions mode: returns 'allow' immediately
-   * without touching the renderer.
+   * Short-circuits in bypass-permissions mode — except for a seatbelt.
+   *
+   * The engine asks in bypass mode for exactly one reason: a seatbelt (the
+   * danger or egress gate) fired. Auto-allowing every ask here turned both
+   * into no-ops in the app's default mode — `rm -rf` and a command sent by a
+   * fetched page ran with no dialog, while the engine's own comment promised
+   * a confirmation.
    */
   request(payload: Omit<ToolApprovalRequest, 'id'>): Promise<ToolApprovalDecision> {
     const id = randomUUID();
 
-    // bypass-permissions → auto-allow, no overlay.
-    if (this.permissionEngine?.getMode() === 'bypass-permissions') {
+    if (this.permissionEngine?.getMode() === 'bypass-permissions' && !payload.seatbelt) {
       return Promise.resolve({ id, decision: 'allow' });
     }
 

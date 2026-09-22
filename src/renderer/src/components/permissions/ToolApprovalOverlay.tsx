@@ -141,6 +141,8 @@ export function ToolApprovalOverlay() {
         {/* The sentence the whole modal exists for. */}
         <p className="vlm-approve-summary">{active.summary}</p>
         <p className="vlm-approve-tool">{active.toolName}</p>
+        {/* A seatbelt says why it stopped a mode that never stops. */}
+        {active.reason && <p className="vlm-approve-reason">{active.reason}</p>}
 
         {active.details && active.details !== '{}' && (
           <div className="vlm-approve-details">

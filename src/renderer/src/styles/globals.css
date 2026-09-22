@@ -11863,6 +11863,12 @@ textarea.vlm-settings-input {
   font-size: 10.5px;
   color: var(--text-muted);
 }
+.vlm-approve-reason {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--warning);
+}
 
 .vlm-approve-details {
   border-radius: 12px;

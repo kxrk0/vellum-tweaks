@@ -1,6 +1,7 @@
 import type { OrgPolicy, PermissionMode, ToolCapabilityClass, ToolPermissionDecision } from '../../shared/types';
 import type { PermissionRulesStore } from './rules-store';
 import { classifyDanger } from './danger';
+import { classifyNetworkEgress } from './egress-command';
 import { isShellTool, shellRuleArgs } from './tool-arg-extractor';
 
 /**
@@ -98,12 +99,15 @@ export class PermissionEngine {
    * @param toolName   Tool identifier — 'Bash', 'Read', 'WebFetch', etc.
    * @param firstArg   First argument extracted by extractFirstArg(), or null.
    * @param capability Capability class for mode fallback.
+   * @param untrustedSource The external content already in this turn (see
+   *   `untrusted-sources.ts`), or null. Arms the egress gate.
    */
   decideForTool(
     toolName: string,
     firstArg: string | null,
     capability: ToolCapabilityClass,
-    rawInput?: unknown
+    rawInput?: unknown,
+    untrustedSource?: string | null
   ): ToolPermissionDecision {
     // Danger gate — catastrophe-class shell commands (rm -rf, force push,
     // DROP TABLE…) require a one-time confirmation even in bypass mode, and
@@ -116,7 +120,23 @@ export class PermissionEngine {
         return {
           outcome: 'ask',
           reason: `Destructive command detected: ${hazard}. One-time confirmation required.`,
-          source: 'rule',
+          source: 'seatbelt',
+        };
+      }
+      // Egress gate — the same standing as the danger gate, for the same
+      // reason: in bypass mode it is the only thing between an instruction
+      // planted in a fetched page and a command that sends data away. Armed
+      // only once external content is in the turn, so ordinary work never
+      // meets it; an Allow-rule does not silence it, because "allow curl"
+      // was said about the user's curls, not about one a page asked for.
+      const channel = untrustedSource && typeof cmd === 'string' ? classifyNetworkEgress(cmd) : null;
+      if (channel) {
+        return {
+          outcome: 'ask',
+          reason:
+            `Network command (${channel}) after external content entered this turn ` +
+            `(${untrustedSource}). Confirm it is yours, not the page's.`,
+          source: 'seatbelt',
         };
       }
     }
