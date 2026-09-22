@@ -2,7 +2,14 @@ import { describe, it, expect } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { stripComments } from '@shared/strip-comments';
-import { mcpLine, pluginLine, skillsLine, lspLine, shortReason } from './doctor-lines';
+import {
+  mcpLine,
+  pluginLine,
+  skillsLine,
+  lspLine,
+  archLine,
+  shortReason,
+} from './doctor-lines';
 
 /**
  * `vellum doctor` could not tell its own failure from an empty setup.
@@ -155,6 +162,7 @@ describe('the loaders record it', () => {
     expect(src).toMatch(/lines\.push\(\s*pluginLine\(/);
     expect(src).toMatch(/lines\.push\(\s*skillsLine\(/);
     expect(src).toMatch(/lines\.push\(\s*lspLine\(/);
+    expect(src).toMatch(/lines\.push\(\s*archLine\(/);
     // The old shapes would go green on a fold that is defined and unreachable.
     expect(src).not.toContain('connected · ');
     expect(src).not.toContain('enabled`');
@@ -235,5 +243,41 @@ describe('lspLine', () => {
     const line = lspLine({ ...base, running: true });
     expect(line).toContain('ready');
     expect(line).not.toContain('TypeScript');
+  });
+});
+
+/**
+ * The architecture rules, which are OFF in exactly two different ways.
+ *
+ * `.vellum/architecture.yaml` rides in the repository and both write tools
+ * read it before they propose a diff. A project that declares none and a file
+ * that failed to parse both leave `config.rules` empty — and the loader's own
+ * comment says why that matters: the second is a project whose rules are ALL
+ * SWITCHED OFF by a typo, with the agent writing on regardless.
+ *
+ * The desktop hears it on a broadcast `WorkspaceSignalsListener` consumes. A
+ * terminal had nowhere at all.
+ */
+describe('archLine', () => {
+  const base = { available: true, ruleCount: 0, failure: null };
+
+  it('a file that could not be parsed is not a project without rules', () => {
+    expect(
+      archLine({ ...base, failure: 'architecture.yaml could not be parsed: bad indentation (x).' })
+    ).toContain('not in effect');
+  });
+
+  it('counts the rules a project declares', () => {
+    expect(archLine({ ...base, ruleCount: 3 })).toContain('3 rule');
+  });
+
+  it('says plainly when a project declares none', () => {
+    expect(archLine({ ...base })).toContain('no rules declared');
+  });
+
+  it('a validator that could not be built is neither of those', () => {
+    // No dependency graph, or the module would not load. Reporting "no rules
+    // declared" there is how doctor read a broken machine as clean.
+    expect(archLine({ ...base, available: false })).toContain('unavailable');
   });
 });

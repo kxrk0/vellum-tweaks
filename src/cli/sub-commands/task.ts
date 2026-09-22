@@ -18,6 +18,7 @@ import { createShellRunner } from '../bridge/shell-runner';
 import { gateUserPrompt, BLOCKED_BY_HOOK } from '../bridge/prompt-gate';
 import { fireSessionStart, fireSessionEnd } from '../bridge/session-hooks';
 import { createCliLsp, bindLsp, stopLsp } from '../bridge/cli-lsp';
+import { createCliArchitecture } from '../bridge/cli-architecture';
 import { loadOrgGate, policyDocument } from '../bridge/org-policy';
 import { startMcpWithin, MCP_START_BUDGET_MS } from '../bridge/mcp-start';
 import { envVarFor } from '../bridge/provider-catalog';
@@ -473,10 +474,15 @@ export async function runTask(opts: TaskOptions): Promise<void> {
   const lsp = await createCliLsp();
   void bindLsp(lsp, workspace.getRoot());
 
+  // The project's own layering rules, which this path could not see either.
+  const architecture = await createCliArchitecture(workspace, graphStore, stubWindow);
+  architecture?.setWorkspace(workspace.getRoot());
+
   const agentDeps = {
     fileStateTracker,
     privacy,
     ...(lsp ? { lsp } : {}),
+    ...(architecture ? { architectureValidator: architecture.validator } : {}),
     claudemd,
     rules,
     provider: providerInstance,
@@ -698,6 +704,8 @@ export async function runTask(opts: TaskOptions): Promise<void> {
     // The third of exactly that kind: a spawned tsserver with piped streams,
     // plus any LSP client under it.
     await stopLsp(lsp);
+    // The rules file watcher, which `setWorkspace` opened.
+    architecture?.dispose();
     // The debounce is unref'd, so a run that ends promptly writes
     // nothing at all — measured: ten recorded calls, no file. A
     // recorder that never persists is worse than none, because the

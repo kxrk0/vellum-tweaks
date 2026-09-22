@@ -150,13 +150,24 @@ export class ArchitectureLoader {
 
     try {
       const parsed = yaml.load(raw);
-      if (parsed && typeof parsed === 'object' && 'rules' in parsed) {
+      // The SHAPE, not the presence of a key. `'rules' in parsed` accepts
+      // `rules: oops`, which was then cast straight to ArchitectureConfig —
+      // measured through `vellum doctor` on a real folder, the report read
+      // `arch  4 rule(s) from .vellum/architecture.yaml`, which is the LENGTH
+      // OF THE STRING, and `validateProposed` would have iterated its
+      // characters. A mapping passes the same way. This file exists to keep a
+      // typo from switching every rule off in silence, and that is precisely
+      // what both of those did.
+      const rules = (parsed as { rules?: unknown } | null | undefined)?.rules;
+      if (parsed && typeof parsed === 'object' && Array.isArray(rules)) {
         this.config = parsed as ArchitectureConfig;
         this.parseError = null;
       } else {
         this.config = EMPTY_CONFIG;
         this.parseError =
-          `architecture.yaml declares no top-level \`rules:\` key, so no rule is in effect (${configPath}).`;
+          parsed && typeof parsed === 'object' && 'rules' in parsed
+            ? `architecture.yaml's \`rules:\` is not a list, so no rule is in effect (${configPath}).`
+            : `architecture.yaml declares no top-level \`rules:\` key, so no rule is in effect (${configPath}).`;
         logger.warn(`[architecture] ${this.parseError}`);
       }
     } catch (err) {

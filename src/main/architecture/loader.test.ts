@@ -85,6 +85,34 @@ describe('the architecture rules file', () => {
     expect(loader.lastError()).toMatch(/rules/);
   });
 
+  it('a `rules:` that is not a list is not a rule set', async () => {
+    // Measured through `vellum doctor` on a real folder: `rules: oops` passed
+    // the `'rules' in parsed` guard, was cast straight to ArchitectureConfig,
+    // and the report read `arch  4 rule(s) from .vellum/architecture.yaml` -
+    // the LENGTH OF THE STRING. `validateProposed` would then have iterated
+    // its characters. The guard this file exists for has to check the shape,
+    // not the presence of a key.
+    writeConfig(['rules: oops', ''].join('\n'));
+    loader.setWorkspace(root);
+    const loaded = await loader.load();
+
+    expect(loaded.rules).toEqual([]);
+    // Not just /rules/: the missing-key wording matches that too, and a
+    // file WITH the key is a different mistake to make.
+    expect(loader.lastError(), 'a scalar `rules:` reported nothing wrong').toMatch(
+      /not a list/
+    );
+  });
+
+  it('a `rules:` map is not a rule set either', async () => {
+    writeConfig(['rules:', '  first:', '    kind: layer', ''].join('\n'));
+    loader.setWorkspace(root);
+    const loaded = await loader.load();
+
+    expect(loaded.rules).toEqual([]);
+    expect(loader.lastError()).toMatch(/not a list/);
+  });
+
   it('clears the error once the file is fixed', async () => {
     writeConfig('rules: [');
     loader.setWorkspace(root);

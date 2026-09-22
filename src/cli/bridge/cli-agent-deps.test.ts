@@ -309,6 +309,28 @@ describe('every Agent the CLI builds', () => {
   });
 
   /**
+   * `.vellum/architecture.yaml` travels in the repository, and in a terminal
+   * it did nothing.
+   *
+   * Both write tools read `ctx.architectureValidator` and an absent one is not
+   * "no rules declared" — it removes the check: `write_to_file` and
+   * `replace_in_file` each compute `violations` only when it is there, and the
+   * note built from them is the ONLY way the model hears that a write breaks
+   * the project's own layering. The desktop also puts them in the diff
+   * overlay; the tool result is all a terminal has.
+   *
+   * `architectureValidator` was set in exactly one place — `ipc/chat.ts` —
+   * while `src/cli` already builds every part it needs: the workspace service,
+   * the dependency graph store, and a stub window for the loader. The same
+   * optional-dep asymmetry met for `fileStateTracker`, `skillLoader`,
+   * `privacy`, `sessions`, `secrets`, `hooks`, `orgPolicy` and `lsp`.
+   */
+  it('is given an architecture validator, or the project\u2019s own rules do not apply', () => {
+    const bare = missing(/new Agent\(/g, 'architectureValidator');
+    expect(bare, `CLI agents with no architecture rules: ${bare.join(', ')}`).toEqual([]);
+  });
+
+  /**
    * `bridge/agent-bridge.ts` builds a `SkillLoader`, calls `loadAll()` on it,
    * and hands it to `/skills` — and never to the Agent. So the one place it
    * reaches, `AgentDeps.skillLoader`, was undefined: `run_skill` answered

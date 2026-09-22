@@ -24,6 +24,7 @@ import type { CliMcpSummary } from '../bridge/mcp-loader';
 import type { CliPluginSummary } from '../bridge/plugin-loader';
 import type { CliSkillSummary } from '../bridge/skill-loader';
 import type { CliLspSummary } from '../bridge/lsp-probe';
+import type { CliArchSummary } from '../bridge/arch-probe';
 
 /** One line, already padded to doctor's label column. */
 function row(label: string, body: string): string {
@@ -89,6 +90,29 @@ function isInside(file: string, dir: string): boolean {
   const norm = (p: string): string => p.replace(/\\/g, '/').replace(/\/+$/, '');
   const d = norm(dir);
   return d.length > 0 && norm(file).startsWith(`${d}/`);
+}
+
+/**
+ * The project's own architecture rules, and the two ways they are off.
+ *
+ * `.vellum/architecture.yaml` rides in the repository; both write tools read
+ * it before they propose a diff, and the note built from a violation is the
+ * only way the model hears that a write breaks the project's layering. A
+ * project that declares none and a file that failed to parse both leave the
+ * rule set empty — the loader's own comment calls the second "ALL SWITCHED
+ * OFF by a typo, with the agent writing on regardless", and the desktop hears
+ * it on a broadcast that a terminal has no listener for.
+ */
+export function archLine(s: CliArchSummary): string {
+  if (!s.available) {
+    // A reason when there is one — "unavailable" with no cause is the
+    // collapse this whole file exists to undo.
+    const why = s.failure ? shortReason(s.failure) : 'no rules engine for this folder';
+    return row('arch', `unavailable — ${why}`);
+  }
+  if (s.failure) return row('arch', `not in effect — ${shortReason(s.failure)}`);
+  if (s.ruleCount === 0) return row('arch', 'no rules declared');
+  return row('arch', `${s.ruleCount} rule(s) from .vellum/architecture.yaml`);
 }
 
 export function pluginLine(s: CliPluginSummary): string {

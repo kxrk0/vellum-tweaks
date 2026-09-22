@@ -29,6 +29,7 @@ import { gateUserPrompt, BLOCKED_BY_HOOK } from './prompt-gate';
 import { fireSessionStart, fireSessionEnd } from './session-hooks';
 import { loadOrgGate, policyDocument } from './org-policy';
 import { createCliLsp, bindLsp, stopLsp } from './cli-lsp';
+import { createCliArchitecture } from './cli-architecture';
 import type { AgentRow } from './agent-rows';
 import { readSecret, cliSecretStore } from './secret-store';
 import { readPrefs } from './prefs-store';
@@ -851,10 +852,17 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
   const lsp = await createCliLsp();
   void bindLsp(lsp, opts.workspace);
 
+  // `.vellum/architecture.yaml` rides in the repository and did nothing here.
+  // Both write tools read this before they propose a diff, and an absent one
+  // is not "no rules declared" — it removes the check.
+  const architecture = await createCliArchitecture(workspace, graphStore, stubWindow);
+  architecture?.setWorkspace(opts.workspace);
+
   const agentDeps: Record<string, unknown> = {
     fileStateTracker,
     privacy,
     ...(lsp ? { lsp } : {}),
+    ...(architecture ? { architectureValidator: architecture.validator } : {}),
     // An engine with no queue REFUSES what it flags. That is right for
     // `vellum serve` and wrong for a session with a person in it.
     ...(opts.unattended ? {} : { toolApprovalQueue: approvals }),
@@ -1314,6 +1322,8 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
         // project is the root it was started on, so one left on the old
         // folder answers "No Project" to every file in the new one.
         void bindLsp(lsp, absPath);
+        // The rules belong to the folder, and the loader watches one path.
+        architecture?.setWorkspace(absPath);
         return true;
       } catch {
         return false;
@@ -1558,6 +1568,8 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
       // The third handle of the same kind: a spawned tsserver with piped
       // streams, plus any LSP client under it. Awaited for the same reason.
       await stopLsp(lsp);
+      // The rules file watcher, which `setWorkspace` opened.
+      architecture?.dispose();
       if (chatId) {
         try {
           writeLastChatId(opts.workspace, chatId);
