@@ -8,6 +8,7 @@ import {
   skillsLine,
   lspLine,
   archLine,
+  instructionsLine,
   shortReason,
 } from './doctor-lines';
 
@@ -163,6 +164,7 @@ describe('the loaders record it', () => {
     expect(src).toMatch(/lines\.push\(\s*skillsLine\(/);
     expect(src).toMatch(/lines\.push\(\s*lspLine\(/);
     expect(src).toMatch(/lines\.push\(\s*archLine\(/);
+    expect(src).toMatch(/lines\.push\(\s*instructionsLine\(/);
     // The old shapes would go green on a fold that is defined and unreachable.
     expect(src).not.toContain('connected · ');
     expect(src).not.toContain('enabled`');
@@ -279,5 +281,63 @@ describe('archLine', () => {
     // No dependency graph, or the module would not load. Reporting "no rules
     // declared" there is how doctor read a broken machine as clean.
     expect(archLine({ ...base, available: false })).toContain('unavailable');
+  });
+});
+
+/**
+ * The instruction cascade, which is the largest thing a request carries.
+ *
+ * `CLAUDE.md` / `AGENTS.md` load from four places — the user's global file,
+ * every ancestor directory, the project root and a local override — and every
+ * fragment rides in the CACHEABLE half of the system prompt on EVERY request.
+ * Measured in this repository (2026-09-22): the project file alone is 167,868
+ * characters, about **42,000 tokens**, against a shipped prompt floor of some
+ * 7,600. Nothing caps it, and nothing should: silently truncating a project's
+ * own instructions is the worst kind of quiet failure.
+ *
+ * What was missing is the MEASUREMENT. This repo's guide reached 321 KB before
+ * anyone noticed, and the desktop has had an audit since
+ * `lib/claudemd-summary.ts`; a terminal had nothing, and `vellum chat`'s
+ * welcome card guessed with a `statSync` on two names in the root.
+ */
+describe('instructionsLine', () => {
+  const base = { files: [], totalTokens: 0, failure: null };
+
+  it('a loader that threw is not a project with no instructions', () => {
+    expect(instructionsLine({ ...base, failure: 'ENOENT: no such file\n  at x' })).toContain(
+      'unavailable — ENOENT'
+    );
+  });
+
+  it('leaves a column of space, like every other row', () => {
+    // `row` pads to eight and this label is the longest one there is.
+    const line = instructionsLine({ ...base });
+    expect(line).toMatch(/^prompt\s\s+\S/);
+  });
+
+  it('says plainly when nothing is in effect', () => {
+    expect(instructionsLine({ ...base })).toContain('no instruction files in effect');
+  });
+
+  it('names the count and what it costs on every request', () => {
+    const line = instructionsLine({
+      files: [
+        { path: 'C:/p/CLAUDE.md', source: 'project', tokens: 41967 },
+        { path: 'C:/p/AGENTS.md', source: 'project', tokens: 2079 },
+      ],
+      totalTokens: 44046,
+      failure: null,
+    });
+    expect(line).toContain('2 instruction files');
+    expect(line).toContain('44,046');
+    expect(line).toContain('every request');
+  });
+
+  it('groups digits the same everywhere, not by the machine locale', () => {
+    // The same workspace should read the same on every machine.
+    const line = instructionsLine({ ...base, totalTokens: 1234567, files: [
+      { path: 'a', source: 'project', tokens: 1234567 },
+    ] });
+    expect(line).toContain('1,234,567');
   });
 });

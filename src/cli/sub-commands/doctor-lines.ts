@@ -25,6 +25,7 @@ import type { CliPluginSummary } from '../bridge/plugin-loader';
 import type { CliSkillSummary } from '../bridge/skill-loader';
 import type { CliLspSummary } from '../bridge/lsp-probe';
 import type { CliArchSummary } from '../bridge/arch-probe';
+import type { CliInstructionsSummary } from '../bridge/instructions-probe';
 
 /** One line, already padded to doctor's label column. */
 function row(label: string, body: string): string {
@@ -113,6 +114,33 @@ export function archLine(s: CliArchSummary): string {
   if (s.failure) return row('arch', `not in effect — ${shortReason(s.failure)}`);
   if (s.ruleCount === 0) return row('arch', 'no rules declared');
   return row('arch', `${s.ruleCount} rule(s) from .vellum/architecture.yaml`);
+}
+
+/**
+ * The instruction cascade, and what it costs on every request.
+ *
+ * `CLAUDE.md` / `AGENTS.md` load from four places and every fragment rides in
+ * the CACHEABLE half of the system prompt on EVERY request. Measured in this
+ * repository: the project file alone is about 42,000 tokens against a shipped
+ * prompt floor of some 7,600 — the largest single thing a turn carries, and
+ * the only one nothing was reporting in a terminal.
+ *
+ * Digits are grouped with an explicit locale, not the machine's: the same
+ * workspace should read the same everywhere.
+ */
+export function instructionsLine(s: CliInstructionsSummary): string {
+  // `prompt` and not `claude.md`: `row` pads the label to eight columns and
+  // every other one is six or fewer, so a nine-character label runs into its
+  // own body. The names go in the TEXT, where they are also searchable by a
+  // reader who came here asking why their AGENTS.md does nothing.
+  if (s.failure) return row('prompt', `instructions unavailable — ${shortReason(s.failure)}`);
+  if (s.files.length === 0) return row('prompt', 'no instruction files in effect');
+  const n = s.files.length;
+  const cost = s.totalTokens.toLocaleString('en-US');
+  return row(
+    'prompt',
+    `${n} instruction file${n === 1 ? '' : 's'} · ~${cost} tokens on every request`
+  );
 }
 
 export function pluginLine(s: CliPluginSummary): string {

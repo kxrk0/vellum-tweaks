@@ -23,6 +23,7 @@ import { render } from 'ink';
 import { App } from '../repl/App';
 import { ErrorBoundary } from '../repl/ErrorBoundary';
 import { createAgentBridge, type AgentBridge } from '../bridge/agent-bridge';
+import { probeInstructions } from '../bridge/instructions-probe';
 import { loadMcpHeadless } from '../bridge/mcp-loader';
 import { loadPluginsHeadless } from '../bridge/plugin-loader';
 import { listKeyStatus, resolveProviderModel } from '../bridge/secret-store';
@@ -49,19 +50,26 @@ function relativeTime(ts: number): string {
   return `${d}d ago`;
 }
 
-function detectAgentDocs(cwd: string): string {
-  // Quick scan for CLAUDE.md / AGENTS.md in workspace root — the
-  // welcome card can hint that the agent will pick them up.
-  const detected: string[] = [];
-  for (const name of ['CLAUDE.md', 'AGENTS.md']) {
-    try {
-      const stat = fs.statSync(path.join(cwd, name));
-      if (stat.isFile()) detected.push(`${name} (${Math.round(stat.size / 1024)}KB)`);
-    } catch {
-      /* missing */
-    }
-  }
-  return detected.length ? `loaded: ${detected.join(' + ')}` : '';
+/**
+ * What the instruction cascade actually is, not what is next to the cwd.
+ *
+ * This was a `statSync` on two names in the workspace root, printed as
+ * `loaded: CLAUDE.md (48KB)` — which sees neither the user's global file, nor
+ * any ancestor directory, nor a local override, nor anything an `@include`
+ * pulled in, and reports kilobytes for something paid in TOKENS. It was named
+ * as a guess when the CLI got its real loader on 2026-09-19 and never
+ * replaced.
+ *
+ * The number is what makes the line worth printing: every fragment rides in
+ * the cacheable half of the system prompt on EVERY request, and in this
+ * repository that is about 42,000 tokens against a shipped prompt floor of
+ * some 7,600.
+ */
+async function describeAgentDocs(cwd: string): Promise<string> {
+  const summary = await probeInstructions(cwd);
+  if (summary.failure || summary.files.length === 0) return '';
+  const n = summary.files.length;
+  return `instructions: ${n} file${n === 1 ? '' : 's'} · ~${summary.totalTokens.toLocaleString('en-US')} tokens/request`;
 }
 
 function recentCommits(cwd: string): string[] | undefined {
@@ -124,7 +132,7 @@ export async function runChat(opts: ChatOptions): Promise<void> {
     loadPluginsHeadless(),
   ]);
   // Append CLAUDE.md / AGENTS.md detection to the subsystems blurb.
-  const agentDocs = detectAgentDocs(opts.workspace);
+  const agentDocs = await describeAgentDocs(opts.workspace);
   const subsystemsBase = formatSubsystems(mcp, plugins);
   const subsystems = [subsystemsBase, agentDocs].filter(Boolean).join('  ·  ') || undefined;
 

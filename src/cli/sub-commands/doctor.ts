@@ -12,9 +12,17 @@ import { spawnSync } from 'node:child_process';
 import { loadMcpHeadless } from '../bridge/mcp-loader';
 import { loadPluginsHeadless } from '../bridge/plugin-loader';
 import { listKeyStatus } from '../bridge/secret-store';
-import { mcpLine, pluginLine, skillsLine, lspLine, archLine } from './doctor-lines';
+import {
+  mcpLine,
+  pluginLine,
+  skillsLine,
+  lspLine,
+  archLine,
+  instructionsLine,
+} from './doctor-lines';
 import { probeLsp } from '../bridge/lsp-probe';
 import { probeArchitecture } from '../bridge/arch-probe';
+import { probeInstructions } from '../bridge/instructions-probe';
 import { loadSkillsHeadless } from '../bridge/skill-loader';
 import { parseCrashLog, summarizeCrashes } from '../../main/crash/crash-reporter';
 import { collapseTeardown, collapseRepeats, isDevReloadTransient } from '../../main/crash/teardown';
@@ -180,12 +188,13 @@ export async function runDoctor(opts: DoctorOptions): Promise<void> {
   // ── MCP + plugins ──────────────────────────────────────────────
   // Run in parallel; both swallow their own errors and return zero
   // counts when their subsystem isn't usable from CLI yet.
-  const [mcp, plugins, skills, lsp, arch] = await Promise.all([
+  const [mcp, plugins, skills, lsp, arch, instructions] = await Promise.all([
     loadMcpHeadless(opts.workspace),
     loadPluginsHeadless(),
     loadSkillsHeadless(opts.workspace),
     probeLsp(opts.workspace),
     probeArchitecture(opts.workspace),
+    probeInstructions(opts.workspace),
   ]);
 
   if (sqliteOk) {
@@ -203,6 +212,7 @@ export async function runDoctor(opts: DoctorOptions): Promise<void> {
   lines.push(skillsLine(skills));
   lines.push(lspLine(lsp));
   lines.push(archLine(arch));
+  lines.push(instructionsLine(instructions));
 
   // ── Key coverage ──────────────────────────────────────────────
   // Through listKeyStatus, not a hand-written env list: this scanned only
