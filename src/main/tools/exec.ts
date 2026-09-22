@@ -188,6 +188,40 @@ ${tail || '(no output)'}`,
   };
 }
 
+/**
+ * The model put the ACTION in `command`.
+ *
+ * Straight out of this machine's archive, 2026-09-19, twice in a row:
+ *
+ *   {"command":"stop","session_id":"f5aee49d…","reason":"Stopping the running game"}
+ *   → /usr/bin/bash: line 1: stop: command not found   (exit 127)
+ *
+ * Two whole turns spent on it — the only difference between them was the
+ * `reason` — and the background process was still running at the end. The
+ * schema declares `background: start|output|stop|list` beside `command` and
+ * the value landed in the wrong one: the same class `sanitizeModelOverride`
+ * handles for `new_task`'s `model`, one level below `repairNearMissFields`,
+ * which renames a KEY rather than reading a value.
+ *
+ * The discriminator is NOT the word. `session_id` is declared only for the
+ * background actions and a normal shell run has no use for it, so a command
+ * called `stop` arriving WITH one is not a shell command — the arguments
+ * themselves say what was meant. A bare `{command: "stop"}` goes to the shell
+ * untouched, because there the evidence is one word and nothing else, and
+ * `stop` is a real program on some machines.
+ */
+export function misplacedBackgroundAction(
+  input: Record<string, unknown>
+): BackgroundAction | null {
+  const explicit = input['background'];
+  if (explicit !== undefined && explicit !== null && explicit !== '') return null;
+  const cmd = typeof input['command'] === 'string' ? input['command'].trim() : '';
+  if (!isBackgroundAction(cmd)) return null;
+  const id = input['session_id'];
+  if (typeof id !== 'string' || id.trim() === '') return null;
+  return cmd;
+}
+
 export const executeCommandTool: Tool = {
   capability: 'execute',
   destructive: true,
@@ -247,6 +281,11 @@ export const executeCommandTool: Tool = {
       }
       return runBackground(backgroundRaw, input, ctx);
     }
+
+    // The action arrived in `command` with the session_id beside it. See
+    // `misplacedBackgroundAction`.
+    const misplaced = misplacedBackgroundAction(input);
+    if (misplaced) return runBackground(misplaced, input, ctx);
 
     const command = String(input['command'] ?? '').trim();
     if (!command) {

@@ -9,7 +9,7 @@ import {
   MAX_SETTLE_MS,
 } from './exec';
 import type { ToolContext, TerminalRunner } from './types';
-import { keyboardPromptIn } from './exec';
+import { keyboardPromptIn, misplacedBackgroundAction } from './exec';
 import type { WorkspaceService } from '../workspace/service';
 
 // ---------- helpers ----------
@@ -587,5 +587,103 @@ describe('execute_command — when a command is actually required', () => {
     const result = await executeCommandTool.execute({ background: 'start' }, ctx);
     expect(result.isError).toBe(true);
     expect(term.startBackground).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * The model put the ACTION in `command`.
+ *
+ * Straight out of this machine's archive, 2026-09-19, twice in a row:
+ *
+ *   {"command":"stop","session_id":"f5aee49d-…","reason":"Stopping the running game"}
+ *   → /usr/bin/bash: line 1: stop: command not found   (exit 127)
+ *
+ * Two whole turns spent on it, the only difference between them the `reason`,
+ * and the background process still running at the end. The schema declares
+ * `background: start|output|stop|list` beside `command`, and the value landed
+ * in the wrong one — the same class `sanitizeModelOverride` handles for
+ * `new_task`'s `model`, and one level below `repairNearMissFields`, which
+ * renames a KEY rather than reading a value.
+ *
+ * The discriminator is not the word. `session_id` is declared only for the
+ * background actions and a normal shell run has no use for it, so a command
+ * called `stop` arriving WITH one is not a shell command — the arguments
+ * themselves say what was meant. A bare `{command: "stop"}` is left alone and
+ * goes to the shell, because there the evidence is a word and nothing else.
+ */
+describe('misplacedBackgroundAction', () => {
+  it('reads the archived call as the background action it was', () => {
+    expect(
+      misplacedBackgroundAction({ command: 'stop', session_id: 'f5aee49d-f6c9-4158' })
+    ).toBe('stop');
+    expect(misplacedBackgroundAction({ command: 'output', session_id: 'abc' })).toBe('output');
+    expect(misplacedBackgroundAction({ command: '  list  ', session_id: 'abc' })).toBe('list');
+  });
+
+  it('leaves a bare action word to the shell — one word is not evidence', () => {
+    expect(misplacedBackgroundAction({ command: 'stop' })).toBeNull();
+    expect(misplacedBackgroundAction({ command: 'list', session_id: '  ' })).toBeNull();
+  });
+
+  it('never overrules an explicit background', () => {
+    expect(
+      misplacedBackgroundAction({ command: 'stop', session_id: 'abc', background: 'output' })
+    ).toBeNull();
+  });
+
+  it('leaves an ordinary command alone, session_id or not', () => {
+    expect(misplacedBackgroundAction({ command: 'npm run dev', session_id: 'abc' })).toBeNull();
+    expect(misplacedBackgroundAction({ command: 'stopwatch', session_id: 'abc' })).toBeNull();
+    expect(misplacedBackgroundAction({ session_id: 'abc' })).toBeNull();
+  });
+
+  it('matches the WHOLE command, never its first word', () => {
+    // `stop nginx` and `list --all` are shell commands whatever their first
+    // token is, and reading only that token would rewrite them into an action
+    // on a session they never named.
+    for (const command of ['stop nginx', 'list --all', 'output > f.txt', 'start chrome']) {
+      expect(misplacedBackgroundAction({ command, session_id: 'abc' })).toBeNull();
+    }
+  });
+});
+
+describe('executeCommandTool with the action in the wrong field', () => {
+  beforeEach(() => { vi.clearAllMocks(); });
+
+  it('stops the session instead of running `stop` in bash', async () => {
+    const { ctx, term } = makeBgCtx();
+    term.stopBackground!.mockReturnValue(true);
+
+    const res = await executeCommandTool.execute(
+      { command: 'stop', session_id: 'f5aee49d', reason: 'Stopping the running game' },
+      ctx
+    );
+
+    expect(term.stopBackground).toHaveBeenCalledWith('f5aee49d');
+    expect(term.run).not.toHaveBeenCalled();
+    expect(res.isError).toBeFalsy();
+  });
+
+  it('reads the tail instead of running `output` in bash', async () => {
+    const { ctx, term } = makeBgCtx();
+    term.listBackground!.mockReturnValue([{ id: 's1', command: 'npm run dev', running: true }]);
+    term.backgroundTail!.mockReturnValue({ output: 'listening on 5173', running: true });
+
+    await executeCommandTool.execute({ command: 'output', session_id: 's1' }, ctx);
+
+    expect(term.backgroundTail).toHaveBeenCalledWith('s1');
+    expect(term.run).not.toHaveBeenCalled();
+  });
+
+  it('still runs a real command that happens to carry a session_id', async () => {
+    const { ctx, term } = makeBgCtx();
+    (ctx.workspace as unknown as { invalidateAllFilesCache: () => void }).invalidateAllFilesCache =
+      vi.fn();
+    term.run!.mockResolvedValue({ output: 'ok', code: 0 });
+
+    await executeCommandTool.execute({ command: 'echo hi', session_id: 's1' }, ctx);
+
+    expect(term.run).toHaveBeenCalled();
+    expect(term.stopBackground).not.toHaveBeenCalled();
   });
 });

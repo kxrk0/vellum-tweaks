@@ -292,7 +292,24 @@ bill. …→ log
   with no exit. A dev server used to burn the whole timeout and return
   nothing, so the tool told the model to ask the user to start one — while
   design mode's protocol says to screenshot a running app after every UI
-  change. …→ log
+  change. **The ACTION arrived in `command` (2026-09-22).** Out of this
+  machine's archive, 2026-09-19, twice in a row:
+  `{"command":"stop","session_id":"f5aee49d…","reason":"Stopping the running
+  game"}` → `/usr/bin/bash: line 1: stop: command not found` (exit 127). Two
+  whole turns spent on it — the only difference between them was the
+  `reason` — and the background process was still running at the end; it is
+  one of the five failures the archive shows the model never returning to.
+  `misplacedBackgroundAction` is the repair, the class `sanitizeModelOverride`
+  handles for `new_task`'s `model` and one level below `repairNearMissFields`,
+  which renames a KEY rather than reading a value. The discriminator is NOT
+  the word: `session_id` is declared only for the background actions and a
+  normal shell run has no use for it, so `stop` arriving WITH one is not a
+  shell command. A bare `{command: "stop"}` goes to the shell untouched, the
+  whole command is matched rather than its first token (`stop nginx` is a
+  shell command whatever its first word), and an explicit `background` is
+  never overruled. Eight mutants, eight killed — the survivor was
+  first-token matching, which the suite could not see until a multi-word case
+  existed. …→ log
 - `tools/trim-output.ts` — `exceedsBudget` (32 KB OR 2000 lines — bytes and lines are different ways to be too big) + `truncateToolOutput`. Two shapes: `findFailureRegions` detects a failing run (vitest/jest/tsc/npm/pytest/go/rustc patterns, anchored to line starts) and keeps the banner + every failure ±6 lines + the summary, dropping the passes between — head-and-tail is right for a file and WRONG for a test run, where the banner and the count survive and the assertion that failed is exactly what gets thrown away. …→ log
 - `tools/output-store.ts` — `ToolOutputStore`. Writes an overflowing result to `userData/tool-output/` before trimming and names the file in the preview, so the hidden middle is recoverable instead of lost. **Both CLI paths have it since 2026-09-20.** `agent.ts` reads `store ? (await store.bound(…)).content : truncateToolOutput(r.content)`, so an absent store is not "no overflow handling" but trimming with nothing kept — on the two surfaces where a build log is most likely. …→ log
 - `tools/plan-tool.ts` — `update_plan`, the model's task list (TodoWrite / Cursor to-dos register): the COMPLETE list each call, pending → in_progress → completed. Removed 2026-08-17 as "prose, not a widget" because nothing rendered it; back 2026-09-02 for what the harness could not do with prose — `agent.ts` keeps the last list (`plan`), the recap reports it, and a turn that ends — by `attempt_completion` or by prose — with open steps gets them handed back once (`buildPlanNudge`, `planNudged`). …→ log
