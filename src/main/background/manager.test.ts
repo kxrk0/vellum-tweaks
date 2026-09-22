@@ -81,8 +81,13 @@ describe('the deps a background task runs on', () => {
   });
 
   it('refuses to nest', () => {
-    const deps = taskDeps(parent({ backgroundManager: {}, subagentManager: {} }), task());
-    expect(deps.backgroundManager).toBeUndefined();
+    // `backgroundManager` used to be cleared here too, under the comment
+    // "Prevent recursive dispatch". Nothing ever read `deps.backgroundManager`
+    // — no live tool dispatches a background task — so the guard was the
+    // comment, and the field went with the rest of the dead deps. What
+    // remains is the half that is real: `new_task` reads `subagentManager`,
+    // so a task inheriting one could spawn children of its own.
+    const deps = taskDeps(parent({ subagentManager: {} }), task());
     expect(deps.subagentManager).toBeUndefined();
   });
 

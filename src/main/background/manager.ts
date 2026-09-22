@@ -81,8 +81,6 @@ export function taskDeps(parent: AgentDeps, task: BackgroundTask): AgentDeps {
     // created at dispatch; otherwise run transcript-less as before.
     chatPersistence: task.chatId ? parent.chatPersistence : undefined,
     currentChatId: task.chatId ?? `background-${task.id}`,
-    // Prevent recursive dispatch.
-    backgroundManager: undefined,
     subagentManager: undefined
   };
 }

@@ -14,12 +14,10 @@ import type { ModeConfig } from './modes';
 import type { WorkspaceService } from '../workspace/service';
 import type { BrowserWindow } from 'electron';
 import type { DiffApprovalQueue } from '../diff/queue';
-import type { ComposerQueue } from '../composer/queue';
 import type { Compactor } from './compactor';
 import type { ClaudeMdLoader } from './claudemd-loader';
 import type { RulesLoader } from '../rules/loader';
 import type { MemoryStore } from '../memory/store';
-import type { DiagnosticsBridge } from '../editor/diagnostics-bridge';
 import type { ProviderId } from '@shared/types';
 import { touchedPathsFromInput, repoRelative } from './touched-paths';
 import { profileForModel, familyForModel } from '../providers/model-profile';
@@ -56,14 +54,12 @@ import type { EmbeddingProvider } from '../index/embedders/types';
 import type { VectorStore } from '../index/vector-store';
 import type { SecretStore } from '../secrets';
 import type { SubagentManager } from './subagent-manager';
-import type { BackgroundManager } from '../background/manager';
 import type { MCPManager } from '../mcp/manager';
 import type { FileStateTracker } from './file-state-tracker';
 import type { DNAScanner } from '../dna/scanner';
 import type { SnapshotStore } from '../snapshots/store';
 import type { DependencyGraphStore } from '../dependency-graph/store';
 import type { ArchitectureValidator } from '../architecture/validator';
-import type { GhService } from '../gh/service';
 import type { RailBrowserBridge } from '../browser/rail-browser';
 import type { PermissionEngine } from '../permissions/permission-engine';
 import type { ToolApprovalQueue } from '../permissions/tool-approval-queue';
@@ -196,8 +192,6 @@ export interface AgentDeps {
   memory?: MemoryStore;
   /** Hook manager — optional; absent until wired in chat handler. */
   hooks?: HookManager;
-  /** Diagnostics bridge — optional; fetches Monaco markers from renderer. */
-  diagnostics?: DiagnosticsBridge;
   /** Managed store for tool output that overflows the context budget. When
    *  absent the loop falls back to trimming without saving. */
   toolOutputStore?: ToolOutputStore;
@@ -224,16 +218,12 @@ export interface AgentDeps {
   secrets?: SecretStore;
   /** Subagent manager — present only when multitask mode is active. */
   subagentManager?: SubagentManager;
-  /** Background manager — dispatches long-running agent tasks with optional worktree isolation. */
-  backgroundManager?: BackgroundManager;
   /** MCP manager — exposes tools from connected MCP servers. */
   mcp?: MCPManager;
   /** File-state tracker — records read/write snapshots per session. */
   fileStateTracker?: FileStateTracker;
   /** DNA scanner — detects project conventions; persists to .vellum/dna.json. */
   dnaScanner?: DNAScanner;
-  /** Composer queue — presents multi-file plan overlay before applying changes. */
-  composerQueue?: ComposerQueue;
   /** Snapshot store — captures per-turn workspace state for temporal rewind. */
   snapshotStore?: SnapshotStore;
   /** Dependency graph store — import-based codebase map (Phase 23A). */
@@ -257,8 +247,6 @@ export interface AgentDeps {
   toolHints?: (model?: string) => string[];
   /** Architecture validator — evaluates files against .vellum/architecture.yaml rules. */
   architectureValidator?: ArchitectureValidator;
-  /** GitHub CLI service — PR operations via the `gh` CLI (Phase 26A). */
-  gh?: GhService;
   /** Agent browser — hidden window for selector-based DOM control (Phase 28B). */
   railBrowser?: RailBrowserBridge;
   /** Permission engine — governs auto-approval vs. ask vs. deny for each tool call. */
