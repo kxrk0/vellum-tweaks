@@ -76,14 +76,47 @@ function parseSkipped(raw: string | null | undefined): string[] {
   }
 }
 
-function rowToSnapshot(row: SnapshotRow): Snapshot {
+/**
+ * The manifest, or null when this row cannot be read as one.
+ *
+ * `JSON.parse` succeeds on `"[]"` and `"7"` as readily as on a map, and the
+ * manifest is a path→hash map: left as a `Record<string, string>`, `restore`
+ * would walk nothing and then delete every file the map does not list. So the
+ * shape is checked, not just the syntax.
+ */
+function readManifest(raw: string): Record<string, string> | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+  for (const v of Object.values(parsed as Record<string, unknown>)) {
+    if (typeof v !== 'string') return null;
+  }
+  return parsed as Record<string, string>;
+}
+
+/**
+ * `null` when the row's manifest is unreadable. The two callers want
+ * different things from that and must not share an answer: a LISTING drops it
+ * and keeps the rest, the way `restore` already skips a blob it cannot read
+ * "rather than aborting the whole rewind"; a caller asking for THIS snapshot
+ * gets a throw that says so, because `null` there reaches `restore`'s own
+ * `Snapshot ${id} not found`, and "it is gone" and "I cannot read it" send the
+ * reader to different places.
+ */
+function rowToSnapshot(row: SnapshotRow): Snapshot | null {
+  const manifest = readManifest(row.manifest);
+  if (!manifest) return null;
   return {
     id: row.id,
     chatId: row.chat_id,
     turnIndex: row.turn_index,
     kind: row.kind === 'checkpoint' ? 'checkpoint' : 'turn',
     ts: row.ts,
-    manifest: JSON.parse(row.manifest) as Record<string, string>,
+    manifest,
     size: row.size,
     workspaceRoot: row.workspace_root ?? null,
     skipped: parseSkipped(row.skipped)
@@ -275,17 +308,44 @@ export class SnapshotStore {
 
   list(chatId: string): Snapshot[] {
     const rows = this.stmtListByChat.all(chatId) as SnapshotRow[];
-    return rows.map(rowToSnapshot);
+    const out: Snapshot[] = [];
+    let unreadable = 0;
+    for (const row of rows) {
+      const snap = rowToSnapshot(row);
+      if (snap) out.push(snap);
+      else unreadable++;
+    }
+    if (unreadable > 0) {
+      // Loud once per listing, not per row: this is the only place that knows
+      // some rewind points are missing from the list a user chooses from.
+      logger.warn(
+        `[snapshots] ${unreadable} row(s) for chat ${chatId} have an unreadable manifest and are not listed`
+      );
+    }
+    return out;
+  }
+
+  /** Throws when the row is there and cannot be read — see `rowToSnapshot`. */
+  private oneOrThrow(row: SnapshotRow | undefined): Snapshot | null {
+    if (!row) return null;
+    const snap = rowToSnapshot(row);
+    if (!snap) {
+      throw new Error(
+        `Snapshot ${row.id} has an unreadable manifest — it cannot be restored. ` +
+          `The row is present; its stored file list is corrupt.`
+      );
+    }
+    return snap;
   }
 
   get(id: string): Snapshot | null {
-    const row = this.stmtGetById.get(id) as SnapshotRow | undefined;
-    return row ? rowToSnapshot(row) : null;
+    return this.oneOrThrow(this.stmtGetById.get(id) as SnapshotRow | undefined);
   }
 
   getByTurn(chatId: string, turnIndex: number, kind: SnapshotKind = 'turn'): Snapshot | null {
-    const row = this.stmtGetByChatTurn.get(chatId, turnIndex, kind) as SnapshotRow | undefined;
-    return row ? rowToSnapshot(row) : null;
+    return this.oneOrThrow(
+      this.stmtGetByChatTurn.get(chatId, turnIndex, kind) as SnapshotRow | undefined
+    );
   }
 
   /** Restore workspace files to a snapshot. Returns count of files changed. */
