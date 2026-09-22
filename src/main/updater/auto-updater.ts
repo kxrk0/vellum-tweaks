@@ -1,11 +1,13 @@
 import { autoUpdater } from 'electron-updater';
-import type { UpdateInfo, ProgressInfo } from 'electron-updater';
+import type { UpdateInfo, ProgressInfo, UpdateDownloadedEvent } from 'electron-updater';
+import { rm } from 'node:fs/promises';
 import { BrowserWindow, app } from 'electron';
 import { IPC } from '../../shared/ipc-channels';
 import type { UpdateState } from '../../shared/types';
 import { loadAppSettingsSync } from '../settings/app-settings';
 import { notifyUser } from '../core/notify';
 import { logger } from '../core/logger';
+import { UPDATE_SIGNATURE_FIELD, verifyDownloadedUpdate } from './update-signature';
 
 /**
  * "The update feed doesn't exist / isn't reachable" — a private repo with no
@@ -40,7 +42,10 @@ export class AutoUpdaterService {
     this.getWindow = getWindow;
     if (telemetryBlocked) this.telemetryBlocked = telemetryBlocked;
     autoUpdater.autoDownload = loadAppSettingsSync().autoUpdate;
-    autoUpdater.autoInstallOnAppQuit = true;
+    // Off until the downloaded file has passed our own signature check (see
+    // update-signature.ts): with it on, quitting the app installs whatever
+    // arrived, verified or not.
+    autoUpdater.autoInstallOnAppQuit = false;
     autoUpdater.allowPrerelease = false;
     autoUpdater.logger = console;
 
@@ -78,21 +83,8 @@ export class AutoUpdaterService {
       });
     });
 
-    autoUpdater.on('update-downloaded', (info: UpdateInfo) => {
-      this.set({
-        status: 'downloaded',
-        info: {
-          version: info.version,
-          releaseDate: info.releaseDate,
-          releaseName: info.releaseName ?? undefined,
-          releaseNotes: typeof info.releaseNotes === 'string'
-            ? info.releaseNotes
-            : undefined
-        }
-      });
-      // The user is often away when a release lands — surface "ready" as an
-      // OS notification (notifyUser no-ops while the window is focused).
-      notifyUser(this.getWindow(), 'Vellum Code update ready', `v${info.version} — restart to install`);
+    autoUpdater.on('update-downloaded', (info: UpdateDownloadedEvent) => {
+      void this.acceptIfSigned(info);
     });
 
     autoUpdater.on('error', (err: Error) => {
@@ -103,6 +95,39 @@ export class AutoUpdaterService {
       }
       this.set({ status: 'error', message: err.message });
     });
+  }
+
+  /**
+   * `downloaded` — the state the install button and install-on-quit key off —
+   * is reached only through here, and only for a file our key signed.
+   */
+  private async acceptIfSigned(info: UpdateDownloadedEvent): Promise<void> {
+    const signature = (info as unknown as Record<string, unknown>)[UPDATE_SIGNATURE_FIELD];
+    const refusal = await verifyDownloadedUpdate(info.downloadedFile, info.version, signature);
+    if (refusal) {
+      autoUpdater.autoInstallOnAppQuit = false;
+      logger.error(`[updater] ${refusal} (${info.downloadedFile})`);
+      await rm(info.downloadedFile, { force: true }).catch((err: unknown) => {
+        logger.warn(`[updater] could not remove the refused update: ${err instanceof Error ? err.message : String(err)}`);
+      });
+      this.set({ status: 'error', message: `Update not installed: ${refusal}.` });
+      return;
+    }
+    autoUpdater.autoInstallOnAppQuit = true;
+    this.set({
+      status: 'downloaded',
+      info: {
+        version: info.version,
+        releaseDate: info.releaseDate,
+        releaseName: info.releaseName ?? undefined,
+        releaseNotes: typeof info.releaseNotes === 'string'
+          ? info.releaseNotes
+          : undefined
+      }
+    });
+    // The user is often away when a release lands — surface "ready" as an
+    // OS notification (notifyUser no-ops while the window is focused).
+    notifyUser(this.getWindow(), 'Vellum Code update ready', `v${info.version} — restart to install`);
   }
 
   private set(state: UpdateState): void {

@@ -42,6 +42,7 @@ import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 import yaml from 'js-yaml';
+import { readSigningKey, signUpdate, signingKeyPath } from './update-signing.mjs';
 
 /**
  * Releases move in the third number, and that is a decision (user call,
@@ -134,6 +135,17 @@ const tag = `v${version}`;
 // this runs, but nothing is in the world yet, so this is the last place a
 // wrong version number costs nothing to refuse.
 assertVersionStep(version);
+
+// Every installed copy since update signing refuses a feed with no
+// signature (src/main/updater/update-signature.ts). Publishing without the
+// key would ship an update nobody can install — refuse before the upload.
+const signingKey = readSigningKey();
+if (!signingKey) {
+  console.error(`[publish] No update signing key at ${signingKeyPath()}.`);
+  console.error('[publish] Installed copies reject an unsigned update. Restore the key from its backup');
+  console.error('[publish] (or set VELLUM_UPDATE_SIGNING_KEY). Do NOT generate a new one: installs trust the old.');
+  process.exit(1);
+}
 
 const sshBase = [
   '-o', 'BatchMode=yes',
@@ -298,10 +310,18 @@ if (feeds.length === 0) {
   process.exit(1);
 }
 
-// Write the notes into the feed BEFORE it is uploaded.
+// Write the notes and the signature into the feed BEFORE it is uploaded.
 for (const feedName of feeds) {
   const feedPath = join(RELEASE_DIR, feedName);
   const doc = yaml.load(readFileSync(feedPath, 'utf8'));
+  const named = doc.files?.[0]?.url ?? doc.path;
+  if (!named || !installers.includes(named)) {
+    console.error(`[publish] ${feedName} names "${named}", which is not an installer built for ${version}.`);
+    process.exit(1);
+  }
+  doc.vellumSignature = await signUpdate(join(RELEASE_DIR, named), version, signingKey);
+  writeFileSync(feedPath, yaml.dump(doc));
+  console.log(`[publish] ${feedName}: signed ${named}`);
   const notes = changelogSection(version);
   if (notes) {
     doc.releaseNotes = notes;

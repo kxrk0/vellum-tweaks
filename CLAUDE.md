@@ -43,7 +43,7 @@ sub-commands. See the **CLI** section at the bottom.
 | `npm run test:e2e` | Playwright (`e2e/app.spec.ts`) |
 | `npm run build` | typecheck → `electron-vite build` → `out/` |
 | `npm run build:win` / `:mac` / `:linux` / `:all` | electron-builder installers into `release/` |
-| `npm run release` | changelog → build → `electron-builder --win --publish never` → `scripts/publish-release.mjs`, which scp's the artifacts to the update feed (installer → blockmap → `latest.yml` **last**) and checksums each one. There is no `build:win:publish`: the generic provider is download-only, so `--publish always` uploads nothing |
+| `npm run release` | changelog → build → `electron-builder --win --publish never` → `scripts/publish-release.mjs`, which signs each installer into its feed with the key at `~/.vellum-release/update-signing-key.pem` (`scripts/update-signing.mjs`; refuses without it — never regenerate it, installs trust the old one), scp's the artifacts to the update feed (installer → blockmap → `latest.yml` **last**) and checksums each one. There is no `build:win:publish`: the generic provider is download-only, so `--publish always` uploads nothing |
 
 Single test file: `npx vitest run <path>` (add `--config vitest.web.config.ts` for renderer tests). Single test by name: `... -t "name"` — exposed as the `/test-name <pattern>` slash.
 
@@ -394,7 +394,7 @@ Monaco IDE surfaces; neither directory exists.
 - `core/watch-guard.ts` — `guardWatcher(watcher, label)`. An unlistened `error` on an EventEmitter THROWS; every chokidar watcher in main goes through this. …→ log
 - `crash/teardown.ts` — what a crash-log row MEANS, applied by `vellum doctor` at read time: `collapseTeardown` folds a burst of process deaths into one; every class carries its last-seen date and source (main/renderer). …→ log
 - `crash/crash-reporter.ts` — `CrashReporter`. Main-process and renderer crash capture; appends to `userData/crashes.jsonl` (one file, one JSON object per line — not a directory). …→ log
-- `updater/auto-updater.ts` — `AutoUpdaterService`. `electron-updater` bridge; near-real-time: 5-min poll + powerMonitor resume/unlock + focus (2-min throttle) + OS notification on update-downloaded. …→ log
+- `updater/auto-updater.ts` — `AutoUpdaterService`. `electron-updater` bridge; near-real-time: 5-min poll + powerMonitor resume/unlock + focus (2-min throttle) + OS notification on update-downloaded. `downloaded` (and install-on-quit) is reached only after `updater/update-signature.ts` verifies OUR Ed25519 signature (`latest.yml` `vellumSignature`, over version + the file's own sha512) — the installer has no Authenticode signature, so without it the update host alone decided what every install runs. …→ log
 
 ### Protocol + setup + org + extensions
 - `protocol/deep-links.ts` — `DeepLinkRouter` + `registerVellumProtocol`. Handles `vellum://workspace/...`, `vellum://chat/...`, `vellum://license/activate?token=...`.
