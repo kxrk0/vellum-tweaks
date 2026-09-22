@@ -155,3 +155,61 @@ describe('the numbers the guide reasons from', () => {
     expect(claimed(/across the (\d+) locales/)).toBe(locales);
   });
 });
+
+/**
+ * Bullets, table rows, headings and paragraphs, each with its wrapped
+ * continuation lines — an indented sub-bullet is a unit of its own.
+ */
+function guideUnits(doc: string): string[] {
+  return doc
+    .replace(/\r\n/g, '\n')
+    .split(/\n(?=\s*- |\||#|\s*\n)/)
+    .map((u) => u.trim())
+    .filter(Boolean);
+}
+
+/**
+ * The guide's size, because it is paid for on every request.
+ *
+ * CLAUDE.md is read into this app's system prompt AND into Claude Code's,
+ * which warns past 150k characters. It reached 321 KB, was cut, and grew back
+ * to 231.8k the SAME DAY: every fix appended its story — what broke, what was
+ * measured, how many mutants died — to the bullet it touched. Both ceilings
+ * exist to send that story where it belongs, the commit message and
+ * `docs/engineering-log.md`, and leave here only the rule.
+ *
+ * The total carries ~10% headroom over the 90k it was rewritten to, the rule
+ * `check-bundle-size.mjs` states. The per-unit ceiling is the longest real map
+ * entry (the `hub/` bullet, a list of components) plus a little: a unit past
+ * it is a story, not a map.
+ */
+const GUIDE_MAX_CHARS = 100_000;
+const GUIDE_MAX_UNIT_CHARS = 1_100;
+
+describe('the guide stays a map, not a history', () => {
+  it('splits into units the way the ceiling means', () => {
+    // Asked directly: a splitter that returned the whole file as one unit
+    // would fail loudly, but one that split on every line would pass the
+    // per-unit ceiling on anything.
+    const units = guideUnits('# H\n\n- a\n  wrapped\n  - sub\n| x | y |\n\npara\nline');
+    expect(units).toEqual(['# H', '- a\n  wrapped', '- sub', '| x | y |', 'para\nline']);
+    expect(guideUnits(DOC).length).toBeGreaterThan(200);
+  });
+
+  it(`is at most ${GUIDE_MAX_CHARS} characters`, () => {
+    expect(
+      [...DOC].length,
+      'CLAUDE.md grew past its ceiling — move the history to docs/engineering-log.md'
+    ).toBeLessThanOrEqual(GUIDE_MAX_CHARS);
+  });
+
+  it(`has no unit longer than ${GUIDE_MAX_UNIT_CHARS} characters`, () => {
+    const long = guideUnits(DOC)
+      .filter((u) => [...u].length > GUIDE_MAX_UNIT_CHARS)
+      .map((u) => `${[...u].length}: ${u.slice(0, 80).replace(/\n/g, ' ')}`);
+    expect(
+      long,
+      `state the rule here and move the story to docs/engineering-log.md:\n${long.join('\n')}`
+    ).toEqual([]);
+  });
+});
