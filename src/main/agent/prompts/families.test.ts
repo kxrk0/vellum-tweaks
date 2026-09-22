@@ -65,11 +65,17 @@ describe('familyContract', () => {
     expect(single).toContain('ONE `replace_in_file` call');
   });
 
-  it('names the invented tool name the transcripts actually carry', () => {
-    // `Unknown tool: write_file` appears in the live history; the failing-alias
-    // list did not mention it.
-    expect(text('generic')).toContain('`write_file`');
-  });
+  /**
+   * The case that used to sit here asked the prompt to name `write_file` in
+   * its failing-alias list. Two remedies were applied to one observation and
+   * they contradicted each other: `TOOL_ALIASES` maps `write_file` to
+   * `write_to_file` — added the same day, and held by
+   * `tool-aliases.test.ts` — so `executeTool` resolves it, while the prompt
+   * went on telling the model it fails. The map is the remedy that costs
+   * nothing per turn and actually saves the call; the prompt line was a false
+   * statement shipped on every request. `alias-truth.test.ts` now holds the
+   * seam between the two.
+   */
 
   it('tells the weak tier the web tools exist', () => {
     // They sit in the schema with no prose anywhere; a model that has not

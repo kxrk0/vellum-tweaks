@@ -130,9 +130,17 @@ const GENERIC = (modelName?: string, parallel = true): string[] => [
   '</working>',
   '',
   '<tool_names>',
-  'Call tools by the exact snake_case names in the tool schema. Do NOT invent or paraphrase. These common aliases FAIL:',
-  '- `Edit`, `Write`, `Read`, `Bash`, `Glob`, `Grep` → use `replace_in_file`, `write_to_file`, `read_file`, `execute_command`, `list_files`, `search_files`',
-  '- `shell`, `file_read`, `file_write`, `write_file` → the same canonical names as above',
+  // The two lines that used to sit here listed ten aliases under "These
+  // common aliases FAIL". Every one of them is in `TOOL_ALIASES` and resolves
+  // at `executeTool` — `write_file` was added there on 2026-09-13, after the
+  // archive recorded a model losing a turn to `Unknown tool: write_file`, and
+  // the warning about it was never revisited. So the prompt told this family
+  // that ten working names fail, on every request. A model that has just
+  // watched `Write` work and is then told `Write` fails is being taught to
+  // distrust the schema in front of it, which is the opposite of what the
+  // block is for. What was true stays; the list goes. `alias-truth.test.ts`
+  // holds the seam, so adding an alias cannot quietly make this false again.
+  'Call tools by the exact snake_case names in the tool schema. Do NOT invent or paraphrase.',
   'If you need a capability that is not in the schema, remember the shell: `execute_command` runs anything. Never invent a tool name.',
   '</tool_names>',
   '',
