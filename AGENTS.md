@@ -9,8 +9,9 @@ This repository is the whole product. There is no sub-project.
 
 ## Where the truth lives
 
-**`CLAUDE.md` is the authoritative guide** — the full subsystem map, and the
-reason behind every decision that looks odd. Read it first.
+**`CLAUDE.md` is the authoritative guide** — the full subsystem map and the
+rules that bite. Read it first. The reason behind a decision that looks odd is
+in `docs/engineering-log.md`, under the same heading.
 
 This file deliberately does **not** repeat that map. A second copy of the same
 document is a second copy to rot, and this one did: it went on describing 118

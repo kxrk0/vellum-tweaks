@@ -1,19 +1,18 @@
 # CLAUDE.md — vellum-code
 
-The authoritative guide to this repository. (It used to open by describing a
-two-product layout with a `vellum-code/` sub-project; there is no sub-project
-and the `vellum-code/` directory — an untracked `node_modules` leftover — is
-gone. This repo is the whole product.)
+The authoritative guide to this repository: where each thing lives and which
+rule bites. There is no sub-project — the old `vellum-code/` directory is
+gone; this repo is the whole product.
 
-`AGENTS.md` is the short version: the commands, the rules that bite, and the
-traps. It deliberately does not repeat the map below.
-
-`docs/engineering-log.md` is the long one: this file as it stood on
-2026-09-22, verbatim, before it was cut to fit the prompt. Both files here
-are read into this app's own system prompt every turn, and at 321 KB this
-one was costing about 80,000 tokens a request. What moved is the record of
-WHY — what broke, what was measured, which mutant survived; what stayed is
-the map, the counts the gates hold, and the rules. …→ log
+`AGENTS.md` is the short version (commands, rules, traps) and does not repeat
+the map below. `docs/engineering-log.md` is the long one: WHY each thing is the
+way it is — what broke, what was measured, which mutant survived — kept
+verbatim under the same headings as here. A line ending `…→ log` has more
+there. Both this file and `AGENTS.md` are read into this app's own system
+prompt every turn, so this file holds rules and the map, never stories: a fix
+records its history in the commit message and the log, and states here only
+the rule it leaves behind. `docs-numbers.test.ts` holds the size. Prefer the
+code over either file when they disagree; the log is not gated.
 
 ## What this is
 
@@ -34,25 +33,17 @@ sub-commands. See the **CLI** section at the bottom.
 |---|---|
 | `npm run dev` | electron-vite dev — renderer on `:5173`, devtools detached |
 | `npm run typecheck` | `tsc --noEmit` × 2 (`tsconfig.node.json` then `tsconfig.web.json`) — the type half of correctness, not the whole of it |
-| `npm run check:bundle` / `:i18n` / `:contract` / `:deps` | The four gates CI runs beside the tests: renderer bundle budget, an i18n RATCHET, the preload↔host.ts contract, and dependency hygiene. **`check:deps` ran in ONE direction until 2026-09-22.** `check:i18n` is `scripts/check-i18n-coverage.mjs` and fails when a component not on `scripts/i18n-allowlist.json` carries hardcoded user-visible English; key parity across the 11 locales is a different gate in a different place (`i18n/i18n.test.ts`), and whether a key a component ASKS for exists at all is a third (`i18n/keys-exist.test.ts`). A green typecheck with a red `check:contract` still breaks at runtime — it is the only thing that compares the preload bridge against the renderer's hand-written mirror. …→ log |
+| `npm run check:bundle` / `:i18n` / `:contract` / `:deps` | The four gates CI runs beside the tests. `check:bundle`: renderer bundle budget. `check:i18n` (`scripts/check-i18n-coverage.mjs`): a RATCHET — fails when a component not on `scripts/i18n-allowlist.json` carries hardcoded user-visible English; key parity across the 11 locales is `i18n/i18n.test.ts`, and whether a key a component asks for exists is `i18n/keys-exist.test.ts`. `check:contract`: the only thing comparing the preload bridge against the renderer's hand-written mirror — a green typecheck with a red contract still breaks at runtime. `check:deps`: BOTH directions — every package main/preload imports is a production dependency, and every dependency is named somewhere outside prose (the corpus is every tracked file, because fonts arrive by CSS `@import`). …→ log |
 | `npm run lint` / `lint:fix` | ESLint on `.ts,.tsx` (working `.eslintrc.cjs`) |
 | `npm test` | Vitest node env — picks up `src/main/**` + `src/shared/**` tests. Goes through `scripts/run-tests.mjs` (hard wall clock + survivor sweep, see below) |
 | `npm run test:web` | Vitest jsdom — `src/renderer/**` tests (the node config doesn't have `localStorage`) |
-| `npm run eval -- --provider <p> --model <m>` | **`tool-called` means the tool RAN, not that the model reached for it.**
-`toolNames` is filled from `tool-execute-start`, and a refused call emits that
-event too — deliberately, so the transcript row settles — so the check passed
-on a call the harness had rejected. Six tasks use the kind and every one means
-the tool was USED: a refused `new_task` is not delegation, a refused
-`update_plan` is not a plan. `toolOutcomes` (name, isError, errorKind, first
-line) now rides beside the names and a failure says which refusal it was; a
-caller that collects no outcomes keeps the old meaning rather than failing
-everything. …→ log
-| `node scripts/mine-transcripts.mjs` | Read the archive back. Every conversation this app has had sits in `messages` — `tool_use` on the assistant rows, `tool_result` on the user rows after them — and nothing ever read it, so every claim about how the agent behaves came from a hand-counted screenshot or from twelve synthetic eval tasks on one small model. …→ log |
+| `npm run eval -- --provider <p> --model <m>` | Eval harness. `tool-called` means the tool RAN, not that the model reached for it: a refused call also emits `tool-execute-start`, so checks read `toolOutcomes` (name, isError, errorKind, first line) beside `toolNames`. …→ log |
+| `node scripts/mine-transcripts.mjs` | Reads the archive back: pairs `tool_use` with `tool_result` by id across every database this machine has (`archiveSources`; `--db` means exactly one), names what each call aimed at, and reports walls (repeated failure shapes, each with the date last hit — check the date before chasing one), abandoned failures (named, dated) and error kinds (per BUILD: an archive older than `tool_outcomes` says so). Sequence facts are computed per conversation, never across them. `reportLines` is the pure, gated half. …→ log |
 | `npm run test:guardrail` | Proves the wrapper still catches a hung run and an orphaned process, using the deliberately broken fixtures in `scripts/guardrail/` |
 | `npm run test:e2e` | Playwright (`e2e/app.spec.ts`) |
 | `npm run build` | typecheck → `electron-vite build` → `out/` |
 | `npm run build:win` / `:mac` / `:linux` / `:all` | electron-builder installers into `release/` |
-| `npm run release` | changelog → build → `electron-builder --win --publish never` → `scripts/publish-release.mjs`, which scp's the artifacts to the update feed (installer → blockmap → `latest.yml` **last**) and checksums each one. `build:win:publish` was deleted with the move to `provider: generic`: electron-builder's generic provider is download-only, so `--publish always` uploaded nothing and said nothing |
+| `npm run release` | changelog → build → `electron-builder --win --publish never` → `scripts/publish-release.mjs`, which scp's the artifacts to the update feed (installer → blockmap → `latest.yml` **last**) and checksums each one. There is no `build:win:publish`: the generic provider is download-only, so `--publish always` uploads nothing |
 
 Single test file: `npx vitest run <path>` (add `--config vitest.web.config.ts` for renderer tests). Single test by name: `... -t "name"` — exposed as the `/test-name <pattern>` slash.
 
@@ -87,7 +78,10 @@ Standard Electron split:
   preload's `typeof api` is exported but the renderer uses its own
   hand-written `VellumCodeApi` interface — **these can drift silently
   unless you update both.** Type-check won't catch it.
-- New shared DTO? Add to `shared/types.ts`, import on both sides. **`types-reachable.test.ts` asks the simplest version of that (2026-09-20): is the shared declaration the one anybody uses?** Nine of 235 exported types were named nowhere in `src`, and they were three different faults. …→ log
+- New shared DTO? Add to `shared/types.ts`, import on both sides.
+  `types-reachable.test.ts` fails on an exported type named nowhere, and
+  `export-reach.test.ts` on an exported function/const/class named nowhere
+  (comments stripped; own-file use counts). …→ log
 
 ## Main process — subsystem map
 
@@ -98,58 +92,56 @@ know where to look.
 
 ### Agent + prompts
 - `agent/agent.ts` — `Agent` class, the single-session controller. …→ log
-- `agent/agent-defs.ts` — `AgentDef` static catalogue + custom-agent loading (frontmatter + body parser). **The catalogue reaches the MODEL since 2026-09-21; it never did before.** `loadAgentDefs` was called by `SubagentManager` at dispatch, by `ipc/agents.ts` for the Settings tab and by the CLI bridge — and never by the prompt builder, which lists installed SKILLS with their descriptions and said nothing about agents. …→ log
+- `agent/agent-defs.ts` — `AgentDef` static catalogue + custom-agent loading (frontmatter + body parser). The prompt builder lists the catalogue to the model as `## Available agents`, in modes with the `subagent` capability. …→ log
 - `agent/claudemd-loader.ts` — global + ancestor + project + local cascade for
   `CLAUDE.md` **and** `AGENTS.md`; chokidar watcher; emits to system prompt.
-  **Neither CLI path had one until 2026-09-19**, so the CLI ran with none of
-  the project's own instructions — while `sub-commands/chat.ts` printed
-  `loaded: CLAUDE.md (48KB)` on the welcome card from a bare `statSync`, and
-  `/init` scaffolded an AGENTS.md whose own text says "Code (and friends) read
-  this on every turn, alongside CLAUDE.md". …→ log
-- `agent/compactor.ts` — auto-compact when context fills, at `min(0.75, 150000/window)` (`AUTO_COMPACT_CEILING_TOKENS`): 0.75 is the ratio, and the 150k ceiling is what it already means on the largest window anyone ships — so on a 1M-context model the real threshold is 15%, not 75%, and on 128k the ratio still decides. …→ log
-- **Skill state is derived from the history, not carried beside it (2026-09-19).** `skillsRun` and `skillsLoaded` are fields on the Agent, and `ensureAgent` replays the persisted MESSAGES and nothing else — so a REBUILT agent came back with both empty while the replayed transcript still held the `run_skill` call and its body. …→ log
+  Both CLI paths load it (`AgentDeps.claudemd`). No cap on size, on purpose —
+  the cost is measured instead (`vellum doctor`'s `prompt` row). …→ log
+- `agent/compactor.ts` — auto-compact when context fills, at `min(0.75, 150000/window)` (`AUTO_COMPACT_CEILING_TOKENS`): 0.75 is the ratio, and the 150k ceiling is what it already means on the largest window anyone ships — so on a 1M-context model the real threshold is 15%, not 75%, and on 128k the ratio still decides. Both tiers report casualties: `pruneToolResults` returns `forgottenReads` and `forgottenSkills`, and the Compactor tells the file-state tracker and `Agent.forgetSkill` — content the model no longer holds must not vouch for read-before-edit or a skill gate. `skillsRun` is NOT revoked (compaction does not remove a capability), and a skill the model REFUSED stays marked. …→ log
+- **Skill state is derived from the history, not carried beside it.** `skillsRun` / `skillsLoaded` are rebuilt from the replayed transcript when `ensureAgent` rebuilds an agent. …→ log
 - `agent/file-state-tracker.ts` — read-before-edit invariant. Tracks file
   content snapshots. Module registry + `invalidateAllFileState()` —
   SnapshotStore.restore fires an onRestore hook (wired in main/index) that
   marks every tracked path stale on every live tracker (`markAllStale`,
-  snapshots kept — edits re-read from disk). the stronger neighbour, used by
-  the Compactor: stale means "the bytes moved under us" and keeps the
-  snapshot, forget means "the model no longer has the content" and drops it so
-  `hasBeenRead` goes false. …→ log
-- `agent/file-watcher.ts` — `FileStateWatcher` for the external-change guard in the diff overlay. `start()` returns before chokidar is watching — it is the `ready` event that says the guard is live — so `ready()` exposes it as a promise. …→ log
-- `agent/modes.ts` — the `MODES` map, THREE modes: `ask` / `agent` / `design`. Only `agent` and `design` carry the `subagent` capability, which is what decides whether the `## Available agents` block appears at all. **ModeId is hand-mirrored in FOUR places**: `agent/modes.ts` + `shared/types.ts` + renderer `lib/types.ts` + `cli/types.ts` — and the fourth is not a mirror but a deliberate NARROWING to `ask | agent`. …→ log
-- `agent/subagent-manager.ts` — multitask-mode parallel child agents. **A `model` that names an AGENT is the type repeated, not a model (2026-09-22).** `new_task` declares `subagent_type` and `model` side by side and the second reads "`inherit` (default), `fast`, or a literal model id for the active provider"; a model put the TYPE in it and dispatch took the override verbatim. …→ log
-- `agent/prompts/families.ts` — the behaviour contract, written THREE ways. `familyForModel()` (providers/model-profile.ts) picks `anthropic` (terse, no worked examples, no tool-name warnings — Claude degrades when over-specified), `openai` (explicit step order, shown output shape), or `generic` (everything spelled out + exact tool names + one call per message — the open-weights tier). …→ log
+  snapshots kept — edits re-read from disk). `forget` is the stronger
+  neighbour, used by the Compactor: stale means "the bytes moved under us" and
+  keeps the snapshot, forget means "the model no longer has the content" and
+  drops it so `hasBeenRead` goes false. …→ log
+- `agent/file-watcher.ts` — `FileStateWatcher` for the external-change guard in the diff overlay. `start()` returns before chokidar is watching; `ready()` is the promise that says the guard is live. …→ log
+- `agent/modes.ts` — the `MODES` map, THREE modes: `ask` / `agent` / `design`. Only `agent` and `design` carry the `subagent` capability, which is what decides whether the `## Available agents` block appears at all. `getMode(id)` answers an unknown id with `DEFAULT_MODE` (`agent`), never null — so `/mode <name>` validates before switching and `setMode` refuses by name. `design` is not offered on the CLI (its tools are stripped there). **ModeId is hand-mirrored in FOUR places**: `agent/modes.ts` + `shared/types.ts` + renderer `lib/types.ts` + `cli/types.ts` — and the fourth is not a mirror but a deliberate NARROWING to `ask | agent`. The desktop's `/plan` is a PERMISSION-mode action (`enterPlanMode()`); `/agent` and `/design` are `changeMode`. …→ log
+- `agent/subagent-manager.ts` — multitask-mode parallel child agents. `new_task` spawns them; `SubagentRow` renders inline in the timeline. `sanitizeModelOverride` drops a `model` that names an agent type (the type repeated) and inherits instead; `inherit`/`fast` keywords survive. `narrowToolsForAgent` applies a def's `tools:` allowlist but always keeps `interact` tools (`attempt_completion`, `ask_followup_question` end a turn). …→ log
+- `agent/prompts/families.ts` — the behaviour contract, written THREE ways. `familyForModel()` (providers/model-profile.ts) picks `anthropic` (terse, no worked examples, no tool-name warnings — Claude degrades when over-specified), `openai` (explicit step order, shown output shape), or `generic` (everything spelled out + exact tool names + one call per message — the open-weights tier). A prompt claim about tool names must stay TRUE against `TOOL_ALIASES` — aliases like `Write`/`Bash` work — and `alias-truth.test.ts` holds that seam. …→ log
 - `agent/prompts/base.ts` — blocks every family shares verbatim so they cannot drift: identity, shell-is-a-tool, read-before-edit, honesty contract, completion discipline, stop conditions, explore delegation, and durable memory via `AGENTS.md`.
 - `agent/prompts/system.ts` — **split in two, and the split is load-bearing.**
   `buildSystemPrompt(args)` is the CACHEABLE half: family contract + mode
   addon + workspace path + installed skills + DNA + CLAUDE.md/AGENTS.md
   fragments + memory digest + taste.md. It is byte-identical for the life of a
-  session. …→ log
+  session. Per-turn facts (rules, live preview, working set) ride in the
+  VOLATILE half, appended to the last message. …→ log
 - `agent/prompts/tasks.ts` — the model calls that are NOT the agent loop: `COMPACTION_SYSTEM` + `buildCompactionPrompt` (named sections; **State** is the one the next agent acts on) and `TITLE_SYSTEM` + `buildTitlePrompt` (mirrors the user's language, bans the "Analyzing…" openers, examples in EN + TR). …→ log
-- `agent/textual-tool-call.ts` — a tool call the model TYPED in its chat template's syntax (Gemma 4 over Ollama Cloud, two shapes: `<tool_call:execute_command{command:<|">…<|">}<tool_call|>` and `<call:write_to_file content:<|">…<|">,path:<|">x<|">/>`, no native call streamed; user screenshots 2026-09-05 and 2026-09-06). …→ log
+- `agent/textual-tool-call.ts` — recovers a tool call the model TYPED in its chat template's syntax instead of streaming a native one (Gemma 4 over Ollama Cloud: `<tool_call:execute_command{command:<|">…<|">}<tool_call|>` and `<call:write_to_file content:<|">…<|">,path:<|">x<|">/>`). …→ log
 - Turn-recovery ladder in `agent.ts` runLoop: `max_tokens` cutoff → auto-continue nudge; `MidStreamError` after visible output → partial salvaged into history (hard-steer salvage shape) + continue nudge — both share `MAX_TRUNCATION_CONTINUES = 3` and emit `user-injected {auto: true}` (rendered as a centred "auto" system note, never a user bubble; live-session only). …→ log
 
 ### Providers
-- `providers/types.ts` — canonical `Provider` interface + `ContentBlock` union (text / thinking / tool_use / tool_result — **Anthropic shape is canonical**). **`StreamRequest.effort` is a KEPT SEAM and says so at the declaration since 2026-09-21.** `anthropic.ts` reads it and means it — `low` turns extended thinking off, `medium` is a 4k budget, `high` 12k — and NOTHING SETS IT. …→ log
-- `providers/anthropic.ts` — native SDK; `AnthropicProvider`. **`inputTokens` is every prompt token the provider billed for, cache included, and `cacheReadTokens` is a SUBSET of it — stated at the declaration since 2026-09-22 because the two adapters answered with their own providers' conventions and the field meant two different things.** …→ log
+- `providers/types.ts` — canonical `Provider` interface + `ContentBlock` union (text / thinking / tool_use / tool_result — **Anthropic shape is canonical**). `StreamRequest.effort` is a KEPT SEAM: `anthropic.ts` honours it (`low` = no extended thinking, `medium` 4k, `high` 12k) and nothing sets it yet. Usage contract: `inputTokens` is every prompt token billed, cache included; `cacheReadTokens` is a SUBSET of it (adapters fold to this once); an unreported counter stays ABSENT, never `0`. …→ log
+- `providers/anthropic.ts` — native SDK; `AnthropicProvider`. Folds Anthropic's disjoint `input_tokens` / `cache_read_input_tokens` / `cache_creation_input_tokens` into the subset contract above; `cacheWriteTokens` rides in the audit row. …→ log
 - `providers/openai-compatible.ts` — base class; `OpenAIProvider`, `DeepSeekProvider`, `OpenRouterProvider`, `groq.ts` extend it. Translates canonical shape ↔ OpenAI chat-completions.
-- `providers/google.ts` — Gemini (GoogleGenAI SDK).
+- `providers/google.ts` — Gemini, through its OpenAI-compatible endpoint (`GoogleProvider extends OpenAICompatibleProvider`; there is no Google SDK dependency).
 - `providers/ollama.ts` — Ollama CLOUD (`https://ollama.com/v1`, Bearer key): gpt-oss 120b/20b, deepseek-v3.1, qwen3-coder, kimi-k2, glm-4.6 catalog.
-- `providers/registry.ts` — `getProvider(id)` factory + model metadata. `ModelMetadata.maxOutputTokens` sets the OpenAI-compat output cap per model (`resolveMaxTokens`: request > model cap > OMITTED). The old fallback was a flat 4096, which clamped every model the catalog had not annotated (gpt-4o, gpt-4.1, several OpenRouter slots) and truncated long writes mid-file for no logged reason. …→ log
-- `providers/json-repair.ts` — `tryRepairJson()`: conservative repairs for almost-JSON tool args from weak models (fence strip, object extraction, trailing commas, stack-ordered completion of truncated output; every candidate JSON.parse-validated, mismatched brackets refused). **`parseToolArgs(raw)` is the whole decision and BOTH providers call it (2026-09-22).** …→ log
-- `providers/fast-model.ts` — separate cheaper model handle (used for commit-message generation, title auto-generation, etc.). Haiku → gpt-4o-mini → `pickCheapestDependable` on the current provider. That last step SKIPS free-tier slots (`isFreeTierModel`): a zero price sorts first under "cheapest", so every auto-title went to a promotional OpenRouter model, and a retired one returned `404 This model is unavailable for free` on every request. …→ log
+- `providers/registry.ts` — `getProvider(id)` factory + model metadata. `ModelMetadata.maxOutputTokens` sets the OpenAI-compat output cap per model (`resolveMaxTokens`: request > model cap > OMITTED — never a flat default, which truncates long writes). …→ log
+- `providers/json-repair.ts` — `tryRepairJson()`: conservative repairs for almost-JSON tool args from weak models (fence strip, object extraction, trailing commas, stack-ordered completion of truncated output; every candidate JSON.parse-validated, mismatched brackets refused). `parseToolArgs(raw)` is the whole decision and BOTH providers call it: well-formed, repaired, or truncated (refused as `TRUNCATED_ARGS_KEY`, not reported as bad JSON); a non-object parse is refused. …→ log
+- `providers/fast-model.ts` — separate cheaper model handle (commit messages, titles). Haiku → gpt-4o-mini → `pickCheapestDependable` on the current provider, which SKIPS free-tier slots (`isFreeTierModel`). …→ log
 - `providers/retry.ts` — `withRetry()` + `streamWithRetry()` for 429/502/503/504 + network-layer errors. 3 retries, 1s → 2s → 4s backoff. Pre-stream only — mid-stream errors wrap in `MidStreamError` to prevent duplicate output.
 
 ### Persistence
-- `persistence/db.ts` — `getDb()` returns the singleton `better-sqlite3` handle. `vellum.db` in `userData`. Migration is idempotent. **The file never gave a page back, until 2026-09-22.** SQLite moves a deleted row's pages onto a freelist and reuses them; it does not shrink the file, nothing here ever ran `VACUUM`, and every database was created with `auto_vacuum = 0`. …→ log
-- `persistence/chat-store.ts` — `ChatPersistence`. `createChat`, `appendMessage`, `loadHistory`, `listAllChats`, `listChats(workspaceId)`, `searchChats(query, limit)` (FTS5), `forkChat(srcId, throughIdx)`. **A fork carries the SIDE TABLES since 2026-09-20.** It copies each message’s `content_blocks` verbatim — so the branch holds the same `tool_use_id`s — and it mirrors the FTS rows, because somebody noticed that one. …→ log
-- `ipc/secrets.ts` — the six channels the renderer may use, and **none of them returns key material**. That is the namespace's own rule (a renderer XSS — malicious markdown, a compromised extension or webview — could otherwise read every provider key through it), and until 2026-09-21 nothing checked it: writes answer a boolean, reads answer WHICH providers are configured, and the agent and stream code take the real key from `SecretStore` in main. …→ log
-- `secrets.ts` — `SecretStore`. DPAPI (Windows safeStorage) at rest. Per-provider + per-workspace key tiers. Generic key/value too (legacy Tavily, etc.). …→ log
+- `persistence/db.ts` — `getDb()` returns the singleton `better-sqlite3` handle. `vellum.db` in `userData`. Migration is idempotent. Creates `chats`, `messages`, `messages_fts` (FTS5), `snapshots`, `vec_index`, etc. `persistence/reclaim.ts` runs at open and BEFORE the backup: a full `VACUUM` once (converting to `auto_vacuum = INCREMENTAL`), `incremental_vacuum` after; `shouldReclaim` needs both a 32 MB floor and a 25% free share; it never throws. …→ log
+- `persistence/chat-store.ts` — `ChatPersistence`. `createChat`, `appendMessage`, `loadHistory`, `listAllChats`, `listChats(workspaceId)`, `searchChats(query, limit)` (FTS5), `forkChat(srcId, throughIdx)`. A fork copies the side tables (`ui_meta`, `tool_outcomes`) with the messages, since it keeps the same `tool_use_id`s. …→ log
+- `ipc/secrets.ts` — the six channels the renderer may use, and **none of them returns key material** (a renderer XSS could otherwise read every key): writes answer a boolean, reads answer WHICH providers are configured. The real key is read from `SecretStore` in main. …→ log
+- `secrets.ts` — `SecretStore`. DPAPI (Windows safeStorage) at rest. Per-provider + per-workspace key tiers. Generic key/value too (legacy Tavily, etc.). The CLI's equivalent is `cliSecretStore()` over `~/.vellum/cli/secrets.json`, exposing only the two methods tools use. …→ log
 
 ### Workspace + filesystem
 - `workspace/service.ts` — `WorkspaceService`. …→ log
-- **`workspace/canonical-root.ts` — one folder had two identities (2026-09-22).** `setRoot` stored whatever string it was handed, and that string IS the identity of a project: `ToolMetricsStore` keys `byWorkspace`, `byModel` and `faults` on `workspace.getRoot()`, and `workspaceIdFromPath` hashes it for the chat list, the memory directory, the vector index and background tasks. …→ log
+- `workspace/canonical-root.ts` — ONE spelling per folder. `setRoot` and `workspaceIdFromPath` canonicalise (`path.resolve`, plus drive-letter case on Windows — the platform is a parameter, not a `process.platform` branch), because the root string IS the project's identity for metrics, chats, memory and the index. `ToolMetricsStore.mergeSpellings` folds old split buckets; chats, memory and the index are not migrated. …→ log
 - `editor/diagnostics-bridge.ts` — Monaco markers ↔ main. Round-trips via the renderer because LSP markers live in Monaco state.
 
 ### Diff approval
@@ -157,51 +149,56 @@ know where to look.
 
 ### Tools — seventeen, on purpose
 
-The registry once held 118. A long tool list does not sit quietly in the
-context; it competes for attention, and past ~20 definitions selection
-accuracy falls (a plausible-looking wrong pick, or an invented name). opencode
-ships 12, Cursor ~15. Thirty-four of ours were shell wrappers — `git diff` and
-`npx tsc --noEmit` are one `execute_command` away, and a model drives a shell
-from training rather than from seventeen tool descriptions it must read first. …→ log
+The registry once held 118. A long tool list competes for attention, and past
+~20 definitions selection accuracy falls (a plausible-looking wrong pick, or
+an invented name). opencode ships 12, Cursor ~15. Shell wrappers are gone —
+`git diff` and `npx tsc --noEmit` are one `execute_command` away. **The bar for
+a new tool: why can't the shell do it?** `registry.test.ts` enforces the
+ceiling. …→ log
 
 Measured cost of the seventeen: **13.95 KB of definitions ≈ 3,583 tokens on
-every request**, the single largest block of the per-turn floor. (It read 13.2
-KB / 3,376 until `replace_in_file` gained its `edits` array on 2026-09-19 — 46
-tokens a request against a failure class that cost a whole round trip every
-time it fired.) `size.test.ts` prints it on every run and fails past 20 KB, so
-a description that runs away shows up in the diff rather than only in the
-bill. …→ log
+every request**, the single largest block of the per-turn floor.
+`size.test.ts` prints it on every run, fails past 20 KB, and holds this number
+to within 0.15 KB. …→ log
 
 - `tools/registry.ts` — the 17-entry `ALL: Tool[]`. `getAllTools(mcpManager?)` merges static + plugin + MCP-bridged. `toolsForMode(mode)` filters by capability.
-- `tools/types.ts` — `Tool` contract + `ToolContext`. …→ log
+- `tools/types.ts` — `Tool` contract + `ToolContext`. Every declared `ToolContext` field must be read by a tool (`context-fields.test.ts`) and every `AgentDeps` field by something (`deps-fields.test.ts`) — no dead sockets. Most fields are optional; see **Optional deps are silent** below before reaching for one. …→ log
 - `tools/file-ops.ts` — `read_file`, `write_to_file`, `replace_in_file`
-  (SEARCH/REPLACE blocks). **The read budget:** without an explicit range
-  `read_file` returns `DEFAULT_WINDOW_LINES` (500), then an exact resume line
-  and — when a language server can supply one — `LspHost.outline`, the file's
-  symbols with their line numbers. …→ log
+  (SEARCH/REPLACE blocks, or an `edits` array). **The read budget:** without an
+  explicit range `read_file` returns `DEFAULT_WINDOW_LINES` (500), then an
+  exact resume line and — when a language server can supply one — the file's
+  outline (`LspHost.outline`, selected by `tools/outline-view.ts`: landmarks of
+  the part the window LEFT OUT, in file order, both ends pinned). An explicit
+  range lifts the ceiling to `MAX_WINDOW_LINES` (2000). Line numbers are
+  padded only to the widest number shown (`tools/line-gutter.ts`). A failed
+  SEARCH names the one line that drifted (`firstDivergence`), aligned on the
+  same first non-blank line `nearestRegion` uses. …→ log
 - `tools/search.ts` — `list_files`, `search_files`. …→ log
-- `tools/semantic-search.ts` — `search_code`: embedding search over the workspace index, wired through `ToolContext.semanticSearch` (assembled in `agent.ts` from `vectorStore` + `indexEmbedder`). Clears the "why can't the shell do it" bar because a weak model writes bad regex — it greps `handleAuth` when the function is `verifySession`, gets nothing, and burns turns guessing synonyms. …→ log
+- `tools/semantic-search.ts` — `search_code`: embedding search over the workspace index, wired through `ToolContext.semanticSearch` (assembled in `agent.ts` from `vectorStore` + `indexEmbedder`). It exists because a weak model writes bad regex. An index that cannot be BUILT is a different answer from an empty one: `failure` carries the pipeline's reason to the model. …→ log
 - `tools/exec.ts` — `execute_command` (PTY via TerminalManager, 10-min
   timeout). **The replacement for every removed wrapper.** `background:
-  start|output|stop|list` runs what `run()` structurally cannot: a process
-  with no exit. …→ log
-- `tools/trim-output.ts` — `exceedsBudget` (32 KB OR 2000 lines — bytes and lines are different ways to be too big) + `truncateToolOutput`. Two shapes: `findFailureRegions` detects a failing run (vitest/jest/tsc/npm/pytest/go/rustc patterns, anchored to line starts) and keeps the banner + every failure ±6 lines + the summary, dropping the passes between — head-and-tail is right for a file and WRONG for a test run, where the banner and the count survive and the assertion that failed is exactly what gets thrown away. …→ log
-- `tools/output-store.ts` — `ToolOutputStore`. Writes an overflowing result to `userData/tool-output/` before trimming and names the file in the preview, so the hidden middle is recoverable instead of lost. **Both CLI paths have it since 2026-09-20.** `agent.ts` reads `store ? (await store.bound(…)).content : truncateToolOutput(r.content)`, so an absent store is not "no overflow handling" but trimming with nothing kept — on the two surfaces where a build log is most likely. …→ log
-- `tools/plan-tool.ts` — `update_plan`, the model's task list (TodoWrite / Cursor to-dos register): the COMPLETE list each call, pending → in_progress → completed. Removed 2026-08-17 as "prose, not a widget" because nothing rendered it; back 2026-09-02 for what the harness could not do with prose — `agent.ts` keeps the last list (`plan`), the recap reports it, and a turn that ends — by `attempt_completion` or by prose — with open steps gets them handed back once (`buildPlanNudge`, `planNudged`). …→ log
-- `tools/sessions-tool.ts` — `sessions`: list / read / search / send over the app's other chats, through `SessionControl`. The model could not see parallel sessions at all before; "what did the other chat find" was a guess. **It could not see them from the CLI either, until 2026-09-22.** …→ log
+  start|output|stop|list` runs a process with no exit (dev servers). It
+  declares `required: []` on purpose (a `session_id`-only stop is valid), and
+  `misplacedBackgroundAction` repairs `{command: "stop", session_id}` into the
+  background action — only with a `session_id`, only an exact whole-command
+  match, never over an explicit `background`. …→ log
+- `tools/trim-output.ts` — `exceedsBudget` (32 KB OR 2000 lines) + `truncateToolOutput`. A failing test/build run (`findFailureRegions`: vitest/jest/tsc/npm/pytest/go/rustc, anchored to line starts) keeps banner + every failure ±6 lines + summary; anything else gets head-and-tail. …→ log
+- `tools/output-store.ts` — `ToolOutputStore`. Writes an overflowing result to `userData/tool-output/` before trimming and names the file in the preview, so the hidden middle is recoverable. All three hosts have one; without it trimming keeps nothing. …→ log
+- `tools/plan-tool.ts` — `update_plan`, the model's task list: the COMPLETE list each call, pending → in_progress → completed. `agent.ts` keeps the last list (`plan`), the recap reports it, and a turn that ends with open steps gets them handed back once (`buildPlanNudge`, `planNudged`). …→ log
+- `tools/sessions-tool.ts` — `sessions`: list / read / search / send / delete over the app's other chats, through `SessionControl`. `tools/session-reader.ts` is the shared read half; the CLI REPL binds a real control (typed `const sessionControl: SessionControl`, so an omitted member is a compile error), refuses `send` by name, and deletes through `cli/bridge/session-remove.ts` (blobs before rows). `vellum task` carries no `sessions`. …→ log
 - `tools/subagent-tools.ts` — `new_task`. Dispatches `explore` (read-only
   survey) or `general-purpose`. …→ log
 - `tools/skill-tool.ts` — `run_skill`. RETURNS the resolved skill text; it does not execute it. `SkillExecutor`'s inline path starts a fresh turn, and calling that from inside a tool would re-enter the loop already running.
-- `tools/web-tools.ts` — `web_search`, `web_fetch_markdown` (Readability). **A refusal is not an empty web (2026-09-10).** DuckDuckGo serves its bot challenge ("Select all squares containing a duck", code `error-lite+…`) with **HTTP 202** — and `res.ok` is true for 202, so the block sailed past the status check, parsed to zero hits and reached the model as "No results found". …→ log
+- `tools/web-tools.ts` — `web_search`, `web_fetch_markdown` (Readability). A bot challenge is a refusal, not an empty result — DuckDuckGo serves it with HTTP 202, so it is detected by content, not `res.ok`. …→ log
 - `tools/browser-tools.ts` — `take_screenshot` and **`browser`**, which is ONE
   tool with an `action` enum (`navigate`, `click`, `type`, `press`, `scroll`,
   `read`, `screenshot`, `eval`, `wait_for`, `back`, `forward`, `reload`,
   `state`) driving the Browser tab the user can see. …→ log
 - `tools/interaction.ts` — `ask_followup_question`, `attempt_completion` (terminal — they stop the loop).
-- `tools/plugin-tool-builder.ts` — wraps plugin `contributes.tools` into native Tool objects (shell template + worker_threads JS). …→ log
-- `tools/mcp-bridge.ts` — `mcpToolsAsVellumTools(mcpManager)` — adapts MCP tools on demand. **Ask mode held every MCP tool, including the writers, until 2026-09-21.** `ask` declares `allowed: ['read', 'mcp-read']` and omits `mcp-all` on purpose — that split is the only reason the two buckets exist — and `modeAllowsCapability` never ran on an MCP tool. …→ log
-- `tools/validate-input.ts` — the ARGUMENT half of the same problem `tool-name.ts` solves for names. `repairNearMissFields` renames a key a call can be saved by, in TWO passes that are deliberately not the same rule. …→ log
-- `tools/tool-name.ts` — `sanitizeToolName` / `isLegalToolName`: every provider demands `^[a-zA-Z0-9_-]{1,64}$` and enforces it over the WHOLE tools array, so ONE illegal name fails the turn — a dotted MCP name answered every DeepSeek request with `400 Invalid 'tools[17].function.name'` (user screenshot 2026-09-14). …→ log
+- `tools/plugin-tool-builder.ts` — wraps plugin `contributes.tools` into native Tool objects (shell template + worker_threads JS). Its sibling `skills/skill-tools.ts` (`buildSkillTool`) builds a skill's `tools:`; both report through `tools/command-tool-result.ts`, where a non-zero exit and a timeout are `exit`, not `fault`. …→ log
+- `tools/mcp-bridge.ts` — `mcpToolsAsVellumTools(mcpManager)` — adapts MCP tools on demand. Mode capabilities apply to MCP tools too: `ask` allows `mcp-read` and not `mcp-all`. …→ log
+- `tools/validate-input.ts` — the ARGUMENT half of `tool-name.ts`. `repairNearMissFields` renames a key in two passes: an ALIAS (`ARG_ALIASES` in `agent/tool-aliases.ts`: `file_path`→`path`, `cmd`→`command`) applies to any declared field the call lacks; a NEAR MISS (spelling) only to a `required` field, and an ambiguous one is refused. Never overwrites a field the call already has. …→ log
+- `tools/tool-name.ts` — `sanitizeToolName` / `isLegalToolName`: every provider demands `^[a-zA-Z0-9_-]{1,64}$` over the WHOLE tools array, so ONE illegal name fails the turn (MCP names become `mcp__server__tool`). …→ log
 
 **Removed, subsystems intact.** Gone from the model's reach: the git / gh /
 npm / tsc / eslint / format wrappers, LSP tools, fs-tools, memory tools,
@@ -216,36 +213,29 @@ UI and the main process exactly as before — only the tool surface shrank. …�
 replay through those sets, so a chat from before this change still renders.
 
 ### LSP
-- `lsp/lsp-host.ts` — `LspHost`. Owns either a TypeScript tsserver (legacy
-  fast path) or an LSP client over stdio depending on the language. …→ log
-- `lsp/lsp-client.ts` — generic JSON-RPC LSP client (`initialize`, `textDocument/didOpen`, `textDocument/definition`, etc.). `publishDiagnostics` is now CAPTURED rather than discarded (`latestDiagnostics`, `waitForDiagnostics`, `isDocumentOpen`): diagnostics are the one thing in LSP the server pushes — there is no request that asks what is wrong with a file — so a caller has to change the document and wait for the next publish. …→ log
-- `lsp/tsserver.ts` — `TsServerHost` — TypeScript's own protocol (faster than generic LSP for TS/JS). Defines `NavigationTree`, `DefinitionInfo`, etc. `tsserverPath()` answers WHICH copy is running, for `vellum doctor`, and null once it is not. **The copy of TypeScript the app ships was unreachable under ESM (2026-09-22).** …→ log
+- `lsp/lsp-host.ts` — `LspHost`. Owns either a TypeScript tsserver or an LSP
+  client over stdio depending on the language. Public API: `start(root)`,
+  `stop()`, `rebind(root | null)`, `restart()`, `isRunning()`,
+  `onMissingServer(cb)`, `onRebindError(cb)`, `workspaceSymbol(query)`,
+  `outline(path, maxDepth, content?)`, `previewDiagnostics(path, current,
+  proposed)`. A folder switch calls `rebind` (`lsp/rebind.ts`, serialised,
+  superseded binds skipped, shared with the CLI); `restart()` means "same
+  root". `outline` opens the file first — tsserver throws `No Project` on an
+  unopened file. …→ log
+- `lsp/lsp-client.ts` — generic JSON-RPC LSP client (`initialize`, `textDocument/didOpen`, `textDocument/definition`, etc.). `publishDiagnostics` is CAPTURED (`latestDiagnostics`, `waitForDiagnostics`, `isDocumentOpen`): to learn what is wrong with a file, change the document and wait for the next publish. …→ log
+- `lsp/tsserver.ts` — `TsServerHost` — TypeScript's own protocol (faster than generic LSP for TS/JS). Defines `NavigationTree`, `DefinitionInfo`, etc. Prefers `<workspace>/node_modules/typescript`, falls back to the app's copy via `appPackageAnchor()`. `tsserverPath()` answers WHICH copy is running, null once stopped. …→ log
 - `lsp/server-registry.ts` — `ServerRegistry` — language → command + args mapping (Pyright, gopls, rust-analyzer, etc.); broadcasts `MissingServerHint` when a binary is absent.
 
 ### MCP
 - `mcp/manager.ts` — `MCPManager`. Loads **both** config files and merges
   them, the project winning a name clash: `userData/mcp.json` (the user's own,
-  `scope: 'global'`) and `<root>/.vellum/mcp.json` (`scope: 'workspace'`). It
-  used to load exactly ONE — the project's whenever a folder was open — so a
-  server installed once was invisible in every other project, and installing
-  it again wrote a second copy into whatever folder happened to be open (a
-  per-session sandbox, in the report that found it: 2026-09-14). …→ log
+  `scope: 'global'`) and `<root>/.vellum/mcp.json` (`scope: 'workspace'`).
+  Secrets are referenced as `${secret:NAME}`, never written into the file. …→ log
 - `mcp/catalog.ts` — `MCP_CATALOG`, recommended servers bundled with the app (today: GitHub's own hosted MCP server over Streamable HTTP). NOT the plugin marketplace — an MCP server is a config entry, not a tarball, so there is nothing to download and nothing to checksum. `entryToServerConfig` produces the `${secret:…}` shape; installs land in the GLOBAL file (`IPC.McpCatalog.Install` sets `scope: 'global'`) because an account-level server belongs to the user, not to the open folder.
 
 ### Skills + recipes + plugins
-- `skills/loader.ts` — `SkillLoader`. Discovers `*.md` skill files in `~/.vellum/skills/`, `.vellum/skills/`, and plugin `skills/` dirs. Frontmatter-driven (`name`, `description`, `args`, `disable-model-invocation`). **`loadWorkspace()` answers `[]` until `setWorkspace` is called** — `workspaceRoot` starts null and nothing else sets it — so a loader that is built and never bound returns built-in and user skills and none of the project's. …→ log
-- **The CLI built one and never handed it over, until 2026-09-19.**
-  `bridge/agent-bridge.ts` constructed a `SkillLoader`, called `loadAll()` and
-  gave it to `/skills` — but not to the Agent, and `AgentDeps.skillLoader` is
-  the one place it reaches the model. So `run_skill` answered "Skills are not
-  available in this session", the write gate matched an empty list, a skill's
-  declared tools never appeared and its turn-end checks never ran, while
-  `/skills` listed them the whole time. …→ log
-- **The trust gate on a workspace skill was right and SILENT in all three of
-  its effects (2026-09-21).** A skill that ships in the opened repository is
-  attacker-authored until the user trusts the folder, so `resolve()` leaves
-  its `!`-blocks unrun, `toolDefsFor` returns `[]` and `checksFor` returns
-  `[]`. …→ log
+- `skills/loader.ts` — `SkillLoader`. Discovers `*.md` skill files in `~/.vellum/skills/`, `.vellum/skills/`, and plugin `skills/` dirs. Frontmatter-driven (`name`, `description`, `args`, `disable-model-invocation`). **`loadWorkspace()` answers `[]` until `setWorkspace` is called** — a loader that is built and never bound returns no project skills. It reaches the model only through `AgentDeps.skillLoader`. …→ log
+- **Workspace trust gates repository skills, and says so.** A skill shipped in the opened repo is attacker-authored until the folder is trusted (`core/workspace-trust.ts`): `resolve()` leaves its `!`-blocks unrun, `toolDefsFor` and `checksFor` return `[]`, and the resolved body tells the model why. …→ log
 - `skills/executor.ts` — `SkillExecutor`. Renders skill body + injects via the active agent.
 - `recipes/store.ts` — `RecipeStore` + module singleton `recipeStore`. Persists to `userData/recipes/` and `.vellum/recipes/`. Schema: `{ id, name, description, source, arguments, steps, tags }`.
 - `plugins/plugin-host.ts` — `PluginHost`. Reads `<userData>/plugins/<id>/vellum-plugin.json` manifests. Tracks enabled/disabled state in `plugins-state.json`. Methods: `list`, `setEnabled`, `uninstall`, `installFromDir`, `installFromFolder`, `commandContributions()` (v1.5 declarative slash), `toolContributions()` (v1.5/v2 declarative tools — `command` shell template XOR `script` ES module).
@@ -253,74 +243,56 @@ replay through those sets, so a chat from before this change still renders.
 - `plugins/installer.ts` — `PluginInstaller` — marketplace tarball download → SHA256 verify → extract → `PluginHost.installFromDir`.
 - `plugins/marketplace-fetcher.ts` — registry GET at
   `${SITE_URL}/plugins.json` + a 30-min cache. `SITE_URL` lives in
-  `shared/brand.ts` — the brand domain used to be a literal in three files
-  across two different domains, none of them the real one, so it is one
-  constant now and `brand.test.ts` fails if a retired domain comes back. **A
-  failure is a failure now (2026-09-20).** There was a bundled fallback at
-  ~~`resources/marketplace-stub.json`~~, "so the UI has something to show
-  offline" by its own comment. …→ log
+  `shared/brand.ts` — one constant, and `brand.test.ts` fails if a retired
+  domain comes back. A fetch failure is reported as a failure; there is no
+  bundled fallback (~~`resources/marketplace-stub.json`~~). Uses Electron
+  `net.request`, so it calls `assertOutboundAllowed` itself. …→ log
 
 ### Memory + rules + hooks
 - `memory/store.ts` — `MemoryStore` — per-workspace memory entries (`type: user|feedback|project|reference`). Persisted under `userData/memory-<workspace-hash>/`.
 - `rules/loader.ts` — `RulesLoader` — `.vellum/rules/*.md` with frontmatter
-  `paths: ['**/*.ts']` for glob-scoped activation. **Its `Changed` broadcast
-  promised the rules and sent nothing (2026-09-21).**** …→ log
-- `hooks/manager.ts` — `HookManager`. Event-driven user automation over the 21 `HookEvent`s, which live in **`shared/hook-events.ts` as a VALUE since 2026-09-22** and whose union is derived from it (`typeof HOOK_EVENTS[number]`). …→ log
+  `paths: ['**/*.ts']` for glob-scoped activation. Rules ride in the VOLATILE
+  half of the prompt. `IPC.Rules.Changed` carries `list()` (with `active` per
+  entry) — the same shape `IPC.Rules.List` answers. …→ log
+- `hooks/manager.ts` — `HookManager`. User automation over the 21 `HookEvent`s, which live in **`shared/hook-events.ts` as a VALUE** — the union is derived from it (`typeof HOOK_EVENTS[number]`), so an event dropped from the list is a compile error. A hook runs a shell command (or http / prompt / mcp_tool) and answers `outcome: allow | block | transform | error | noop`; only `block` stops anything. Every event fires on BOTH surfaces: the CLI fires `UserPromptSubmit` (`cli/bridge/prompt-gate.ts`, payload `{ text }`) and `SessionStart`/`SessionEnd` (`cli/bridge/session-hooks.ts`, awaited, start AFTER the prompt gate). `event-producers.test.ts` holds that each event has a producer. …→ log
 
 ### Permissions + privacy
 - `permissions/permission-engine.ts` — `PermissionEngine`. `mode: ask|accept-edits|bypass-permissions|plan`. Decides whether a tool call needs approval. Org policy + workspace permission rules layer on top.
-- `permissions/rules-store.ts` — `PermissionRulesStore` — per-tool allow/deny rules in TWO tiers: `userData/permissions.json` (global) and `.vellum/permissions.json` (workspace). …→ log
+- `permissions/rules-store.ts` — `PermissionRulesStore` — per-tool allow/deny rules in TWO tiers: `userData/permissions.json` (global) and `.vellum/permissions.json` (workspace). Shape `{rules: [{pattern, effect}]}`; a deny in EITHER tier outranks an allow in either. Loading (`rules-load.ts`): a missing file is "no rules"; an unreadable one is a `failure` shown in Settings; one bad entry drops that entry only, never the file. `source` is stamped by the store, not read from the file. …→ log
 - `permissions/danger.ts` — `classifyDanger`: the seatbelt that fires EVEN in bypass-permissions mode, deliberately narrow and catastrophe-class only, because a chatty gate teaches the user to click through it. It runs over the WHOLE line rather than per segment, which is what lets it see through the wrappers the rule layer cannot: `sudo rm -rf /`, `sh -c "rm -rf x"` and `find . | xargs rm -rf` are all caught. …→ log
 - `permissions/tool-approval-queue.ts` — `ToolApprovalQueue` — non-edit tool approval surface (edits go through diff queue).
-- `privacy/privacy-manager.ts` — `PrivacyManager`. `localOnly` flag, redaction toggles, allowed-host list. Applies org policy.
-- **`cli/bridge/cli-lsp.ts` — neither CLI path had a language server until 2026-09-22.** `ToolContext.lsp` is read by exactly two tools and both matter MORE in a terminal: `read_file` appends the file's outline when the 500-line budget cuts it, and `replace_in_file` runs `previewDiagnostics` before it proposes a diff — the errors an edit would INTRODUCE. …→ log
-- **The CLI had none of this until 2026-09-19.** `redactSecrets` DEFAULTS to
-  true and `agent.ts` guards the whole redaction step behind `if
-  (this.deps.privacy)` — so an absent PrivacyManager does not turn redaction
-  off, it removes it. Both CLI paths sent every outbound prompt exactly as the
-  model had read it, and `vellum serve` is the network-reachable one. Proved
-  end to end by the model's own reasoning: asked to count the characters in a
-  `.env` API key, `gpt-oss:120b` reported reading
-  `API_KEY=[REDACTED:api-key]`. …→ log
+- `privacy/privacy-manager.ts` — `PrivacyManager`. `localOnly` flag, redaction toggles, allowed-host list. Applies org policy. `redactSecrets` defaults on, and redaction runs only when a manager is present — both CLI paths build one. …→ log
 - `privacy/redactor.ts` — `Redactor`. Strips API keys (`sk-…`, `sk-ant-…`), AWS keys (`AKIA…`), GitHub tokens (`ghp_…`, `glpat-…`), private keys, env-var values, emails, phone numbers.
-- `privacy/egress-gate.ts` — `installEgressGate(privacyManager)`: patches `globalThis.fetch` (undici) plus node's `http`/`https` request/get, so a call to a non-allowlisted host throws `LocalOnlyError` while `localOnly` is on. …→ log
-- `privacy/llm-audit-log.ts` — `LLMAuditLog`. Records every outbound LLM request (metadata only: id, ts, provider, model, chatId, in/out tokens, **cacheReadTokens**, redactionCount, userMessageSha256 + systemSha256, durationMs, ttftMs, status, errorKind, errorShape). **And it now records the failures a user actually meets (2026-09-22).** …→ log
+- `privacy/egress-gate.ts` — `installEgressGate(privacyManager)`: patches `globalThis.fetch` (undici) plus node's `http`/`https` request/get, so a call to a non-allowlisted host throws `LocalOnlyError` while `localOnly` is on. It does NOT see Chromium traffic: Electron `net.request` callers call `assertOutboundAllowed(url)` themselves (a source sweep holds that), and `core/agent-view-guard.ts` asks `outboundBlocked` for the browser tools. Installs ONCE per process and re-points at the current manager. On the CLI, `cli/bridge/egress.ts` installs it and reads `.vellum/env.yaml` `allowedHosts`; `localOnlyBlock` makes the error name local-only, not the provider. …→ log
+- `privacy/llm-audit-log.ts` — `LLMAuditLog`. Records every outbound LLM request (metadata only: id, ts, provider, model, chatId, in/out tokens, **cacheReadTokens**, cacheWriteTokens, redactionCount, userMessageSha256 + systemSha256, durationMs, ttftMs, status, errorKind, errorShape). Every exit of `streamTurn` that sent a request writes a row through one `recordAudit(failure?)` closure — including `stream-loop`, `stream-idle`, `silent-retry` and `mid-stream-drop` — with tokens and TTFT kept. A user's Stop is not a row. …→ log
 
 ### Spend + pulse + audit
-- **Every hand-written `*Like` type in the CLI bridge is now held against its class (`bridge-shapes.test.ts`, 2026-09-19).** `agent-bridge.ts` reaches main through `await import(urlForSrc(...))` and casts each module to a LOCAL type it writes by hand, so TypeScript checks calls against that mirror and never against the class: a member that does not exist compiles, returns undefined, and a `?? null` beside it turns that into a clean-looking nothing. …→ log
-- **The CLI read it by a name it does not have (2026-09-19).** `agent-bridge.ts` builds a real `SpendManager`, loads it, and points it at the audit log `~/.vellum/cli/llm-audit.jsonl` is genuinely filling — then read it with `spendManager?.getStatus() ?? null`. The class has `status()` and `dailySeries()`; there is no `getStatus`. …→ log
-- `shared/audit-digest.ts` — `digestRequests`, what `/requests` prints. **Its model ranking had no sample floor until 2026-09-22.** The field's own doc states the rule — "the one you use most is the one you already trust, so the one failing is the one worth seeing" — and without a floor a model tried ONCE that failed once outranks everything. …→ log
-- `spend/spend-manager.ts` — `SpendManager`. Daily + monthly token budgets, optional USD pricing table per model, warn at 80%, block at 100%. `SpendLimitError` thrown by `assertNotBlocked()`. Reads the audit log for usage rollups; `dailySeries(days)` powers `/spark`.
-- `pulse/aggregator.ts` — `PulseAggregator`. Session info, spend, git status, LSP diagnostics, audit totals (last hour), background tasks, subagents, served ON DEMAND through `IPC.Pulse.GetSnapshot` with a 1.5s cache. It used to BROADCAST as well, debounced 250ms, on every spend change, every background task change and every `LLMAuditLog.onRecord` — which fires on every outbound request. …→ log
-- `telemetry/tool-metrics.ts` — `ToolMetricsStore`, per-workspace AND per-model, JSON in userData. **It kept every folder the app had ever opened, until 2026-09-22.** …→ log
+- `shared/audit-digest.ts` — `digestRequests`, what `/requests` prints. Model failure rates only rank at `MIN_CALLS_FOR_RATE = 8` calls (smaller samples are kept, unranked, `rated: false`). Walls are real `errorShape`s only; `kinds` is the classification on its own axis; `shapeless` is a count with its newest timestamp. …→ log
+- `spend/spend-manager.ts` — `SpendManager`. Daily + monthly token budgets, optional USD pricing table per model, warn at 80%, block at 100%. `SpendLimitError` thrown by `assertNotBlocked()`. Reads the audit log for usage rollups; `dailySeries(days)` powers `/spark`. The accessor is `status()` — there is no `getStatus`.
+- `pulse/aggregator.ts` — `PulseAggregator`. Session info, spend, git status, LSP diagnostics, audit totals (last hour), background tasks, subagents, served ON DEMAND through `IPC.Pulse.GetSnapshot` with a 1.5s cache. It does not broadcast. …→ log
+- `telemetry/tool-metrics.ts` — `ToolMetricsStore`, per-workspace AND per-model, JSON in userData. Records duration, error, error kind, and the size of the result the model received (post-trim). `hints()` turns a ≥30% FAULT rate (at ≥ `MIN_CALLS_FOR_HINT` = 8 calls) into a system-prompt line naming the failure shape. On load, `pruneVanished` drops workspaces whose directory is gone (`statSync` with `throwIfNoEntry: false` — a failed check keeps the entry) after `mergeSpellings`. …→ log
 - `audit/exporter.ts` — `AuditExporter` — full session export (markdown / JSON), includes every tool call + diff approval.
 
 ### Indexing + semantic search
 - `index/chunker.ts` — `Chunker`. Splits source files into semantically-cohesive
   chunks for embedding: brace matching and declaration patterns for TS/JS, a
-  line-window fallback for everything else. NOT tree-sitter backed — this line
-  said `web-tree-sitter` and the module has never imported it.
+  line-window fallback for everything else. NOT tree-sitter backed.
 - `index/vector-store.ts` — `VectorStore`. SQLite-backed `vec_index` table; cosine similarity search.
-- `index/code-search.ts` — `buildCodeSearch(store, embedder, indexFailure?)` → what `ToolContext.semanticSearch` actually runs: rank by meaning when an embedding model answers, fall back to the store's own term search when none does or when one refuses, and say which it did. …→ log
-- `index/pipeline.ts` — `IndexingPipeline`. Walks workspace files, chunks them, batch-embeds via configured embedder, writes to vector store. Cancellation via shared `AbortController`. **`index/auto-index.ts` is the gate in front of the AUTOMATIC starts (2026-09-21).** …→ log
-- `index/embedders/auto.ts` — `resolveDefaultEmbedder(secrets)`. `DEFAULT_EMBEDDER` was `{provider:'openai'}` and `createEmbedder` throws without a key, so a machine that had never touched OpenAI booted with NO embedder and `search_code` answered "unavailable" on every call, forever — while costing ~197 tokens of definition on every request, being named as the way out of a failed `search_files`, being the `ALTERNATIVES` target for a flaky one, and riding in the `explore` subagent. …→ log
+- `index/code-search.ts` — `buildCodeSearch(store, embedder, indexFailure?)` → what `ToolContext.semanticSearch` actually runs: rank by meaning when an embedding model answers, fall back to the store's own term search when none does or when one refuses, and say which it did. `indexFailure` is a getter wired to `indexPipeline.getLastError()` on the desktop and in the HTTP runner. …→ log
+- `index/pipeline.ts` — `IndexingPipeline`. Walks workspace files, chunks them, batch-embeds via configured embedder, writes to vector store. Cancellation via shared `AbortController`. `IndexStatus.lastError` carries why a pass could not run (cleared at the start of each pass); `embedderError` separately carries why a saved embedder could not be built. `index/auto-index.ts` gates the automatic starts on `.vellum/settings.json` `disableIndexing`. …→ log
+- `index/embedders/auto.ts` — `resolveDefaultEmbedder(secrets)` picks the first embedder a configured key can actually build (direct OpenAI, then OpenRouter, then Ollama), rather than a fixed default that throws without its key. …→ log
 - `index/embedders/openai.ts` — `text-embedding-3-small/large`.
 - `index/embedders/openrouter.ts` — the same `openai/text-embedding-3-small` through OpenRouter's `/api/v1/embeddings` (OpenAI schema, 1536 dims, ~0.9 s a batch, $0.02/M tokens), for the key this machine actually has. Second in `resolveDefaultEmbedder` after a direct OpenAI key; it is what makes `search_code` and auto-context semantic on a setup with no OpenAI. …→ log
-- `index/embedders/ollama.ts` — local daemon OR ollama.com. The two speak different dialects and an API key is what selects: native `/api/embeddings` + `{embedding}` + no auth for a local daemon, OpenAI-compatible `/v1/embeddings` + bearer + `{data:[{embedding}]}` + batching for the cloud. Knowing only the first is why an Ollama-Cloud-only setup had no reachable embedder at all.
+- `index/embedders/ollama.ts` — local daemon OR ollama.com. The two speak different dialects and an API key is what selects: native `/api/embeddings` + `{embedding}` + no auth for a local daemon, OpenAI-compatible `/v1/embeddings` + bearer + `{data:[{embedding}]}` + batching for the cloud.
 - The index refreshes on boot and on every workspace change, and the walk is
   incremental by content hash, so an unchanged tree costs a directory walk and
-  nothing else. It does NOT follow edits within a session: there was an
-  `index-watcher.ts` for that — 258 lines of chokidar plus its own second copy
-  of the chunk/embed/upsert path — and nothing in the app ever constructed it.
-  Deleted 2026-09-19. …→ log
+  nothing else. It does NOT follow edits within a session. …→ log
 
 ### Project brain — Marginalia (`.vellum/brain/`)
 
 13 modules under `src/main/brain/` (24 files; the other eleven are their tests), its own IPC namespace
 (`ipc/brain.ts`), its own CLI sub-command (`cli/sub-commands/brain.ts`), and
-one block injected into the CACHEABLE half of the system prompt. It was absent
-from this guide entirely until 2026-09-19, which is how a subsystem this size
-goes unnoticed by the next reader.
+one block injected into the CACHEABLE half of the system prompt.
 
 What it is: five markdown sections the repository carries with it —
 `map`, `seams`, `decisions`, `pitfalls`, `symbols` (`BRAIN_SECTIONS`) — written
@@ -352,109 +324,98 @@ and nothing writes outside that one directory.
 
 Measured when it landed: median tool calls per task fell 2 → 0 on
 `gpt-oss:120b` over 27 tasks, because the questions those calls were asking are
-answered in the prompt. The gain is larger on weaker models, which is the point
-— it buys a small model the orientation a large one infers.
+answered in the prompt. The gain is larger on weaker models.
 
 ### Verify + architecture + DNA + dependency graph
-- `verify/runner.ts` — `VerificationRunner`. Staged verification — `typecheck`, `lint`, `tests`, `custom` — runs via terminal. Driven by the diff-approval overlay and the `/verify` command. The agent does NOT call it: end-of-turn auto-verify, the plan-stall nudge and self-review were all removed (2026-08-17) — they steered the model after it had finished and made it write its closing summary a second time.
-- `architecture/loader.ts` — `ArchitectureLoader`. Reads `.vellum/architecture.yaml`; defines layers, naming rules, forbidden/required imports. **`rules:` is checked for its SHAPE, not for the presence of the key (2026-09-22).** …→ log
-- `architecture/validator.ts` — `ArchitectureValidator`. Validates proposed file contents against rules; surfaces `RuleViolation[]` to diff queue.
-- **`cli/bridge/cli-architecture.ts` — neither CLI path had the project's own rules until 2026-09-22.** …→ log
+- `verify/runner.ts` — `VerificationRunner`. Staged verification — `typecheck`, `lint`, `tests`, `custom` — runs via terminal. Driven by the diff-approval overlay and the `/verify` command. The agent does NOT call it: end-of-turn auto-verify, the plan-stall nudge and self-review were removed (2026-08-17) — they steered the model after it had finished.
+- `architecture/loader.ts` — `ArchitectureLoader`. Reads `.vellum/architecture.yaml`; defines layers, naming rules, forbidden/required imports. `rules:` must be a list, and every rule must be applicable (`architecture/rule-shape.ts`: a known `kind` with its matching block); otherwise the WHOLE file is refused with a reason naming the rule. `evaluateRule` has a `default:` so one unvetted rule cannot abort the rest. …→ log
+- `architecture/validator.ts` — `ArchitectureValidator`. Validates proposed file contents against rules; surfaces `RuleViolation[]` to diff queue and, as an ARCHITECTURE note, to the tool result. On the CLI, `cli/bridge/cli-architecture.ts` builds it (needs the dependency graph; null without one), rebinds on `/workspace` and disposes its watcher; `bridge/arch-probe.ts` is doctor's line. …→ log
 - `dna/scanner.ts` — `DNAScanner`. Workspace fingerprint: naming conventions (files/components/variables), tests (framework/location/pattern), style (indent). Result persisted to `.vellum/dna.json`. Injected into system prompt.
-- `dependency-graph/parser.ts` — `DependencyGraphParser`. Builds import graph (TS, JS, JSON imports) via TypeScript compiler API or tree-sitter.
-- `dependency-graph/store.ts` — `DependencyGraphStore`. Holds the graph; `query()` for downstream/upstream; chokidar incremental updates. **Both CLI paths have it since 2026-09-20**, for `coreFiles` (in-degree over the import graph — "start here" without a symbol map's token cost) and for the `dependents(path)` that `buildWorkingSet` asks. …→ log
+- `dependency-graph/parser.ts` — `DependencyGraphParser`. Builds the import graph (TS, JS, JSON imports) via the TypeScript compiler API.
+- `dependency-graph/store.ts` — `DependencyGraphStore`. Holds the graph; `query()` for downstream/upstream; chokidar incremental updates. Both CLI paths have it, for `coreFiles` (in-degree) and `dependents(path)` in `buildWorkingSet`. …→ log
 
 ### Code intelligence + edit assist
-This section listed three modules and two of them have not existed for a long
-time: ~~`tab/engine.ts`~~ (`TabEngine`, FIM autocompletion for Monaco) and
-~~`inline-ai/engine.ts`~~ (`InlineAIEngine`, `Cmd+K` selection editing) went
-with the Monaco IDE surfaces, and no directory of either name is in the tree.
-Described in the present tense, they read as features to extend.
+~~`tab/engine.ts`~~ (`TabEngine`, FIM autocompletion) and
+~~`inline-ai/engine.ts`~~ (`InlineAIEngine`, `Cmd+K` editing) went with the
+Monaco IDE surfaces; neither directory exists.
 - `composer/queue.ts` — `ComposerQueue`. Multi-file change plan review (one tool call → many proposed diffs reviewed together before any applies).
 
 ### Snapshots + background + git
-- `snapshots/store.ts` — `SnapshotStore`. Per-turn workspace state capture (Phase 22A). `restore(snapshotId)` rewinds the file tree. Backs `/restore` slash + Esc-Esc rewind. **One path it cannot write no longer takes the whole rewind with it (2026-09-20).** …→ log
+- `snapshots/store.ts` — `SnapshotStore`. Per-turn workspace state capture. `restore(snapshotId)` rewinds the file tree; one path it cannot read or write is skipped, not fatal to the rewind. `list()` skips (and warns about) a row whose manifest does not parse to a path→hash map; `get`/`getByTurn` THROW naming the id instead. Backs `/restore` slash + Esc-Esc rewind. …→ log
 - `background/manager.ts` — `BackgroundManager`. Dispatches long-running agent tasks with optional git worktree isolation. Status broadcasts to renderer.
-- `git/service.ts` — `GitService`. SimpleGit factory cached per workspace. `churnSummary(root)` is the prompt's High-churn section: sync off a 30-minute cache, answering `[]` cold and kicking ONE background refresh, so a session's first prompt goes without it and every later one has it. …→ log
+- `git/service.ts` — `GitService`. SimpleGit factory cached per workspace. `churnSummary(root)` is the prompt's High-churn section: sync off a 30-minute cache, answering `[]` cold and kicking ONE background refresh. …→ log
 - `git/status-poller.ts` — `GitStatusPoller`. 5s polling for branch + dirty/staged/ahead/behind; broadcasts `Git.StatusUpdate`.
-- `git/connection.ts` — `GitConnectionService`: the one place that answers "can this machine talk to git and to GitHub, and as whom". Probes the binary + version, `user.name`/`user.email`, repo/branch/upstream/ahead/behind, remotes, and gh (installed / login / scopes / whether the credential is gh's own or our PAT). …→ log
-- `git/branch-name.ts` — `branchSlug()`: the slug half of `vellum/<slug>`, cut on a WORD boundary. A raw `slice(40)` produced a real branch called `vellum/add-dna-config-file-and-test-plan-docume` on a user's machine.
+- `git/connection.ts` — `GitConnectionService`: the one place that answers "can this machine talk to git and to GitHub, and as whom". Probes the binary + version, `user.name`/`user.email`, repo/branch/upstream/ahead/behind, remotes, and gh (installed / login / scopes / whether the credential is gh's own or our PAT). gh's own login outranks the PAT fallback. …→ log
+- `git/branch-name.ts` — `branchSlug()`: the slug half of `vellum/<slug>`, cut on a WORD boundary.
 - `gh/service.ts` — `GhService`. Wraps `gh` CLI for PR list/view/create/review/comment/merge/close/diff.
 - `gh/github.ts` — `GithubService`: the repository side — `listRepos` (owner + collaborator + org, newest-pushed first), `clone`, `publish` (`gh repo create --source --push`). Separate from `GhService` on purpose: that one is a review surface bound to the open workspace, this one runs before a workspace exists. …→ log
 - `ipc/git-connection.ts` — the `GitConnection` / `GitHub` / `McpCatalog` namespaces. **Sign-in runs `gh auth login --web` in a REAL PTY** the renderer adopts (`vlm:terminal-adopt`): the one-time code has to be visible, and the token stays in gh's keyring — we never read it. PAT is the fallback, prefix-validated, stored encrypted. …→ log
 
 ### Terminal + agent browser
-- `terminal/manager.ts` — `TerminalManager`. Owns PTY sessions (xterm.js in renderer). `create`, `list`, `write`, `resize`, `dispose`, `run(command, cwd, opts)` for one-shot agent commands. `startBackground` / `backgroundTail` / `stopBackground` / `listBackground` back `execute_command`'s background mode — ordinary sessions driven through `create` + `write`, so they inherit the PTY, the rolling buffer and the URL sniffer unchanged. …→ log
-- `terminal/ai-helper.ts` — NL-to-shell + error-explain helpers; backs `IPC.TerminalAI.*`. **Both halves have a door now.** `suggest` is the ask bar (`TerminalAskBar`, "what do I type?"), which writes the command onto the prompt line and never runs it. …→ log
-- `terminal/ansi.ts` — one `stripAnsi` for main. There were three and they
-  disagreed: the manager's took CSI (private `?` parameters included), OSC
-  titles and bare CRs; `verify/runner`'s took `\x1b[0-9;]*[a-zA-Z]` only, so a
-  spinner's `\x1b[?25l` and a pty's `\x1b]0;title\x07` survived it; the build
-  watcher had none at all.
+- `terminal/manager.ts` — `TerminalManager`. Owns PTY sessions (xterm.js in renderer). `create`, `list`, `write`, `resize`, `dispose`, `run(command, cwd, opts)` for one-shot agent commands. `startBackground` / `backgroundTail` / `stopBackground` / `listBackground` back `execute_command`'s background mode — ordinary sessions, so they inherit the PTY, the rolling buffer and the URL sniffer. `startBackground` settles on an EVENT (exit, URL, or window end); its window is a ceiling. …→ log
+- `terminal/ai-helper.ts` — NL-to-shell + error-explain helpers; backs `IPC.TerminalAI.*`. `suggest` is the ask bar (`TerminalAskBar`), which writes the command onto the prompt line and never runs it. …→ log
+- `terminal/ansi.ts` — the one `stripAnsi` for main (CSI incl. private `?` parameters, OSC titles, bare CRs). Do not write another.
 - `watcher/build-watcher.ts` — reads a user terminal's output for compiler and
   linter errors and sends `IPC.Watcher.ErrorDetected`, which `WatcherToast`
-  renders bottom-left with a Fix action that fills the composer. **It is the
-  only producer on that channel and nothing in main ever constructed one**, so
-  four layers (channel, preload bridge, `host.ts` mirror, a toast mounted in
-  `App.tsx`) sat behind a surface that could not fire. …→ log
+  renders bottom-left with a Fix action that fills the composer. It is the
+  only producer on that channel. …→ log
 - `browser/rail-browser.ts` — `RailBrowserBridge`: the agent's hands on the
-  browser the USER is looking at. There were two — a hidden offscreen
-  ~~`AgentBrowser`~~ in its own partition, and the rail's Browser tab, a
-  `<webview>` in the `preview` partition — so the model reported "the site is
-  open in the harness browser" while the tab on screen showed something else,
-  both statements true about different windows (user report 2026-09-13). …→ log
+  browser the USER is looking at (the rail's Browser tab, a `<webview>` in the
+  `preview` partition). There is one browser; the hidden offscreen
+  ~~`AgentBrowser`~~ is gone. …→ log
 
 ### Seeing agent (design loop)
 - `components/hub/AgentCursor.tsx` + `stores/agent-cursor.ts` — the agent's pointer on the Browser tab. `RailBrowserListener` measures the target's rect in the GUEST viewport before a click or a type, shows a soft halo that glides there, waits `CURSOR_TRAVEL_MS`, then acts; a ring lands on a click, the halo breathes while text goes in, and it leaves after `CURSOR_LINGER_MS`. …→ log
-- **`core/agent-view-guard.ts` asks about LOCAL-ONLY too, since 2026-09-22.** It is the one chokepoint `take_screenshot` and `browser` share, and it read the workspace's `allowedHosts` while never asking whether the user had said nothing may leave the machine. …→ log
-- `core/agent-view-guard.ts` also refuses to RENDER source: `.js`/`.css`/`.md`/`.json` inside the workspace answer with "use read_file". Chromium renders `script.js` as a wall of plain text, and a model reaching for the browser to read it spent a navigation and a screenshot on bytes `read_file` returns directly (user screenshot 2026-09-14). …→ log
+- `core/agent-view-guard.ts` — the one chokepoint `take_screenshot` and `browser` share. Order is load-bearing: workspace files, dev servers this session started and `.vellum/env.yaml` hosts return first; then local-only (`outboundBlocked`) is asked BEFORE `assertPublicHttpUrl` resolves DNS. It refuses to RENDER source (`.js`/`.css`/`.md`/`.json` in the workspace → "use read_file"). …→ log
 - `ToolResult.images` (tools/types.ts) — image channel into the model: agent.ts packs them into the `tool_result` as canonical image blocks (`toResultBlock` helper). openai-compatible drops them (text-only tool messages).
-- `take_screenshot` (one-shot URL capture) + `browser` with `action: 'screenshot'` (current interactive session state) both return `images` (≤1200px JPEG-80) + an `image` ToolDisplay (thumbnail on the tool card). Full-res PNG saved to `userData/screenshots/`. **And both say when the frame is blank, since 2026-09-22.** …→ log
+- `take_screenshot` (one-shot URL capture) + `browser` with `action: 'screenshot'` (current interactive session state) both return `images` (≤1200px JPEG-80) + an `image` ToolDisplay (thumbnail on the tool card). Full-res PNG saved to `userData/screenshots/`. Both say when the frame is blank (`blank-capture.ts`: `blankCaptureNote` / `blankBrowserNote`) and still succeed. …→ log
 - Loopback capture: `assertPublicHttpUrl` rejects localhost UNLESS the host is in `.vellum/env.yaml allowedHosts` (user-committed → may open the gate).
 - Screenshot GC (`agent.gcHistoryImages`) — only the newest image-bearing tool_result keeps its images; older ones collapse to a text stub each turn.
 - `.vellum/taste.md` — user design standards, injected as "Design taste profile" (8 KB cap, read per turn in agent.ts).
 
 ### Live preview (rail Preview tab)
-- `stores/preview.ts` — source list (dev server / agent-written `.html` file / manual URL), dedup by url, unseen dot, `reloadNonce`; manual URLs persist (`vlm-preview-manual` localStorage), dev/file sources are session-only. **Per conversation (`bindChat`, called from `PreviewWatcher` on `activeChatId`):** what the agent produced belongs to the chat that produced it — a `file:///…/sessions/<id>/index.html` stayed on screen in the NEXT chat, a new conversation opening onto the last one's app (2026-09-14). …→ log
+- `stores/preview.ts` — source list (dev server / agent-written `.html` file / manual URL), dedup by url, unseen dot, `reloadNonce`; manual URLs persist (`vlm-preview-manual` localStorage), dev/file sources are session-only and PER CONVERSATION (`bindChat`, called from `PreviewWatcher` on `activeChatId`). …→ log
 - `PreviewWatcher` (headless, mounted in HubLayout) — polls `IPC.Preview.DevServers` (terminal sniffer, `terminal/dev-server-parse.ts`: https + 0.0.0.0 normalized, scheme preserved, unit-tested) + watches `useChat.toolCalls` for successful write-tool `.html` paths (`lib/preview-url.ts` toFileUrl/basename shared with the `/preview` slash). …→ log
 - `PreviewPanel` — live `<webview>` in its own `preview` partition (hardened by will-attach-webview; host will-navigate does NOT apply to guests, so file:// + localhost render). …→ log
 - Agent awareness: `IPC.Preview.ReportState` (renderer→main, debounced) → `getActivePreview()` → system-prompt "Live preview" section (URL + up to 5 console errors) — a text-only model can act on what's on screen.
 
 ### Remote runners + env manifest
 - `ipc/remote.ts` — named `vellum serve` endpoints (URL in app-settings,
-  bearer token in SecretStore under `remote-runner:<name>`). **The URL was
-  validated on its SCHEME alone until 2026-09-21**, and that broke the
-  module's own promise. `https://alice:s3cr3t@host/` passes `/^https?:\/\//i`,
-  and `saveAppSettings` writes it verbatim into `app-settings.json` — the
-  plaintext file whose header says "the token is stored in the DPAPI-backed
-  SecretStore, never in app-settings JSON". …→ log
+  bearer token in SecretStore under `remote-runner:<name>`). A URL with
+  userinfo (`https://user:pass@host/`) or a `?token=` is refused
+  (`normalizeRunnerUrl`): `app-settings.json` is plaintext. …→ log
 - `env-manifest/loader.ts` — `.vellum/env.yaml` {setup[], allowedHosts[], env{}}: worktree setup commands (background/manager runs them, 120s/cmd), extra egress hosts (PrivacyManager.setManifestHosts), env vars. Fail-soft empty.
 
 ### License + crash + updater
 - `license/license-manager.ts` — `LicenseManager`. Token activation flow; persistent storage; status (free / pro / team).
-- `core/workspace-trust.ts` — the persisted allowlist of roots the user has let run project-local code, and **it had no test of its own until 2026-09-21**. Its header states the stake: a folder's `.vellum/` can define MCP servers that spawn arbitrary commands and skills with embedded `!`-shell blocks, so auto-running those on folder-open — including remotely through a `vellum://workspace/open` deep link — is remote code execution. …→ log
-- **`core/module-dir.ts` — `src/main` is built two ways and three of its modules only knew one (2026-09-22).** electron-vite emits CJS for the desktop, where `__dirname`/`__filename` are module globals; the CLI loads the same files as ESM — from source under type-stripping, and from the esbuild bundle in an install — where a bare reference is a `ReferenceError`. …→ log
-- `core/watch-guard.ts` — `guardWatcher(watcher, label)`. An unlistened `error` on an EventEmitter THROWS, and all **nine** chokidar watchers in main had no listener: the CLAUDE.md cascade, the diff overlay's external-change guard, the architecture config, the dependency graph, the path-scoped rules, the skills directories, `package.json`. …→ log
-- `crash/teardown.ts` — what a crash-log row actually MEANS, applied by `vellum doctor` at read time because the rows are evidence. …→ log
+- `core/workspace-trust.ts` — the persisted allowlist of roots the user has let run project-local code (`.vellum/` MCP servers and skill `!`-blocks — auto-running those on open, including via a `vellum://workspace/open` deep link, would be remote code execution). The CLI edits it with `vellum trust`. …→ log
+- `core/module-dir.ts` — `src/main` is built as CJS (desktop) AND loaded as ESM (CLI, source and bundle). Never write a bare `__dirname`, `__filename` or `require` in a module the CLI can reach: use `cjsDirname()` / `cjsFilename()` / `cjsRequire()` (null, never throw) and `bundledResourcesDir()` / `appPackageAnchor()` (TOLD via `VELLUM_RESOURCES_DIR`, not guessed). A bare `require` inside a try degrades silently under ESM. `terminal/manager.ts`'s PTY load is the one checked exemption. …→ log
+- `core/watch-guard.ts` — `guardWatcher(watcher, label)`. An unlistened `error` on an EventEmitter THROWS; every chokidar watcher in main goes through this. …→ log
+- `crash/teardown.ts` — what a crash-log row MEANS, applied by `vellum doctor` at read time: `collapseTeardown` folds a burst of process deaths into one; every class carries its last-seen date and source (main/renderer). …→ log
 - `crash/crash-reporter.ts` — `CrashReporter`. Main-process and renderer crash capture; appends to `userData/crashes.jsonl` (one file, one JSON object per line — not a directory). …→ log
 - `updater/auto-updater.ts` — `AutoUpdaterService`. `electron-updater` bridge; near-real-time: 5-min poll + powerMonitor resume/unlock + focus (2-min throttle) + OS notification on update-downloaded. …→ log
 
 ### Protocol + setup + org + extensions
 - `protocol/deep-links.ts` — `DeepLinkRouter` + `registerVellumProtocol`. Handles `vellum://workspace/...`, `vellum://chat/...`, `vellum://license/activate?token=...`.
 - `setup/portable-git.ts` — Windows-only auto-installer for portable Git Bash. Fire-and-forget on first launch; agent shell upgrades from PowerShell to bash transparently when present.
-- `org/policy-loader.ts` — `OrgPolicyLoader`. Reads enterprise org policy from `vellum-org-policy.json` (this line said YAML; it has always been JSON) at a SYSTEM path — `%PROGRAMDATA%\Vellum`, `/Library/Application Support/Vellum`, `/etc/vellum` — with a userData copy as the weaker fallback, because in the loader's own words "dropping a JSON file in userData defeats forced redaction". The fail-closed catch written beside it the hour before was REMOVED for the same reason the rest of this delegates: the loader already decides that an unparseable file is NO policy (`load()` swallows one per location, `resolveOrgPolicy(null, null)` answers `policy: null`), so the window enforces nothing in that case and a CLI that locked every model over a bad JSON file would be a second answer and a worse failure. …→ log
-- `extensions/vsix-loader.ts` — `VsixLoader`. Loads VSCode `.vsix` files for **themes, grammars, snippets only** — no extension host, no full VSCode compat. **Of those three, one arrives.** Themes reach Monaco through `IPC.Extensions.GetThemes` and `theme-applier`. Grammars stopped at ~~`grammar-applier.ts`~~, which said so in its own header: full TextMate tokenization needs `monaco-textmate` + `vscode-oniguruma` and neither is installed. …→ log
+- `org/policy-loader.ts` — `OrgPolicyLoader`. Reads `vellum-org-policy.json` (JSON, not YAML) from a SYSTEM path — `%PROGRAMDATA%\Vellum`, `/Library/Application Support/Vellum`, `/etc/vellum` — with a userData copy as the weaker fallback. An unparseable file is NO policy, on every host. It gates the tool list (`allowedByPolicy`), execution (`policyRefusal`), MCP servers (`allowedMcpByPolicy`) and the model (`org/model-gate.ts` `modelRefusal`, checked before the turn); its forced fields reach `PermissionEngine.applyOrgPolicy` and `PrivacyManager.applyOrgPolicy`. The CLI loads it in `cli/bridge/org-policy.ts` (`buildOrgGate` pure, `policyDocument(gate)` the one expression). The UI shows locked settings as locked. …→ log
+- `extensions/vsix-loader.ts` — `VsixLoader`. Loads VSCode `.vsix` files for **themes, grammars, snippets only** — no extension host. Only themes arrive (through `IPC.Extensions.GetThemes` and `theme-applier`); grammars are recorded and not registered (~~`grammar-applier.ts`~~ is gone). …→ log
 - `extensions/theme-applier.ts` — Applies VSCode theme JSON to Monaco token colors.
 
 ### API server (Phase B "vellum serve")
-- `api-server/server.ts` — `ApiServer`. Localhost-only Node HTTP server on `127.0.0.1` (DNS-rebind defense rejects non-loopback Host headers). …→ log
-- `api-server/sse.ts` — **`GET /v1/events`, the turn as it happens (2026-09-19).** A remote runner could be given work and not watched: the POST answers 202 and `/remote-peek` polls `/v1/chats` for the newest assistant message, so a caller learned that a turn had ENDED and nothing about it while it ran — not which tool, not a failure, not whether it was still thinking. …→ log
-- `api-server/tool-runner.ts` — `buildHttpToolRunner(workspace, git,
-  chatPersistence, semanticSearch?)`. Allowlist of read-only tools exposed
+- `api-server/server.ts` — `ApiServer`. Localhost-only Node HTTP server on `127.0.0.1` (DNS-rebind defense rejects non-loopback Host headers). Routes:
+  - GET `/v1/status`, `/v1/workspace`, `/v1/chats`, `/v1/chats/:id`, `/v1/spend`, `/v1/spend/series?days=N`, `/v1/plugins`, `/v1/recipes`, `/v1/tools`, `/v1/events`
+  - POST `/v1/chat/send` (`{ message }`), `/v1/recipes/:id/run`, `/v1/tools/:name`
+
+  Two per-session bearer tokens gate everything but `GET /v1/status`: the full
+  one for POST, a read-only one for GET. `ApiServerStatus.tokenPath` says where
+  they were persisted. Every `ApiServerDeps` field a route reads must be passed
+  by `serve.ts` — an absent one is a permanent 503. …→ log
+- `api-server/sse.ts` — `GET /v1/events`: the turn as it happens (`turn-started` … `turn-end` with `final`), so a remote runner can be watched, not only polled. …→ log
+- `api-server/tool-runner.ts` — `buildHttpToolRunner(workspace, semanticSearch?)`. Allowlist of read-only tools exposed
   over HTTP; minimal `ToolContext` stub with
   `terminal.run`/`requestDiffApproval` throwing so even a misclassified tool
-  can't shell out from the HTTP path. That guards one direction; the other
-  went unchecked until 2026-09-19 — whether every tool the list NAMES can run
+  can't shell out from the HTTP path, and every allowlisted tool must run
   against the stub. …→ log
 
 ### IPC
@@ -466,10 +427,10 @@ Described in the present tense, they read as features to extend.
 - Background TASK agents mirror their events onto `chat:agent-event` under the task's transcript chatId (manager event tap) — open transcript = live spectating; `DiffRequestPayload.sourceChatId` names the requesting chat in the approval overlay.
 - Every `chat:agent-event` broadcast carries **chatId as a second IPC argument** (an envelope — NOT a field on AgentEvent, which is hand-mirrored in three places). The renderer's App coalescer routes non-active-session events to `chat-sessions` store (`runningIds` → sidebar amber dot, `liveTails` → hover preview) and never lets them touch the visible timeline.
 - `/tell <id> <msg>` (+ hover MessageSquarePlus on running rows) messages a live background session: running → steering queue, idle-parked → new turn. Plain text only by design.
-- **`ensureAgent()` is the one place an agent is born, and it replays the chat's persisted history at construction** (2026-09-10). `ChangeModel` drops the agent so the new key and model take effect, and `invalidateStaleAgent` drops it when a key changes; neither replayed anything, so the rebuilt agent started with an EMPTY history while the screen still showed every turn. …→ log
+- **`ensureAgent()` is the one place an agent is born, and it replays the chat's persisted history at construction.** `ChangeModel` and `invalidateStaleAgent` drop the agent and rely on that replay. …→ log
 
 ### Fleet (background/manager.ts) — beyond the basics
-- A task's deps are `taskDeps(parent, task)`, the same rule `childDeps` states one subsystem over: the dispatcher's `fileStateTracker` and `compactor` are not inherited. A fleet task is the longest-lived agent here and the one most likely to write — its output IS a diff — and the factory never carried a tracker, so read-before-edit was an absence rather than a refusal for every task ever run. …→ log
+- A task's deps are `taskDeps(parent, task)`, the same rule `childDeps` states: the task gets its OWN `fileStateTracker` and `compactor`, never the dispatcher's. `subagentManager` is cleared (recursion guard). …→ log
 - Tasks persist in the `background_tasks` table (upsert sweep inside `broadcastUpdate`; boot restores last 50, live-at-shutdown → honest `aborted`).
 - Every dispatch creates an ARCHIVED transcript chat (`task.chatId`) and wires the task agent's persistence to it — full history reviewable from the task row (FileText action); the sidebar Archived section filters these out. Opening one shows a TranscriptBanner (messages there run in the MAIN workspace — continuation belongs to `/follow-up`).
 - Follow-up (`resumeTaskId` on `BackgroundDispatchRequest`) adopts a finished task's worktree + branch; a preamble (prev brief + outcome) rides to the new agent via `followUpPreambles`.
@@ -490,15 +451,11 @@ Described in the present tense, they read as features to extend.
 - Center: `HubCenter` — `ChatTimeline` (virtualised), `ChatInput`, `ConversationStatusBar`
 - Overlays mounted at root: `ShortcutOverlay`, `ConversationSearchOverlay`, `QuickFileOverlay`, `WorkspaceSwitcherOverlay`, `HooksFiredListener`, `SpendBlockedModal`, settings modal, conversation graph, recipe palette, command palette
 - Each overlay wrapped in its own `ErrorBoundary` so a single crash doesn't unmount the app
-- `DialogFocusGuard` (mounted beside them, 2026-09-19) is ONE focus trap for
-  every dialog in the window. 24 panels carry `role="dialog"`, most with
-  `aria-modal="true"`, and not one of them trapped focus — `aria-modal` promises
-  assistive technology that the rest of the page is inert, and Tab walked
-  straight out of the dialog into the content it was covering. ~~`hooks/useDialogFocus.ts`~~ had been written for exactly this and imported
-  by nothing (deleted with the fix); wiring it into all of them would
-  have been that many chances
-  to forget the twentieth, and each panel builds its own portal and backdrop so
-  there is no shared shell to put it in. …→ log
+- `DialogFocusGuard` (mounted beside them) is ONE focus trap for every dialog
+  in the window. 24 panels carry `role="dialog"`. It watches the document: the
+  last `[role="dialog"]` is the top one, focus moves into it, Tab cycles inside,
+  closing restores focus; a panel that focuses its own field keeps that focus.
+  Do not add per-panel traps (~~`hooks/useDialogFocus.ts`~~ is gone). …→ log
 
 ### Zustand stores (`stores/`)
 
@@ -506,14 +463,8 @@ Described in the present tense, they read as features to extend.
 
 Other stores: `chat-sessions` (multi-session list + active id), `editor` (multi-pane Monaco state), `editor-settings`, `context` (inspector sections), `debug` (DAP state), `diff` (active diff approval), `git` (status summary), `git-connection` (the wiring around the tree — refreshed on `workspace.onRootChanged`), `agent-cursor` (where the agent last touched the browser tab), `layout` (left/right pane sizes), `license`, `orgPolicy`, `permissions`, `pinned-chats`, `pr`, `projects`, `scope` (per-chat sticky), `security`, `snapshots`, `spend`, `starred` (per-message bookmarks), `subagents`, `terminal` (xterm session map), `updater`, `workspaceSettings`, `background`.
 
-**Three stores nothing read.** ~~`pulse`~~, ~~`marketplace`~~ and
-~~`plugins`~~ were all the same shape: a zustand store, a bootstrap that
-fetches an initial list and subscribes to a `Changed` broadcast, and no
-component importing any of it. The surfaces they were built for read the IPC
-directly and hold their own `useState` — `MarketplaceBrowser` calls
-`window.api.marketplace`, `PluginManagerSection` calls `api.plugins.list()`
-and renders each plugin's `loadError` itself, and `/pulse` calls
-`getSnapshot()`. …→ log
+~~`pulse`~~, ~~`marketplace`~~ and ~~`plugins`~~ stores are gone — nothing
+read them; those surfaces call the IPC directly. …→ log
 
 **What is scoped to what, and where it is cleared.** A store that describes the BOUND FOLDER is cleared together in `useChat.setWorkspaceRoot` (git status, PR, preview's dev/file sources) and the rail editor's tabs close in `FileOpenListener`. …→ log
 
@@ -521,7 +472,7 @@ and renders each plugin's `loadError` itself, and `/pulse` calls
 
 - `host.ts` — `class Host` + `window.api` typing via hand-written `VellumCodeApi` interface (drift-prone; keep synced with `preload/index.ts`).
 - `slash-commands.ts` — registry of 113 slash commands + alias-aware fuzzy filter. …→ log
-- `undo-redo.ts` — see above; behavioural tests over a simulated snapshot backend.
+- `undo-redo.ts` — behavioural tests over a simulated snapshot backend.
 - Code-block Apply: `MarkdownCodeBlock` shows an Apply action on path-tagged fences (```ts title=src/foo.ts) → `IPC.Snippet.Apply` (`ipc/snippet-apply.ts`) → the SAME DiffApprovalQueue as agent writes → written on accept/edit. ASK mode instructs the model to title-tag ONLY complete-file blocks (a tagged partial would truncate the file).
 - `auto-mode.ts` — `classifyPromptForMode(text)` rule-based permission mode classifier (destructive verbs → `ask`, edit verbs → `accept-edits`, read verbs → `bypass-permissions`); handles English + Turkish.
 - `token-estimate.ts` — `estimateTokens(text)` heuristic (max of char/4, word count).
@@ -535,56 +486,46 @@ and renders each plugin's `loadError` itself, and `/pulse` calls
 - `markdown-stream.ts` — `splitMarkdownStable` fence-aware stable/tail split powering streaming markdown memoization.
 - `plan-decisions.ts` — approve/reject recorded at click time (localStorage, sig of first 600 chars) — transcripts are decision-identical, so the receipt card NEVER claims an unrecorded decision; also tracks last-approved sig for the live done/total pulse.
 - `plan-turn.ts` — `computePlanView` (isPlanTurn / isApprovedPlanTurn / stripped text). NOTE: rendering walks turn.body blocks, not turn.text — strip/suppress must happen per-block (the [PLAN_READY] leak root cause).
-- ~~`recent-workspaces.ts`~~ — REMOVED 2026-09-19. It kept a localStorage list of the last eight workspaces and nothing ever read it back: the switcher's recents come from main's `loadRecents`, which stats every path and drops the ones that are gone. `App.tsx` did a read-modify-write into it on every workspace change.
+- ~~`recent-workspaces.ts`~~ — REMOVED; the switcher's recents come from main's `loadRecents`.
 - `plugin-themes.ts` — apply plugin theme CSS files.
 - `deep-link-handler.ts` — routes `vellum://` deep links.
 
-**What is no longer here.** A module with no importer is not dead by itself —
-it may be reached lazily, by a string path, or only by a test — so the sweep
-reports candidates and each one is read before it goes. **`module-reach.test.ts`
-is that sweep, standing (2026-09-22).** It found two: ~~`components/TokenMeter.tsx`~~
-(110 lines), whose replacement `ContextGauge` says in its own header that
-TokenMeter "was mounted nowhere" while `ContextInspectorOverlay` still cites it
-as the palette to mirror; and ~~`chat/GitDiffText.tsx`~~ (60 lines), which opens by
-describing itself as "shared by the git_diff/git_show tool cards" — tools the
-registry lost going from 118 to 17 — and is named nowhere in `src`, not even in
-prose. …→ log
+**Dead modules.** `module-reach.test.ts` fails on a renderer module no one
+imports (lazy `import()` counts). A candidate is read before it is deleted —
+it may be reached by a string path. Already gone: ~~`components/TokenMeter.tsx`~~,
+~~`chat/GitDiffText.tsx`~~. …→ log
 
 ### Renderer components by area
 
-- `chat/` — the composer is `components/ChatInput.tsx` (not under `chat/`), and it carries neither the fleet dispatch button nor the undo-last-turn button this guide gave it: the user asked both removed on 2026-09-02 (`f766b49f`, "the composer keeps only what sends"), and they live where they already did — the fleet task list, and `/undo` with the turn card's Undo. …→ log
-- **`chat/ExploreGroup` is CLOSED until somebody opens it, and wears an ORB while it is live (user call 2026-09-22).** …→ log
-- `hub/` — `HubLayout` (sidebar + center + `HubRightRail`), `HubTopBar` (38px on the sidebar surface: `BrandMark` + wordmark + MenuBar, crumbs `repo › chat` with a pulsing dot while busy; the MenuBar drives eight items by SYNTHESISING a keystroke on `window`, so `menu-keystrokes.test.ts` holds the two sides together — `e.key` is case-sensitive), `HubSidebar` (New chat / Search, Repositories / Tasks / Chats / Archived, license tier in the account row), `HubCenter` (welcome: `ProjectPicker` when no repo is bound, else ContextBar + composer + `SuggestedTasks`; conversation: `TranscriptBanner` + `CommitAction` + composer), `HubRightRail` (40px icon strip ↔ resizable panel 280–720 `vlm-rail-width`; `RailTab` is `git` | `preview` | `terminal` | `editor` | `artifacts` — the Browser tab's id is `preview`, and `editor` exists ONLY while a file is open, because a permanent Editor tab invited the window to be an editor; `RETIRED_TABS` carries a persisted `files` or `browser` across), `ChangesPanel`, `RailTerminalPane`, `ProjectsSection`, `ChatRowList`, `TasksSection`, `TaskDiffOverlay`, `TaskLogOverlay`. …→ log
-- `chat/ContextBar` — branch ▾ (git:branches IPC + checkout w/ dirty-tree guard) / Local ▾ (remote runners → /remote prefill). The workspace pill went 2026-09-02 (user call: no third place to switch folders — the sidebar's Repositories is where a project is chosen); with no root the bar renders nothing and `hub/ProjectPicker` is the welcome: one frame listing projects that have a root (name + parent folder, hover = left edge) and an "Open a folder…" row that shares `lib/add-project.ts` with the sidebar's "+". …→ log
-- ~~`editor/`~~ — REMOVED in the Codex transformation (no Monaco IDE surfaces). Reading code happens in the rail editor (`RailEditorPane` + `useEditorTabs`, Monaco, editable) and the rail's Files tab. `peekFile()` from anywhere — tool cards, diagnostics rows, search hits — dispatches `vlm:peek-file`; `FileOpenListener` turns it into a rail tab and switches the rail to it. …→ log
-- `overlays/` — `QuickFileOverlay` (Ctrl+P), `WorkspaceSwitcherOverlay` (Ctrl+Shift+W), `ShortcutOverlay` (Ctrl+/), `ConversationSearchOverlay`, `SettingsOverlay`, `RecipePaletteOverlay`, `CommandPaletteOverlay` (Ctrl+Shift+P), `ConversationGraph` (Ctrl+Shift+G — Time Machine), `SpendBlockedModal`, `ShareOverlay`, `OutlineOverlay`, `McpConnectionsOverlay` (`/mcp` → `vlm:open-mcp`:every  server's live state, its tools, reconnect and a PERSISTED on/off — it replaced the composer's `0/1 MCP` pill, which spent a permanent line of chrome on a number, could only open settings, and assumed `disconnected` until a broadcast happened to land), `GitHubRepoOverlay` (clone from GitHub / publish this folder — `vlm:clone-repo`, `vlm:publish-repo`), more
+- `chat/` — the composer is `components/ChatInput.tsx` (not under `chat/`), and it carries only what sends: no fleet dispatch button, no undo-last-turn button (user call 2026-09-02). Those live in the fleet task list, `/undo` and the turn card's Undo. …→ log
+- `chat/ExploreGroup` — a run of tool calls, CLOSED until the user opens it (`openOverride === true` is the whole rule: nothing auto-opens or auto-folds, failures included). While the turn or run is live (`growing || run.live`) it shows `chat/RunOrb.tsx` (`thinking-orbs`): the theme comes from `orbThemeFor` (this app's theme, not the OS), the animation from `orbStateFor` (the in-flight call's class), paused — not removed — under reduced motion, `aria-hidden`. `run-orb-paint.test.tsx` counts real frames with a browser-shaped IntersectionObserver. …→ log
+- `hub/` — `HubLayout` (sidebar + center + `HubRightRail`), `HubTopBar` (38px on the sidebar surface: `BrandMark` + wordmark + MenuBar, crumbs `repo › chat` with a pulsing dot while busy; the MenuBar drives eight items by SYNTHESISING a keystroke on `window`, so `menu-keystrokes.test.ts` holds the two sides together — `e.key` is case-sensitive), `HubSidebar` (New chat / Search, Repositories / Tasks / Chats / Archived, license tier in the account row), `HubCenter` (welcome: `ProjectPicker` when no repo is bound, else ContextBar + composer + `SuggestedTasks`; conversation: `TranscriptBanner` + `CommitAction` + composer), `HubRightRail` (40px icon strip ↔ resizable panel 280–720 `vlm-rail-width`; `RailTab` is `git` | `preview` | `terminal` | `editor` | `artifacts` — the Browser tab's id is `preview`, and `editor` exists ONLY while a file is open; `RETIRED_TABS` carries a persisted `files` or `browser` across), `ChangesPanel`, `RailTerminalPane`, `ProjectsSection`, `ChatRowList`, `TasksSection`, `TaskDiffOverlay`, `TaskLogOverlay`. …→ log
+- `chat/ContextBar` — branch ▾ (git:branches IPC + checkout w/ dirty-tree guard) / Local ▾ (remote runners → /remote prefill). No workspace pill: the sidebar's Repositories is the one place a project is chosen. With no root the bar renders nothing and `hub/ProjectPicker` is the welcome (projects with a root + "Open a folder…", sharing `lib/add-project.ts` with the sidebar's "+"). …→ log
+- ~~`editor/`~~ — REMOVED in the Codex transformation (no Monaco IDE surfaces). Reading code happens in the rail editor (`RailEditorPane` + `useEditorTabs`, Monaco, editable). `peekFile()` from anywhere — tool cards, diagnostics rows, search hits — dispatches `vlm:peek-file`; `FileOpenListener` turns it into a rail tab and switches the rail to it. …→ log
+- `overlays/` — `QuickFileOverlay` (Ctrl+P), `WorkspaceSwitcherOverlay` (Ctrl+Shift+W), `ShortcutOverlay` (Ctrl+/), `ConversationSearchOverlay`, `SettingsOverlay`, `RecipePaletteOverlay`, `CommandPaletteOverlay` (Ctrl+Shift+P), `ConversationGraph` (Ctrl+Shift+G — Time Machine), `SpendBlockedModal`, `ShareOverlay`, `OutlineOverlay`, `McpConnectionsOverlay` (`/mcp` → `vlm:open-mcp`: every server's live state, its tools, reconnect and a PERSISTED on/off), `GitHubRepoOverlay` (clone from GitHub / publish this folder — `vlm:clone-repo`, `vlm:publish-repo`), more
 - `diff/` — `DiffPreviewOverlay` (Monaco diff editor, external-change guard, Apply/Edit/Reject)
 - `permissions/` — `ToolApprovalOverlay` (non-edit tool approval queue)
 - `settings/` — SIXTEEN tabs in three groups, and `Settings.tsx`'s `ALL_SECTION_IDS` is the list. General: `account`, `general`, `appearance`, `privacy`, `permission-rules`, `spend-limits`. AI: `providers`, `memory`, `rules`, `agents`, `skills`, `recipes`. Integrations: `plugins`, `git`, `mcp`, `hooks`. …→ log
 - `terminal/` — xterm.js pane wired to `TerminalManager`
-- `timetravel/` — `ConversationGraph`: a SESSION switcher, despite the name.
-  It lists every chat for the workspace as a vertical timeline with fork
-  parents and switches to the one you click. It restores nothing — verified
-  2026-09-17, the component holds no snapshot call at all. Rewinding the tree
-  lives in four other places: double-Esc and `/undo` and the turn card's Undo
-  (all three through `undoOnce`, which captures a redo target first),
-  `/restore <id-prefix>`, and the Rewind on a user bubble (`Chat.RewindTo` —
-  files AND transcript).
+- `timetravel/` — `ConversationGraph`: a SESSION switcher, despite the name. It
+  lists every chat for the workspace as a timeline with fork parents and
+  restores nothing. Rewinding the tree: double-Esc, `/undo` and the turn card's
+  Undo (all through `undoOnce`), `/restore <id-prefix>`, and the Rewind on a
+  user bubble (`Chat.RewindTo` — files AND transcript).
 - `context/` — `ContextInspectorOverlay` (token budget breakdown)
 - `pr/` — `PRDetailOverlay`, `PRPanel`
 - `debug/` — DAP debugger pane (breakpoints, threads, scopes, variables, output)
 - `codebase-map/` — dependency-graph viz
 - `composer/` — multi-file plan review
 - `recipes/` — recipe editor + palette
-- ~~`pulse/`~~ — REMOVED 2026-09-19. Nine cards, a sparkline and `stores/pulse.ts`, and nothing imported any of them: the store's `init()` never ran, so `api.pulse.onChanged` was never subscribed. The feature is the `/pulse` slash command, which calls `getSnapshot()` directly and dumps the result into the prompt
-- `share/` — gone 2026-09-02 with `/share` (the gist path was the only thing behind it)
+- ~~`pulse/`~~ — REMOVED; the feature is the `/pulse` slash command, which calls `getSnapshot()` directly
 - `marketplace/` — `MarketplaceBrowser`
 - `onboarding/` — `OnboardingWizard` + steps (Welcome, Providers, Workspace, Model, Theme), `FeatureTour`
 - `outline/` — symbol outline pane
 - `listeners/` — `HooksFiredListener`, agent-event coalescer
 - `preview/` — image/file attachment preview chips
 - `precommit/` — pre-commit checklist UI
-- `watcher/` — `WatcherToast`: the bottom-LEFT stack (the general `ToastOverlay` owns bottom-right) of amber chips from `watcher/build-watcher.ts`, each with a Fix action that FILLS the composer rather than sending it. Had no producer until 2026-09-19
+- `watcher/` — `WatcherToast`: the bottom-LEFT stack (the general `ToastOverlay` owns bottom-right) of amber chips from `watcher/build-watcher.ts`, each with a Fix action that FILLS the composer rather than sending it
 - `updater/` — `UpdateAvailableModal`
 - `spend/` — `SpendBlockedModal`, spend limits config
 - `license/` — license activation modal
@@ -599,8 +540,8 @@ prose. …→ log
 ### Styling
 
 - Tailwind via `tailwind.config.mjs`. Font stack: `sans` → Geist Variable, `mono` → Geist Mono Variable, `editorial` → Newsreader Variable (italic serif for thinking blocks).
-- Color tokens in `globals.css` (dark, NEUTRAL two-level — user swatches, Claude Code's register; the brown cast tried on 2026-09-02 was withdrawn by user call). …→ log
-- Helper classes: `vlm-mono-caps` (Geist Mono 10.5px caps + tracking 0.18em + muted), `vlm-h1` / `vlm-h2`, `vlm-rise` keyframe (8px slide-up + fade in 320ms), `vlm-toast-success/error/info`, `vlm-quickfile-*`, `vlm-shortcut-overlay-*`. …→ log
+- Color tokens in `globals.css` (dark, NEUTRAL two-level — user swatches, Claude Code's register). …→ log
+- Helper classes: `vlm-mono-caps` (Geist Mono 10.5px caps + tracking 0.18em + muted), `vlm-h1` / `vlm-h2`, `vlm-rise` keyframe (8px slide-up + fade in 320ms), `vlm-toast-success/error/info`, `vlm-quickfile-*`, `vlm-shortcut-overlay-*`. Only classes in `globals.css` belong on this line; `docs-accuracy.test.ts` holds it. The `token-usage` event has no renderer reader on purpose — `vellum task --json` streams it.
 - **Design language: full monochrome** (user call 2026-07-05): warm graphite surfaces, `--accent` = the strongest ink of each theme (dark `#ECE7DC` / light `#1A1916` / hc `#FFFFFF`) — the old gilt `#C0A062` is retired. Functional status colours (success/warning/danger) stay. Light + high-contrast `[data-theme]` variants exist; trust `globals.css :root` over any doc.
 
 ## Persistence layout
@@ -614,55 +555,82 @@ prose. …→ log
     `appendMessage`, which SKIPS an empty body — so a message with no prose (a
     tool_result, an image) has no row, and the two tables are legitimately not
     the same length
-  - **`getByTurn` takes the NEWEST row for its key (2026-09-20).** …→ log
+  - `snapshots(id, chat_id, turn_index, ts, manifest, size, kind)` — `manifest`,
+    not `files`. `turn_index` is TWO scales (`turn` = agent history length,
+    `checkpoint` = authored user messages; never mix them), so eviction and
+    listing go by AGE, and `getByTurn` takes the NEWEST row for its key.
+    `size` is the manifest's own bytes, not the disk a capture added (blobs are
+    content-addressed and shared). …→ log
+  - `ui_meta(chat_id, scope, key, payload)` — ONE scope, `tool`; see the replay
+    metadata note under **Notifications + evidence**
+  - `tool_outcomes(chat_id, tool_use_id, kind)` — whose error an errored call
+    answered with (`fault` / `exit` / `refusal`). Its own table, not a field on
+    the canonical `tool_result` block. Written in `Agent.settleRefusal` for every
+    refusal (the kind is a REQUIRED argument) and at the end of `executeTool`;
+    permission, policy, mode, skill-gate and stuck refusals are `refusal`,
+    invalid/truncated arguments are `fault`. Read by the archive miner. …→ log
+  - `vec_index(chunk_id, workspace_id, path, start_line, end_line, kind, name,
+    content, language, embedding, model_id, updated, content_hash)` — the
+    indexing pipeline. There has never been a `vector_chunks` table.
 - **JSON files** in `userData/`: `app-settings.json`, `spend-limits.json`, `plugins-state.json`, `hooks.json`, `permissions.json` (global), `marketplace-cache.json`, `crashes.jsonl`, `llm-audit.jsonl`, `projects.json`, `bootstrap-error.log`
-- **JSON in workspace**: `.vellum/settings.json` (workspace-scoped overrides — `defaultModel` / `defaultProvider` / `defaultMode` / `disableIndexing` / `env`, and `KNOWN_KEYS` is the whole list — it used to hold ten, and the six nothing read were removed 2026-09-21 rather than built, each duplicating something that already exists). …→ log
+- **JSON in workspace**: `.vellum/settings.json` (workspace-scoped overrides — `defaultModel` / `defaultProvider` / `defaultMode` / `disableIndexing` / `env`, and `KNOWN_KEYS` is the whole list). …→ log
 - **Logs**: `userData/logs/main.log` (rolling 5 MB × 5 archives) via electron-log
 - **Plugins**: `userData/plugins/<id>/vellum-plugin.json` + `skills/`, `tools.json`, `commands.json`, `themes/`, `scripts/*.mjs`
 
 ## Important conventions
 
-### Agent loop discipline
-**Compaction is a property of the AGENT, not of the desktop app, and it is reached through optional chaining** — `deps.compactor?.maybePrunePass?.()` and `deps.compactor?.shouldAutoCompact()`, twice an iteration — so an absent compactor is silence, not an error: no tier-1 prune of stale tool bodies, no auto-compact, and a long run fills the window until the provider refuses it. …→ log
+### Optional deps are silent — the most repeated bug here
 
-- No iteration cap per `sendMessage` (the 50-step ceiling went 2026-09-06 — it stopped a Todo app one verification short, and a task is as many steps as it takes). Wall-clock budget 60 minutes (hung-tool defence), stuck-detector, spend limits.
+Most `AgentDeps` / `ToolContext` fields are optional and read through `?.` or
+`if (deps.x)`. **An absent dep does not fail; it removes the feature**:
+no `fileStateTracker` = no read-before-edit, no `privacy` = no redaction, no
+egress gate = local-only is a lie, no `compactor` = the window fills until the
+provider refuses. This has shipped on the CLI for `fileStateTracker`,
+`skillLoader`, `privacy`, `sessions`, `secrets`, `hooks`, `orgPolicy`, `lsp`,
+`architectureValidator`, the egress gate and the tool-output store. Rules:
+- A dep the desktop sets (`ipc/chat.ts`, `main/index.ts`) is set on BOTH CLI
+  paths (`cli/bridge/agent-bridge.ts`, `cli/sub-commands/task.ts`) and on
+  `vellum serve`, or the tool/feature is refused BY NAME there — never left
+  to answer `undefined`. `cli-agent-deps.test.ts` holds the list.
+- The CLI tool list is ONE value, `cli/bridge/cli-tools.ts` (`cliTools`), with
+  the host's facts as arguments (`{ sessions }`); no hand-filtered copies.
+- A workspace-scoped dep REBINDS on a folder switch — on the desktop through
+  the `workspace.setRoot` override (see below), on the CLI through
+  `/workspace` → `AgentBridge.setWorkspaceRoot` (rules, hooks, CLAUDE.md
+  cascade, skills, LSP, architecture, egress allowlist; `null` clears).
+
+### Hand-written mirrors drift — each has a gate
+
+TypeScript cannot see across these, so each pair has its own test:
+preload ↔ `lib/host.ts` (`check:contract`, `ipc-wiring.test.ts`); the three
+`AgentEvent` declarations (`agent-event-copies.test.ts`, plus exhaustive
+`default` branches in `App.handleAgentEvent` and `chat-reducer.ts` that assign
+`event.type` to a literal union of the deliberately dropped events); the four
+`ModeId` declarations; every hand-written `*Like` type in the CLI bridge
+against its class (`bridge-shapes.test.ts`). Where a list can be a VALUE, make
+it one and derive the type (`HOOK_EVENTS`, `PREF_KEYS`, `shared/provider-env.ts`)
+so the compiler refuses the next omission.
+
+### Agent loop discipline
+Compaction is a property of the AGENT: `deps.compactor?.maybePrunePass?.()` and `deps.compactor?.shouldAutoCompact()` run twice an iteration. …→ log
+
+- No iteration cap per `sendMessage` (a task is as many steps as it takes). Wall-clock budget 60 minutes (hung-tool defence), stuck-detector, spend limits.
 - Streaming events are coalesced into a `requestAnimationFrame` flush in App.tsx so fast providers (50–200 chunks/s) don't melt the renderer.
-- Auto-compact fires between iterations when context ≥ 75% full.
-- Stuck-detector: 3 identical-input tool failures in a row → abort with `'tool-stuck'` error. …→ log
+- Auto-compact fires between iterations at the compactor threshold above.
+- Stuck-detector: 3 identical-input tool failures in a row → abort with `'tool-stuck'` error. Its input is `recentResults`, so EVERY refusal must go through `settleRefusal` (or `refuseCall`) — a permission denial is deterministic and a model resending it can only loop. …→ log
 
 ### Read-before-edit invariant
 Both write tools (`write_to_file`, `replace_in_file`) call `ctx.fileStateTracker.hasBeenRead(path)`; if the file wasn't read first, returns `isError: true` with a refusal message. This stops the model from guessing at file contents.
 
-**`ToolContext.fileStateTracker` is OPTIONAL, and the gate reads
-`ctx.fileStateTracker && !hasBeenRead(…)` — so an absent tracker does not fail
-loudly, it makes the whole invariant a no-op.** Neither CLI path built one
-until 2026-09-19: not `bridge/agent-bridge.ts` (the interactive REPL) and not
-`sub-commands/task.ts`, whose `agentDeps` was nine keys with no tracker among
-them. …→ log
-
-**And what the model has seen is SPANS, not one window (2026-09-20).** A new
-window REPLACED the last one, so the refusal's own way out could not work:
-measured on a 900-line file, read 1-500 → "400 line(s) you have not read,
-start_line: 501"; do exactly that and the same write is refused again, now
-claiming 500 unread and pointing at 901, one line past the end. …→ log
-
-**The order of the two overwrite gates is load-bearing, and one refusal
-contradicted itself (2026-09-20).** The partial-read gate sat ABOVE the
-changed-on-disk gate, so when both applied the model was told about a file
-that is gone: read 1-200 of a 500-line file, let somebody else replace it with
-40 lines, and the refusal claimed `lines 1-200 of 500`, `300 line(s) you have
-not read` — it had read none of the current bytes — and advised `start_line:
-201`, which against a 40-line file answers `past the end`. …→ log
+- The gate reads `ctx.fileStateTracker && !hasBeenRead(…)` — an absent tracker
+  makes it a no-op (see **Optional deps are silent**). …→ log
+- What the model has seen is SPANS, not one window: reading 1-500 then 501-900
+  covers the file. …→ log
+- The changed-on-disk gate runs BEFORE the partial-read gate, so a refusal
+  never describes a file that is gone. …→ log
 
 ### Path traversal hardening
-`workspace.resolvePath()` normalises + checks the canonical resolved path stays inside `currentRoot` (with separator boundary so `/work` and `/workspace-extra` don't both pass). **Every file tool funnels through this** — closes the traversal vector at the chokepoint.
-
-**The refusal list was half dead on every machine (2026-09-21).**
-`systemPrefixes()` branched on `process.platform` INSIDE itself, so the four
-Windows entries — Windows, Program Files, Program Files (x86), ProgramData —
-never ran on the Linux boxes CI uses, and the POSIX ten never run on a
-developer's Windows machine. The test above it hides that behind a ternary
-that checks `/etc/hosts` instead. …→ log
+`workspace.resolvePath()` normalises + checks the canonical resolved path stays inside `currentRoot` (with separator boundary so `/work` and `/workspace-extra` don't both pass). **Every file tool funnels through this** — closes the traversal vector at the chokepoint. `systemPrefixes()` takes the platform as a PARAMETER so both lists are tested on every machine. …→ log
 
 ### Permission engine layers
 1. Mode-level default (`ask` / `accept-edits` / `bypass-permissions` / `plan`)
@@ -670,7 +638,7 @@ that checks `/etc/hosts` instead. …→ log
 3. Per-tool global rules
 4. Org policy (forces certain fields)
 
-A shell call is judged on EVERY command in the line — deny if any is denied, allow only when all are — and `shellRuleArgs` is what turns the line into that list. It read the command as `tokens[0]`, so two ordinary shapes hid one (2026-09-20): `FOO=1 rm -rf x` keyed as `FOO=1:rm`, and `{ rm -rf x; }` as `{:rm`, where a deny on `rm` matches neither. …→ log
+A shell call is judged on EVERY command in the line — deny if any is denied, allow only when all are. `shellRuleArgs` turns the line into that list and skips env assignments (`FOO=1 rm`) and grouping (`{ rm -rf x; }`) to find the real command. …→ log
 
 Decision flows through `PermissionEngine.decide(tool, input)` → result drives diff queue vs tool approval queue vs immediate execute.
 
@@ -679,20 +647,17 @@ Decision flows through `PermissionEngine.decide(tool, input)` → result drives 
 
 ### The boot race, and why an early invoke waits
 
-`main/index.ts` calls `createWindow()` and then goes on registering for another
-six hundred lines with awaits in between: **57 of the 57 `register*Handlers` groups run AFTER the window
-opens** — every one of them, which is stronger than the 47 this line
-claimed until 2026-09-19 and makes `invoke-retry` more load-bearing than
-the paragraph said, not less. …→ log
+`main/index.ts` calls `createWindow()` and then keeps registering, with awaits
+in between: **57 of the 57 `register*Handlers` groups run AFTER the window
+opens.** First paint comes first on purpose, so the renderer can ask before a
+handler exists.
 
-`preload/invoke-retry.ts` patches `ipcRenderer.invoke` ONCE, so all 282 invoke
-call sites are covered — 282 edits to add a wait is churn, and a wrapper
-someone forgets at the 283rd is the same bug again. A rejection matching `No
-handler registered for` retries every `RETRY_STEP_MS` (50 ms) while the
-renderer is younger than `BOOT_GRACE_MS` (10 s); everything else rethrows
-immediately, and after the grace window so does this, because a channel with
-no handler AT ALL is a real defect — `KNOWN_DOORLESS` exists for them — and it
-must keep failing fast. …→ log
+`preload/invoke-retry.ts` patches `ipcRenderer.invoke` ONCE, covering every
+call site. A rejection matching `No handler registered for` retries every
+`RETRY_STEP_MS` (50 ms) while the renderer is younger than `BOOT_GRACE_MS`
+(10 s); everything else rethrows immediately, and after the grace window so
+does this — a channel with no handler at all is a real defect
+(`KNOWN_DOORLESS` lists the deliberate ones). …→ log
 
 ### Renderer ↔ preload type drift gotcha
 `preload/index.ts` exports `type VellumCodeApi = typeof api`, but **the renderer doesn't use it**. Instead, the renderer types `window.api` against a **hand-written** `interface VellumCodeApi` in `renderer/src/lib/host.ts` (with `declare global { interface Window { api: VellumCodeApi } }`). The two can drift silently — if you add a new method to the preload bridge and forget to mirror it in `host.ts`, type-check passes but the call breaks at runtime.
@@ -703,91 +668,64 @@ Dev shell is PowerShell. Bash tool uses `/usr/bin/bash` from Git Bash; many of i
 ### Every workspace-scoped subsystem follows the folder
 
 `workspace.setRoot` is overridden in `main/index.ts`: it rebinds ten
-subsystems inline and then calls `onWorkspaceChanged(absolutePath)`, a chain
-of EIGHT hand-written decorators each capturing the previous one. **Nothing
-held either half together until 2026-09-22**, and the language server was the
-one line on that list that did not take the new path — `lsp.restart()` comes
-back on the root it was ALREADY on. …→ log
+subsystems inline (each taking the NEW path — the LSP through `rebind`, not
+`restart`) and then calls `onWorkspaceChanged(absolutePath)`, a chain of EIGHT
+hand-written decorators each capturing the previous one.
+`workspace/rebind-coverage.test.ts` holds both halves: every class with a
+workspace binder (`setWorkspace`/`setWorkspaceRoot`/`loadWorkspace`/`rebind`)
+is named in the override or a chain link, and every link calls its
+predecessor. `ServerRegistry` is the one checked exemption. …→ log
 
 ### The gates that read source, and the stripper under them
 
-Eight test files answer questions a unit test cannot reach by searching SOURCE TEXT — which deps an Agent is handed (`cli-agent-deps.test.ts`), whether a shutdown hands its shells back (`shutdown-orphan.test.ts`), whether a mode is offered (`cli-modes.test.ts`), whether a channel has a door AND whether anybody walks through it (`ipc-wiring.test.ts`, four `describe`s: the four-edit rule, the preload↔host mirror, renderer subscriptions, and `KNOWN_DOORLESS` — every bridged method needs a caller on screen, and each exemption carries its reason and the date it was checked), whether a wait is bounded (`mcp-start.test.ts`), and whether a tool names a tool that no longer exists (`retired-names.test.ts`, 2026-09-20 — `web_fetch_markdown`'s only recovery for a JavaScript-rendered page named `browser_navigate` and `browser_screenshot` for months after both were consolidated away, surviving the removal, the guide being corrected for the same two names, and every test run in between, because nothing compared prose against the registry). …→ log
-
-All five did it with the same two regexes, and that pair is wrong in the direction that HIDES bugs. A `/*` inside a line comment or a string opens a block comment nobody wrote and everything to the next `*/` disappears. Measured: `agent-bridge.ts` has a line comment naming `.vellum/recipes/*.json`, and that one `/*` swallowed **4,852 characters** including the whole `AgentDeps` literal — so a gate asking whether the REPL passes `claudemd` was reading a file in which it does not appear. …→ log
-
-`shared/strip-comments.ts` is the one scanner now, and each of its rules is a failure that was measured. It works LINE BY LINE because a `'` or `"` string cannot span a newline in JavaScript — a whole-file scanner carried quote state across lines and one mis-paired quote read thousands of characters as a string.
+Several gates answer questions a unit test cannot reach by searching SOURCE
+TEXT: `cli-agent-deps.test.ts` (which deps an Agent is handed),
+`shutdown-orphan.test.ts`, `cli-modes.test.ts`, `ipc-wiring.test.ts` (the
+four-edit rule, the preload↔host mirror, renderer subscriptions, and
+`KNOWN_DOORLESS` — each exemption with its reason and date), `mcp-start.test.ts`,
+and `retired-names.test.ts` (prose naming a tool that no longer exists). Rules
+for writing one:
+- Strip comments with `shared/strip-comments.ts` (line by line; never an ad-hoc
+  regex pair — a `/*` inside a string swallows thousands of characters).
+- Ask for the VALUE, not the field name (`indexFailure: () => null` carries the
+  key and reports nothing), and anchor on the receiver, not on nearby text.
+- Give each pure predicate input of its own: a sweep over an already-correct
+  tree cannot tell a working rule from one that always passes.
+- Mutation-sweep the gate; a gate no mutant can turn red is not a gate. …→ log
 
 ### Test environments
 - `vitest.config.ts` — node env, picks `src/main/**` + `src/shared/**`
 - `vitest.web.config.ts` — jsdom env, picks `src/renderer/**`
 - Running renderer tests under the default config fails (no `localStorage`)
-- **jsdom is built per FILE, and 66 of the 108 renderer tests never used it
-  (2026-09-22).** The cost does not appear in the number a reader looks at:
-  `npm run test:web` reported `tests 12.28s` inside a **17.96s** wall, with
-  `environment 96.30s` summed across workers — the environment construction was
-  serialising them. …→ log
-- **`src/renderer/src/test-setup.ts` fills the two jsdom gaps this app mounts
-  anyway**, and `jsdom-gaps.test.ts` is what keeps them filled. `matchMedia` is
-  read by framer-motion's `useReducedMotion` deep inside a render; `getContext`
-  by `thinking-orbs` from a mount effect — and jsdom THROWS there rather than
-  answering null, so the component cannot guard against it. …→ log
+- A renderer test that touches no DOM starts with `// @vitest-environment node`
+  (jsdom is built per file and serialises workers). `node-env-coverage.test.ts`
+  enforces it in that one direction. …→ log
+- `src/renderer/src/test-setup.ts` fills the two jsdom gaps this app mounts
+  anyway (`matchMedia`, canvas `getContext` as a no-op); `jsdom-gaps.test.ts`
+  keeps them filled. A passing run must print no errors. …→ log
 - Both configs pin `testTimeout` / `hookTimeout` / `teardownTimeout`. Vitest
   has no setting that bounds a WHOLE run, so `scripts/run-tests.mjs` adds one
   (`VLM_TEST_TIMEOUT_MS`, default 10 min) plus a survivor sweep: it samples
   the process tree while the run is alive and, after it exits, kills and
   reports anything still standing — including orphans whose intermediate
-  parent is gone, which a live parent-chain walk cannot find. …→ log
-- **And the half of it a user FOLLOWS (2026-09-20).** The prose describes the
-  product; the workspace table and the numbers are instructions, and getting
-  those wrong wastes an afternoon rather than misleading. …→ log
-- **And so is `AGENTS.md`, which is read into the prompt beside this file
-  (2026-09-20).** It says as much itself — "Every line here is paid for on
-  every turn" — so a stale line there is not a browsing inconvenience but a
-  wrong fact handed to the model on every request, and it had rotted in the
-  one place a session would act on at once: **"The line is `0.4.x`: the next
-  release is `0.4.1`, then `0.4.2`"** against a `package.json` reading 0.4.3. …→ log
-- **The README is held to the code too (2026-09-20).** This guide is checked
-  because it is read into the system prompt every turn; the README has the
-  same problem facing outward — it is the repository’s landing page AND it
-  ships inside the npm package, so it is what a user reads before they have
-  any way to check it. …→ log
-- **The installer called the product an IDE (2026-09-20).** `brand.ts` exists
-  because the domain was a literal in three files and all three were wrong at
-  once; `electron-builder.yml` is the fourth place, and it had drifted the
-  same way — not the name, the CLAIM. …→ log
-- **The publish contract is a test now, not a comment (2026-09-20).** The npm
-  package IS the CLI, and `package.json` says so in a `//files` comment
-  carrying its own evidence: without the `files` list npm falls back to
-  `.gitignore` and ships **815 files / 6.6 MB**, including
-  `.claude/settings.local.json`, the internal docs and the landing page. A
-  rule in prose, checked by nobody. Its size
-  was printed to stderr and enforced by nothing — the renderer has `check:bundle` and
-  the CLI had no budget — while the metafile named `gpt-tokenizer` at 2,944 KB. …→ log
-- **A skip nobody can see is a gate nobody knows is off (2026-09-20).**
-  `describeIfSqlite` skips a suite when `better-sqlite3` cannot load on the
-  running Node — right on a developer machine, where the alternative is an
-  opaque module-version error. `test-sqlite.ts` used to say the rest in PROSE:
-  "CI runs the Node whose ABI matches Electron’s, so the skip never fires
-  there", an assertion about another file’s YAML checked by nobody. …→ log
+  parent is gone. …→ log
+- The docs are gated: `docs-accuracy.test.ts` (paths, tools, channels, classes,
+  settings tabs named here must exist), `docs-numbers.test.ts` (every count
+  here, `AGENTS.md`'s too, and this file's size), `test-names.test.ts` (a named
+  test file must exist), plus the README, `electron-builder.yml` and
+  `brand.test.ts` against the code. A docs change runs them. …→ log
+- `publish-contract.test.ts` runs `npm pack --dry-run --json` once (the tarball
+  is the fact, the `files` list a pattern): no dotfiles, no `.pyc`, the CLI
+  bundle under `BUDGET_KB = 5500`. `gpt-tokenizer` stays `external` in the
+  bundle. …→ log
+- `describeIfSqlite` skips a suite when `better-sqlite3` cannot load on the
+  running Node; CI must not skip, and that is checked, not asserted in prose. …→ log
 - A test that spawns anything (PTY, shell, server) closes it in `afterEach` /
   `afterAll`. `npm run test:guardrail` is the proof the sweep still works.
-- **One test's CPU starves every worker beside it (2026-09-21).**
-  `i18n.test.ts`'s dead-key gate asked `haystack.includes("'" + k + "'")` for
-  1,296 keys across three quote styles against 7.1 MB of joined source:
-  **2,108 ms of pure CPU**, against 49 ms for the 990 file reads that built
-  the haystack. On its own it passed in 3.3 s; in a full parallel run it
-  reached the 25 s wall and failed about one run in six. …→ log
-- **A settle window is a CEILING, and one sized like a duration breaks under
-  a heavier suite (2026-09-22).** `TerminalManager.startBackground` used to
-  sleep its whole window and read `running` once at the end; it settles on an
-  EVENT now — the process exits, a dev-server URL appears, or the window
-  closes — so a generous ceiling costs nothing when the event lands early. …→ log
-- **A comment must not send a reader to a test that does not exist
-  (2026-09-21).** This codebase explains itself by NAMING the gate that holds
-  a rule — "`eol.test.ts` locks both" — so the name IS the documentation, and
-  a wrong one costs a reader the search before they conclude the guarantee was
-  never written. `agent-bridge.ts` named a spend-shaped gate that has never
-  existed and this guide repeated it; the file is `bridge-shapes.test.ts`. …→ log
+- Heavy CPU in one test starves every worker beside it, and a settle window is
+  a CEILING sized for a loaded machine, not a duration. …→ log
+- A comment that names a gate names a real file — the name IS the
+  documentation (`test-names.test.ts`). …→ log
 
 ### Memory feedbacks in scope here
 - `feedback_velocity` — ship continuously, no per-step approval
@@ -802,35 +740,29 @@ All five did it with the same two regexes, and that pair is wrong in the directi
 The interactive TUI from the old roadmap is BUILT and lives in
 `src/cli/`. `bin/vellum-cli.mjs` is a thin shim: re-exec with
 `--experimental-transform-types` (Node ≥22), install the electron-stub
-loader hook (`src/cli/stubs/electron-stub.mjs`), hand off to
-`src/cli/index.ts`'s cac router.
+loader hook (`src/cli/stubs/electron-stub.mjs`, whose `app.getVersion()` reads
+`package.json`), hand off to `src/cli/index.ts`'s cac router.
 
 ### Sub-commands (`src/cli/sub-commands/`)
 
 | Command | What it does |
 |---|---|
-| `vellum` / `vellum chat` | Interactive ink REPL (default). `--resume <id-prefix>`, `--new`. Requires a TTY; prints task/serve alternatives otherwise. **Its welcome card told every user they had a 1M context until 2026-09-22** — `'(1M context)'` was a hard-coded literal beside the version, printed for every provider and every model, including a 131k `gpt-oss:120b`. …→ log |
-| `vellum task <prompt>` | Single-shot non-interactive run (`--json` = NDJSON, child agents' events ride as `subagent-event`). Builds its own thin `AgentDeps` — the same `createShellRunner` as the REPL (background mode included) and a `SubagentManager`, which it lacked until 2026-09-02, so `new_task` answered "not available in the current mode" on the one path the evals drive. Legacy `vellum --task ...` argv shape preserved verbatim. …→ log |
-| `vellum serve` | Standalone HTTP API server (`--port`, default 3839). It RUNS AN AGENT — `POST /v1/chat/send` dispatches a real turn into a `createAgentBridge` session, which is the whole of the remote-runner feature (see **Remote runners**); `--provider`/`--model`/`--mode` pick it, and with no flags it takes the first provider holding a usable key. …→ log |
-| `vellum doctor` | Health snapshot: node/os, cli home, db state, mcp/plugins/keys. **It could not tell its own failure from an empty setup until 2026-09-22.** Both headless loaders caught everything and returned a ZEROED summary, so `mcp 0/0 connected · 0 tools` meant either "nothing configured" or "the loader threw and I never looked" — on the one command whose job is to say what is wrong. …→ log |
+| `vellum` / `vellum chat` | Interactive ink REPL (default). `--resume <id-prefix>`, `--new`. Requires a TTY; prints task/serve alternatives otherwise. The welcome card prints the context window the session actually has (`agent/context-window.ts`, shared with the compactor) and the measured instruction cascade (`bridge/instructions-probe.ts`). Anthropic 1M is opt-in: `vellum config set anthropic1MContext true`, Anthropic provider only. …→ log |
+| `vellum task <prompt>` | Single-shot non-interactive run (`--json` = NDJSON, child agents' events ride as `subagent-event`). Builds its own thin `AgentDeps` with the same shell runner (background mode included) and a `SubagentManager`; tools from `cliTools(…, { sessions: false })`. Exit 1 on a blocked prompt or refused model. Legacy `vellum --task ...` argv shape preserved verbatim. …→ log |
+| `vellum serve` | Standalone HTTP API server (`--port`, default 3839). It RUNS AN AGENT — `POST /v1/chat/send` dispatches a real turn into a `createAgentBridge` session, which is the whole of the remote-runner feature (see **Remote runners**); `--provider`/`--model`/`--mode` pick it, and with no flags it takes the first provider holding a usable key. It prints the token paths it needs. …→ log |
+| `vellum doctor` | Health snapshot: node/os, cli home, db state, mcp, plugins, keys, skills, lsp, arch, prompt size, crashes. Built from `doctor-lines.ts` (pure). Each line keeps three states apart — nothing configured, a count, and `unavailable — <reason>` (a failure outranks a count). …→ log |
 | `vellum rebuild` | Rebuild better-sqlite3 for host Node ABI — one-time enable for persistence. |
-| — | **The instruction cascade had no number in a terminal (2026-09-22).** `CLAUDE.md` / `AGENTS.md` load from four places — the user's global file, every ancestor, the project root, a local override — and every fragment rides in the CACHEABLE half of the system prompt on EVERY request, with no cap anywhere and none wanted: silently truncating a project's own instructions is the worst kind of quiet failure. …→ log |
-| `vellum marginalia [build\|refresh\|status]` | The project brain, aliased `vellum brain` — the same `BrainStore` the desktop drives, on the same `.vellum/brain/` files. `build` writes the deterministic sections always and distils the other two only when `--provider`/`--model` name one. It was absent from this table entirely until 2026-09-22, which is how the first version of the CLI's unknown-command list came to leave it out. |
+| `vellum marginalia [build\|refresh\|status]` | The project brain, aliased `vellum brain` — the same `BrainStore` the desktop drives, on the same `.vellum/brain/` files. `build` writes the deterministic sections always and distils the other two only when `--provider`/`--model` name one. |
 | `vellum init` | Scaffold `.vellum/` + `.vellumignore`. |
-| `vellum mcp <list\|add\|remove>` | Manage `.vellum/mcp.json` (`--global` → `~/.vellum/cli/mcp.json`). **`add` could not work in either form it documents, until 2026-09-22.** Its own usage line printed `vellum mcp add <name> --command "..."` and the handler scanned `opts.args` for `--command` — but cac parses a `--flag` as an OPTION, finds it unregistered on the `mcp` command, and throws in `checkUnknownOptions` before any action runs. …→ log |
-| `vellum keys <list\|set\|unset\|show>` | Manage `~/.vellum/cli/secrets.json`. **Three of the four said things that were not true, until 2026-09-22.** `keys set anthropc sk-…` answered `saved key for anthropc` and wrote a CREDENTIAL under a name nothing reads — one letter off a provider — while `keys list` went on showing `anthropic ·` unset, so the key is configured as far as the user knows and every turn fails for want of one. …→ log |
-| `vellum config [action]` | Inspect/edit CLI config (`list` / `get` / `set` / `edit` / `keys`). **`set` validated neither half until 2026-09-22**, and its whole implementation was two lines: `patch[key] = value === 'true' ? true : value === 'false' ? false : value;` then `writePrefs(patch as never)` — the cast is what silenced the compiler about the key. …→ log |
-| `vellum trust [list\|add\|remove] [path]` | Let a folder run its own `.vellum` code. **The CLI had no way to say yes until 2026-09-21** — nothing in `src/cli` wrote `trusted-workspaces.json`, which under the electron stub lives at `~/.vellum/cli/`, so every CLI workspace was untrusted forever and a repository's own `.vellum/skills` were permanently inert. A gate that can only ever say no is a feature removed, not a feature guarded. …→ log |
+| `vellum mcp <list\|add\|remove>` | Manage `.vellum/mcp.json` (`--global` → `~/.vellum/cli/mcp.json`). `add <name> --url <url>` or `add <name> --command <bin> -- <args…>` (cac collects argv after `--` verbatim); `planMcpAdd` is the pure decision and refuses both transports at once. …→ log |
+| `vellum keys <list\|set\|unset\|show>` | Manage `~/.vellum/cli/secrets.json`. The pool holds provider keys AND named secrets (`tavily`, `${secret:NAME}` targets). `planKeyName` refuses a near miss of a provider name; `unset` reports whether anything was removed; `show` reads named secrets; `list` names non-provider entries. …→ log |
+| `vellum config [action]` | Inspect/edit CLI config (`list` / `get` / `set` / `edit` / `keys`). `set` validates key and value against `bridge/prefs-schema.ts` (`PREF_KEYS` is a value; `Prefs` is held against it by the compiler): booleans accept true/false/yes/no/on/off/1/0 and nothing else, `theme` and `failoverProvider` are enums, and the echo shows the STORED value. …→ log |
+| `vellum trust [list\|add\|remove] [path]` | Let a folder run its own `.vellum` code (writes `trusted-workspaces.json` under `~/.vellum/cli/`). `planTrust` is the pure decision. …→ log |
 | `vellum upgrade` | Global npm upgrade. |
 
 ### Architecture
 
-- **A switch `default` that drops an event is how two of them were lost
-  (2026-09-20).** `App.handleAgentEvent` names the events it renders and
-  ignores the rest, which is right for the ones with a live surface of their
-  own — and its comment even listed the four it meant to drop. Two more fell
-  through it. …→ log **And the comment WAS the gate until 2026-09-22.** …→ log
-- **`cli-errors.ts` — the front door answered a typo two different wrong ways (2026-09-22).** Driven live: `vellum frobnicate` printed **zero bytes and exited 0**, because `cli.parse()` matches nothing, falls through and returns — so a script shelling out to a mistyped command read success. …→ log
+- `cli-errors.ts` — the front door. `unknownCommandNotice` runs BEFORE `cli.parse()` (a mistyped command must exit non-zero, not silently 0) and suggests by prefix or edit distance ≤ 3; `parseErrorNotice` turns a cac `CACError` into one line with the flag as typed, not a stack. `KNOWN_COMMANDS` is read from both `.command(...)` and `.alias(...)`. …→ log
 - `src/cli/repl/` — ink UI as plain `.ts` (direct `React.createElement`,
   no JSX — Node's type-stripping doesn't do JSX): App, Prompt,
   MultiLineInput, SlashDropdown, MentionDropdown, DiffPrompt (y/N/edit),
@@ -839,18 +771,18 @@ loader hook (`src/cli/stubs/electron-stub.mjs`), hand off to
   agent-bridge (Agent wiring), persistence + history-store (SQLite at
   `~/.vellum/cli/vellum.db`, degrade gracefully on ABI mismatch), diff-handler
   (stdin-backed diff approval), slash-dispatcher, mention-expander,
-  mcp-loader, plugin-loader, secret-store, agent-rows (the rows `/agents-list`
-  prints — built from a NAMED return type, so a description cannot be dropped
-  by a hand-written narrowing), provider-catalog, prefs/scope stores,
-  cli-lsp (the language server both paths lacked), cli-architecture + arch-probe (the project's own rules, and doctor's line for them), shell-runner (no-PTY execute_command path — background mode included: a dev
-  server needs a process that outlives the call, not a terminal emulator, so
-  `spawn` covers it and the CLI reads the same URL sniffer), syntax-tint,
-  metrics. …→ log
-- **`(no recipes)` and "I could not look" were the same line, until 2026-09-22.** `vellum doctor` was fixed for exactly this collapse and the REPL's own list commands were never touched — and they make the stronger claim, since a count is a number to squint at while `(no memory entries)` is a sentence. …→ log
-- **The REPL offered a rewind and never hung the net (2026-09-20).** `vellum chat` builds a real `SnapshotStore` — it opens the CLI database, binds it to the workspace, re-binds it on `/workspace`, and hands it to three slash commands (`/snapshot`, `/snapshots`, `/rewind`). …→ log
-- **A workspace SWITCH is a rebind (2026-09-20).** `/workspace <path>` reaches `AgentBridge.setWorkspaceRoot`, which moved the root, the memory store, the snapshots, the recipes, the DNA scan and the MCP config — and left the path-scoped rules, the user's hooks, the CLAUDE.md cascade and the project's skills reading the folder the session STARTED in. …→ log
-- CLI home is `~/.vellum/cli/` (db, secrets, prefs, global mcp.json).
-- Tests: `npx vitest run src/cli` (~99 tests, node env).
+  mcp-loader, plugin-loader, secret-store, agent-rows, provider-catalog,
+  prefs/scope stores, cli-tools, cli-lsp, cli-architecture + arch-probe,
+  shell-runner (no-PTY execute_command path, background mode included),
+  syntax-tint, metrics. …→ log
+- List commands (`/memory`, `/recipes`, `/agents-list`, `/skills`) return a
+  `ListOutcome<T> = { items, failure }` (`bridge/list-outcome.ts`) and check
+  the failure FIRST: "(no recipes)" and "I could not look" are different
+  answers. …→ log
+- The REPL captures a snapshot per turn, so `/snapshots` and `/rewind` have
+  something to rewind to. …→ log
+- CLI home is `~/.vellum/cli/` (db, secrets, prefs, global mcp.json, hooks.json).
+- Tests: `npx vitest run src/cli` (node env).
 
 ## Quick reference — when you're working on a feature
 
@@ -861,7 +793,8 @@ loader hook (`src/cli/stubs/electron-stub.mjs`), hand off to
   `lib/tool-wording.ts`’s `TOOL_ICONS` and `describeToolEvent` so the row has
   a mark and a sentence of its own (`registry.test.ts` fails without the
   mark), and to `lib/tool-target.ts` when the call names a file the reader
-  should be able to open.
+  should be able to open. Then decide the CLI: works there, or excluded in
+  `cli/bridge/cli-tools.ts`.
 - Adding a **slash command**? Definition in
   `src/renderer/src/lib/slash-commands.ts`, push into the `slashCommands`
   array. Aliases via the `aliases?: string[]` field. Optional auto-complete
@@ -870,6 +803,8 @@ loader hook (`src/cli/stubs/electron-stub.mjs`), hand off to
   handler in `main/ipc/<area>.ts`, preload bridge in `preload/index.ts`,
   typed signature in `renderer/src/lib/host.ts`. All four — type-check
   won't catch missing ones.
+- Adding an **`AgentDeps` field**? Set it on the desktop AND both CLI paths,
+  or refuse its feature by name there (see **Optional deps are silent**).
 - Adding **persistent state**? Decide table (`chats` / `messages` /
   `snapshots` / `vec_index`) vs JSON file (`userData/*.json`) vs
   workspace file (`.vellum/*.json`). Migration is idempotent in
@@ -878,7 +813,11 @@ loader hook (`src/cli/stubs/electron-stub.mjs`), hand off to
   extend `OpenAICompatibleProvider` when possible, register in
   `providers/registry.ts`, and add the env-var name to
   **`shared/provider-env.ts`** — one map, typed `Record<ProviderId, string>`,
-  so a provider added to the union without a variable does not compile. …→ log
+  so a provider added to the union without a variable does not compile. Every
+  surface that lists providers or env vars reads that map. …→ log
+- Fixing a bug? The story goes in the commit message and, if it explains a
+  rule, in `docs/engineering-log.md` under the matching heading. Here, state
+  only the rule it leaves behind, in the present tense.
 
 ## Don'ts (also in CLAUDE.md root + global)
 - No premature abstraction — three similar lines beats a wrong abstraction
