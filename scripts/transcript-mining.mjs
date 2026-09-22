@@ -229,6 +229,32 @@ export function summarise(calls) {
 // ---------------------------------------------------------------------------
 
 /** Characters per token, the same shape the fallback tokenizer uses. */
+/**
+ * Every archive on this machine, in the order a reader wants them.
+ *
+ * This was `defaultDb()` in the shell: it walked the same candidates and
+ * returned the FIRST that existed, so the report was about one database and
+ * said which one nowhere. Measured 2026-09-22 — the dev build held 5
+ * conversations and 112 tool calls, the build it stopped before held 12 and
+ * 448. A reader picking their next fix off "the walls, by calls spent on
+ * them" was reading a fifth of the evidence.
+ *
+ * It answers a LIST, and an empty one when there is nothing, because "I found
+ * no archive" and "here is a path that does not exist" send the caller
+ * somewhere different.
+ *
+ * `exists` is injected so the decision can be asked a question without a
+ * filesystem — the same reason `analyseArchive` takes its maps.
+ */
+export function archiveSources({ appData, home, exists }) {
+  const candidates = [
+    [appData, 'vellum-code-dev', 'vellum.db'],
+    [appData, 'vellum-code', 'vellum.db'],
+    [home, '.vellum', 'cli', 'vellum.db'],
+  ];
+  return candidates.map((parts) => parts.join('/')).filter((p) => exists(p));
+}
+
 export const CHARS_PER_TOKEN = 4;
 
 /** Where the characters are, by block kind and by the tool that produced them. */

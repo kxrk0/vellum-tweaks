@@ -7,8 +7,8 @@
  * cheap; this measures what actually happened, on the models actually used,
  * against the repositories actually worked on.
  *
- *   node scripts/mine-transcripts.mjs                  # the dev app's database
- *   node scripts/mine-transcripts.mjs --db <path>      # any vellum.db
+ *   node scripts/mine-transcripts.mjs                  # every archive on this machine
+ *   node scripts/mine-transcripts.mjs --db <path>      # exactly one vellum.db
  *   node scripts/mine-transcripts.mjs --chat <prefix>  # one conversation
  *   node scripts/mine-transcripts.mjs --cost         # where the context goes
  *   node scripts/mine-transcripts.mjs --json
@@ -22,7 +22,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { analyseArchive, CHARS_PER_TOKEN } from './transcript-mining.mjs';
+import { analyseArchive, archiveSources, CHARS_PER_TOKEN } from './transcript-mining.mjs';
 
 function die(msg) {
   process.stderr.write(`[mine] ${msg}\n`);
@@ -43,15 +43,17 @@ function parseArgs(argv) {
   return out;
 }
 
-/** The app's own database, dev build first — that is the one being worked in. */
-function defaultDb() {
-  const appData = process.env.APPDATA ?? path.join(os.homedir(), 'AppData', 'Roaming');
-  for (const dir of ['vellum-code-dev', 'vellum-code']) {
-    const p = path.join(appData, dir, 'vellum.db');
-    if (fs.existsSync(p)) return p;
-  }
-  return path.join(os.homedir(), '.vellum', 'cli', 'vellum.db');
+/** Every archive this machine holds, dev build first. */
+function defaultSources() {
+  return archiveSources({
+    appData: process.env.APPDATA ?? path.join(os.homedir(), 'AppData', 'Roaming'),
+    home: os.homedir(),
+    exists: (p) => fs.existsSync(p),
+  });
 }
+
+/** What a source is CALLED — the directory holding it, which is the build. */
+const sourceName = (p) => path.basename(path.dirname(p));
 
 /** Copy the database and its write-ahead log somewhere private before opening
  *  it. Without the -wal the newest conversations are simply missing. */
@@ -73,14 +75,31 @@ const day = (ts) => (typeof ts === 'number' ? new Date(ts).toISOString().slice(0
 
 function main() {
   const opts = parseArgs(process.argv.slice(2));
-  const source = opts.db ? path.resolve(opts.db) : defaultDb();
-  if (!fs.existsSync(source)) die(`no database at ${source}`);
+  // `--db` means exactly this one; without it, every archive on the machine.
+  const sources = opts.db ? [path.resolve(opts.db)] : defaultSources();
+  if (sources.length === 0) die('no vellum.db found — pass --db <path>');
+  for (const s of sources) if (!fs.existsSync(s)) die(`no database at ${s}`);
 
+  // Out here because the report needs them after every database is closed
+  // and its snapshot swept.
+  const rows = [];
+  const kinds = new Map();
+  for (const source of sources) readInto(source, opts, rows, kinds);
+
+  reportOn(sources, opts, rows, kinds);
+}
+
+/**
+ * One database into the shared piles.
+ *
+ * A chat id is namespaced by its source. Two builds cannot share a
+ * conversation, and merging on a bare id would join two histories into one
+ * — the boundary `analyseArchive` exists to respect, since a flat walk
+ * reads a file opened in two chats as a re-read and joins a failure run
+ * across a gap no history spans.
+ */
+function readInto(source, opts, rows, kinds) {
   const { dst, dir } = snapshotDb(source);
-  let rows;
-  // Out here because the report needs it after the database is closed and
-  // the snapshot swept.
-  let kinds = new Map();
   try {
     const db = new DatabaseSync(dst);
     // Whose error each failed call answered with. The transcript cannot say:
@@ -89,24 +108,29 @@ function main() {
     // existed simply have none, and the report says `unrecorded` rather than
     // counting them as the tool's fault.
     try {
-      kinds = new Map(
-        db
-          .prepare('SELECT tool_use_id, kind FROM tool_outcomes')
-          .all()
-          .map((r) => [r.tool_use_id, r.kind])
-      );
+      // Added to, never replaced: one archive's outcomes are not the
+      // archive's, and an assignment here would keep the last database's
+      // and report every earlier kind as unrecorded.
+      for (const r of db.prepare('SELECT tool_use_id, kind FROM tool_outcomes').all()) {
+        kinds.set(r.tool_use_id, r.kind);
+      }
     } catch {
       // An archive from before the table existed. Every kind is unrecorded,
       // which is exactly what the empty map reports.
     }
     const where = opts.chat ? `WHERE chat_id LIKE '${opts.chat.replace(/'/g, '')}%'` : '';
-    rows = db
+    for (const r of db
       .prepare(`SELECT chat_id, role, ts, content_blocks FROM messages ${where} ORDER BY chat_id, ts`)
-      .all();
+      .all()) {
+      rows.push({ ...r, chat_id: `${sourceName(source)}:${r.chat_id}` });
+    }
     db.close();
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+}
+
+function reportOn(sources, opts, rows, kinds) {
 
   const byChat = new Map();
   const chats = new Set();
@@ -129,13 +153,15 @@ function main() {
 
   if (opts.json) {
     process.stdout.write(
-      JSON.stringify({ source, chats: chats.size, ...s, census, reads, fill }, null, 2) + '\n'
+      JSON.stringify({ sources, chats: chats.size, ...s, census, reads, fill }, null, 2) + '\n'
     );
     return;
   }
 
+  // Name every archive in the count. A report that named one while holding
+  // two is how a fifth of the evidence passed for all of it.
   process.stdout.write(
-    `\n${path.basename(path.dirname(source))} — ${chats.size} conversations, ` +
+    `\n${sources.map(sourceName).join(' + ')} — ${chats.size} conversations, ` +
       `${s.calls} tool calls, ${s.errored} answered with an error (${pct(s.errored, s.calls)})` +
       (s.unanswered ? `, ${s.unanswered} never answered` : '') +
       '\n'

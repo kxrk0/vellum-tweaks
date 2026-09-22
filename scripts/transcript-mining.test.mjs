@@ -7,6 +7,7 @@ import {
   summarise,
   errorKindSplit,
   analyseArchive,
+  archiveSources,
 } from './transcript-mining.mjs';
 
 /**
@@ -358,5 +359,64 @@ describe('the date survives every step between the row and the line printed', ()
     ];
     const { summary } = analyseArchive(new Map([['c', messages]]));
     expect(summary.span).toBeNull();
+  });
+});
+/**
+ * WHICH archive the reader read.
+ *
+ * `defaultDb()` walked `['vellum-code-dev', 'vellum-code']` and returned the
+ * FIRST that existed, and the report named no source at all. Measured on this
+ * machine 2026-09-22: the dev database answered 5 conversations / 112 tool
+ * calls, and the one it stopped before held 12 / 448 — so "the walls, by calls
+ * spent on them" was a statement about a fifth of the archive, presented as
+ * the archive. It hid a whole class with it: `browser` is the most-called tool
+ * on this machine at 102 calls and does not appear in the default report, and
+ * neither do the retired wrappers (`git_status`, `create_directory`,
+ * `write_file`) that are the only record of what the tool surface used to
+ * cost. The two windows barely overlap either — 09-14→09-21 against
+ * 07-05→09-18 — so the short report is not even the recent half.
+ */
+describe('which databases the reader reads', () => {
+  const at = (...parts) => parts.join('/');
+
+  it('names every database that exists, not the first', () => {
+    const found = archiveSources({
+      appData: '/AppData/Roaming',
+      home: '/home/u',
+      exists: () => true,
+    });
+    expect(found).toEqual([
+      at('/AppData/Roaming', 'vellum-code-dev', 'vellum.db'),
+      at('/AppData/Roaming', 'vellum-code', 'vellum.db'),
+      at('/home/u', '.vellum', 'cli', 'vellum.db'),
+    ]);
+  });
+
+  it('keeps the dev build first, because that is the one being worked in', () => {
+    // Order is not cosmetic: the first source names the report, and a reader
+    // scanning one header should see the build they are editing.
+    const found = archiveSources({
+      appData: '/AppData/Roaming',
+      home: '/home/u',
+      exists: (p) => !p.includes('.vellum'),
+    });
+    expect(found[0]).toContain('vellum-code-dev');
+    expect(found).toHaveLength(2);
+  });
+
+  it('skips what is not there rather than reporting an empty archive', () => {
+    const found = archiveSources({
+      appData: '/AppData/Roaming',
+      home: '/home/u',
+      exists: (p) => p.includes('vellum-code/'),
+    });
+    expect(found).toEqual([at('/AppData/Roaming', 'vellum-code', 'vellum.db')]);
+  });
+
+  it('answers nothing when there is nothing, so the caller can say so', () => {
+    // An empty list is a different answer from a path that happens not to
+    // exist, and the shell prints "no database at …" for the second. Returning
+    // a guessed path here would make "I found none" unsayable.
+    expect(archiveSources({ appData: '/a', home: '/h', exists: () => false })).toEqual([]);
   });
 });
