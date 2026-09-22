@@ -11,6 +11,7 @@ import {
   instructionsForChild,
   joinReport,
   childDeps,
+  sanitizeModelOverride,
 } from './subagent-manager';
 import { loadAgentDefs } from './agent-defs';
 import * as fs from 'node:fs';
@@ -401,5 +402,71 @@ describe('subagentOutcome', () => {
     expect(joinReport('done', undefined)).toBe('done');
     expect(joinReport(undefined, 'draft')).toBe('draft');
     expect(joinReport('  ', '')).toBeUndefined();
+  });
+});
+
+/**
+ * A `model` that names an AGENT is the type repeated, not a model.
+ *
+ * `new_task` declares `subagent_type` and `model` side by side, and the second
+ * reads "`inherit` (default), `fast`, or a literal model id". A model put the
+ * TYPE in it, the harness took it verbatim, and this machine's audit log holds
+ * what came back:
+ *
+ *   {"provider":"ollama","model":"general-purpose","chatId":"subagent-5f3a33…",
+ *    "status":"error","errorKind":"model-not-found"}
+ *
+ * One dispatch spent to be told the model does not exist. No real model id is
+ * an agent name, so the repeat is recognisable with certainty — and even for a
+ * custom agent named after a model, inheriting the parent's is a working turn
+ * where the alternative is a guaranteed failure.
+ *
+ * It is the same class `tool-aliases.ts` and `repairNearMissFields` exist for,
+ * one level down: there the KEY is wrong, here the VALUE is.
+ */
+describe('sanitizeModelOverride', () => {
+  const defs = [{ name: 'explore' }, { name: 'general-purpose' }, { name: 'reviewer' }];
+
+  it('drops an override that names the agent instead of a model', () => {
+    expect(sanitizeModelOverride('general-purpose', defs)).toBeUndefined();
+    expect(sanitizeModelOverride('explore', defs)).toBeUndefined();
+  });
+
+  it('keeps a real model id', () => {
+    expect(sanitizeModelOverride('gpt-oss:120b', defs)).toBe('gpt-oss:120b');
+    expect(sanitizeModelOverride('anthropic/claude-sonnet-4.5', defs)).toBe(
+      'anthropic/claude-sonnet-4.5'
+    );
+  });
+
+  it('keeps the two words the schema itself names', () => {
+    // `inherit` and `fast` are resolved downstream; an agent called `fast`
+    // must not take the keyword away from the caller.
+    expect(sanitizeModelOverride('inherit', defs)).toBe('inherit');
+    expect(sanitizeModelOverride('fast', [...defs, { name: 'fast' }])).toBe('fast');
+  });
+
+  it('ignores case and surrounding space, as the dispatch already did', () => {
+    expect(sanitizeModelOverride('  General-Purpose  ', defs)).toBeUndefined();
+    expect(sanitizeModelOverride('  gpt-oss:120b  ', defs)).toBe('gpt-oss:120b');
+  });
+
+  it('answers undefined for nothing, so the caller falls through to the def', () => {
+    expect(sanitizeModelOverride(undefined, defs)).toBeUndefined();
+    expect(sanitizeModelOverride('   ', defs)).toBeUndefined();
+  });
+
+  it('and dispatch resolves its override through it', () => {
+    // The helper can be right and reach nobody: a mutation that put the raw
+    // `modelOverride` back in the dispatch survived every case above.
+    const src = stripComments(
+      fs.readFileSync(path.join(process.cwd(), 'src', 'main', 'agent', 'subagent-manager.ts'), 'utf-8')
+    );
+    // Anchored on `def.model`, not on `const wanted`: the helper's own body
+    // opens with a `const wanted` and sits above the class, so the first
+    // match is the wrong line and the gate reads as red on correct code.
+    const line = src.split(String.fromCharCode(10)).find((l) => /def\.model/.test(l)) ?? '';
+    expect(line, 'dispatch resolves no model at all').not.toBe('');
+    expect(line, 'dispatch takes the override verbatim again').toMatch(/sanitizeModelOverride\(/);
   });
 });

@@ -262,6 +262,42 @@ export interface SubagentDispatchResult {
 }
 
 /**
+ * A `model` that names an AGENT is the type repeated, not a model.
+ *
+ * `new_task` declares `subagent_type` and `model` side by side and the second
+ * reads "`inherit` (default), `fast`, or a literal model id for the active
+ * provider". A model put the TYPE in it; dispatch took the override verbatim,
+ * and this machine's audit log holds what came back:
+ *
+ *   {"provider":"ollama","model":"general-purpose",
+ *    "chatId":"subagent-5f3a33bc-…","status":"error",
+ *    "errorKind":"model-not-found"}
+ *
+ * A whole dispatch spent to be told the model does not exist — the child never
+ * ran, and the parent got a failure it could do nothing with.
+ *
+ * No real model id is an agent name, so the repeat is recognisable with
+ * certainty; and even where someone named a custom agent after a model,
+ * inheriting the parent's is a turn that WORKS against one that cannot. This
+ * is what `tool-aliases.ts` and `repairNearMissFields` do one level up, where
+ * the wrong thing is the key rather than the value.
+ *
+ * `inherit` and `fast` are the schema's own words and survive an agent that
+ * happens to share the name: they are resolved below, and taking the keyword
+ * away from the caller would be a second bug for the same reason.
+ */
+export function sanitizeModelOverride(
+  override: string | undefined,
+  defs: readonly { name: string }[]
+): string | undefined {
+  const wanted = override?.trim();
+  if (!wanted) return undefined;
+  if (wanted === 'inherit' || wanted === 'fast') return wanted;
+  const lower = wanted.toLowerCase();
+  return defs.some((d) => d.name.toLowerCase() === lower) ? undefined : wanted;
+}
+
+/**
  * SubagentManager — Claude-Code-style child-agent dispatch.
  *
  * `dispatch(subagentType, prompt)` resolves the named agent definition (a
@@ -333,7 +369,7 @@ export class SubagentManager {
     let model = parentDeps.model;
     let provider = parentDeps.provider;
     let apiKey = parentDeps.apiKey;
-    const wanted = (modelOverride && modelOverride.trim()) || def.model || 'inherit';
+    const wanted = sanitizeModelOverride(modelOverride, defs) || def.model || 'inherit';
     if (wanted === 'fast') {
       const fast = parentDeps.secrets
         ? await resolveFastModel(parentDeps.secrets, parentDeps.provider.id).catch(() => null)
