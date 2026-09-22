@@ -286,6 +286,29 @@ describe('every Agent the CLI builds', () => {
   });
 
   /**
+   * `ToolContext.lsp` is read by exactly two tools, and both are the ones a
+   * terminal needs MOST.
+   *
+   * `read_file` appends the file's outline when the 500-line budget cuts it —
+   * the thing that makes the cut affordable — and `replace_in_file` runs
+   * `previewDiagnostics` before it proposes a diff, which is the errors an
+   * edit would INTRODUCE. On the desktop a missed type error still reaches
+   * the user through Monaco's markers, the build watcher and the diagnostics
+   * panel; in a terminal the tool result is the only channel there is, and
+   * `vellum task` is one-shot, so nothing looks afterwards at all.
+   *
+   * `lsp` was set in exactly one place — `main/index.ts` — and `src/cli`
+   * named `LspHost` nowhere but in a stale comment. The same optional-dep
+   * asymmetry met for `fileStateTracker`, `skillLoader`, `privacy`,
+   * `sessions`, `secrets`, `hooks` and `orgPolicy`: absent does not mean the
+   * feature is off, it means it was removed.
+   */
+  it('is given a language server, or the outline and the pre-flight are gone', () => {
+    const bare = missing(/new Agent\(/g, 'lsp');
+    expect(bare, `CLI agents with no language server: ${bare.join(', ')}`).toEqual([]);
+  });
+
+  /**
    * `bridge/agent-bridge.ts` builds a `SkillLoader`, calls `loadAll()` on it,
    * and hands it to `/skills` — and never to the Agent. So the one place it
    * reaches, `AgentDeps.skillLoader`, was undefined: `run_skill` answered

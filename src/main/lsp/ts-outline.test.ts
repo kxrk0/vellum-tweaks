@@ -4,6 +4,8 @@ import * as os from 'node:os';
 import * as fs from 'node:fs/promises';
 import { LspHost } from './lsp-host';
 import { TsServerHost } from './tsserver';
+import { execFileSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
 
 /**
  * The TypeScript outline, which was never once produced.
@@ -138,4 +140,83 @@ describe('stopping a server that answered', () => {
     // The other half of the same guard. Nothing spawned, nothing to kill.
     await expect(new TsServerHost().stop()).resolves.toBeUndefined();
   });
+});
+
+/**
+ * The copy of TypeScript the app ships, found from a process that has no
+ * `__filename`.
+ *
+ * `tsserver.ts` prefers the workspace's own TypeScript and falls back to the
+ * app's. The fallback walks `node_modules` up from this module's own file —
+ * and the CLI loads `src/main` as ESM, where `__filename` does not exist.
+ * `cjsFilename()` was introduced to stop the ReferenceError that caused, and
+ * it answers null there, so the branch was skipped entirely and the fallback
+ * stayed dead. Nobody noticed because nothing in `src/cli` built an `LspHost`
+ * at all; the moment one was wired, a real `vellum task` in a project without
+ * its own TypeScript cut a 1,200-line file and offered no outline.
+ *
+ * Vitest runs with `__filename` DEFINED, so every arm of this passes here for
+ * the wrong reason. The question can only be asked in a child process loading
+ * the module as real ESM — the shape `module-dir.test.ts` uses for the same
+ * reason.
+ */
+describe('resolving tsserver where `__filename` does not exist', () => {
+  const probeSource = (root: string): string =>
+    [
+      // The CLI's own entry does exactly this before it touches `src/main`:
+      // the stub's resolve hook is what makes an extensionless specifier
+      // find its `.ts`. Without it the probe cannot even load the module,
+      // and a test that cannot load it proves nothing about how it resolves.
+      `const stub = await import(${JSON.stringify(
+        pathToFileURL(path.resolve(__dirname, '..', '..', 'cli', 'stubs', 'electron-stub.mjs')).href
+      )}); await stub.installElectronStub();`,
+      `const { TsServerHost } = await import(${JSON.stringify(
+        pathToFileURL(path.join(__dirname, 'tsserver.ts')).href
+      )});`,
+      'const host = new TsServerHost();',
+      'let answer;',
+      `try { await host.start(${JSON.stringify(root)}); answer = host.isRunning() ? 'running' : 'silent'; }`,
+      'catch (err) { answer = String(err && err.message); }',
+      'await host.stop().catch(() => undefined);',
+      'process.stdout.write(answer);',
+    ].join('\n');
+
+  const run = (root: string, resources: string | null): string =>
+    execFileSync(
+      process.execPath,
+      ['--experimental-transform-types', '--no-warnings', '--input-type=module', '--eval', probeSource(root)],
+      {
+        encoding: 'utf8',
+        env: resources
+          ? { ...process.env, VELLUM_RESOURCES_DIR: resources }
+          : (() => {
+              const e = { ...process.env };
+              delete e['VELLUM_RESOURCES_DIR'];
+              return e;
+            })(),
+      }
+    );
+
+  it('starts on a project that has no TypeScript of its own', async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), 'vlm-no-ts-'));
+    await fs.writeFile(path.join(dir, 'a.ts'), 'export const a = 1;\n', 'utf8');
+    await fs.writeFile(
+      path.join(dir, 'tsconfig.json'),
+      JSON.stringify({ compilerOptions: { strict: true }, include: ['*.ts'] }),
+      'utf8'
+    );
+    // What the CLI's bin shim declares, and the only thing that can point at
+    // the app's own package from a process with no module globals.
+    const resources = path.resolve(__dirname, '..', '..', '..', 'resources');
+    expect(run(dir, resources)).toBe('running');
+  }, 90_000);
+
+  it('and says so plainly when nothing can tell it where the app is', async () => {
+    // The negative arm is why the positive one means anything: with no
+    // workspace copy AND no declared resources directory there is genuinely
+    // no TypeScript to find, and the refusal names the way out.
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), 'vlm-no-ts-'));
+    await fs.writeFile(path.join(dir, 'a.ts'), 'export const a = 1;\n', 'utf8');
+    expect(run(dir, null)).toMatch(/tsserver not found/);
+  }, 90_000);
 });

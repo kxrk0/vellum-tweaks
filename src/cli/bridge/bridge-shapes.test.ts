@@ -68,12 +68,25 @@ function classMembers(className: string): Set<string> | null {
   return null;
 }
 
-const bridge = read('cli/bridge/agent-bridge.ts');
+/**
+ * EVERY file under `cli/bridge`, not just `agent-bridge.ts`.
+ *
+ * This gate's own first line says "every hand-written `*Like` type in the CLI
+ * bridge" and it read one file, which was true only for as long as every
+ * mirror happened to live there. `cli-lsp.ts` declares `LspHostLike` beside
+ * the composition that uses it — the right place for it — and a gate scoped
+ * to one filename would have let exactly the drift it exists for back in
+ * through the next module split.
+ */
+const bridgeSources = readdirSync(path.join(SRC, 'cli', 'bridge'))
+  .filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'))
+  .map((f) => read(path.join('cli', 'bridge', f)));
+const bridge = bridgeSources.join('\n');
 
 /** Member names declared at the top level of a `type X = { ... }` block. */
 function declaredMembers(typeName: string): string[] {
   const start = bridge.indexOf(`type ${typeName} = {`);
-  if (start < 0) throw new Error(`no ${typeName} in agent-bridge.ts`);
+  if (start < 0) throw new Error(`no ${typeName} under cli/bridge`);
   const open = bridge.indexOf('{', start);
   let depth = 0;
   let end = open;
@@ -88,7 +101,18 @@ function declaredMembers(typeName: string): string[] {
   // Anchored to the top level of the body: a member that takes arguments,
   // such as `dailySeries(days: number)`, would otherwise contribute its
   // PARAMETER name as a member of its own.
-  return [...body.matchAll(/^\s{0,4}(\w+)\s*\??\s*[(:]/gm)].map((m) => m[1]!);
+  //
+  // The member depth is the BODY'S OWN, not a fixed four spaces. Every mirror used
+  // to be declared inside a function, so members sat at four and parameters
+  // at six; `LspHostLike` is at module level, so its members sit at two and
+  // the parameters of a signature broken over several lines sit at four —
+  // and the fixed rule read `filePath`, `current`, `proposed` and `timeoutMs`
+  // as members of the type. A gate that reports invented members is the same
+  // failure as one that misses real ones.
+  const lines = body.split('\n').filter((l) => l.trim());
+  const memberDepth = Math.min(...lines.map((l) => l.length - l.trimStart().length));
+  const atDepth = new RegExp('^ {' + memberDepth + '}(\\w+)\\s*\\??\\s*[(:]', 'gm');
+  return [...body.matchAll(atDepth)].map((m) => m[1]!);
 }
 
 const likeTypes = [...bridge.matchAll(/type (\w+)Like = \{/g)].map((m) => m[1]!);
@@ -96,6 +120,12 @@ const likeTypes = [...bridge.matchAll(/type (\w+)Like = \{/g)].map((m) => m[1]!)
 describe('the CLI bridge mirrors main by the names main has', () => {
   it('finds the hand-written types to check', () => {
     expect(likeTypes.length, 'no *Like types found — did the bridge move?').toBeGreaterThan(5);
+  });
+
+  it('looks past agent-bridge.ts, where the mirrors used to all live', () => {
+    // `LspHostLike` sits in `cli-lsp.ts`. A gate that reads one file would
+    // report nothing and pass.
+    expect(likeTypes, 'the sweep is still scoped to one file').toContain('LspHost');
   });
 
   for (const base of likeTypes) {

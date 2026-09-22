@@ -39,6 +39,7 @@ const MAIN_MODULES = {
   'git/connection.ts': () => import('../../main/git/connection'),
   'git/service.ts': () => import('../../main/git/service'),
   'hooks/manager.ts': () => import('../../main/hooks/manager'),
+  'lsp/lsp-host.ts': () => import('../../main/lsp/lsp-host'),
   'mcp/manager.ts': () => import('../../main/mcp/manager'),
   'memory/store.ts': () => import('../../main/memory/store'),
   'org/model-gate.ts': () => import('../../main/org/model-gate'),

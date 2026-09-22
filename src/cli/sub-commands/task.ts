@@ -17,6 +17,7 @@ import type { TaskOptions } from '../types';
 import { createShellRunner } from '../bridge/shell-runner';
 import { gateUserPrompt, BLOCKED_BY_HOOK } from '../bridge/prompt-gate';
 import { fireSessionStart, fireSessionEnd } from '../bridge/session-hooks';
+import { createCliLsp, bindLsp, stopLsp } from '../bridge/cli-lsp';
 import { loadOrgGate, policyDocument } from '../bridge/org-policy';
 import { startMcpWithin, MCP_START_BUDGET_MS } from '../bridge/mcp-start';
 import { envVarFor } from '../bridge/provider-catalog';
@@ -464,9 +465,18 @@ export async function runTask(opts: TaskOptions): Promise<void> {
   // withdrawn policy stops applying.
   permissionEngine.applyOrgPolicy(policyDocument(orgGate));
 
+  // `read_file`'s outline on a cut file and `replace_in_file`'s pre-flight
+  // diagnostics both read `ctx.lsp`, and this path is the sharper case of the
+  // two: it is one-shot, so an error an edit introduces is never looked at
+  // again by anybody. Bound in the background — a tsserver boot must not sit
+  // in front of a run that may never open a file.
+  const lsp = await createCliLsp();
+  void bindLsp(lsp, workspace.getRoot());
+
   const agentDeps = {
     fileStateTracker,
     privacy,
+    ...(lsp ? { lsp } : {}),
     claudemd,
     rules,
     provider: providerInstance,
@@ -685,6 +695,9 @@ export async function runTask(opts: TaskOptions): Promise<void> {
     // not exit either — measured at 20s and still standing, against 1s
     // once its servers were closed.
     await mcp?.stopAll().catch(() => {});
+    // The third of exactly that kind: a spawned tsserver with piped streams,
+    // plus any LSP client under it.
+    await stopLsp(lsp);
     // The debounce is unref'd, so a run that ends promptly writes
     // nothing at all — measured: ten recorded calls, no file. A
     // recorder that never persists is worse than none, because the

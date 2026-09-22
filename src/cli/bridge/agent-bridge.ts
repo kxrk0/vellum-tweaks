@@ -28,6 +28,7 @@ import { createShellRunner } from './shell-runner';
 import { gateUserPrompt, BLOCKED_BY_HOOK } from './prompt-gate';
 import { fireSessionStart, fireSessionEnd } from './session-hooks';
 import { loadOrgGate, policyDocument } from './org-policy';
+import { createCliLsp, bindLsp, stopLsp } from './cli-lsp';
 import type { AgentRow } from './agent-rows';
 import { readSecret, cliSecretStore } from './secret-store';
 import { readPrefs } from './prefs-store';
@@ -843,9 +844,17 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     memoryStore = null;
   }
 
+  // The two tools that read `ctx.lsp` — `read_file`'s outline on a cut file
+  // and `replace_in_file`'s pre-flight diagnostics — had neither here. Bound
+  // in the background because a tsserver boot must not sit in front of the
+  // first prompt, and rebound by `/workspace` below.
+  const lsp = await createCliLsp();
+  void bindLsp(lsp, opts.workspace);
+
   const agentDeps: Record<string, unknown> = {
     fileStateTracker,
     privacy,
+    ...(lsp ? { lsp } : {}),
     // An engine with no queue REFUSES what it flags. That is right for
     // `vellum serve` and wrong for a session with a person in it.
     ...(opts.unattended ? {} : { toolApprovalQueue: approvals }),
@@ -1301,6 +1310,10 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
         if (dnaScanner) void scanAndSaveDna(dnaScanner, workspace.getRoot());
         // Re-load any MCP config that lives inside the new workspace.
         void mcpManager?.loadConfig(absPath).catch(() => {});
+        // A language server answers out of its own document store and its
+        // project is the root it was started on, so one left on the old
+        // folder answers "No Project" to every file in the new one.
+        void bindLsp(lsp, absPath);
         return true;
       } catch {
         return false;
@@ -1542,6 +1555,9 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
       } catch {
         /* best-effort — a shell that will not die is not a reason to hang */
       }
+      // The third handle of the same kind: a spawned tsserver with piped
+      // streams, plus any LSP client under it. Awaited for the same reason.
+      await stopLsp(lsp);
       if (chatId) {
         try {
           writeLastChatId(opts.workspace, chatId);

@@ -108,6 +108,19 @@ type PendingEntry = {
   command: string;
 };
 
+/**
+ * A path inside the app's OWN package, for `createRequire` to walk up from
+ * when this module is loaded as ESM and `__filename` does not exist.
+ *
+ * `VELLUM_RESOURCES_DIR` is `<app>/resources`, so its parent is the package
+ * root and `node_modules` sits beside it — in a published install that is
+ * where npm put `typescript`, which this package depends on outright.
+ */
+function appPackageAnchor(): string | null {
+  const resources = process.env['VELLUM_RESOURCES_DIR'];
+  return resources ? path.join(path.dirname(resources), 'package.json') : null;
+}
+
 export class TsServerHost {
   private proc: ChildProcess | null = null;
   private seq = 0;
@@ -132,7 +145,22 @@ export class TsServerHost {
     // where the bare global is a ReferenceError that lands in the catch below
     // — so the copy the app ships was never found there, under a comment
     // blaming a bundle without typescript.
-    const here = cjsFilename();
+    // Where to walk node_modules up FROM, under both builds.
+    //
+    // The `cjsFilename()` guard above stopped a ReferenceError and did NOT
+    // restore the fallback: it answers null under ESM, so the whole branch was
+    // skipped and the copy the app ships stayed unreachable from a terminal.
+    // Measured once the CLI actually built an `LspHost` — in a project with
+    // its own TypeScript the outline came back; in one without, `read_file`
+    // cut 1,200 lines and offered no shape at all, because tsserver never
+    // started.
+    //
+    // TOLD, not guessed, the rule `bundledResourcesDir` states for the same
+    // question one subsystem over: the CLI's bin shim declares
+    // `VELLUM_RESOURCES_DIR` beside the app's own `package.json`, and
+    // `createRequire` needs only a path to derive a directory from — the file
+    // itself need not exist.
+    const here = cjsFilename() ?? appPackageAnchor();
     if (here) {
       try {
         tsserverPaths.push(createRequire(here).resolve('typescript/lib/tsserver.js'));
