@@ -10,8 +10,10 @@ import {
   listKeyStatus,
   maskKey,
   readSecret,
+  readNamedSecret,
+  listNamedSecrets,
 } from '../bridge/secret-store';
-import type { ProviderId } from '../types';
+import { planKeyName, isProviderName } from '../bridge/key-names';
 
 export interface KeysOptions {
   action: string;
@@ -28,6 +30,13 @@ export async function runKeys(opts: KeysOptions): Promise<void> {
             s.source === 'file' ? '✓ file' : '·';
         process.stdout.write(`  ${s.provider.padEnd(12)} ${mark}${s.envVar ? `  (${s.envVar})` : ''}\n`);
       }
+      // Anything stored that is not a provider. Without this the table walked
+      // the provider map alone, so a key saved under a typo was invisible —
+      // the user saw the real provider still unset and nothing to explain it.
+      const named = listNamedSecrets();
+      if (named.length > 0) {
+        process.stdout.write(`\n  named secrets: ${named.join(', ')}\n`);
+      }
       process.exit(0);
       break;
     }
@@ -38,8 +47,17 @@ export async function runKeys(opts: KeysOptions): Promise<void> {
         process.stderr.write('Usage: vellum keys set <provider> <value>\n');
         process.exit(1);
       }
-      saveSecret(provider as ProviderId, value);
-      process.stdout.write(`saved key for ${provider} (${maskKey(value)})\n`);
+      // A credential under a name nothing reads is the failure here:
+      // `anthropc` is one letter off a provider, and `keys list` shows the
+      // real one still unset. An UNRELATED name passes — MCP configs
+      // reference a `secret:` placeholder and `web_search` reads `tavily`.
+      const named = planKeyName(provider);
+      if (named.kind === 'error') {
+        process.stderr.write(`${named.message}\n`);
+        process.exit(1);
+      }
+      saveSecret(named.name, value);
+      process.stdout.write(`saved key for ${named.name} (${maskKey(value)})\n`);
       process.exit(0);
       break;
     }
@@ -49,7 +67,12 @@ export async function runKeys(opts: KeysOptions): Promise<void> {
         process.stderr.write('Usage: vellum keys unset <provider>\n');
         process.exit(1);
       }
-      deleteSecret(provider as ProviderId);
+      // Reported from what the store did, not from having asked it to.
+      const removed = deleteSecret(provider);
+      if (!removed) {
+        process.stderr.write(`no key stored for ${provider}\n`);
+        process.exit(1);
+      }
       process.stdout.write(`removed key for ${provider}\n`);
       process.exit(0);
       break;
@@ -60,7 +83,13 @@ export async function runKeys(opts: KeysOptions): Promise<void> {
         process.stderr.write('Usage: vellum keys show <provider>\n');
         process.exit(1);
       }
-      const value = readSecret(provider as ProviderId);
+      // `readSecret` knows each PROVIDER's env var — google's is
+      // `GEMINI_API_KEY`, not `GOOGLE_API_KEY` — so the two readers are not
+      // interchangeable. Handed a named secret it found no env var, returned
+      // '' and reported `no key set` over a key that was sitting in the file.
+      const value = isProviderName(provider)
+        ? readSecret(provider)
+        : readNamedSecret(provider);
       if (!value) {
         process.stderr.write(`no key set for ${provider}\n`);
         process.exit(1);

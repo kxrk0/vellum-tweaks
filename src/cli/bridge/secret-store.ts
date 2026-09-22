@@ -20,6 +20,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { ProviderId } from '../types';
+import { namedSecretsIn } from './key-names';
 import { PROVIDERS } from './provider-catalog';
 
 // Derived, not copied. This file used to carry its own map with
@@ -66,22 +67,40 @@ export function hasKey(provider: ProviderId): boolean {
   return Boolean(readSecret(provider));
 }
 
-export function saveSecret(provider: ProviderId, key: string): void {
+/**
+ * Store a key under `name`.
+ *
+ * `name`, not `ProviderId`: the pool deliberately holds named secrets too —
+ * `web_search` reads `tavily`, an embedder reads `voyage:api-key`, and MCP
+ * configs reference arbitrary ones. The narrow type is what forced
+ * `as ProviderId` at the call site, and that cast is what let a typo'd
+ * provider through as a credential nothing would ever read.
+ */
+export function saveSecret(name: string, key: string): void {
   const trimmed = key.trim();
   if (!trimmed) {
-    deleteSecret(provider);
+    deleteSecret(name);
     return;
   }
   const pool = readAll();
-  pool[provider] = trimmed;
+  pool[name] = trimmed;
   writeAll(pool);
 }
 
-export function deleteSecret(provider: ProviderId): void {
+/**
+ * Remove a stored key. True when there WAS one.
+ *
+ * It answered `void`, so `vellum keys unset groq` printed
+ * `removed key for groq` over a provider that had never had a key — and
+ * `unset anthropc` said the same over a typo. The function has always known:
+ * it early-returns when the name is absent. It just could not say so.
+ */
+export function deleteSecret(name: string): boolean {
   const pool = readAll();
-  if (!(provider in pool)) return;
-  delete pool[provider];
+  if (!(name in pool)) return false;
+  delete pool[name];
   writeAll(pool);
+  return true;
 }
 
 /** Snapshot of which providers have a key set (env or file). */
@@ -141,6 +160,17 @@ export function resolveProviderModel(opts: {
  * `ENV_MAP`. The environment variable is derived the same way a provider's
  * is, rather than listed, so a second named secret needs no second table.
  */
+/**
+ * Stored names that are not providers — `tavily`, an MCP `secret:` entry.
+ *
+ * `listKeyStatus` walks the provider map, so anything else was invisible:
+ * a key saved under a typo could not be seen, only missed. This is what lets
+ * `keys list` show it.
+ */
+export function listNamedSecrets(): string[] {
+  return namedSecretsIn(readAll());
+}
+
 export function readNamedSecret(name: string): string {
   const envVar = `${name.toUpperCase().replace(/[^A-Z0-9]/g, '_')}_API_KEY`;
   if (process.env[envVar]) return process.env[envVar]!;
