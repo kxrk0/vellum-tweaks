@@ -255,6 +255,31 @@ export function archiveSources({ appData, home, exists }) {
   return candidates.map((parts) => parts.join('/')).filter((p) => exists(p));
 }
 
+/**
+ * A conversation's key across several archives, and the name it is shown under.
+ *
+ * Defined as a pair because they are one encoding. The key carries the source
+ * so two databases cannot merge one conversation — the boundary
+ * `analyseArchive` exists to respect. The NAME is the raw id, because the
+ * report's job is to hand a reader something they can pass straight back to
+ * `--chat`, which filters on the raw id in SQL.
+ *
+ * Splitting them cost a report: the cost table printed `key.slice(0, 8)` and
+ * the first eight characters of `vellum-code-dev:<uuid>` are `vellum-c` for
+ * every conversation in the archive.
+ */
+const CHAT_KEY_SEP = ':';
+
+export function chatKey(source, chatId) {
+  return `${source}${CHAT_KEY_SEP}${chatId}`;
+}
+
+/** The id inside a key, or the argument itself when it carries no source. */
+export function chatIdOf(key) {
+  const at = key.indexOf(CHAT_KEY_SEP);
+  return at === -1 ? key : key.slice(at + 1);
+}
+
 export const CHARS_PER_TOKEN = 4;
 
 /** Where the characters are, by block kind and by the tool that produced them. */

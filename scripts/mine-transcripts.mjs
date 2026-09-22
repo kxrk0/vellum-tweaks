@@ -22,7 +22,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { analyseArchive, archiveSources, CHARS_PER_TOKEN } from './transcript-mining.mjs';
+import {
+  analyseArchive,
+  archiveSources,
+  chatKey,
+  chatIdOf,
+  CHARS_PER_TOKEN,
+} from './transcript-mining.mjs';
 
 function die(msg) {
   process.stderr.write(`[mine] ${msg}\n`);
@@ -122,7 +128,7 @@ function readInto(source, opts, rows, kinds) {
     for (const r of db
       .prepare(`SELECT chat_id, role, ts, content_blocks FROM messages ${where} ORDER BY chat_id, ts`)
       .all()) {
-      rows.push({ ...r, chat_id: `${sourceName(source)}:${r.chat_id}` });
+      rows.push({ ...r, chat_id: chatKey(sourceName(source), r.chat_id) });
     }
     db.close();
   } finally {
@@ -260,7 +266,7 @@ function printCost(c, r, fill) {
   const long = fill.filter((f) => f.messages >= 20).sort((a, b) => b.messages - a.messages);
   for (const f of long.slice(0, 8)) {
     process.stdout.write(
-      `  ${f.chat.slice(0, 8)}  ${String(f.messages).padStart(4)} msgs   ` +
+      `  ${chatIdOf(f.chat).slice(0, 8)}  ${String(f.messages).padStart(4)} msgs   ` +
         `counted ${f.counted.toLocaleString().padStart(8)}   sent ${f.sent.toLocaleString().padStart(8)}   ` +
         `over by ${pct(f.counted - f.sent, f.counted)}\n`
     );

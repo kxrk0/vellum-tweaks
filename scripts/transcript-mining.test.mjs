@@ -8,6 +8,8 @@ import {
   errorKindSplit,
   analyseArchive,
   archiveSources,
+  chatKey,
+  chatIdOf,
 } from './transcript-mining.mjs';
 
 /**
@@ -418,5 +420,50 @@ describe('which databases the reader reads', () => {
     // exist, and the shell prints "no database at …" for the second. Returning
     // a guessed path here would make "I found none" unsayable.
     expect(archiveSources({ appData: '/a', home: '/h', exists: () => false })).toEqual([]);
+  });
+});
+/**
+ * Naming a conversation when the archive has more than one source.
+ *
+ * Reading every database means two of them could hold the same chat id, and
+ * `analyseArchive` exists to respect conversation boundaries — a flat walk
+ * reads a file opened in two chats as a re-read and joins a failure run across
+ * a gap no history spans. So the key carries its source.
+ *
+ * That key is NOT the label. The cost report printed `key.slice(0, 8)` and the
+ * first eight characters of `vellum-code-dev:<uuid>` are `vellum-c` for every
+ * conversation in the archive — three rows, one name, measured on the run that
+ * introduced it. And the label has a job beyond being distinct: it is what a
+ * reader types into `--chat`, which filters on the raw id in SQL.
+ */
+describe('a conversation key and the name it is shown under', () => {
+  const ID = '0f9c1e2a-7b44-4d51-9e02-3a6c8d5b1f70';
+
+  it('round-trips the id it was built from', () => {
+    expect(chatIdOf(chatKey('vellum-code-dev', ID))).toBe(ID);
+  });
+
+  it('names two conversations differently, whatever their sources', () => {
+    // The regression itself: same first eight characters is the same name.
+    const a = chatKey('vellum-code-dev', 'aaaaaaaa-1111-2222-3333-444444444444');
+    const b = chatKey('vellum-code', 'bbbbbbbb-1111-2222-3333-444444444444');
+    expect(chatIdOf(a).slice(0, 8)).not.toBe(chatIdOf(b).slice(0, 8));
+  });
+
+  it('keeps two sources apart even when the id is the same', () => {
+    // Why the key is namespaced at all. Measured on this machine the ids do
+    // not collide, so this is insurance at a real boundary — but the whole
+    // point of the key is that it holds when they do.
+    expect(chatKey('vellum-code-dev', ID)).not.toBe(chatKey('vellum-code', ID));
+  });
+
+  it('gives back the id even when it holds the separator', () => {
+    // Only the FIRST separator is the boundary: a source is a directory name
+    // and cannot contain one, so everything after it is the id.
+    expect(chatIdOf(chatKey('cli', 'a:b:c'))).toBe('a:b:c');
+  });
+
+  it('answers a bare id unchanged, so a key from anywhere still names itself', () => {
+    expect(chatIdOf(ID)).toBe(ID);
   });
 });
