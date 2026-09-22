@@ -461,7 +461,21 @@ export function reduceChatEvent(state: ChatTimelineState, event: AgentEvent): Pa
         failover: { providerName: event.providerName, model: event.model },
       }));
 
-    default:
+    default: {
+      /**
+       * `token-usage` is the one event this reducer has no state for, and it
+       * is deliberate: the per-turn cost pill it was emitted for was never
+       * built. It is NOT dead — `vellum task --json` streams AgentEvents as
+       * NDJSON, so a script outside this repo consumes it.
+       *
+       * Named rather than implied, because a bare `default` is how the CLI's
+       * own switch lost `failover` and `user-injected`. In `default`
+       * TypeScript has narrowed `event` to exactly what no `case` matched,
+       * so a new member that nobody reduced fails here by name.
+       */
+      const noStateForThis: 'token-usage' = event.type;
+      void noStateForThis;
       return {};
+    }
   }
 }

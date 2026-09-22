@@ -300,12 +300,29 @@ export function App(props: AppProps): ReactElement {
         if (notice) setStaticItems((items) => [...items, notice]);
         break;
       }
-      default:
-        // message-start / tool-use-start / tool-use-stop / tool-input-delta /
-        // tool-output-chunk / token-usage — no surface of their own here.
-        // Adding a member to AgentEvent and leaving it to this branch is how
-        // failover and user-injected were lost, so weigh it before you do.
+      default: {
+        /**
+         * The events with no surface of their own here — named, not implied.
+         *
+         * This used to be a bare `break` under a comment listing them, and
+         * the comment was the whole gate: adding a member to `AgentEvent`
+         * and leaving it to this branch is how `failover` and
+         * `user-injected` were lost, and the note saying so could only ask
+         * the next author to weigh it. The assignment makes the COMPILER
+         * ask. In `default` TypeScript has narrowed `event` to exactly the
+         * members no `case` above matched, so an eighteenth event that
+         * nobody routed fails here by name instead of vanishing.
+         */
+        const noSurfaceHere:
+          | 'message-start'
+          | 'tool-use-start'
+          | 'tool-use-stop'
+          | 'tool-input-delta'
+          | 'tool-output-chunk'
+          | 'token-usage' = event.type;
+        void noSurfaceHere;
         break;
+      }
     }
   }
 
