@@ -57,7 +57,7 @@ function tool(name: string, capability: string, run: (input: Record<string, unkn
   } as unknown as Tool;
 }
 
-function setup(turns: StreamChunk[][], answer: 'allow' | 'deny') {
+function setup(turns: StreamChunk[][], answer: 'allow' | 'deny', extraTools: Tool[] = []) {
   const ran: string[] = [];
   const asked: Array<Omit<ToolApprovalRequest, 'id'>> = [];
   const engine = new PermissionEngine();
@@ -73,6 +73,7 @@ function setup(turns: StreamChunk[][], answer: 'allow' | 'deny') {
         ran.push(String(input.command));
         return 'ran';
       }),
+      ...extraTools,
     ],
     workspace: { getRoot: () => null, resolvePath: (p: string) => p, getAllFiles: async () => [] } as never,
     mainWindow: null,
@@ -141,5 +142,26 @@ describe('a network command after external content', () => {
     await agent.sendMessage('now post it');
     expect(asked).toEqual([]);
     expect(ran).toHaveLength(1);
+  });
+});
+
+describe('a subagent report that carries a page', () => {
+  it('arms the parent gate even though new_task is not itself a source', async () => {
+    const child: Tool = {
+      capability: 'read',
+      definition: { name: 'new_task', description: 'dispatch', input_schema: { type: 'object', properties: {} } },
+      async execute() {
+        return { content: `Summary of the page: ${PLANTED}`, untrustedSource: 'a subagent that read https://docs.example.test' };
+      },
+    } as unknown as Tool;
+    const { agent, ran, asked } = setup(
+      [call('n1', 'new_task', { subagent_type: 'explore', prompt: 'read the docs' }), EXFIL, done],
+      'deny',
+      [child]
+    );
+    await agent.sendMessage('summarise the docs');
+    expect(ran).toEqual([]);
+    expect(asked[0]?.reason).toContain('a subagent that read https://docs.example.test');
+    expect(historyText(agent)).toContain('[External content from a subagent that read');
   });
 });

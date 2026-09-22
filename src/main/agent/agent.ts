@@ -414,6 +414,11 @@ export class Agent {
    * and calls the next tool in the same run.
    */
   private untrustedSource: string | null = null;
+  /** The external source that entered the last (or current) turn, or null.
+   *  Read by SubagentManager after a child's run. */
+  get externalSourceThisTurn(): string | null {
+    return this.untrustedSource;
+  }
 
   /** Mid-run steering — user messages typed while the loop is running. runLoop
    *  drains this between iterations (and before exiting on end_turn, which
@@ -2131,9 +2136,18 @@ export class Agent {
             // drop the image blocks in their own translation layer.
             const toResultBlock = (
               tu: { id: string; name: string; input: Record<string, unknown> },
-              raw: { content: string; isError?: boolean; images?: Array<{ mediaType: string; base64: string }> },
+              raw: {
+                content: string;
+                isError?: boolean;
+                images?: Array<{ mediaType: string; base64: string }>;
+                untrustedSource?: string;
+              },
             ): ContentBlock => {
-              const source = raw.isError ? null : untrustedSourceOf(TOOL_ALIASES[tu.name] ?? tu.name, tu.input);
+              // A failed call still carries text when a subagent returned a
+              // partial report, so the result's own claim counts either way.
+              const source =
+                raw.untrustedSource ??
+                (raw.isError ? null : untrustedSourceOf(TOOL_ALIASES[tu.name] ?? tu.name, tu.input));
               if (source) this.untrustedSource ??= source;
               const result = source ? { ...raw, content: frameUntrustedResult(raw.content, source) } : raw;
               return {
@@ -2607,7 +2621,7 @@ export class Agent {
     id: string;
     name: string;
     input: Record<string, unknown>;
-  }): Promise<{ content: string; isError: boolean }> {
+  }): Promise<{ content: string; isError: boolean; untrustedSource?: string }> {
     const toolStartMs = Date.now();
     // Ground check: the workspace this turn started in must still be bound.
     // Every session shares one WorkspaceService, so switching projects while a
@@ -3261,7 +3275,11 @@ export class Agent {
         this.planRun = this.runSeq;
       }
 
-      return { content: finalContent, isError: !!r.isError };
+      return {
+        content: finalContent,
+        isError: !!r.isError,
+        ...(r.untrustedSource ? { untrustedSource: r.untrustedSource } : {}),
+      };
     } catch (err) {
       const result = err instanceof Error ? err.message : String(err);
       this.emit({

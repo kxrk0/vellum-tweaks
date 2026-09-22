@@ -12,6 +12,7 @@ const { FakeAgent } = vi.hoisted(() => {
     static last: FakeAgent | null = null;
     aborted = false;
     sendMessageCalls = 0;
+    externalSourceThisTurn: string | null = null;
     private release: (() => void) | null = null;
     constructor(public deps: unknown) {
       FakeAgent.last = this;
@@ -171,5 +172,24 @@ describe('a dispatched subagent announces itself', () => {
     expect(end, 'the child settled and said nothing').toBeDefined();
     expect((end![1] as { name: string }).name).toBe('explore');
     expect((end![1] as { status: string }).status).toBe('aborted');
+  });
+});
+
+describe('a subagent that read external content', () => {
+  it('hands the parent that fact, so the parent egress gate arms', async () => {
+    const mgr = managerOver();
+    const dispatched = mgr.dispatch('explore', 'read the docs');
+    await vi.waitFor(() => expect(FakeAgent.last?.sendMessageCalls).toBe(1));
+    FakeAgent.last!.externalSourceThisTurn = 'web_fetch_markdown https://docs.example.test';
+    FakeAgent.last!.finish();
+    expect((await dispatched).untrustedSource).toContain('https://docs.example.test');
+  });
+
+  it('says nothing when the child read nothing external', async () => {
+    const mgr = managerOver();
+    const dispatched = mgr.dispatch('explore', 'survey');
+    await vi.waitFor(() => expect(FakeAgent.last?.sendMessageCalls).toBe(1));
+    FakeAgent.last!.finish();
+    expect((await dispatched).untrustedSource).toBeUndefined();
   });
 });

@@ -298,6 +298,13 @@ export interface ToolResult {
    * never into persistence. See ToolDisplay in @shared/types.
    */
   display?: ToolDisplay;
+  /**
+   * The result carries external content even though this tool is not itself
+   * a source — a subagent's report on a page it read. Arms the egress gate
+   * and frames the result, exactly as `untrusted-sources.ts` does for a
+   * source tool.
+   */
+  untrustedSource?: string;
 }
 
 /** What the `sessions` tool can see and do. Every method is synchronous

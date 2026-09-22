@@ -259,6 +259,10 @@ export interface SubagentDispatchResult {
   /** Why it failed, for the caller deciding how to count it. `aborted` is the
    *  user stopping the turn, which is not the tool failing. */
   reason?: 'timeout' | 'error' | 'unknown-type' | 'unavailable' | 'aborted';
+  /** External content the child read (see `untrusted-sources.ts`). Its report
+   *  can carry that content's instructions into the parent, so the parent's
+   *  egress gate must arm as if it had read the page itself. */
+  untrustedSource?: string;
 }
 
 /**
@@ -326,6 +330,20 @@ export class SubagentManager {
    * behind it the whole time.
    */
   async dispatch(
+    subagentType: string,
+    prompt: string,
+    modelOverride?: string,
+    parentToolId?: string,
+    parentSignal?: AbortSignal
+  ): Promise<SubagentDispatchResult> {
+    const seen: { agent?: Agent } = {};
+    const result = await this.runChild(seen, subagentType, prompt, modelOverride, parentToolId, parentSignal);
+    const source = seen.agent?.externalSourceThisTurn ?? null;
+    return source ? { ...result, untrustedSource: `a subagent that read ${source}` } : result;
+  }
+
+  private async runChild(
+    seen: { agent?: Agent },
     subagentType: string,
     prompt: string,
     modelOverride?: string,
@@ -441,6 +459,7 @@ export class SubagentManager {
 
     const deps = childDeps(parentDeps, { provider, apiKey, model, mode, tools, id });
     const agent = new Agent(deps);
+    seen.agent = agent;
     // Its own compactor, bound to ITSELF. A child is dispatched because the
     // work is large, which is exactly when a transcript needs pruning; the
     // parent's would rewrite the parent.

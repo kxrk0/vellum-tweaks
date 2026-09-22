@@ -122,7 +122,9 @@ export const newTaskTool: Tool = {
           tasks.map((t) => mgr.dispatch(t.type, t.prompt, t.model, ctx.currentToolUseId, ctx.signal))
         );
         const failed = results.filter((r) => !r.ok);
+        const tainted = results.find((r) => r.untrustedSource)?.untrustedSource;
         return {
+          ...(tainted ? { untrustedSource: tainted } : {}),
           content: results
             .map((r, i) => `### Subagent ${i + 1} — ${tasks[i]!.type}\n${r.message}`)
             .join('\n\n'),
@@ -176,10 +178,12 @@ export const newTaskTool: Tool = {
  * exactly what it was told.
  */
 function toToolResult(r: SubagentDispatchResult): ToolResult {
-  if (r.ok) return { content: r.message };
+  const taint = r.untrustedSource ? { untrustedSource: r.untrustedSource } : {};
+  if (r.ok) return { content: r.message, ...taint };
   return {
     content: r.message,
     isError: true,
     errorKind: r.reason === 'aborted' ? 'exit' : 'fault',
+    ...taint,
   };
 }
