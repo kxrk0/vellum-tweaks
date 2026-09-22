@@ -11,6 +11,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { listKeyStatus, maskKey } from '../bridge/secret-store';
 import { readPrefs, writePrefs } from '../bridge/prefs-store';
+import { planConfigSet } from '../bridge/prefs-schema';
 
 export interface ConfigOptions {
   action: string;
@@ -75,10 +76,20 @@ export async function runConfig(opts: ConfigOptions): Promise<void> {
         process.stderr.write('Usage: vellum config set <key> <value>\n');
         process.exit(1);
       }
-      const patch: Record<string, unknown> = {};
-      patch[key] = value === 'true' ? true : value === 'false' ? false : value;
-      writePrefs(patch as never);
-      process.stdout.write(`set ${key} → ${value}\n`);
+      // Both halves were unchecked: the key (silenced by `as never`) and the
+      // value, where only the literals `true`/`false` were coerced. `bell no`
+      // stored the STRING "no", which is truthy — the bell the user turned
+      // off stayed on.
+      const outcome = planConfigSet(key, value);
+      if (outcome.kind === 'error') {
+        process.stderr.write(`${outcome.message}\n`);
+        process.exit(1);
+      }
+      writePrefs(outcome.patch);
+      // The STORED value, not the typed one: `bell no` is written as `false`,
+      // and echoing "no" would report the input rather than the effect.
+      const stored = (outcome.patch as Record<string, unknown>)[key];
+      process.stdout.write(`set ${key} → ${String(stored)}\n`);
       process.exit(0);
       break;
     }
