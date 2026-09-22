@@ -13,7 +13,8 @@
     "bin",
     "dist",
     "resources",
-    "scripts/rebuild-native.mjs"
+    "scripts/rebuild-native.mjs",
+    "!**/__pycache__"
   ],
   "scripts": {
     "dev": "electron-vite dev --watch",

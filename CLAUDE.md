@@ -1111,7 +1111,16 @@ All five did it with the same two regexes, and that pair is wrong in the directi
   `.gitignore` and ships **815 files / 6.6 MB**, including
   `.claude/settings.local.json`, the internal docs and the landing page. A
   rule in prose, checked by nobody. Measured with `npm pack --dry-run` today:
-  **41 files, 3.05 MB**, no dotfiles. …→ log
+  **38 files, 2.2 MB packed / 8.3 MB unpacked**, no dotfiles — 8.2 MB of it
+  `dist/cli/index.mjs`, which esbuild bundles whole but for six externals. **And the
+  contract read the `files` LIST and never the tarball, until 2026-09-22.**
+  `resources/skills` is one entry and npm ships the tree under it whatever has landed
+  there: two compiled-Python files were in the box (`__pycache__/core.cpython-311.pyc`,
+  `direction.cpython-311.pyc`, 33.6 kB), written by CPython beside the design skill's
+  scripts the first time it imported one, tagged with the interpreter that made them,
+  and absent from `.gitignore` — so they sat untracked in the tree and shipped to every
+  user. `publish-contract.test.ts` runs `npm pack --dry-run --json` now, because the
+  `files` list is a pattern and the tarball is a fact; `.gitignore` and ONE negated `files` entry keep them out — a second, `!**/*.pyc`, was written beside it and removed the same hour: it covered every file the directory entry did, so neither could be observed failing and the redundancy was the whole reason. The pack runs ONCE in a `beforeAll` with a 120 s ceiling; called per case it ran three times and hit the 15 s per-test timeout on a full parallel run while passing in isolation. …→ log
 - **A skip nobody can see is a gate nobody knows is off (2026-09-20).**
   `describeIfSqlite` skips a suite when `better-sqlite3` cannot load on the
   running Node — right on a developer machine, where the alternative is an

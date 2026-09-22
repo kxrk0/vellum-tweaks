@@ -1,5 +1,6 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeAll } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
+import { execSync } from 'node:child_process';
 import { join } from 'node:path';
 
 /**
@@ -12,8 +13,11 @@ import { join } from 'node:path';
  * is a rule written in prose and checked by nobody — the shape this
  * repository keeps finding.
  *
- * Measured today with `npm pack --dry-run`: **41 files, 3.05 MB**, no
- * dotfiles, and every entry point present.
+ * Measured 2026-09-22 with `npm pack --dry-run`: **38 files, 2.2 MB packed
+ * and 8.3 MB unpacked**, no dotfiles, and every entry point present. 8.2 MB of
+ * that is `dist/cli/index.mjs` alone — esbuild bundles everything but the six
+ * externals, so the CLI is one file and the rest is skills, scripts and the
+ * shim.
  *
  * Four things have to survive a change to that list, and each fails
  * differently:
@@ -95,5 +99,73 @@ describe('the published package', () => {
     expect(shimSrc).toContain("'dist', 'cli'");
     expect(shimSrc).toContain("'electron-stub.mjs'");
     expect(shimSrc).toContain("'index.mjs'");
+  });
+});
+
+/**
+ * And what npm ACTUALLY puts in the box.
+ *
+ * Every assertion above reads the `files` LIST. That is the rule, and it is
+ * not the outcome: `resources/skills` is one entry and npm ships the whole
+ * tree under it, whatever has landed there since. Measured 2026-09-22 with
+ * `npm pack --dry-run`, two of the forty files were compiled Python:
+ *
+ *     18.2 kB  resources/skills/vellum-design/scripts/__pycache__/core.cpython-311.pyc
+ *     15.4 kB  resources/skills/vellum-design/scripts/__pycache__/direction.cpython-311.pyc
+ *
+ * CPython writes them beside a script the first time it imports one, they are
+ * tagged with the interpreter version that made them, and they were not in
+ * `.gitignore` either — so they sat untracked in the working tree and shipped
+ * to every user of the package. A `.pyc` for 3.11 in the hands of someone
+ * running 3.12 is ignored; the cost is not a crash, it is that the box
+ * contains something nobody put there.
+ *
+ * This runs npm, because the question cannot be answered any other way. The
+ * `files` list is a pattern; the tarball is a fact.
+ */
+describe('what npm pack actually emits', () => {
+  // ONCE, in a hook with a ceiling sized for a loaded machine. `npm pack`
+  // takes about six seconds alone and longer beside 340 other files; called
+  // per case it ran three times and hit the 15 s per-test timeout on a full
+  // parallel run while passing in isolation — the lesson `dev-server
+  // liveness` records, with the cost the other way round.
+  let files: string[] = [];
+  beforeAll(() => {
+    files = packList();
+  }, 120_000);
+
+  const packList = (): string[] => {
+    // One fixed command string, not a name plus args. `execFileSync('npm')`
+    // cannot find `npm.cmd` on Windows, `execFileSync('npm.cmd')` is EINVAL
+    // on Node 24 without a shell, and passing ARGS through a shell is what
+    // Node deprecates. Nothing is interpolated here.
+    const out = execSync('npm pack --dry-run --json', {
+      cwd: process.cwd(),
+      encoding: 'utf-8',
+      // npm prints its notices to stderr; the JSON is on stdout.
+      stdio: ['ignore', 'pipe', 'ignore'],
+      maxBuffer: 16 * 1024 * 1024,
+    });
+    const json = JSON.parse(out) as Array<{ files?: Array<{ path: string }> }>;
+    return (json[0]?.files ?? []).map((f) => f.path);
+  };
+
+  it('lists something at all, so an empty answer cannot pass', () => {
+    expect(files.length).toBeGreaterThan(20);
+    expect(files).toContain('package.json');
+  });
+
+  it('ships no build artefact', () => {
+    const junk = files.filter((p) =>
+      /(^|\/)__pycache__\/|\.pyc$|(^|\/)\.DS_Store$|(^|\/)Thumbs\.db$|\.tsbuildinfo$/.test(p)
+    );
+    expect(junk, 'generated files in the published package').toEqual([]);
+  });
+
+  it('ships no dotfile', () => {
+    // The reason the `files` list exists: without it npm falls back to
+    // `.gitignore` and `.claude/settings.local.json` went in the box.
+    const dotted = files.filter((p) => p.split('/').some((seg) => seg.startsWith('.')));
+    expect(dotted, 'dotfiles in the published package').toEqual([]);
   });
 });

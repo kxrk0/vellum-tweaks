@@ -36,3 +36,9 @@ site/.env.provision
 
 # Fault histories collected by a run, fed to the next one.
 evals/.faults-*.json
+
+# CPython writes these beside a script the first time it imports one.
+# The design skill's scripts live under `resources/`, which `files` ships
+# whole, so an untracked .pyc went into the npm package.
+__pycache__/
+*.pyc
