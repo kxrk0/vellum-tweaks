@@ -15,6 +15,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import type { TaskOptions } from '../types';
 import { createShellRunner } from '../bridge/shell-runner';
+import { gateUserPrompt, BLOCKED_BY_HOOK } from '../bridge/prompt-gate';
 import { startMcpWithin, MCP_START_BUDGET_MS } from '../bridge/mcp-start';
 import { envVarFor } from '../bridge/provider-catalog';
 import { readSecret, cliSecretStore } from '../bridge/secret-store';
@@ -201,7 +202,13 @@ export async function runTask(opts: TaskOptions): Promise<void> {
   let hooks: {
     load: () => Promise<void>;
     setWorkspace: (r: string | null) => void;
-    fire: (event: string, payload: Record<string, unknown>) => Promise<unknown>;
+    /** Narrowed to what a caller READS. `Promise<unknown>` meant TypeScript
+     *  checked no verdict at all — the hand-mirror fault `bridge-shapes.test.ts`
+     *  exists for — so a hook's `block` could be dropped and still compile. */
+    fire: (
+      event: string,
+      payload: Record<string, unknown>
+    ) => Promise<{ outcome?: string; reason?: string } | null>;
   } | null = null;
   try {
     const hookMod = await loadMain('hooks/manager.ts');
@@ -584,6 +591,16 @@ export async function runTask(opts: TaskOptions): Promise<void> {
         break;
     }
   });
+
+  // The user's own hooks get the prompt before the agent does, exactly as
+  // they do in the window. A refusal here is not a failed run but a
+  // refused one, so it exits 1 with the hook's reason and no turn starts.
+  const verdict = await gateUserPrompt(hooks, opts.task);
+  if (verdict.blocked) {
+    process.stderr.write(`${verdict.reason ?? BLOCKED_BY_HOOK}\n`);
+    process.exitCode = 1;
+    return;
+  }
 
   const turn = new Promise<void>((resolve, reject) => {
     const off = agent.on((event: { type: string; final?: boolean }) => {

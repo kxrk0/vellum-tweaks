@@ -25,6 +25,7 @@ import {
 import { createDiffHandler, type DiffHandler } from './diff-handler';
 import { createApprovalHandler, type ApprovalHandler } from './approval-handler';
 import { createShellRunner } from './shell-runner';
+import { gateUserPrompt, BLOCKED_BY_HOOK } from './prompt-gate';
 import type { AgentRow } from './agent-rows';
 import { readSecret, cliSecretStore } from './secret-store';
 import { readPrefs } from './prefs-store';
@@ -629,7 +630,13 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     load(): Promise<void>;
     setWorkspace(root: string | null): void;
     list(): Array<{ event: string; pattern?: string; command: string }>;
-    fire(event: string, payload: Record<string, unknown>): Promise<unknown>;
+    /** Narrowed to what a caller READS. `Promise<unknown>` meant TypeScript
+     *  checked no verdict at all — the hand-mirror fault `bridge-shapes.test.ts`
+     *  exists for — so a hook's `block` could be dropped and still compile. */
+    fire(
+      event: string,
+      payload: Record<string, unknown>
+    ): Promise<{ outcome?: string; reason?: string } | null>;
   };
   let hookManager: HookManagerLike | null = null;
   try {
@@ -1086,6 +1093,14 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     fs: bridgeWorkspace,
 
     submit: async (text) => {
+      // The user's own hooks, before anything else happens to this
+      // message — a blocked prompt must not title a chat either. The
+      // window reports this as an error event and never starts the turn;
+      // throwing puts it on the REPL's existing red notice and clears
+      // busy, which is the same shape on this host.
+      const verdict = await gateUserPrompt(hookManager, text);
+      if (verdict.blocked) throw new Error(verdict.reason ?? BLOCKED_BY_HOOK);
+
       // First-turn auto-title — derive from the user's opening line
       // so /sessions and /recents have something readable instead of
       // "CLI session" everywhere.
