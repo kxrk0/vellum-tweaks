@@ -38,6 +38,31 @@ function bareToPackage(spec) {
   return spec.split('/')[0];
 }
 
+/**
+ * The other direction: a production dependency nothing names.
+ *
+ * The check above asks whether every IMPORT is a dependency — the direction
+ * that crashes a packaged app at boot. Nothing asked the reverse, so a
+ * package could sit in `package.json` with no caller, be installed by every
+ * user of the npm package, and be collected into the asar. Measured
+ * 2026-09-22, four of 51 were: `web-tree-sitter` (4.4 MB), `motion` (1.6 MB),
+ * `@google/generative-ai` and `@electron-toolkit/preload`.
+ *
+ * The corpus is EVERY file, not just `.ts`: the three `@fontsource-variable/*`
+ * packages are reached by `@import` from `globals.css`, and a source-only
+ * sweep calls them dead. The match is a QUOTED specifier, because the name in
+ * prose is not a use — `web-tree-sitter` survived a decade of greps by being
+ * discussed in a sentence that says it is not used.
+ *
+ * Pure and exported for the reason `pruneVanished` and `shouldReclaim` are.
+ */
+export function unreferencedDeps(names, corpus) {
+  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return [...names]
+    .filter((name) => !new RegExp(`['"\`]${esc(name)}(?:/[^'"\`]*)?['"\`]`).test(corpus))
+    .sort();
+}
+
 const offenders = new Map();
 function walk(dir) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -71,6 +96,56 @@ walk(path.join(root, 'src', 'preload'));
 
 const dupConflicts = Object.keys(deps).filter((k) => devDeps[k] && devDeps[k] !== deps[k]);
 
+/** The gate's own files: both name every package they report. */
+const SELF = new Set(['check-main-deps.mjs', 'check-main-deps.test.mjs']);
+
+/**
+ * Whether a file can name a dependency in a way that counts as USING it.
+ *
+ * Pure and exported for the reason `unreferencedDeps` is: a sweep over a tree
+ * with nothing wrong in it cannot tell this rule from one that answers `true`
+ * to everything, and four mutants proved exactly that.
+ *
+ * Out: binaries and build artefacts, which cannot import. PROSE (`.md`,
+ * `.txt`, `.log`), for the reason `export-reach.test.ts` strips comments — a
+ * gate a sentence can satisfy is not a gate, and the first version of this
+ * check passed all four dead packages because CLAUDE.md discusses them in
+ * backticks, including the line saying `web-tree-sitter` "has never imported
+ * it". PYTHON, which cannot import an npm package and which quotes `'motion'`
+ * as a CSV filename in the design skill. `package.json`, which names every
+ * dependency by definition. And this file and its test.
+ *
+ * In: everything else, `.css` most of all — the three `@fontsource-variable/*`
+ * packages arrive by `@import` from `globals.css`, and a `.ts`-only sweep
+ * calls them dead.
+ */
+export function countsAsUse(fileName) {
+  if (SELF.has(fileName)) return false;
+  if (fileName === 'package.json' || fileName === 'package-lock.json') return false;
+  return !/\.(png|jpg|jpeg|ico|woff2?|db|pyc|tsbuildinfo|md|txt|log|py)$/.test(fileName);
+}
+
+/** Every tracked file's text, for the reverse check. */
+function corpusOf(dir, out = []) {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (['node_modules', '.git', 'out', 'release', 'dist', '.vite', '.next'].includes(e.name)) {
+      continue;
+    }
+    const f = path.join(dir, e.name);
+    if (e.isDirectory()) corpusOf(f, out);
+    else if (countsAsUse(e.name)) {
+      try {
+        out.push(fs.readFileSync(f, 'utf8'));
+      } catch {
+        /* unreadable is not a reference */
+      }
+    }
+  }
+  return out;
+}
+
+const unused = unreferencedDeps(Object.keys(deps), corpusOf(root).join('\n'));
+
 let failed = false;
 if (offenders.size > 0) {
   failed = true;
@@ -87,5 +162,16 @@ if (dupConflicts.length > 0) {
   }
 }
 
+if (unused.length > 0) {
+  failed = true;
+  console.error(
+    '[main-deps] production dependencies nothing names (installed by every user, packed into the asar):'
+  );
+  for (const name of unused) console.error(`  ${name}  ${deps[name]}`);
+}
+
 if (failed) process.exit(1);
-console.log('[main-deps] OK: every main/preload import is a clean production dependency.');
+console.log(
+  '[main-deps] OK: every main/preload import is a clean production dependency, ' +
+    'and every production dependency is named.'
+);
