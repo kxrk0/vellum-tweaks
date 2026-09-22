@@ -207,7 +207,13 @@ describeIfSqlite('against the real ChatPersistence and SnapshotStore', () => {
     // `purgeChat` fires its blob GC with `void` and returns, so the disk
     // catches up after the call. Polled rather than slept: nothing here
     // knows how long a GC over every surviving manifest takes.
-    await vi.waitFor(() => expect(existsSync(blobPath)).toBe(false));
+    // A CEILING, not a duration. `vi.waitFor` defaults to one second and
+    // the GC walks every surviving manifest, so under a full parallel run
+    // this failed about one run in three while passing alone — the lesson
+    // `TerminalManager`'s settle window already carries. A generous
+    // ceiling costs nothing when the event lands early, and the per-test
+    // timeout stays the real bound.
+    await vi.waitFor(() => expect(existsSync(blobPath)).toBe(false), { timeout: 10_000 });
   });
 
   it('keeps a blob another chat still references, which is why purge is a GC', async () => {
