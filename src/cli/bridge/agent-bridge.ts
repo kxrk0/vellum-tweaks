@@ -28,6 +28,7 @@ import { createShellRunner } from './shell-runner';
 import { gateUserPrompt, BLOCKED_BY_HOOK } from './prompt-gate';
 import { fireSessionStart, fireSessionEnd } from './session-hooks';
 import { loadOrgGate, policyDocument } from './org-policy';
+import { installCliEgress } from './egress';
 import { createCliLsp, bindLsp, stopLsp } from './cli-lsp';
 import { createCliArchitecture } from './cli-architecture';
 import type { AgentRow } from './agent-rows';
@@ -300,6 +301,8 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     PrivacyManager: new () => {
       load(): Promise<void>;
       applyOrgPolicy(policy: OrgPolicy | null): void;
+      shouldBlock(host: string): boolean;
+      setManifestHosts(hosts: string[]): void;
     };
   };
   const privacy = new privacyMod.PrivacyManager();
@@ -314,6 +317,14 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
   // withdrawn policy stops applying.
   const orgGate = await loadOrgGate();
   privacy.applyOrgPolicy(policyDocument(orgGate));
+
+  // `shouldBlock` decides, and `installEgressGate` is the only thing that
+  // ASKS it. `main/index.ts` installed it; `src/cli` named neither, so
+  // local-only mode — a toggle in Settings, and a field an org policy can
+  // FORCE — redacted the prompt and then sent it to the cloud anyway. It
+  // brings the workspace's committed `allowedHosts` with it: half a gate is
+  // worse than none, and `vellum init` scaffolds that very key.
+  const egress = await installCliEgress(privacy, opts.workspace);
 
   const modesMod = (await loadMain('agent/modes.ts')) as ModesMod;
   const mode = modesMod.getMode(modeId);
@@ -1324,6 +1335,10 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
         void bindLsp(lsp, absPath);
         // The rules belong to the folder, and the loader watches one path.
         architecture?.setWorkspace(absPath);
+        // And so do the hosts it permits: `.vellum/env.yaml` is committed,
+        // so leaving the last project's allowlist standing would let this
+        // one reach a host it never named.
+        void egress.rebind(absPath);
         return true;
       } catch {
         return false;

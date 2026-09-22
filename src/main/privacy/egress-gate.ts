@@ -38,24 +38,53 @@ export function hostFromRequestArgs(args: unknown[]): string {
   }
 }
 
+/**
+ * The manager the installed wrappers ask.
+ *
+ * Held here rather than captured, so a second install means a NEWER manager
+ * and not a second gate. `vellum chat`'s `bridgeFactory` calls
+ * `createAgentBridge` again on every model or provider switch and each bridge
+ * builds its own PrivacyManager: capturing would have left every request being
+ * judged by the manager of the session the user has already left, and wrapping
+ * again would add a frame to every HTTP call in the process, for ever.
+ */
+let current: PrivacyManager | null = null;
+
+/** Marks a function this module has already wrapped. */
+const GATED = Symbol.for('vellum.egressGated');
+
+function gated(fn: object): boolean {
+  return (fn as Record<symbol, unknown>)[GATED] === true;
+}
+
+function mark<T extends object>(fn: T): T {
+  (fn as Record<symbol, unknown>)[GATED] = true;
+  return fn;
+}
+
+function blocks(host: string): boolean {
+  return host !== '' && current !== null && current.shouldBlock(host);
+}
+
 function patchModule(
-  mod: { request: (...a: never[]) => http.ClientRequest; get: (...a: never[]) => http.ClientRequest },
-  privacy: PrivacyManager
+  mod: { request: (...a: never[]) => http.ClientRequest; get: (...a: never[]) => http.ClientRequest }
 ): void {
-  const origRequest = mod.request.bind(mod) as (...a: unknown[]) => http.ClientRequest;
-  const origGet = mod.get.bind(mod) as (...a: unknown[]) => http.ClientRequest;
   const guarded = (orig: (...a: unknown[]) => http.ClientRequest) =>
-    ((...args: unknown[]): http.ClientRequest => {
+    mark((...args: unknown[]): http.ClientRequest => {
       const host = hostFromRequestArgs(args);
-      if (host && privacy.shouldBlock(host)) {
+      if (blocks(host)) {
         throw new LocalOnlyError(host);
       }
       return orig(...args);
     }) as never;
-  mod.request = guarded(origRequest);
+  if (!gated(mod.request)) {
+    mod.request = guarded(mod.request.bind(mod) as (...a: unknown[]) => http.ClientRequest);
+  }
   // `get` must be patched separately: node binds it to the module's internal
   // request, not the exported (now patched) one.
-  mod.get = guarded(origGet);
+  if (!gated(mod.get)) {
+    mod.get = guarded(mod.get.bind(mod) as (...a: unknown[]) => http.ClientRequest);
+  }
 }
 
 /**
@@ -65,37 +94,42 @@ function patchModule(
  * Without the node-module layer, any tool or dependency using `http.request`
  * directly would sail past a fetch-only gate.
  *
- * Must be called once after PrivacyManager is initialised.
+ * Call it after a PrivacyManager exists. Calling it again re-points the
+ * gate at the newer manager without adding a second layer of wrappers.
  */
 export function installEgressGate(privacy: PrivacyManager): void {
-  const originalFetch = globalThis.fetch.bind(globalThis) as typeof fetch;
-  globalThis.fetch = (async (
-    input: RequestInfo | URL,
-    init?: RequestInit
-  ): Promise<Response> => {
-    let url: string;
-    if (typeof input === 'string') {
-      url = input;
-    } else if (input instanceof URL) {
-      url = input.href;
-    } else {
-      url = (input as Request).url;
-    }
+  current = privacy;
 
-    let hostname = '';
-    try {
-      hostname = new URL(url).hostname;
-    } catch {
-      // Malformed URL — let it through and fail naturally.
-    }
+  if (!gated(globalThis.fetch)) {
+    const originalFetch = globalThis.fetch.bind(globalThis) as typeof fetch;
+    globalThis.fetch = mark(async (
+      input: RequestInfo | URL,
+      init?: RequestInit
+    ): Promise<Response> => {
+      let url: string;
+      if (typeof input === 'string') {
+        url = input;
+      } else if (input instanceof URL) {
+        url = input.href;
+      } else {
+        url = (input as Request).url;
+      }
 
-    if (hostname && privacy.shouldBlock(hostname)) {
-      throw new LocalOnlyError(hostname);
-    }
+      let hostname = '';
+      try {
+        hostname = new URL(url).hostname;
+      } catch {
+        // Malformed URL — let it through and fail naturally.
+      }
 
-    return originalFetch(input, init);
-  }) as typeof fetch;
+      if (blocks(hostname)) {
+        throw new LocalOnlyError(hostname);
+      }
 
-  patchModule(http, privacy);
-  patchModule(https, privacy);
+      return originalFetch(input, init);
+    }) as typeof fetch;
+  }
+
+  patchModule(http);
+  patchModule(https);
 }

@@ -3,6 +3,7 @@ import { Agent, type AgentEvent } from './agent';
 import { MODES } from './modes';
 import type { Provider, StreamChunk, StreamRequest } from '../providers/types';
 import type { AuditLLMRequest } from '../../shared/types';
+import { LocalOnlyError } from '../privacy/egress-gate';
 
 /**
  * The request log has one writer with two branches, and the failures a user
@@ -64,7 +65,7 @@ const answer = [
   { type: 'message-stop', stopReason: 'end_turn', usage: { inputTokens: 7, outputTokens: 3 } },
 ] as unknown as StreamChunk[];
 
-type Plan = 'silent' | 'answer' | 'loop' | 'drop';
+type Plan = 'silent' | 'answer' | 'loop' | 'drop' | 'local-only';
 
 function provider(plan: Plan[]): Provider & { calls: number } {
   let i = 0;
@@ -91,6 +92,20 @@ function provider(plan: Plan[]): Provider & { calls: number } {
             for (let n = 0; n < 400; n++) {
               yield { type: 'text-delta', text: PASSAGE } as unknown as StreamChunk;
             }
+          },
+        };
+      }
+      if (what === 'local-only') {
+        // Exactly what an SDK hands back when the egress gate refuses: a
+        // generic connection error whose `cause` is the real one. Measured
+        // live — `vellum task` with local-only on printed
+        // `Ollama Cloud (gpt-oss:120b): Connection error.`
+        return {
+          // eslint-disable-next-line require-yield
+          async *[Symbol.asyncIterator](): AsyncIterator<StreamChunk> {
+            throw Object.assign(new Error('Connection error.'), {
+              cause: new LocalOnlyError('ollama.com'),
+            });
           },
         };
       }
@@ -250,5 +265,60 @@ describe('the request log and the failures a user actually meets', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+/**
+ * Local-only mode is the user's own switch, and the request never left the
+ * machine — so "Connection error." is not merely unhelpful, it names the
+ * wrong party. Measured live: `vellum task` with local-only on printed
+ * `Ollama Cloud (gpt-oss:120b): Connection error.` while the audit row, which
+ * unwraps `cause`, already carried `Local-only mode is on. Outbound request to
+ * <value> was blocked.` The log knew; the banner did not.
+ *
+ * `local-only` is the kind `AuditLLMRequest.errorKind` names in its own
+ * comment — "e.g. 'rate-limit', 'local-only', 'auth'" — and nothing had ever
+ * written it.
+ */
+describe('a request the machine itself refused', () => {
+  it('says so, instead of blaming the provider', async () => {
+    const { rows, log } = auditStub();
+    const { agent, events } = agentOver(provider(['local-only']), log);
+    await agent.sendMessage('hello');
+
+    const err = events.find((e) => e.type === 'error') as { message?: string };
+    expect(err?.message).toMatch(/local-only/i);
+    expect(err?.message).toContain('ollama.com');
+    expect(err?.message).not.toMatch(/Connection error/);
+    expect(rows[0]?.errorKind).toBe('local-only');
+  });
+
+  it('finds it however deep the SDK wrapped it', async () => {
+    const nested = {
+      id: 'anthropic',
+      displayName: 'Stub',
+      models: [],
+      stream() {
+        return {
+          // eslint-disable-next-line require-yield
+          async *[Symbol.asyncIterator](): AsyncIterator<StreamChunk> {
+            throw Object.assign(new Error('fetch failed'), {
+              cause: Object.assign(new Error('Connection error.'), {
+                cause: new LocalOnlyError('api.anthropic.com'),
+              }),
+            });
+          },
+        };
+      },
+    } as unknown as Provider;
+
+    const { rows, log } = auditStub();
+    const { agent, events } = agentOver(nested, log);
+    await agent.sendMessage('hello');
+
+    expect((events.find((e) => e.type === 'error') as { message?: string })?.message).toContain(
+      'api.anthropic.com'
+    );
+    expect(rows[0]?.errorKind).toBe('local-only');
   });
 });

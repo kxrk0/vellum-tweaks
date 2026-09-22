@@ -20,6 +20,7 @@ import { fireSessionStart, fireSessionEnd } from '../bridge/session-hooks';
 import { createCliLsp, bindLsp, stopLsp } from '../bridge/cli-lsp';
 import { createCliArchitecture } from '../bridge/cli-architecture';
 import { loadOrgGate, policyDocument } from '../bridge/org-policy';
+import { installCliEgress } from '../bridge/egress';
 import { startMcpWithin, MCP_START_BUDGET_MS } from '../bridge/mcp-start';
 import { envVarFor } from '../bridge/provider-catalog';
 import { readSecret, cliSecretStore } from '../bridge/secret-store';
@@ -98,6 +99,13 @@ export async function runTask(opts: TaskOptions): Promise<void> {
   // withdrawn policy stops applying.
   const orgGate = await loadOrgGate();
   privacy.applyOrgPolicy(policyDocument(orgGate));
+
+  // `shouldBlock` decides; `installEgressGate` is the only thing that asks
+  // it, and `src/cli` named neither. Local-only redacted the prompt and
+  // sent it to the cloud regardless. The workspace's committed
+  // `allowedHosts` comes with it — a gate that ignores the project's own
+  // allowlist breaks a setup that worked.
+  await installCliEgress(privacy, opts.workspace);
 
   const modesMod = await loadMain('agent/modes.ts');
   const { getMode } = modesMod;
