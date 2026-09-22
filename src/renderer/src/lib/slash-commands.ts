@@ -195,7 +195,7 @@ const exportMarkdownCommand: SlashCommand = {
 // '@/lib/toast' and use toast.success / toast.error / toast.info directly.
 import { toast as toastLib } from '@/lib/toast';
 import { unwrapIpcError } from './ipc-error';
-import { digestRequests } from '@shared/audit-digest';
+import { digestRequests, MIN_CALLS_FOR_RATE } from '@shared/audit-digest';
 function toast(tone: 'success' | 'error' | 'info', message: string): void {
   toastLib.dispatch(tone, message);
 }
@@ -805,10 +805,26 @@ const requestsCommand: SlashCommand = {
         lines.push('', 'walls, commonest first:');
         for (const s of d.shapes.slice(0, 5)) lines.push(`  ${String(s.count).padStart(4)}  ${s.shape}`);
       }
+      // Rated rows only. A model tried once that failed once used to fill all
+      // eight of these lines at 100% — measured on the real log, 37 of 56
+      // models were under the floor and most of those names were typos, which
+      // the `model not found` wall two blocks up already reports.
+      const rated = d.models.filter((m) => m.rated);
+      const unrated = d.models.length - rated.length;
       lines.push('', 'by model, worst failure rate first:');
-      for (const m of d.models.slice(0, 8)) {
+      for (const m of rated.slice(0, 8)) {
         const rate = m.calls > 0 ? Math.round((m.failed / m.calls) * 100) : 0;
         lines.push(`  ${String(rate).padStart(3)}%  ${m.provider}/${m.model}  (${m.failed}/${m.calls})`);
+      }
+      if (rated.length === 0) {
+        lines.push(`  none run ${MIN_CALLS_FOR_RATE}+ times yet`);
+      }
+      if (unrated > 0) {
+        // Said, not shown: the count is the signal, and one of these lines
+        // per single-call typo is what this block used to be.
+        lines.push(
+          `  (${unrated} more run fewer than ${MIN_CALLS_FOR_RATE} times — too few to rate)`
+        );
       }
 
       window.dispatchEvent(

@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { digestRequests } from './audit-digest';
+import { readFileSync } from 'node:fs';
+import { stripComments } from './strip-comments';
+import { digestRequests, MIN_CALLS_FOR_RATE } from './audit-digest';
 import type { AuditLLMRequest } from './types';
 
 /**
@@ -87,18 +89,35 @@ describe('digestRequests', () => {
 
   /**
    * Ranked by failure rate, not by volume: the model you use most is the one
-   * you already trust, so the one failing is the one worth seeing. A model
-   * with a single request cannot carry a rate, so ties break on volume.
+   * you already trust, so the one failing is the one worth seeing.
+   *
+   * Among models that have been CALLED enough to carry a rate. This case used
+   * to put `flaky` (2 of 2) above `workhorse` (1 of 11) and its own comment
+   * conceded the problem — "a model with a single request cannot carry a
+   * rate, so ties break on volume" — which handled the tie and not the
+   * ranking. See `a failure rate needs a sample` below for what that cost on
+   * the real log.
    */
-  it('ranks models by how often they fail, not by how often they run', () => {
+  it('ranks models by how often they fail, once they have been run enough', () => {
     const d = digestRequests([
       ...Array.from({ length: 10 }, () => req({ model: 'workhorse' })),
       req({ model: 'workhorse', status: 'error' }),
       req({ model: 'flaky', status: 'error' }),
       req({ model: 'flaky', status: 'error' }),
     ]);
-    expect(d.models[0]).toMatchObject({ model: 'flaky', calls: 2, failed: 2 });
-    expect(d.models[1]).toMatchObject({ model: 'workhorse', calls: 11, failed: 1 });
+    expect(d.models[0]).toMatchObject({ model: 'workhorse', calls: 11, failed: 1, rated: true });
+    expect(d.models[1]).toMatchObject({ model: 'flaky', calls: 2, failed: 2, rated: false });
+  });
+
+  it('ranks by rate among the rated, which is the rule the floor protects', () => {
+    const d = digestRequests([
+      ...Array.from({ length: 100 }, () => req({ model: 'workhorse' })),
+      req({ model: 'workhorse', status: 'error' }),
+      ...Array.from({ length: 5 }, () => req({ model: 'shaky' })),
+      ...Array.from({ length: 5 }, () => req({ model: 'shaky', status: 'error' })),
+    ]);
+    expect(d.models[0]).toMatchObject({ model: 'shaky', failed: 5, calls: 10 });
+    expect(d.models[1]).toMatchObject({ model: 'workhorse', failed: 1, calls: 101 });
   });
 
   it('reports the window it covered, so a number has a period', () => {
@@ -116,5 +135,136 @@ describe('digestRequests', () => {
     const d = digestRequests([req({ inputTokens: 10, outputTokens: 1 }), req()]);
     expect(d.noUsage).toBe(1);
     expect(d.ratio).toBe(10);
+  });
+});
+
+/**
+ * A rate over one call is not a rate.
+ *
+ * `models` is sorted by failure rate and `/requests` prints the first eight,
+ * and the field's own doc says why: "the one you use most is the one you
+ * already trust, so the one failing is the one worth seeing." The rule is
+ * right and it had no sample floor, so a model tried ONCE that failed once
+ * outranks everything.
+ *
+ * Measured over this machine's three audit logs on 2026-09-22 — 4,946
+ * requests, 88 failures, 56 models, **37 of them with fewer than eight
+ * calls**. All eight rows `/requests` printed were 100% over n<=5, and most of
+ * those names do not exist: `ollama/default`, `ollama/glm-5.1`,
+ * `ollama/deepseek-v4-flash:preview`, which is the `model <value> not found`
+ * shape four lines above them in the same report. Typos and probes, ranked as
+ * unreliable models.
+ *
+ * What the floor surfaces instead: `google/gemini-2.5-flash-lite` 4/28 at
+ * 14.3%, `google/gemini-2.5-flash` 3/26 at 11.5% — and the two models this
+ * install actually runs on, `gpt-oss:120b` at 9/2270 and `deepseek-flash` at
+ * 9/1311, which were nowhere near the printed rows.
+ *
+ * Eight is `MIN_CALLS_FOR_HINT`'s number, from `telemetry/tool-metrics.ts`,
+ * which solved this exact problem for tools: below it a rate is noise, and a
+ * harness that says so on n=1 teaches its reader to ignore it.
+ *
+ * The small-sample models are NOT dropped. "I tried this name once and it
+ * failed" is how a typo is spotted; they sort after the rated ones and carry
+ * `rated: false` so a surface can say which is which.
+ */
+describe('a failure rate needs a sample', () => {
+  const calls = (model: string, total: number, failed: number): AuditLLMRequest[] =>
+    Array.from({ length: total }, (_, i) => ({
+      id: `${model}-${i}`,
+      ts: 1,
+      provider: 'p',
+      model,
+      redactionCount: 0,
+      userMessageSha256: 'x',
+      status: i < failed ? ('error' as const) : ('success' as const),
+      ...(i < failed ? { errorShape: 'boom' } : {}),
+    })) as unknown as AuditLLMRequest[];
+
+  it('ranks a well-sampled failure above a one-off', () => {
+    const d = digestRequests([
+      ...calls('tried-once', 1, 1),
+      ...calls('real-problem', MIN_CALLS_FOR_RATE, 2),
+    ]);
+    expect(d.models[0]?.model).toBe('real-problem');
+    expect(d.models[1]?.model).toBe('tried-once');
+  });
+
+  it('keeps the one-off, because that is how a typo shows', () => {
+    const d = digestRequests([...calls('ollama/default', 1, 1), ...calls('workhorse', 50, 0)]);
+    expect(d.models.map((m) => m.model)).toContain('ollama/default');
+  });
+
+  it('says which rows had enough calls to rate', () => {
+    const d = digestRequests([
+      ...calls('rated', MIN_CALLS_FOR_RATE, 1),
+      ...calls('unrated', MIN_CALLS_FOR_RATE - 1, 1),
+    ]);
+    expect(d.models.find((m) => m.model === 'rated')?.rated).toBe(true);
+    expect(d.models.find((m) => m.model === 'unrated')?.rated).toBe(false);
+  });
+
+  it('orders the rated ones by rate and the rest by how often they were tried', () => {
+    // `probe-a` fails on both its calls and `probe-b` on one of five, so rate
+    // order and call order DISAGREE here. Among rows with too little evidence
+    // the only honest ordering left is how much of it there is.
+    const d = digestRequests([
+      ...calls('low-rate', 100, 1),
+      ...calls('high-rate', 10, 5),
+      ...calls('probe-a', 2, 2),
+      ...calls('probe-b', 5, 1),
+    ]);
+    expect(d.models.map((m) => m.model)).toEqual([
+      'high-rate',
+      'low-rate',
+      'probe-b',
+      'probe-a',
+    ]);
+  });
+
+  it('is exact at the floor', () => {
+    const d = digestRequests([
+      ...calls('at-floor', MIN_CALLS_FOR_RATE, 1),
+      ...calls('below', MIN_CALLS_FOR_RATE - 1, 1),
+    ]);
+    expect(d.models.find((m) => m.model === 'at-floor')?.rated).toBe(true);
+    expect(d.models.find((m) => m.model === 'below')?.rated).toBe(false);
+  });
+
+  it('leaves a perfect record below the failures', () => {
+    // A model with no failures is not the one worth seeing, whatever its
+    // sample. That was already true and stays true.
+    const d = digestRequests([...calls('clean', 100, 0), ...calls('flaky', 20, 1)]);
+    expect(d.models[0]?.model).toBe('flaky');
+  });
+});
+
+/**
+ * And the surface has to honour it.
+ *
+ * `/requests` printed the first eight rows of `models`, so the floor means
+ * nothing unless that list is the RATED one. Read rather than driven: the
+ * handler calls `window.api.llmAudit.list` and ends in a `CustomEvent`, and
+ * the question here is which rows it chooses.
+ */
+describe('/requests prints the rated rows', () => {
+  const src = stripComments(
+    readFileSync(
+      new URL('../renderer/src/lib/slash-commands.ts', import.meta.url),
+      'utf8'
+    )
+  );
+
+  it('filters on `rated` before it slices', () => {
+    expect(src).toMatch(/d\.models\.filter\(\(m\) => m\.rated\)/);
+    expect(src, 'the unfiltered slice is back').not.toMatch(/d\.models\.slice\(0, 8\)/);
+  });
+
+  it('says how many were left out, and why', () => {
+    expect(src).toContain('MIN_CALLS_FOR_RATE');
+    expect(src).toMatch(/too few to rate/);
+    // The GUARD, not just the sentence: a mutant that replaced it with
+    // `if (false)` left both strings in place inside a block nothing reaches.
+    expect(src, 'the footer is unreachable').toMatch(/if \(unrated > 0\)/);
   });
 });

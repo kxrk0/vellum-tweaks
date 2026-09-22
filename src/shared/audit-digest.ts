@@ -16,11 +16,39 @@ import type { AuditLLMRequest } from './types';
  * which model is failing.
  */
 
+/**
+ * Calls a model needs before its failure rate is ranked.
+ *
+ * `MIN_CALLS_FOR_HINT`'s number, from `telemetry/tool-metrics.ts`, which
+ * solved this exact problem for tools: below it a rate is noise, and a
+ * harness that calls something unreliable on n=1 teaches its reader to
+ * ignore it.
+ *
+ * Measured over this machine's three logs on 2026-09-22 — 4,946 requests, 88
+ * failures, 56 models, 37 of them under eight calls. Every one of the eight
+ * rows `/requests` printed was 100% over n<=5, and most of those names do not
+ * exist: `ollama/default`, `ollama/glm-5.1`, `ollama/deepseek-v4-flash:preview`
+ * — the `model <value> not found` shape from four lines higher in the same
+ * report, ranked as unreliable models. Under the floor the list surfaces
+ * `google/gemini-2.5-flash-lite` at 4/28, and the two models this install
+ * actually runs on (`gpt-oss:120b` 9/2270, `deepseek-flash` 9/1311) stop being
+ * invisible.
+ */
+export const MIN_CALLS_FOR_RATE = 8;
+
 export interface ModelDigest {
   model: string;
   provider: string;
   calls: number;
   failed: number;
+  /**
+   * Whether this row had enough calls for its rate to mean anything.
+   *
+   * The small-sample models are kept rather than dropped: "I tried this name
+   * once and it failed" is how a typo is spotted, and it is the only place
+   * that fact appears. They sort after the rated ones, and this says so.
+   */
+  rated: boolean;
 }
 
 export interface AuditDigest {
@@ -110,7 +138,13 @@ export function digestRequests(records: readonly AuditLLMRequest[]): AuditDigest
       seen.calls += 1;
       if (broke) seen.failed += 1;
     } else {
-      models.set(key, { model: r.model, provider: r.provider, calls: 1, failed: broke ? 1 : 0 });
+      models.set(key, {
+        model: r.model,
+        provider: r.provider,
+        calls: 1,
+        failed: broke ? 1 : 0,
+        rated: false,
+      });
     }
   }
 
@@ -128,8 +162,16 @@ export function digestRequests(records: readonly AuditLLMRequest[]): AuditDigest
     shapes: [...shapes]
       .map(([shape, count]) => ({ shape, count }))
       .sort((a, b) => b.count - a.count || a.shape.localeCompare(b.shape)),
-    models: [...models.values()].sort(
-      (a, b) => b.failed / b.calls - a.failed / a.calls || b.calls - a.calls
-    ),
+    models: [...models.values()]
+      .map((m) => ({ ...m, rated: m.calls >= MIN_CALLS_FOR_RATE }))
+      // Rated first, worst rate at the top; then the rest by how often they
+      // were tried, because among unrated rows the only honest ordering left
+      // is how much evidence there is.
+      .sort(
+        (a, b) =>
+          Number(b.rated) - Number(a.rated) ||
+          (a.rated ? b.failed / b.calls - a.failed / a.calls : 0) ||
+          b.calls - a.calls
+      ),
   };
 }
