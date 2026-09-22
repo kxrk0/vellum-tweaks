@@ -198,6 +198,19 @@ export class LspHost {
     try {
       if (this._isTsFile(filePath)) {
         if (!this.ts.isRunning()) return null;
+        // tsserver answers out of its own document store too, and it is
+        // stricter than the generic path below: `navtree` on a file it was
+        // never sent does not come back empty, it THROWS `Error processing
+        // request. No Project.`, which the catch at the bottom turns into
+        // null. So the TypeScript outline — in this repository's own
+        // language — had never once been produced: 33 cut reads in the
+        // archive, zero outlines. The rule was already written twice, in
+        // the branch below and in `_lspPreview`; this path is the third.
+        //
+        // The CONTENT is what gets opened when the caller has it, because
+        // `read_file` passes the bytes it just showed the model and the
+        // shape must describe those, not whatever is on disk now.
+        await this.ts.openFile(filePath, content).catch(() => undefined);
         const tree = await this.ts.navTree(filePath);
         if (!tree) return null;
         const out: OutlineSymbol[] = [];

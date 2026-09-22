@@ -197,11 +197,20 @@ export class TsServerHost {
   }
 
   async stop(): Promise<void> {
-    if (!this.proc) return;
+    // Captured BEFORE the await, because the `exit` request below is what
+    // makes the process leave — and its own close handler nulls the field
+    // while this is still suspended. Reading `this.proc` in the `finally`
+    // therefore threw `Cannot read properties of null (reading 'kill')` on
+    // the ORDINARY path, measured against a server that was still running
+    // a millisecond earlier. Both callers swallow it — `LspHost.stop` and
+    // `restart` each `.catch(() => undefined)` — which is why it never
+    // surfaced and why a restart could not tell a real failure from this.
+    const proc = this.proc;
+    if (!proc) return;
     try {
       await this.send('exit', {}).catch(() => undefined);
     } finally {
-      this.proc.kill();
+      proc.kill();
       this.proc = null;
     }
   }

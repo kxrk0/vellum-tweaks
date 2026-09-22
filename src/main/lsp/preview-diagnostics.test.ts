@@ -269,6 +269,11 @@ describe('LspHost.outline', () => {
     const host = new LspHost();
     (host as unknown as { ts: unknown }).ts = {
       isRunning: () => running,
+      // tsserver answers `navtree` out of its own document store, so the
+      // real path opens the file first — on an unopened one it does not
+      // come back empty, it throws `No Project`. A stub without this is a
+      // stub of a class that does not exist.
+      openFile: async () => undefined,
       navTree: async () => tree,
     };
     return host;

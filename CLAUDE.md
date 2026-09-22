@@ -294,10 +294,43 @@ replay through those sets, so a chat from before this change still renders.
 
 ### LSP
 - `lsp/lsp-host.ts` — `LspHost`. Owns either a TypeScript tsserver (legacy
-  fast path) or an LSP client over stdio depending on the language. Public
-  API: `start(root)`, `stop()`, `openFile(path)`,
-  `definition/references/hover/rename/workspaceSymbol/navTree`,
-  `onMissingServer(cb)`, **`previewDiagnostics(path, current, proposed)`**. …→ log
+  fast path) or an LSP client over stdio depending on the language. Public API:
+  `start(root)`, `stop()`, `restart()`, `isRunning()`, `onMissingServer(cb)`,
+  `workspaceSymbol(query)`, **`outline(path, maxDepth, content?)`** and
+  **`previewDiagnostics(path, current, proposed)`** — and that is the whole of
+  it. This line used to add `openFile(path)` and
+  `definition/references/hover/rename/navTree`; none of the six is on this
+  class (they belong to `TsServerHost` and `LspClient`), so the guide sent a
+  reader to an API that is not there.
+  **The TypeScript outline had never once been produced (2026-09-22).**
+  `read_file` appends the file's symbols when the budget cuts it — the thing
+  this guide calls "what makes the cut affordable" — and measured across every
+  archived read on this machine: **86 reads, 33 of them CUT, zero carrying an
+  outline.** The cause is the one the non-TS branch of the same function was
+  fixed for, in its own words: a server answers out of its own document store,
+  and that store is filled by an open. tsserver is stricter still — probed
+  directly against this repository, `navtree` on an unopened file does not
+  answer empty, it THROWS `Error processing request. No Project.`, which
+  `outline`'s catch turns into null. One `openFile` ahead of it and the same
+  call answers (`warm=2` on the probe). The CONTENT is what gets opened when
+  the caller has it, because `read_file` passes the bytes it just showed the
+  model. The rule was already written twice — in the branch below and in
+  `_lspPreview`; this was the third path and the only one in this repository's
+  own language. **And `TsServerHost.stop()` threw on the ORDINARY path**: its
+  `if (!this.proc) return` runs BEFORE the await, and the `exit` request it
+  then sends is what makes the process leave and its close handler null the
+  field, so the `finally`'s `this.proc.kill()` met null — measured against a
+  server still running a millisecond earlier. Both callers swallow it
+  (`LspHost.stop` and `restart` each `.catch(() => undefined)`), which is why
+  it never surfaced and why a restart could not tell a real failure from this
+  one. The handle is captured before the await now. Four mutants killed and
+  one judged equivalent — dropping `this.proc = null` is unobservable
+  precisely because the close handler already did it, which is the race that
+  caused the bug. The PREFLIGHT half was checked at the same time and is
+  ALIVE: 185 archived writes carry zero `LSP pre-flight:` notes, and a direct
+  probe answers `L24: Type 'string' is not assignable to type 'number'` in
+  2.5 s — so the zero means no archived write ever introduced a new error,
+  not that nobody looked. Recorded rather than changed. …→ log
 - `lsp/lsp-client.ts` — generic JSON-RPC LSP client (`initialize`, `textDocument/didOpen`, `textDocument/definition`, etc.). `publishDiagnostics` is now CAPTURED rather than discarded (`latestDiagnostics`, `waitForDiagnostics`, `isDocumentOpen`): diagnostics are the one thing in LSP the server pushes — there is no request that asks what is wrong with a file — so a caller has to change the document and wait for the next publish. …→ log
 - `lsp/tsserver.ts` — `TsServerHost` — TypeScript's own protocol (faster than generic LSP for TS/JS). Defines `NavigationTree`, `DefinitionInfo`, etc.
 - `lsp/server-registry.ts` — `ServerRegistry` — language → command + args mapping (Pyright, gopls, rust-analyzer, etc.); broadcasts `MissingServerHint` when a binary is absent.
