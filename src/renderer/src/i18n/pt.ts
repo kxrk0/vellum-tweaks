@@ -807,6 +807,8 @@ export const pt: Record<TranslationKey, string> = {
   'permtab.title': 'Regras de permissão',
   'permtab.desc': 'Substitua o modo de permissão ativo por ferramenta. As regras do workspace têm precedência sobre as globais; negar vence permitir no mesmo escopo.',
   'permtab.examples': 'Exemplos:',
+  'permtab.unreadable': 'Não foi possível ler este arquivo, portanto nenhuma de suas regras está ativa: {reason}',
+  'permtab.skipped': '{n} entrada(s) aqui não eram regras válidas e foram ignoradas.',
   'permtab.editRule': 'Editar regra',
   'permtab.deleteRule': 'Excluir regra',
   'permtab.patternPlaceholder': 'Bash(git:*)  /  Read(./src/**)  /  WebFetch(api.openai.com/*)',

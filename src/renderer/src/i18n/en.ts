@@ -814,6 +814,8 @@ export const en = {
   'permtab.title': 'Permission Rules',
   'permtab.desc': 'Override the active permission mode on a per-tool basis. Workspace rules take precedence over global rules; deny beats allow within the same scope.',
   'permtab.examples': 'Examples:',
+  'permtab.unreadable': 'This file could not be read, so none of its rules are active: {reason}',
+  'permtab.skipped': '{n} entry(ies) here were not valid rules and were ignored.',
   'permtab.editRule': 'Edit rule',
   'permtab.deleteRule': 'Delete rule',
   'permtab.patternPlaceholder': 'Bash(git:*)  /  Read(./src/**)  /  WebFetch(api.openai.com/*)',

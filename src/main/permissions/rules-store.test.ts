@@ -122,3 +122,71 @@ describe('a deny outranks an allow in either tier', () => {
     expect(set.workspace.every((r) => r.source === 'workspace')).toBe(true);
   });
 });
+
+/**
+ * Which of the four things happened when the file was read.
+ *
+ * `readFile` was one `try` around all of it, answering `[]` every time: the
+ * file is absent, the JSON has a trailing comma, the mode bits say no,
+ * `data.rules` is not an array. Only the first of those is "no rules" — and
+ * the rules in question are DENIES, so the other three silently ran the calls
+ * the user had written a rule to stop.
+ */
+describe('a file that could not be read is not a file with no rules', () => {
+  const globalFile = () => path.join(userData, 'permissions.json');
+  const wsFile = () => path.join(workspace, '.vellum', 'permissions.json');
+
+  it('no file at all is the ordinary case, and not a failure', async () => {
+    await store.loadGlobal();
+    await store.loadWorkspace(workspace);
+    const set = store.getRuleSet();
+    expect(set.health.global).toEqual({ failure: null, skipped: 0 });
+    expect(set.health.workspace).toEqual({ failure: null, skipped: 0 });
+  });
+
+  it('but a malformed one says so, on the tier it belongs to', async () => {
+    await fs.writeFile(globalFile(), '{ "rules": [ {"pattern":"x","effect":"deny"}, ] }', 'utf-8');
+    await store.loadGlobal();
+    const set = store.getRuleSet();
+    expect(set.global).toEqual([]);
+    expect(set.health.global.failure).toBeTruthy();
+    // And the other tier is untouched by it.
+    expect(set.health.workspace.failure).toBeNull();
+  });
+
+  it('and a file it cannot open at all is a failure too, not an absence', async () => {
+    // A directory where a file belongs: `readFile` throws EISDIR/EPERM, which
+    // is not ENOENT and must not be read as "nothing configured".
+    await fs.mkdir(path.join(workspace, '.vellum'), { recursive: true });
+    await fs.mkdir(wsFile(), { recursive: true });
+    await store.loadWorkspace(workspace);
+    expect(store.getRuleSet().health.workspace.failure).toBeTruthy();
+  });
+
+  it('one unusable entry costs one entry, and the denies around it survive', async () => {
+    await fs.writeFile(
+      globalFile(),
+      JSON.stringify({
+        rules: [
+          { pattern: 'Bash(rm:*)', effect: 'deny' },
+          { pattern: 'Read(*)', effect: 'alow' },
+        ],
+      }),
+      'utf-8'
+    );
+    await store.loadGlobal();
+    const set = store.getRuleSet();
+    expect(set.global.map((r) => r.pattern)).toEqual(['Bash(rm:*)']);
+    expect(set.health.global).toEqual({ failure: null, skipped: 1 });
+    // The point of keeping it: the deny still denies.
+    expect(store.resolve('Bash', 'rm:-rf').effect).toBe('deny');
+  });
+
+  it('and saving a tier clears what the last bad read said about it', async () => {
+    await fs.writeFile(globalFile(), 'not json', 'utf-8');
+    await store.loadGlobal();
+    expect(store.getRuleSet().health.global.failure).toBeTruthy();
+    await store.saveGlobal([{ pattern: 'Read(*)', effect: 'allow' }]);
+    expect(store.getRuleSet().health.global).toEqual({ failure: null, skipped: 0 });
+  });
+});

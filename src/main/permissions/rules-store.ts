@@ -1,45 +1,69 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { app } from 'electron';
-import type { PermissionRule, PermissionRuleSet } from '../../shared/types';
+import type {
+  PermissionRule,
+  PermissionRuleSet,
+  PermissionRulesHealth,
+} from '../../shared/types';
 import { ruleMatches } from './rule-parser';
+import { parseRulesFile, type RulesLoad } from './rules-load';
 
 const FILE = 'permissions.json';
-
-interface Persisted {
-  rules: Array<Omit<PermissionRule, 'source'>>;
-}
 
 export class PermissionRulesStore {
   private global: PermissionRule[] = [];
   private workspace: PermissionRule[] = [];
+  /** How the last read of each tier went — see `rules-load.ts` for why an
+   *  unreadable file must not look like a machine with no rules. */
+  private health: PermissionRulesHealth = {
+    global: { failure: null, skipped: 0 },
+    workspace: { failure: null, skipped: 0 },
+  };
   private workspacePath: string | null = null;
   private listeners = new Set<() => void>();
 
   async loadGlobal(): Promise<void> {
     const file = path.join(app.getPath('userData'), FILE);
-    this.global = await this.readFile(file, 'global');
+    const load = await this.readFile(file, 'global');
+    this.global = load.rules;
+    this.health.global = { failure: load.failure, skipped: load.skipped };
     this.notify();
   }
 
   async loadWorkspace(workspacePath: string): Promise<void> {
     this.workspacePath = workspacePath;
     const file = path.join(workspacePath, '.vellum', FILE);
-    this.workspace = await this.readFile(file, 'workspace');
+    const load = await this.readFile(file, 'workspace');
+    this.workspace = load.rules;
+    this.health.workspace = { failure: load.failure, skipped: load.skipped };
     this.notify();
   }
 
+  /**
+   * Read one tier. ENOENT is the ordinary case — most machines have no
+   * permissions file — and it is the ONLY one that means "no rules". Anything
+   * else is a failure the user has to be told about, because the rules they
+   * wrote are protections and dropping them silently runs the calls those
+   * rules existed to stop. See `rules-load.ts`.
+   */
   private async readFile(
     file: string,
     source: 'global' | 'workspace'
-  ): Promise<PermissionRule[]> {
+  ): Promise<RulesLoad> {
+    let raw: string;
     try {
-      const raw = await fs.readFile(file, 'utf8');
-      const data = JSON.parse(raw) as Persisted;
-      return data.rules.map((r) => ({ ...r, source }));
-    } catch {
-      return [];
+      raw = await fs.readFile(file, 'utf8');
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      if (code === 'ENOENT') return { rules: [], failure: null, skipped: 0 };
+      return {
+        rules: [],
+        failure: err instanceof Error ? err.message : String(err),
+        skipped: 0,
+      };
     }
+    return parseRulesFile(raw, source);
   }
 
   async saveGlobal(rules: Array<Omit<PermissionRule, 'source'>>): Promise<void> {
@@ -47,6 +71,7 @@ export class PermissionRulesStore {
     await fs.mkdir(path.dirname(file), { recursive: true }).catch(() => undefined);
     await fs.writeFile(file, JSON.stringify({ rules }, null, 2), 'utf8');
     this.global = rules.map((r) => ({ ...r, source: 'global' as const }));
+    this.health.global = { failure: null, skipped: 0 };
     this.notify();
   }
 
@@ -56,11 +81,19 @@ export class PermissionRulesStore {
     await fs.mkdir(path.dirname(file), { recursive: true }).catch(() => undefined);
     await fs.writeFile(file, JSON.stringify({ rules }, null, 2), 'utf8');
     this.workspace = rules.map((r) => ({ ...r, source: 'workspace' as const }));
+    this.health.workspace = { failure: null, skipped: 0 };
     this.notify();
   }
 
   getRuleSet(): PermissionRuleSet {
-    return { global: [...this.global], workspace: [...this.workspace] };
+    return {
+      global: [...this.global],
+      workspace: [...this.workspace],
+      health: {
+        global: { ...this.health.global },
+        workspace: { ...this.health.workspace },
+      },
+    };
   }
 
   /**

@@ -807,6 +807,8 @@ export const ru: Record<TranslationKey, string> = {
   'permtab.title': 'Правила разрешений',
   'permtab.desc': 'Переопределите активный режим разрешений для каждого инструмента. Правила рабочей области имеют приоритет над глобальными; в одной области запрет побеждает разрешение.',
   'permtab.examples': 'Примеры:',
+  'permtab.unreadable': 'Не удалось прочитать этот файл, поэтому ни одно из его правил не действует: {reason}',
+  'permtab.skipped': '{n} запис(ей) здесь не являются корректными правилами и были пропущены.',
   'permtab.editRule': 'Редактировать правило',
   'permtab.deleteRule': 'Удалить правило',
   'permtab.patternPlaceholder': 'Bash(git:*)  /  Read(./src/**)  /  WebFetch(api.openai.com/*)',

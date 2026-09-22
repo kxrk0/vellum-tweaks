@@ -2292,9 +2292,29 @@ export interface PermissionRule {
   source: 'global' | 'workspace';
 }
 
+export interface PermissionRuleTierHealth {
+  /** Why this tier's file could not be read, or null when it was — which
+   *  includes the ordinary case of there being no file at all. */
+  failure: string | null;
+  /** Entries in the file that were not usable rules. The file was read;
+   *  these were dropped, and the rest of it still applies. */
+  skipped: number;
+}
+
+export interface PermissionRulesHealth {
+  global: PermissionRuleTierHealth;
+  workspace: PermissionRuleTierHealth;
+}
+
 export interface PermissionRuleSet {
   global: PermissionRule[];
   workspace: PermissionRule[];
+  /**
+   * Whether each tier was actually read. A DENY rule is a protection, and
+   * a malformed file used to drop every one of them and look exactly like
+   * a machine with no rules configured.
+   */
+  health: PermissionRulesHealth;
 }
 
 /* ============================================================

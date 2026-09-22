@@ -807,6 +807,8 @@ export const tr: Record<TranslationKey, string> = {
   'permtab.title': 'İzin Kuralları',
   'permtab.desc': 'Aktif izin modunu araç bazında geçersiz kıl. Çalışma alanı kuralları global kurallara göre önceliklidir; aynı kapsamda reddet, izin verden üstündür.',
   'permtab.examples': 'Örnekler:',
+  'permtab.unreadable': 'Bu dosya okunamadı, bu yüzden içindeki hiçbir kural etkin değil: {reason}',
+  'permtab.skipped': 'Buradaki {n} girdi geçerli bir kural değildi ve yok sayıldı.',
   'permtab.editRule': 'Kuralı düzenle',
   'permtab.deleteRule': 'Kuralı sil',
   'permtab.patternPlaceholder': 'Bash(git:*)  /  Read(./src/**)  /  WebFetch(api.openai.com/*)',

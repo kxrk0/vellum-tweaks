@@ -297,7 +297,11 @@ function ClearAllButton({ count, scope, onClear }: {
 
 export function PermissionRulesSection() {
   const [activeTab, setActiveTab] = useState<TabId>('global');
-  const [ruleSet, setRuleSet] = useState<PermissionRuleSet>({ global: [], workspace: [] });
+  const [ruleSet, setRuleSet] = useState<PermissionRuleSet>({
+    global: [],
+    workspace: [],
+    health: { global: { failure: null, skipped: 0 }, workspace: { failure: null, skipped: 0 } },
+  });
   const [workspaceRoot, setWorkspaceRoot] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -360,6 +364,30 @@ export function PermissionRulesSection() {
             <span className="text-text-secondary">Edit(.env)</span>
           </p>
         </div>
+
+        {/*
+          Whether this tier was actually read. An unreadable file used to look
+          exactly like a machine with no rules configured — and the rules in it
+          are DENIES, so the silence ran the calls they existed to stop.
+        */}
+        {(() => {
+          const h = ruleSet.health[activeTab];
+          if (!h.failure && h.skipped === 0) return null;
+          return (
+            <div className="mb-4 rounded-md border border-warning/40 bg-warning/5 px-3 py-2">
+              {h.failure && (
+                <p className="text-[12px] leading-relaxed text-warning">
+                  {t('permtab.unreadable', { reason: h.failure })}
+                </p>
+              )}
+              {h.skipped > 0 && (
+                <p className="text-[12px] leading-relaxed text-text-secondary">
+                  {t('permtab.skipped', { n: h.skipped })}
+                </p>
+              )}
+            </div>
+          );
+        })()}
 
         {/* Scope tabs */}
         <div className="mb-4 flex gap-0.5 rounded-md border border-border-faint bg-bg-elevated p-0.5">

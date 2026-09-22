@@ -805,6 +805,8 @@ export const ja: Record<TranslationKey, string> = {
   'permtab.title': '権限ルール',
   'permtab.desc': 'アクティブな権限モードをツールごとに上書きします。ワークスペースルールはグローバルルールより優先されます。同じスコープ内では拒否が許可に勝ります。',
   'permtab.examples': '例:',
+  'permtab.unreadable': 'このファイルを読み取れなかったため、含まれるルールは一つも有効ではありません: {reason}',
+  'permtab.skipped': 'ここにある {n} 件のエントリは有効なルールではないため無視されました。',
   'permtab.editRule': 'ルールを編集',
   'permtab.deleteRule': 'ルールを削除',
   'permtab.patternPlaceholder': 'Bash(git:*)  /  Read(./src/**)  /  WebFetch(api.openai.com/*)',

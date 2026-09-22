@@ -805,6 +805,8 @@ export const ko: Record<TranslationKey, string> = {
   'permtab.title': '권한 규칙',
   'permtab.desc': '활성 권한 모드를 도구별로 재정의합니다. 워크스페이스 규칙이 전역 규칙보다 우선합니다. 같은 범위에서는 거부가 허용을 이깁니다.',
   'permtab.examples': '예시:',
+  'permtab.unreadable': '이 파일을 읽을 수 없어 포함된 규칙이 하나도 적용되지 않습니다: {reason}',
+  'permtab.skipped': '여기 있는 {n}개 항목은 올바른 규칙이 아니어서 무시되었습니다.',
   'permtab.editRule': '규칙 편집',
   'permtab.deleteRule': '규칙 삭제',
   'permtab.patternPlaceholder': 'Bash(git:*)  /  Read(./src/**)  /  WebFetch(api.openai.com/*)',

@@ -802,6 +802,8 @@ export const zh: Record<TranslationKey, string> = {
   'permtab.title': '权限规则',
   'permtab.desc': '按工具覆盖活动权限模式。工作区规则优先于全局规则；在同一范围内，拒绝胜过允许。',
   'permtab.examples': '示例：',
+  'permtab.unreadable': '无法读取此文件，因此其中的规则均未生效：{reason}',
+  'permtab.skipped': '此处有 {n} 条记录不是有效规则，已被忽略。',
   'permtab.editRule': '编辑规则',
   'permtab.deleteRule': '删除规则',
   'permtab.patternPlaceholder': 'Bash(git:*)  /  Read(./src/**)  /  WebFetch(api.openai.com/*)',

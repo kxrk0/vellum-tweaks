@@ -807,6 +807,8 @@ export const de: Record<TranslationKey, string> = {
   'permtab.title': 'Berechtigungsregeln',
   'permtab.desc': 'Überschreibe den aktiven Berechtigungsmodus werkzeugweise. Arbeitsbereichsregeln haben Vorrang vor globalen Regeln; im selben Bereich schlägt Verweigern das Erlauben.',
   'permtab.examples': 'Beispiele:',
+  'permtab.unreadable': 'Diese Datei konnte nicht gelesen werden, daher ist keine ihrer Regeln aktiv: {reason}',
+  'permtab.skipped': '{n} Eintrag/Einträge hier waren keine gültigen Regeln und wurden ignoriert.',
   'permtab.editRule': 'Regel bearbeiten',
   'permtab.deleteRule': 'Regel löschen',
   'permtab.patternPlaceholder': 'Bash(git:*)  /  Read(./src/**)  /  WebFetch(api.openai.com/*)',
