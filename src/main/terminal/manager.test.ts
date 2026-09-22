@@ -362,12 +362,33 @@ describe('TerminalManager.resize() — the no-op guard', () => {
  * went on offering an address nobody answers.
  */
 describe('TerminalManager dev-server liveness', () => {
+  /**
+   * The settle window is a CEILING, not a duration.
+   *
+   * `startBackground` used to sleep the whole window and read `running` once
+   * at the end; it settles on an event now — the process exits, a URL
+   * appears, or the window closes — so a generous ceiling costs nothing when
+   * the event lands early, and 2,500 ms was a leftover from the sleep era.
+   *
+   * It was also a race with node's own startup, and on 2026-09-22 the race
+   * stopped being intermittent: four suites that spawn a real tsserver
+   * landed the same day, and both tests in this block began failing EVERY
+   * full run while passing 27/27 in isolation. Measured under that load,
+   * they took 3,180 ms and 2,673 ms to reach a 2,500 ms window.
+   *
+   * Neither assertion is about the timing. The first is that a stopped
+   * session stops being advertised; the second that a process which exited
+   * on its own does. Both hold whenever the event is observed, so the window
+   * is sized for a loaded machine and the per-test timeout stays the bound.
+   */
+  const SETTLE_CEILING_MS = 15_000;
+
   it('stops advertising a URL once the session serving it is stopped', async () => {
     const mgr = makeManager();
     const started = await mgr.startBackground(
       nodeEval('process.stdout.write("Local: http://localhost:5199\\n"); setInterval(()=>{},1000)'),
       undefined,
-      2500
+      SETTLE_CEILING_MS
     );
     expect(started.running).toBe(true);
     expect(mgr.getDevServers()).toContain('http://localhost:5199');
@@ -385,7 +406,7 @@ describe('TerminalManager dev-server liveness', () => {
     const started = await mgr.startBackground(
       nodeEval('process.stdout.write("Local: http://localhost:5198\\n"); process.exit(1)'),
       undefined,
-      2500
+      SETTLE_CEILING_MS
     );
     expect(started.running).toBe(false);
     expect(mgr.getDevServers()).not.toContain('http://localhost:5198');

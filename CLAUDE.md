@@ -1063,6 +1063,21 @@ All five did it with the same two regexes, and that pair is wrong in the directi
   **2,108 ms of pure CPU**, against 49 ms for the 990 file reads that built
   the haystack. On its own it passed in 3.3 s; in a full parallel run it
   reached the 25 s wall and failed about one run in six. …→ log
+- **A settle window is a CEILING, and one sized like a duration breaks under
+  a heavier suite (2026-09-22).** `TerminalManager.startBackground` used to
+  sleep its whole window and read `running` once at the end; it settles on an
+  EVENT now — the process exits, a dev-server URL appears, or the window
+  closes — so a generous ceiling costs nothing when the event lands early.
+  Two `dev-server liveness` tests still passed `2500`, a leftover from the
+  sleep era and already widened once for the same reason. The day four suites
+  that spawn a real tsserver landed, both began failing EVERY full run while
+  the file passed 27/27 in isolation: measured under that load they reached
+  3,180 ms and 2,673 ms against a 2,500 ms window. Neither assertion is about
+  timing — one is that a stopped session stops being advertised, the other
+  that a process which exited on its own does — so the window is sized for a
+  loaded machine and the per-test timeout stays the bound. The lesson is the
+  one above it with the CPU the other way round: a test that spawns is a cost
+  every worker beside it pays.
 - **A comment must not send a reader to a test that does not exist
   (2026-09-21).** This codebase explains itself by NAMING the gate that holds
   a rule — "`eol.test.ts` locks both" — so the name IS the documentation, and

@@ -1,5 +1,72 @@
 # Eval baselines
 
+## 2026-09-22 — fifteen changes, nothing moved, and `plan-the-work` is a model that plans in prose
+
+A sweep after this session's work — the read gutter, the outline selection,
+`read_file`'s line numbering, argument repair on `execute_command`, the
+generic family's alias lines, `tool_outcomes` recording refusals, and the
+CLI's language server, org policy, session hooks, secrets and architecture
+rules — on the same 16 tasks, unchanged since 2026-09-14:
+
+    15/16 passed · median 51.6k in, 6 tools, 13.2s · 552s · 9% of tool calls failed
+
+against the 2026-09-20 reading of **15/16 · median 50.9k in, 6 tools · 383s**
+on the same model and the same tasks. Same pass count, same single failure,
+same medians. **No regression, and no visible gain either** — which is what to
+expect: the fixture's files are tiny, so neither the gutter (which only pays
+on a numbered block past 999 lines) nor the outline (which only fires when the
+500-line budget CUTS a read) is exercised by any task here. Those were measured
+where they happen, against the archive and against real files in this
+repository; this sweep is the regression check, not the demonstration.
+
+The 383s → 552s is the one number not to read. Wall clock against a hosted
+model is the least reproducible figure in this file, and the three skill tasks
+alone are 357s of the 552. The figures that ARE reproducible — pass count,
+median input, median tools — did not move.
+
+### `plan-the-work`: the model writes the plan, then does not send it
+
+The 2026-09-20 entry ablated nine deps and found the failure unchanged, which
+established that it is not the wiring. Nobody had read the model's own
+reasoning. Driving the identical prompt through `vellum task --json` on
+`gpt-oss:120b`:
+
+> Now plan steps: there are 4 edits … That's >3 steps, so we should create an
+> `update_plan` with 5 steps. We'll list: 1) add clamp function, 2) add clamp
+> test, 3) add capitalize function, 4) add capitalize test, 5) update npm test
+> script. **We'll mark each in_progress as we go.**
+>
+> We'll need to read files before editing (already read). **We'll now edit.**
+
+Nineteen tool calls follow. None of them is `update_plan`.
+
+So this is not a model that failed to see the trigger, and not a prompt that
+failed to state it — the trigger fired, the list was composed, the steps were
+named, and the call was never emitted. `base.ts`'s trigger was already
+rewritten for this exact task ("three named jobs is visible without any
+decomposition at all") and it worked: the model reached the decision. What did
+not happen is the emission.
+
+That is worth knowing before anyone sharpens the prompt a third time. The
+remaining candidates are a mid-turn nudge, which this repo removed end-of-turn
+steering for in 2026-08-17 on the grounds that it re-litigates finished work,
+and accepting that the deliverables land without the list — both
+`command-succeeds` checks pass every run.
+
+### The read echo, measured again and left alone
+
+The same run produced 13 `read_file` calls for 5 files. Five were answered by
+`unchangedReadNotice` rather than a body, so the guard is working; three of
+those five were then converted into an explicit-range re-read, which the
+exemption serves.
+
+`unchanged-read.ts` already measured this over six runs (50% conversion with
+the bypass advertised, 22% without) and kept the exit deliberately, because
+`MAX_ECHOES` is the other escape and a dead end costs three turns where the
+exemption costs one. A single run at 3-of-5 does not overturn a six-run
+reading, and removing the exemption would trade one wasted round trip for
+three. Recorded, not changed.
+
 ## 2026-09-20 — the 16/16 was one run, and `plan-the-work` fails on 120b too
 
 A full sweep after this session's ten wirings (compactor, file-state tracker,
