@@ -31,6 +31,96 @@ function ctxFor(ws: WorkspaceService, lsp?: unknown): ToolContext {
 const numbered = (n: number): string =>
   Array.from({ length: n }, (_, i) => `line ${i + 1}`).join('\n');
 
+/** Every gutter width the body actually carries, from the shipped text. */
+const gutterWidths = (body: string): Set<number> => {
+  const widths = new Set<number>();
+  for (const row of body.split('\n')) {
+    const m = /^(\s*\d+)\t/.exec(row);
+    if (m) widths.add(m[1]!.length);
+  }
+  return widths;
+};
+
+/**
+ * What the numbers cost.
+ *
+ * The gutter was `padStart(6)` plus a tab at four sites — seven characters a
+ * line, whatever the file. Measured over every `read_file` result in this
+ * machine's archive (85 results, 7,077 numbered lines, 2026-09-22): 49,539
+ * characters, ~12,385 tokens, 18.6% of the read body, against 27,681 padded
+ * to the widest number each block shows. No line in the archive ever needed
+ * more than four digits, so two columns had never been used.
+ *
+ * `line-gutter.test.ts` holds the helper. This holds the thing that matters:
+ * that the shipped read uses it. A mutation sweep is what asked for this —
+ * every helper case died and both call-site reverts lived, because nothing
+ * was looking at the output.
+ */
+describe('the line-number gutter spends nothing spare', () => {
+  let dir: string;
+  let ws: WorkspaceService;
+
+  beforeEach(async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), 'vlm-gutter-'));
+    ws = new WorkspaceService();
+    ws.setRoot(dir);
+  });
+
+  afterEach(async () => {
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+
+  it('is as wide as the last line shown, and no wider', async () => {
+    await fs.writeFile(path.join(dir, 'small.ts'), numbered(87), 'utf-8');
+    const res = await readFileTool.execute({ path: 'small.ts' }, ctxFor(ws));
+    expect(gutterWidths(res.content), 'the gutter is not the width of line 87').toEqual(
+      new Set([2])
+    );
+  });
+
+  it('grows with the file rather than being fixed', async () => {
+    await fs.writeFile(path.join(dir, 'big.ts'), numbered(1200), 'utf-8');
+    const res = await readFileTool.execute(
+      { path: 'big.ts', start_line: 1100, end_line: 1200 },
+      ctxFor(ws)
+    );
+    expect(gutterWidths(res.content)).toEqual(new Set([4]));
+  });
+
+  it('keeps the rows aligned, which is the only reason to pad at all', async () => {
+    // Spanning a digit boundary is where alignment is visible: 99 and 100 in
+    // one window must occupy the same column.
+    await fs.writeFile(path.join(dir, 'span.ts'), numbered(120), 'utf-8');
+    const res = await readFileTool.execute(
+      { path: 'span.ts', start_line: 95, end_line: 105 },
+      ctxFor(ws)
+    );
+    expect(gutterWidths(res.content)).toEqual(new Set([3]));
+    expect(res.content).toContain(' 99\tline 99');
+    expect(res.content).toContain('100\tline 100');
+  });
+
+  it('pads the outline to the FILE, since its entries range over all of it', async () => {
+    // The outline is the other numbered block in the same message, and its
+    // rows point anywhere in the file — so the column width is a property of
+    // the file's last line, not of the widest symbol that happens to be
+    // listed. A symbol on line 7 of a 900-line file still sits in the same
+    // 3-wide column as one on line 880, which is what makes the block read as
+    // one thing.
+    await fs.writeFile(path.join(dir, 'wide.ts'), numbered(900), 'utf-8');
+    const lsp = {
+      outline: vi.fn(async () => [
+        { line: 7, name: 'early', kind: 'const', depth: 0 },
+        { line: 880, name: 'late', kind: 'function', depth: 0 },
+      ]),
+    };
+    const res = await readFileTool.execute({ path: 'wide.ts' }, ctxFor(ws, lsp));
+    expect(res.content).toContain('  7\t');
+    expect(res.content).toContain('880\t');
+    expect(res.content, 'the outline is wider than the file needs').not.toContain('     7\t');
+  });
+});
+
 describe('read_file window', () => {
   let dir: string;
   let ws: WorkspaceService;

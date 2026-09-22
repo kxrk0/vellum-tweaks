@@ -24,6 +24,7 @@ import { execFile, type ExecFileOptionsWithStringEncoding } from 'node:child_pro
 import { promisify } from 'node:util';
 import * as vm from 'node:vm';
 import { findSearchMatch, applySearchMatch } from './search-match';
+import { numberLines, gutterWidth } from './line-gutter';
 import type { Tool, ToolContext, ToolResult } from './types';
 import { rejectionContent, editedApplyNote } from './types';
 import type { ArchRuleViolation, ToolDisplay, VerifyStage } from '@shared/types';
@@ -112,7 +113,7 @@ function refuseOverwrite(
   const inlineable = current.length <= 20_000 && lines.length <= 400;
   if (inlineable && ctx.fileStateTracker) {
     ctx.fileStateTracker.recordRead(ctx.workspace.resolvePath(relPath), current);
-    const numbered = lines.map((l, i) => `${String(i + 1).padStart(6)}\t${l}`).join('\n');
+    const numbered = numberLines(lines, 1);
     const whatToDo =
       kind === 'unread'
         ? `nothing on disk changed. Its current content is below and now counts as read. ` +
@@ -171,10 +172,7 @@ function refuseUnreadEdit(
   const lines = current.split(/\r?\n/);
   const inlineable = current.length <= 20_000 && lines.length <= 400;
   const numbered = (from: number, to: number): string =>
-    lines
-      .slice(from - 1, to)
-      .map((l, i) => `${String(from + i).padStart(6)}\t${l}`)
-      .join('\n');
+    numberLines(lines.slice(from - 1, to), from);
 
   if (inlineable) {
     ctx.fileStateTracker?.recordRead(filePath, current);
@@ -678,9 +676,13 @@ const MAX_OUTLINE_SYMBOLS = 60;
 
 function renderOutline(symbols: readonly OutlineSymbol[], totalLines: number): string {
   const shown = symbols.slice(0, MAX_OUTLINE_SYMBOLS);
+  // Padded to the FILE's last line, not to the widest symbol: entries
+  // range over the whole file and the reader is being told where in it
+  // they sit, so the column width is a property of the file.
+  const width = gutterWidth(totalLines);
   const rows = shown.map((sym) => {
     const indent = '  '.repeat(sym.depth + 1);
-    return `${String(sym.line).padStart(6)}\t${indent}${sym.kind} ${sym.name}`;
+    return `${String(sym.line).padStart(width)}\t${indent}${sym.kind} ${sym.name}`;
   });
   const more =
     symbols.length > shown.length
@@ -788,9 +790,7 @@ export const readFileTool: Tool = {
       const budget = explicitRange ? MAX_WINDOW_LINES : DEFAULT_WINDOW_LINES;
       const truncated = slice.length > budget;
       const kept = truncated ? slice.slice(0, budget) : slice;
-      const display = kept
-        .map((l, i) => `${String(start + i).padStart(6)}\t${l}`)
-        .join('\n');
+      const display = numberLines(kept, start);
 
       const lastShown = start + kept.length - 1;
       // Record the baseline snapshot AND how much of it the model was shown.

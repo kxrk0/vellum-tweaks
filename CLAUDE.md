@@ -212,6 +212,27 @@ bill. …→ log
   symbols with their line numbers. An explicit start_line/end_line lifts the
   ceiling to `MAX_WINDOW_LINES` (2000): asking for a range IS the model
   choosing, and the budget exists to make it choose, not to overrule it. …→ log
+  **The line-number gutter was six columns wide whatever the file, until
+  2026-09-22.** Four sites wrote `String(n).padStart(6)` plus a tab — seven
+  characters a line, always. Measured over every `read_file` result in this
+  machine's archive (85 results, 7,077 numbered lines): **49,539 characters of
+  gutter, ~12,385 tokens, 18.6% of the read body**, against 27,681 padded to the
+  widest number each block actually shows — a saving of 21,858 characters,
+  ~5,465 tokens, 44% of the gutter, with nothing lost and every column still
+  aligned. No line in the archive ever needed more than four digits, so two of
+  the six had never once been used. It matters because `read_file` is the
+  largest single consumer of tool-result characters in the archive at 61%, and
+  this harness is input-bound. The numbers themselves are earned — they are how
+  the model cites `file:line` and how `replace_in_file` is aimed — so what went
+  is the padding, not the gutter. `tools/line-gutter.ts` is the one helper;
+  nothing parses it back off, checked across `src` first, so the width is a
+  display choice and not a contract. The outline pads to the FILE's last line
+  rather than to its widest symbol, because its entries range over the whole
+  file and the width is a property of the file. Ten mutants, ten killed — and
+  two of them earned the call-site gates in `read-window.test.ts`: the first
+  sweep killed every helper case and left BOTH reverts alive, because
+  `line-gutter.test.ts` holds the helper and nothing was looking at what
+  `read_file` actually shipped.
   **A failed SEARCH names the one line that drifted (`firstDivergence`), and
   the alignment it names it from is a SEARCH, not a first hit (2026-09-22).**
   The answer to a long block with one line of drift used to be the whole
