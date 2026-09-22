@@ -982,6 +982,30 @@ must keep failing fast. …→ log
 ### Shell on Windows
 Dev shell is PowerShell. Bash tool uses `/usr/bin/bash` from Git Bash; many of its `/tmp/...` paths resolve differently than the Windows `node` binary expects. **Prefer project-relative temp paths** when piping bash output into node.
 
+### Every workspace-scoped subsystem follows the folder
+
+`workspace.setRoot` is overridden in `main/index.ts`: it rebinds ten
+subsystems inline and then calls `onWorkspaceChanged(absolutePath)`, a chain
+of EIGHT hand-written decorators each capturing the previous one. **Nothing
+held either half together until 2026-09-22**, and the language server was the
+one line on that list that did not take the new path — `lsp.restart()` comes
+back on the root it was ALREADY on. `workspace/rebind-coverage.test.ts` is the
+gate, and it asks two things because they break differently: COVERAGE, that
+every exported class in `src/main` with a workspace binder has its instance
+named in the override or in a chain link (13 classes today, resolved through a
+`new` with `const`/`let`, a deferred assignment to a hoisted `let`, and an
+imported module singleton — `GitStatusPoller`, `RecipeStore` and
+`ServerRegistry` each arrive by a different one of those); and CHAIN, that
+every link calls the predecessor it captured, since forgetting that in ONE
+stops the rebinding of everything registered before it. Both passed when it
+was written, which is when to lock them. `rebind` counts as a binder name
+beside `setWorkspace`/`setWorkspaceRoot`/`loadWorkspace`: a sweep without it
+left out `LspHost`, the very subsystem the file was written for, and the
+mutation sweep's one survivor was today's bug put back. `ServerRegistry` is
+the single exemption and the exemption is CHECKED — it claims `LspHost.start`
+binds it, and the test reads that file for the call. Eleven mutants, eleven
+killed.
+
 ### The gates that read source, and the stripper under them
 
 Eight test files answer questions a unit test cannot reach by searching SOURCE TEXT — which deps an Agent is handed (`cli-agent-deps.test.ts`), whether a shutdown hands its shells back (`shutdown-orphan.test.ts`), whether a mode is offered (`cli-modes.test.ts`), whether a channel has a door (`ipc-wiring.test.ts`), whether a wait is bounded (`mcp-start.test.ts`), and whether a tool names a tool that no longer exists (`retired-names.test.ts`, 2026-09-20 — `web_fetch_markdown`'s only recovery for a JavaScript-rendered page named `browser_navigate` and `browser_screenshot` for months after both were consolidated away, surviving the removal, the guide being corrected for the same two names, and every test run in between, because nothing compared prose against the registry). …→ log
