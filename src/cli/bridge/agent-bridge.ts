@@ -33,6 +33,7 @@ import { createCliLsp, bindLsp, stopLsp } from './cli-lsp';
 import { createCliArchitecture } from './cli-architecture';
 import type { AgentRow } from './agent-rows';
 import { cliSessionRemove } from './session-remove';
+import { cliTools } from './cli-tools';
 import type { SessionControl } from '../../main/tools/types';
 import { readSecret, cliSecretStore } from './secret-store';
 import { readPrefs } from './prefs-store';
@@ -43,30 +44,6 @@ import type { AgentEvent } from '../../main/agent/agent';
 import type { Message } from '../../main/providers/types';
 import type { ChatSession } from '../../main/persistence/chat-store';
 
-const NON_CLI_TOOL_NAMES = new Set([
-  'take_screenshot',
-  'open_in_browser',
-  'show_file_to_user',
-  // Semantic search needs a vector store, and nothing builds one here:
-  // ToolContext.semanticSearch is wired from AgentDeps.vectorStore, which the
-  // CLI has never had. So `search_code` was offered on every run, cost ~197
-  // tokens of definition to describe, and could only ever answer "unavailable"
-  // — while both prompt families name it as the way out of a failed
-  // `search_files`, so the model took that exit and lost a turn to it.
-  // Measured 2026-09-17: three such failures across 27 runs, 8% of all tool
-  // calls. A tool that cannot work is not offered.
-  'search_code',
-  // The rail's Browser tab lives in the desktop renderer; there is no
-  // webview in a terminal. The retired per-action names stay so an archived
-  // CLI transcript still filters the same way it did when it was written.
-  'browser',
-  'browser_navigate',
-  'browser_screenshot',
-  'browser_click',
-  'browser_type',
-  'browser_get_html',
-  'browser_close',
-]);
 
 export interface BridgeWorkspace {
   readFile(relPath: string): Promise<string>;
@@ -261,7 +238,10 @@ interface ToolsMod {
 }
 
 function filterCliTools(allTools: Array<{ definition: { name: string } }>): typeof allTools {
-  return allTools.filter((t) => !NON_CLI_TOOL_NAMES.has(t.definition.name));
+  // `sessions: true` — this path opens the CLI database, binds it to the
+  // workspace and hands the Agent a real `SessionControl`. `vellum task`
+  // opens none, which is why the list takes the answer rather than assuming.
+  return cliTools(allTools, { sessions: true });
 }
 
 export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge> {

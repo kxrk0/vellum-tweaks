@@ -210,10 +210,19 @@ describe('both hosts go through it', () => {
     expect(body).toMatch(/ok: false/);
   });
 
-  it('and `sessions` is NOT excluded there — it works now', () => {
-    const src = read('cli/bridge/agent-bridge.ts');
-    const list = src.slice(src.indexOf('NON_CLI_TOOL_NAMES'), src.indexOf(']', src.indexOf('NON_CLI_TOOL_NAMES')));
-    expect(list).toContain('search_code');
-    expect(list).not.toContain("'sessions'");
+  it('and `sessions` is offered where a control exists and not where none does', () => {
+    // It is not in the flat exclusion set, because it is not a property of
+    // terminals: the REPL builds a real control and `vellum task` opens no
+    // database at all, so the shared list takes the answer as an argument.
+    const owner = read('cli/bridge/cli-tools.ts');
+    const at = owner.indexOf('NON_CLI_TOOL_NAMES');
+    const flat = owner.slice(at, owner.indexOf(']', at));
+    expect(flat).toContain('search_code');
+    expect(flat).not.toContain("'sessions'");
+
+    // `[\s\S]*?` and not `[^)]*`: the task call wraps `toolsForMode(mode)`,
+    // so a paren-free window never reaches its options object.
+    expect(read('cli/bridge/agent-bridge.ts')).toMatch(/cliTools\([\s\S]*?sessions:\s*true/);
+    expect(read('cli/sub-commands/task.ts')).toMatch(/cliTools\([\s\S]*?sessions:\s*false/);
   });
 });

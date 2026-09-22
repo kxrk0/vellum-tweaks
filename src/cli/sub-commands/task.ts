@@ -3,7 +3,9 @@
  *
  * Behaviour preserved verbatim from the pre-refactor bin/vellum-cli.mjs:
  *   1. Resolve API key (env var, then ~/.vellum/cli/secrets.json)
- *   2. Build a stripped AgentDeps (no LSP, no MCP, no persistence)
+ *   2. Build a stripped AgentDeps (no MCP, no persistence — it HAS a
+ *      language server and the project's architecture rules since
+ *      2026-09-22, and this line went on saying otherwise)
  *   3. Wire stdin-free diff queue (auto-approve in agent mode, reject in ask)
  *   4. Wire child_process-backed terminal stub
  *   5. Stream AgentEvents to stdout (human-readable or JSON-lines)
@@ -19,6 +21,7 @@ import { gateUserPrompt, BLOCKED_BY_HOOK } from '../bridge/prompt-gate';
 import { fireSessionStart, fireSessionEnd } from '../bridge/session-hooks';
 import { createCliLsp, bindLsp, stopLsp } from '../bridge/cli-lsp';
 import { createCliArchitecture } from '../bridge/cli-architecture';
+import { cliTools } from '../bridge/cli-tools';
 import { loadOrgGate, policyDocument } from '../bridge/org-policy';
 import { installCliEgress } from '../bridge/egress';
 import { startMcpWithin, MCP_START_BUDGET_MS } from '../bridge/mcp-start';
@@ -128,12 +131,14 @@ export async function runTask(opts: TaskOptions): Promise<void> {
   const workspace = new WorkspaceService();
   workspace.setRoot(opts.workspace);
 
-  // Same exclusion as the REPL: no vector store here, so `search_code` can
-  // only fail, and a tool that can only fail is worse than a missing one —
-  // the model spends a call finding out.
-  const allTools = toolsForMode(mode).filter(
-    (t: { definition: { name: string } }) => t.definition.name !== 'search_code'
-  );
+  // It said "Same exclusion as the REPL" and filtered ONE name of eleven,
+  // so this path offered `take_screenshot` and `browser` on every request —
+  // 540 tokens for two tools that cannot run here, one of which routes the
+  // model into the other. `cli-tools.ts` is the list, once.
+  //
+  // `sessions: false` because this path opens no database, so the tool has
+  // no control to answer with.
+  const allTools = cliTools(toolsForMode(mode), { sessions: false });
   const tools =
     modeId === 'ask'
       ? allTools.filter((t: { definition: { name: string } }) => !WRITE_TOOLS.has(t.definition.name))

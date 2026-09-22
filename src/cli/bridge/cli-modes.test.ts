@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import * as path from 'node:path';
 import { getMode, isModeId, MODES } from '../../main/agent/modes';
 import { toolsForMode } from '../../main/tools/registry';
+import { NON_CLI_TOOL_NAMES } from './cli-tools';
 
 /**
  * The CLI offered five modes and three of them did not exist.
@@ -73,12 +74,12 @@ describe('every mode the CLI offers is a mode', () => {
     const missing = Object.keys(MODES).filter((id) => !declared.includes(id));
     expect(missing).toEqual(['design']);
 
-    const bridge = stripComments(cliSrc('bridge/agent-bridge.ts'));
-    const excluded = /const NON_CLI_TOOL_NAMES = new Set\(\[([\s\S]*?)\]\)/.exec(bridge);
-    expect(excluded, 'no NON_CLI_TOOL_NAMES in agent-bridge.ts').toBeTruthy();
-    const stripped = [...excluded![1]!.matchAll(/'([^']+)'/g)].map((x) => x[1]!);
-    expect(stripped).toContain('take_screenshot');
-    expect(stripped).toContain('browser');
+    // Asked of the VALUE rather than of a regex over whichever file happens
+    // to hold it — the set moved to `cli-tools.ts` when `vellum task` turned
+    // out to be filtering one name of eleven, and a gate that parses a source
+    // location goes red on the move rather than on the property.
+    expect(NON_CLI_TOOL_NAMES.has('take_screenshot')).toBe(true);
+    expect(NON_CLI_TOOL_NAMES.has('browser')).toBe(true);
   });
 
   /**
