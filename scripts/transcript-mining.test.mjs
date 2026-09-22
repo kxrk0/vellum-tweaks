@@ -6,6 +6,7 @@ import {
   retriesAfterFailure,
   summarise,
   errorKindSplit,
+  analyseArchive,
 } from './transcript-mining.mjs';
 
 /**
@@ -249,5 +250,113 @@ describe('errorKindSplit', () => {
   it('reads a kind it does not know as unrecorded rather than inventing a column', () => {
     const odd = new Map([['a', 'something-new']]);
     expect(errorKindSplit(callsFrom(messages, odd)).unrecorded).toBe(3);
+  });
+});
+
+/**
+ * A wall with no date reads as a wall that is still there.
+ *
+ * This report is what decides what gets fixed next, and it printed "the walls,
+ * by calls spent on them" in the present tense over the WHOLE archive with no
+ * timestamp anywhere — `ts` was not even selected. Three ticks of the
+ * improvement loop in a row were sent at walls whose code had already changed:
+ * `browser eval failed: … Script failed to execute` (fixed by
+ * `wrapEvalExpression`), a 102-line region dump for a one-line drift (fixed by
+ * `firstDivergence`), and a deletion block that would not parse (fixed by the
+ * block regex). Each cost a full measure-and-verify pass to discover it was
+ * already closed.
+ *
+ * The fix is not a filter, it is the DATE: a reader has to be able to see that
+ * a shape was last hit three weeks ago in code that has since moved.
+ */
+describe('a wall says when it was last hit', () => {
+  const at = (ts, role, content) => ({ ts, role, content });
+  const call = (id, name) => ({ type: 'tool_use', id, name, input: {} });
+  const failed = (id, text) => ({ type: 'tool_result', tool_use_id: id, is_error: true, content: text });
+
+  const messages = [
+    at(1000, 'assistant', [call('a', 'design_contrast')]),
+    at(1001, 'user', [failed('a', 'exit 1')]),
+    at(90000, 'assistant', [call('b', 'design_contrast')]),
+    at(90001, 'user', [failed('b', 'exit 1')]),
+  ];
+
+  it('carries the timestamp of the call that made it', () => {
+    const calls = callsFrom(messages);
+    expect(calls.map((c) => c.ts)).toEqual([1000, 90000]);
+  });
+
+  it('and a run reports the last one, which is the question being asked', () => {
+    const runs = faultRuns(callsFrom(messages));
+    expect(runs).toHaveLength(1);
+    expect(runs[0].lastSeen).toBe(90000);
+  });
+
+  it('answers null rather than 0 when the archive carries no timestamps', () => {
+    // An older database, or a caller that did not select the column. Zero is a
+    // date in 1970; not-measured and measured-as-the-epoch are different facts.
+    const undated = messages.map(({ ts: _ts, ...rest }) => rest);
+    expect(callsFrom(undated)[0].ts).toBeNull();
+    expect(faultRuns(callsFrom(undated))[0].lastSeen).toBeNull();
+  });
+});
+
+describe('the date survives every step between the row and the line printed', () => {
+  const at = (ts, role, content) => ({ ts, role, content });
+  const call = (id, name) => ({ type: 'tool_use', id, name, input: {} });
+  const failed = (id, text) => ({ type: 'tool_result', tool_use_id: id, is_error: true, content: text });
+  const ok = (id) => ({ type: 'tool_result', tool_use_id: id, is_error: false, content: 'fine' });
+
+  const DAY = 86_400_000;
+
+  it('a run of one carries its own date', () => {
+    const runs = faultRuns(callsFrom([at(500, 'assistant', [call('a', 't')]), at(501, 'user', [failed('a', 'x')])]));
+    expect(runs[0].lastSeen).toBe(500);
+  });
+
+  it('and an undated call in a dated run does not erase the date', () => {
+    // A mixed archive: rows written before the column, then rows after it.
+    // Overwriting with null would report the wall as undated, which reads as
+    // "this database is too old to say" — a different claim entirely.
+    const calls = [
+      { name: 't', shape: 's', isError: true, ts: 700 },
+      { name: 't', shape: 's', isError: true, ts: null },
+    ];
+    expect(faultRuns(calls)[0].lastSeen).toBe(700);
+  });
+
+  it('a shape hit in two conversations reports the NEWER one', () => {
+    // The whole point. Two runs of one shape, weeks apart; the count says how
+    // much it cost and only the date says whether it is still there.
+    const old = [at(1 * DAY, 'assistant', [call('a', 'design_contrast')]), at(1 * DAY, 'user', [failed('a', 'exit 1')])];
+    const recent = [at(30 * DAY, 'assistant', [call('b', 'design_contrast')]), at(30 * DAY, 'user', [failed('b', 'exit 1')])];
+    const { summary } = analyseArchive(new Map([['old', old], ['recent', recent]]));
+    const wall = summary.topShapes.find((t) => t.tool === 'design_contrast');
+    expect(wall.count).toBe(2);
+    expect(wall.lastSeen).toBe(30 * DAY);
+  });
+
+  it('the span skips the undated rows rather than reading them as 1970', () => {
+    // `Math.min(null, 1000)` is 0, and 0 prints as 1970-01-01 at the top of
+    // the report — a window that never happened, stated as fact.
+    const messages = [
+      { role: 'assistant', content: [call('a', 't')] },
+      at(9 * DAY, 'user', [ok('a')]),
+      at(9 * DAY, 'assistant', [call('b', 't')]),
+      at(9 * DAY, 'user', [ok('b')]),
+    ];
+    const { summary } = analyseArchive(new Map([['c', messages]]));
+    expect(summary.span).toEqual({ first: 9 * DAY, last: 9 * DAY });
+  });
+
+  it('and an archive with no dates at all reports no span', () => {
+    // `Math.min()` of nothing is Infinity, and `new Date(Infinity)` throws on
+    // the way to a string — the report would not print, it would crash.
+    const messages = [
+      { role: 'assistant', content: [call('a', 't')] },
+      { role: 'user', content: [ok('a')] },
+    ];
+    const { summary } = analyseArchive(new Map([['c', messages]]));
+    expect(summary.span).toBeNull();
   });
 });

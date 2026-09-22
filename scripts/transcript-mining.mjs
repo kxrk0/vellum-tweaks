@@ -75,6 +75,10 @@ export function callsFrom(messages, kinds = new Map()) {
       const answer = results.get(b.id);
       calls.push({
         index,
+        // WHEN, which the report had no way to say. `null` and not 0 for an
+        // archive whose rows carry no `ts`: zero is a date in 1970, and
+        // not-measured is not measured-as-the-epoch.
+        ts: typeof m.ts === 'number' ? m.ts : null,
         id: b.id,
         name: b.name,
         target: targetOf(b.name, b.input),
@@ -137,10 +141,13 @@ export function faultRuns(calls) {
     if (!c.isError) continue;
     if (current && current.name === c.name && current.shape === c.shape) {
       current.length++;
+      // The LAST hit, because the question a reader asks of a wall is whether
+      // it is still there — not when it first appeared.
+      if (c.ts !== null) current.lastSeen = c.ts;
       continue;
     }
     if (current) runs.push(current);
-    current = { name: c.name, shape: c.shape, length: 1 };
+    current = { name: c.name, shape: c.shape, length: 1, lastSeen: c.ts ?? null };
   }
   if (current) runs.push(current);
   return runs;
@@ -414,14 +421,33 @@ export function analyseArchive(byChat, kinds = new Map()) {
   summary.runsOfThreePlus = runs.filter((r) => r.length >= 3).length;
   summary.longestRun = runs.reduce((n, r) => Math.max(n, r.length), 0);
   summary.topShapes = [
-    ...runs.reduce(
-      (m, r) => m.set(`${r.name}\u0000${r.shape}`, (m.get(`${r.name}\u0000${r.shape}`) ?? 0) + r.length),
-      new Map()
-    ),
+    ...runs.reduce((m, r) => {
+      const key = `${r.name}\u0000${r.shape}`;
+      const row = m.get(key) ?? { count: 0, lastSeen: null };
+      row.count += r.length;
+      // The newest hit across every run of this shape — a wall is current or
+      // it is history, and the count alone cannot tell them apart.
+      if (r.lastSeen !== null && (row.lastSeen === null || r.lastSeen > row.lastSeen)) {
+        row.lastSeen = r.lastSeen;
+      }
+      return m.set(key, row);
+    }, new Map()),
   ]
-    .map(([k, count]) => ({ tool: k.split('\u0000')[0], shape: k.split('\u0000')[1], count }))
+    .map(([k, row]) => ({
+      tool: k.split('\u0000')[0],
+      shape: k.split('\u0000')[1],
+      count: row.count,
+      lastSeen: row.lastSeen,
+    }))
     .sort((a, b) => b.count - a.count)
     .slice(0, 8);
+
+  // When the archive itself was written. Every rate and every wall below is a
+  // statement about this window and not about the code as it stands now.
+  const stamps = allCalls.map((c) => c.ts).filter((t) => t !== null);
+  summary.span = stamps.length
+    ? { first: Math.min(...stamps), last: Math.max(...stamps) }
+    : null;
 
   return { summary, census, reads, fill };
 }

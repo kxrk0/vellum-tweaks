@@ -67,6 +67,10 @@ function snapshotDb(src) {
 
 const pct = (n, of) => (of === 0 ? '0%' : `${Math.round((n / of) * 100)}%`);
 
+/** A date, or a mark that says there was none — an archive written before the
+ *  rows carried one is a real answer, and `1970-01-01` is not. */
+const day = (ts) => (typeof ts === 'number' ? new Date(ts).toISOString().slice(0, 10) : '  undated ');
+
 function main() {
   const opts = parseArgs(process.argv.slice(2));
   const source = opts.db ? path.resolve(opts.db) : defaultDb();
@@ -97,7 +101,7 @@ function main() {
     }
     const where = opts.chat ? `WHERE chat_id LIKE '${opts.chat.replace(/'/g, '')}%'` : '';
     rows = db
-      .prepare(`SELECT chat_id, role, content_blocks FROM messages ${where} ORDER BY chat_id, ts`)
+      .prepare(`SELECT chat_id, role, ts, content_blocks FROM messages ${where} ORDER BY chat_id, ts`)
       .all();
     db.close();
   } finally {
@@ -115,7 +119,7 @@ function main() {
       continue;
     }
     if (!byChat.has(r.chat_id)) byChat.set(r.chat_id, []);
-    byChat.get(r.chat_id).push({ role: r.role, content });
+    byChat.get(r.chat_id).push({ role: r.role, ts: r.ts, content });
   }
 
   // Everything goes through the one walk that keeps conversation boundaries.
@@ -136,6 +140,12 @@ function main() {
       (s.unanswered ? `, ${s.unanswered} never answered` : '') +
       '\n'
   );
+  // WHEN the archive was written. Every rate and every wall below is a
+  // statement about this window, not about the code as it stands today — and
+  // without it a wall that closed weeks ago reads as one still worth fixing.
+  if (s.span) {
+    process.stdout.write(`  written ${day(s.span.first)} → ${day(s.span.last)}\n`);
+  }
 
   // Errored is not failed. `execute_command` returning a non-zero exit is the
   // world answering, and a write refused because its skill was never loaded
@@ -176,9 +186,11 @@ function main() {
   if (opts.cost) printCost(census, reads, fill);
 
   if (s.topShapes.length > 0) {
-    process.stdout.write('  the walls, by calls spent on them:\n');
+    process.stdout.write('  the walls, by calls spent on them (with the last time each was hit):\n');
     for (const t of s.topShapes) {
-      process.stdout.write(`  ${String(t.count).padStart(4)}  ${t.tool}: ${t.shape.slice(0, 96)}\n`);
+      process.stdout.write(
+        `  ${String(t.count).padStart(4)}  ${day(t.lastSeen)}  ${t.tool}: ${t.shape.slice(0, 96)}\n`
+      );
     }
     process.stdout.write('\n');
   }
