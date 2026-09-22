@@ -24,6 +24,9 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import {
   analyseArchive,
+  reportLines,
+  pct,
+  day,
   archiveSources,
   chatKey,
   chatIdOf,
@@ -72,12 +75,6 @@ function snapshotDb(src) {
   }
   return { dst, dir };
 }
-
-const pct = (n, of) => (of === 0 ? '0%' : `${Math.round((n / of) * 100)}%`);
-
-/** A date, or a mark that says there was none — an archive written before the
- *  rows carried one is a real answer, and `1970-01-01` is not. */
-const day = (ts) => (typeof ts === 'number' ? new Date(ts).toISOString().slice(0, 10) : '  undated ');
 
 function main() {
   const opts = parseArgs(process.argv.slice(2));
@@ -169,73 +166,16 @@ function reportOn(sources, opts, rows, kinds, noOutcomeTable) {
     return;
   }
 
-  // Name every archive in the count. A report that named one while holding
-  // two is how a fifth of the evidence passed for all of it.
   process.stdout.write(
-    `\n${sources.map(sourceName).join(' + ')} — ${chats.size} conversations, ` +
-      `${s.calls} tool calls, ${s.errored} answered with an error (${pct(s.errored, s.calls)})` +
-      (s.unanswered ? `, ${s.unanswered} never answered` : '') +
-      '\n'
-  );
-  // WHEN the archive was written. Every rate and every wall below is a
-  // statement about this window, not about the code as it stands today — and
-  // without it a wall that closed weeks ago reads as one still worth fixing.
-  if (s.span) {
-    process.stdout.write(`  written ${day(s.span.first)} → ${day(s.span.last)}\n`);
-  }
-
-  // Errored is not failed. `execute_command` returning a non-zero exit is the
-  // world answering, and a write refused because its skill was never loaded
-  // is the harness working — counting either as a failure is how a report
-  // called `design_contrast` 35% unreliable when all six of those were it
-  // measuring something and reporting the count its description calls the
-  // finding. An archive written before `tool_outcomes` existed says so
-  // instead of guessing.
-  const k = s.errorKinds;
-  if (s.errored > 0) {
-    const parts = [];
-    if (k.fault) parts.push(`${k.fault} the tool's own fault`);
-    if (k.exit) parts.push(`${k.exit} a non-zero exit — the world answering`);
-    if (k.refusal) parts.push(`${k.refusal} refused by the harness`);
-    if (k.unrecorded) parts.push(`${k.unrecorded} kind not recorded`);
-    if (k.unavailable) {
-      parts.push(
-        `${k.unavailable} from ${[...noOutcomeTable].join(', ')}, which has no tool_outcomes table`
-      );
-    }
-    process.stdout.write(`  of those: ${parts.join(', ')}\n`);
-  }
-  process.stdout.write('\n');
-
-  process.stdout.write('  tool                    calls  errored\n');
-  for (const t of s.byTool.slice(0, 14)) {
-    process.stdout.write(
-      `  ${t.name.padEnd(22)} ${String(t.calls).padStart(6)}   ${String(t.errored).padStart(6)}` +
-        ` ${pct(t.errored, t.calls).padStart(5)}\n`
-    );
-  }
-
-  process.stdout.write(
-    `\n  repeated-approach guard fires at 3 of a shape in a row:\n` +
-      `    runs of 3 or more: ${s.runsOfThreePlus}    longest run: ${s.longestRun}\n` +
-      `\n  after a failure, the model went straight back to the same target ` +
-      `${s.retriedImmediately} time(s),\n` +
-      `    and that immediate retry worked ${s.immediateRecovered} time(s) ` +
-      `(${pct(s.immediateRecovered, s.retriedImmediately)});\n` +
-      `    ${s.abandoned} failure(s) were never returned to at all.\n\n`
+    reportLines({
+      sourceNames: sources.map(sourceName),
+      chats: chats.size,
+      summary: s,
+      noOutcomeTable,
+    }).join('\n') + '\n'
   );
 
   if (opts.cost) printCost(census, reads, fill);
-
-  if (s.topShapes.length > 0) {
-    process.stdout.write('  the walls, by calls spent on them (with the last time each was hit):\n');
-    for (const t of s.topShapes) {
-      process.stdout.write(
-        `  ${String(t.count).padStart(4)}  ${day(t.lastSeen)}  ${t.tool}: ${t.shape.slice(0, 96)}\n`
-      );
-    }
-    process.stdout.write('\n');
-  }
 }
 
 /**

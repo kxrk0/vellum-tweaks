@@ -184,6 +184,9 @@ export function retriesAfterFailure(calls) {
       name: c.name,
       target: c.target,
       shape: c.shape,
+      // WHEN, for the reason a wall carries a date: an abandoned failure from
+      // July is history and one from yesterday is a wall. `null` and never 0.
+      ts: c.ts ?? null,
       gap: next === -1 ? null : next - i,
       recovered: next === -1 ? null : !calls[next].isError,
     });
@@ -191,8 +194,32 @@ export function retriesAfterFailure(calls) {
   return out;
 }
 
-/** One number per question, over a whole archive. */
-export function summarise(calls) {
+/**
+ * One number per question, over a whole archive.
+ *
+ * Takes the CONVERSATIONS — an array of one call list each — and not a flat
+ * array, because half of what this computes is a sequence. `analyseArchive`
+ * says the rule ("the SEQUENCE facts come from the per-chat runs collected
+ * above, not from a second flat walk") and `mine-transcripts.mjs` says it
+ * again at the call site, and this function took the flat array and
+ * recomputed three of them over every conversation in every database on the
+ * machine concatenated: `retriedImmediately`, `immediateRecovered` and
+ * `abandoned`. `analyseArchive` then overrode the other three by hand, which
+ * is how these were missed — and its override of `topShapes` was a second,
+ * better implementation of the one below it.
+ *
+ * Measured against this machine's real archive on 2026-09-22: one
+ * `execute_command` failure on `node` read as `gap=226, recovered` — a
+ * success 226 calls later, in a different conversation — so the report said
+ * seven failures were never returned to where the truth is eight. The error
+ * grows with the archive, since the flat array is every history ever
+ * recorded, laid end to end.
+ *
+ * Taking the conversations leaves no flat array to pass.
+ */
+export function summarise(perChat) {
+  const calls = perChat.flat();
+
   const byTool = new Map();
   for (const c of calls) {
     const row = byTool.get(c.name) ?? { name: c.name, calls: 0, errored: 0, unanswered: 0 };
@@ -202,9 +229,22 @@ export function summarise(calls) {
     byTool.set(c.name, row);
   }
 
-  const runs = faultRuns(calls);
-  const retries = retriesAfterFailure(calls);
+  const runs = perChat.flatMap((cs) => faultRuns(cs));
+  const retries = perChat.flatMap((cs) => retriesAfterFailure(cs));
   const immediate = retries.filter((r) => r.gap === 1);
+
+  const shapes = new Map();
+  for (const r of runs) {
+    const key = `${r.name}\u0000${r.shape}`;
+    const row = shapes.get(key) ?? { count: 0, lastSeen: null };
+    row.count += r.length;
+    // The newest hit across every run of this shape — a wall is current or it
+    // is history, and the count alone cannot tell them apart.
+    if (r.lastSeen !== null && (row.lastSeen === null || r.lastSeen > row.lastSeen)) {
+      row.lastSeen = r.lastSeen;
+    }
+    shapes.set(key, row);
+  }
 
   return {
     calls: calls.length,
@@ -223,8 +263,20 @@ export function summarise(calls) {
     // saying something at the first failure rather than the third.
     immediateRecovered: immediate.filter((r) => r.recovered).length,
     abandoned: retries.filter((r) => r.gap === null).length,
-    topShapes: [...runs.reduce((m, r) => m.set(`${r.name}\u0000${r.shape}`, (m.get(`${r.name}\u0000${r.shape}`) ?? 0) + r.length), new Map())]
-      .map(([k, count]) => ({ tool: k.split('\u0000')[0], shape: k.split('\u0000')[1], count }))
+    // NAMED, not just counted. Every other figure in the report has a
+    // breakdown; this one is the strongest signal in it — the model could not
+    // recover, by definition — and it was a bare integer, so reading the
+    // archive by hand was the only way to see which failures they were.
+    abandonedCalls: retries
+      .filter((r) => r.gap === null)
+      .map((r) => ({ name: r.name, target: r.target, shape: r.shape, ts: r.ts })),
+    topShapes: [...shapes]
+      .map(([k, row]) => ({
+        tool: k.split('\u0000')[0],
+        shape: k.split('\u0000')[1],
+        count: row.count,
+        lastSeen: row.lastSeen,
+      }))
       .sort((a, b) => b.count - a.count)
       .slice(0, 8),
   };
@@ -447,7 +499,7 @@ export function analyseArchive(byChat, kinds = new Map(), noOutcomeTable = new S
   };
   const byTool = new Map();
   const reads = { reads: 0, repeats: 0, repeatsWithoutWrite: 0, repeatChars: 0 };
-  const runs = [];
+  const perChat = [];
   const fill = [];
 
   for (const [chat, messages] of byChat) {
@@ -455,7 +507,7 @@ export function analyseArchive(byChat, kinds = new Map(), noOutcomeTable = new S
     // some of them are old enough to lack the table.
     const calls = callsFrom(messages, kinds, noOutcomeTable.has(sourceOf(chat)));
     allCalls.push(...calls);
-    runs.push(...faultRuns(calls));
+    perChat.push(calls);
 
     const r = repeatedReads(calls);
     reads.reads += r.reads;
@@ -488,32 +540,11 @@ export function analyseArchive(byChat, kinds = new Map(), noOutcomeTable = new S
   census.byTool = [...byTool.values()].sort((a, b) => b.chars - a.chars);
   census.thinkingShare = census.totalChars === 0 ? 0 : census.thinkingChars / census.totalChars;
 
-  // The per-call totals summarise fine across chats; the SEQUENCE facts come
-  // from the per-chat runs collected above, not from a second flat walk.
-  const summary = summarise(allCalls);
-  summary.runsOfThreePlus = runs.filter((r) => r.length >= 3).length;
-  summary.longestRun = runs.reduce((n, r) => Math.max(n, r.length), 0);
-  summary.topShapes = [
-    ...runs.reduce((m, r) => {
-      const key = `${r.name}\u0000${r.shape}`;
-      const row = m.get(key) ?? { count: 0, lastSeen: null };
-      row.count += r.length;
-      // The newest hit across every run of this shape — a wall is current or
-      // it is history, and the count alone cannot tell them apart.
-      if (r.lastSeen !== null && (row.lastSeen === null || r.lastSeen > row.lastSeen)) {
-        row.lastSeen = r.lastSeen;
-      }
-      return m.set(key, row);
-    }, new Map()),
-  ]
-    .map(([k, row]) => ({
-      tool: k.split('\u0000')[0],
-      shape: k.split('\u0000')[1],
-      count: row.count,
-      lastSeen: row.lastSeen,
-    }))
-    .sort((a, b) => b.count - a.count)
-    .slice(0, 8);
+  // The conversations, never a flat array: the sequence facts stop at a
+  // boundary and handing `summarise` the concatenation is what crossed it.
+  // The three lines that used to patch the result up afterwards are gone with
+  // it — they were the reason the three they did NOT name went unnoticed.
+  const summary = summarise(perChat);
 
   // When the archive itself was written. Every rate and every wall below is a
   // statement about this window and not about the code as it stands now.
@@ -523,4 +554,122 @@ export function analyseArchive(byChat, kinds = new Map(), noOutcomeTable = new S
     : null;
 
   return { summary, census, reads, fill };
+}
+
+// ---------------------------------------------------------------------------
+// The report
+//
+// Lifted out of `process.stdout.write` for the reason `doctor-lines.ts` and
+// `run-fold.mjs` were: the numbers above are gated and the sentences built
+// from them were not, so a mutation sweep could delete the block that NAMES
+// the abandoned failures and every test still passed. A report nobody can
+// ask a question of is how a number gets computed and never printed.
+
+/** A whole number as a percentage of another, or `0%` when there is none. */
+export const pct = (n, of) => (of === 0 ? '0%' : `${Math.round((n / of) * 100)}%`);
+
+/**
+ * A date, or a mark that says there was none.
+ *
+ * An archive written before the rows carried a timestamp is a real answer and
+ * `1970-01-01` is not, so `null` stays visible rather than becoming the epoch.
+ */
+export const day = (ts) =>
+  typeof ts === 'number' ? new Date(ts).toISOString().slice(0, 10) : '  undated ';
+
+/** How many abandoned failures are listed before the rest become a count. */
+export const MAX_ABANDONED_SHOWN = 10;
+
+/**
+ * Every line of the text report, in order.
+ *
+ * Takes what it prints and nothing else — no databases, no argv, no clock —
+ * so the questions this file's tests ask of the numbers can be asked of the
+ * sentences too.
+ */
+export function reportLines({ sourceNames, chats, summary: s, noOutcomeTable = [] }) {
+  const out = [];
+
+  // Name every archive in the count. A report that named one while holding
+  // two is how a fifth of the evidence passed for all of it.
+  out.push(
+    '',
+    `${sourceNames.join(' + ')} — ${chats} conversations, ${s.calls} tool calls, ` +
+      `${s.errored} answered with an error (${pct(s.errored, s.calls)})` +
+      (s.unanswered ? `, ${s.unanswered} never answered` : '')
+  );
+
+  // WHEN the archive was written. Every rate and every wall below is a
+  // statement about this window, not about the code as it stands today — and
+  // without it a wall that closed weeks ago reads as one still worth fixing.
+  if (s.span) out.push(`  written ${day(s.span.first)} → ${day(s.span.last)}`);
+
+  // Errored is not failed. `execute_command` returning a non-zero exit is the
+  // world answering, and a write refused because its skill was never loaded
+  // is the harness working — counting either as a failure is how a report
+  // called `design_contrast` 35% unreliable when all six of those were it
+  // measuring something and reporting the count its description calls the
+  // finding. An archive written before `tool_outcomes` existed says so
+  // instead of guessing.
+  if (s.errored > 0) {
+    const k = s.errorKinds;
+    const parts = [];
+    if (k.fault) parts.push(`${k.fault} the tool's own fault`);
+    if (k.exit) parts.push(`${k.exit} a non-zero exit — the world answering`);
+    if (k.refusal) parts.push(`${k.refusal} refused by the harness`);
+    if (k.unrecorded) parts.push(`${k.unrecorded} kind not recorded`);
+    if (k.unavailable) {
+      parts.push(
+        `${k.unavailable} from ${[...noOutcomeTable].join(', ')}, which has no tool_outcomes table`
+      );
+    }
+    out.push(`  of those: ${parts.join(', ')}`);
+  }
+
+  out.push('', '  tool                    calls  errored');
+  for (const t of s.byTool.slice(0, 14)) {
+    out.push(
+      `  ${t.name.padEnd(22)} ${String(t.calls).padStart(6)}   ${String(t.errored).padStart(6)}` +
+        ` ${pct(t.errored, t.calls).padStart(5)}`
+    );
+  }
+
+  out.push(
+    '',
+    '  repeated-approach guard fires at 3 of a shape in a row:',
+    `    runs of 3 or more: ${s.runsOfThreePlus}    longest run: ${s.longestRun}`,
+    '',
+    `  after a failure, the model went straight back to the same target ${s.retriedImmediately} time(s),`,
+    `    and that immediate retry worked ${s.immediateRecovered} time(s) ` +
+      `(${pct(s.immediateRecovered, s.retriedImmediately)});`,
+    `    ${s.abandoned} failure(s) were never returned to at all.`,
+    ''
+  );
+
+  // NAMED. This is the strongest signal in the report — the model could not
+  // recover, by definition — and it was a bare integer, so the only way to
+  // see which failures they were was to read the archive by hand. Dated for
+  // the reason the walls are: one from July is history.
+  if (s.abandonedCalls.length > 0) {
+    out.push('  the ones never returned to:');
+    for (const a of s.abandonedCalls.slice(0, MAX_ABANDONED_SHOWN)) {
+      out.push(
+        `    ${day(a.ts)}  ${a.name} → ${String(a.target).slice(0, 36)}`.padEnd(58) +
+          `  ${a.shape.slice(0, 70)}`
+      );
+    }
+    const rest = s.abandonedCalls.length - MAX_ABANDONED_SHOWN;
+    if (rest > 0) out.push(`    (+${rest} more)`);
+    out.push('');
+  }
+
+  if (s.topShapes.length > 0) {
+    out.push('  the walls, by calls spent on them (with the last time each was hit):');
+    for (const t of s.topShapes) {
+      out.push(`  ${String(t.count).padStart(4)}  ${day(t.lastSeen)}  ${t.tool}: ${t.shape.slice(0, 96)}`);
+    }
+    out.push('');
+  }
+
+  return out;
 }

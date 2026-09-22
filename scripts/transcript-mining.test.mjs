@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
 import {
   callsFrom,
   targetOf,
@@ -11,6 +12,8 @@ import {
   chatKey,
   chatIdOf,
   sourceOf,
+  reportLines,
+  MAX_ABANDONED_SHOWN,
 } from './transcript-mining.mjs';
 
 /**
@@ -145,6 +148,9 @@ describe('retriesAfterFailure', () => {
   });
 });
 
+// Every case here is ONE conversation. `summarise` takes the conversations
+// rather than a flat array, because half of what it computes is a sequence —
+// see 'a failure is only returned to inside its own conversation' below.
 describe('summarise', () => {
   it('answers whether the repeated-approach guard ever had anything to fire on', () => {
     const calls = [
@@ -153,7 +159,7 @@ describe('summarise', () => {
       { name: 'e', target: 'a', isError: true, shape: 'S', answered: true },
       { name: 'r', target: 'a', isError: false, shape: '', answered: true },
     ];
-    const s = summarise(calls);
+    const s = summarise([calls]);
     expect(s.calls).toBe(4);
     expect(s.errored).toBe(3);
     expect(s.runsOfThreePlus).toBe(1);
@@ -163,10 +169,12 @@ describe('summarise', () => {
 
   it('separates an immediate retry that worked from one that did not', () => {
     const s = summarise([
-      { name: 'e', target: 'a', isError: true, shape: 'S', answered: true },
-      { name: 'e', target: 'a', isError: false, shape: '', answered: true },
-      { name: 'e', target: 'b', isError: true, shape: 'S', answered: true },
-      { name: 'e', target: 'b', isError: true, shape: 'S', answered: true },
+      [
+        { name: 'e', target: 'a', isError: true, shape: 'S', answered: true },
+        { name: 'e', target: 'a', isError: false, shape: '', answered: true },
+        { name: 'e', target: 'b', isError: true, shape: 'S', answered: true },
+        { name: 'e', target: 'b', isError: true, shape: 'S', answered: true },
+      ],
     ]);
     // Two failures were followed straight away by another go at the same
     // target; the third failure was the last call and had no successor.
@@ -177,9 +185,11 @@ describe('summarise', () => {
 
   it('ranks the walls by how many calls they cost', () => {
     const s = summarise([
-      { name: 'e', target: 'a', isError: true, shape: 'BIG', answered: true },
-      { name: 'e', target: 'a', isError: true, shape: 'BIG', answered: true },
-      { name: 'w', target: 'b', isError: true, shape: 'small', answered: true },
+      [
+        { name: 'e', target: 'a', isError: true, shape: 'BIG', answered: true },
+        { name: 'e', target: 'a', isError: true, shape: 'BIG', answered: true },
+        { name: 'w', target: 'b', isError: true, shape: 'small', answered: true },
+      ],
     ]);
     expect(s.topShapes[0]).toMatchObject({ tool: 'e', shape: 'BIG', count: 2 });
   });
@@ -544,5 +554,246 @@ describe('sourceOf', () => {
     // says that where '' would look like a build with an empty name.
     expect(sourceOf('abc-123')).toBeNull();
     expect(chatIdOf('abc-123')).toBe('abc-123');
+  });
+});
+
+/**
+ * The sequence facts stop at a conversation boundary.
+ *
+ * `analyseArchive`'s own comment states the rule — "the SEQUENCE facts come
+ * from the per-chat runs collected above, not from a second flat walk" — and
+ * `mine-transcripts.mjs` states it again at the call site: "Everything goes
+ * through the one walk that keeps conversation boundaries. A flat walk reads
+ * a file opened in two chats as a re-read and joins a failure run across a
+ * boundary no history spans."
+ *
+ * Three numbers did not. `summarise` took ONE flat array and recomputed
+ * `retriedImmediately`, `immediateRecovered` and `abandoned` over every
+ * conversation in every database on the machine concatenated, and
+ * `analyseArchive` overrode only the other three. Measured against this
+ * machine's real archive on 2026-09-22: one `execute_command` failure on
+ * `node` read as `gap=226, recovered` — a success 226 calls later in a
+ * different conversation — so the report said seven failures were never
+ * returned to where the truth is eight.
+ *
+ * `summarise` takes the conversations now, so there is no flat array to pass
+ * and the overrides are gone with the duplicate `topShapes` they replaced.
+ */
+describe('a failure is only returned to inside its own conversation', () => {
+  const c = (name, target, isError) => ({
+    name,
+    target,
+    isError,
+    shape: isError ? 'S' : '',
+    answered: true,
+    ts: null,
+  });
+
+  it('does not let a later conversation recover an earlier one', () => {
+    const s = summarise([[c('e', 'a.ts', true)], [c('e', 'a.ts', false)]]);
+    expect(s.abandoned).toBe(1);
+    expect(s.retriedImmediately).toBe(0);
+  });
+
+  it('still sees the retry when it is in the same conversation', () => {
+    const s = summarise([[c('e', 'a.ts', true), c('e', 'a.ts', false)]]);
+    expect(s.abandoned).toBe(0);
+    expect(s.retriedImmediately).toBe(1);
+    expect(s.immediateRecovered).toBe(1);
+  });
+
+  it('does not join a failure run across the boundary either', () => {
+    const s = summarise([
+      [c('e', 'a', true), c('e', 'a', true)],
+      [c('e', 'a', true)],
+    ]);
+    expect(s.runsOfThreePlus).toBe(0);
+    expect(s.longestRun).toBe(2);
+  });
+
+  it('keeps the per-call totals across every conversation', () => {
+    const s = summarise([[c('e', 'a', true)], [c('r', 'b', false)]]);
+    expect(s.calls).toBe(2);
+    expect(s.errored).toBe(1);
+  });
+
+  it('dates a wall from the last conversation that hit it', () => {
+    const at = (ts) => ({ ...c('e', 'a', true), ts });
+    const s = summarise([[at(100)], [at(400)]]);
+    expect(s.topShapes[0]).toMatchObject({ tool: 'e', shape: 'S', count: 2, lastSeen: 400 });
+  });
+});
+
+/**
+ * An abandoned failure is the one number in the report nothing else explains.
+ *
+ * Every other figure has a breakdown — the walls name their shape, the tool
+ * table names the tool, `errorKinds` says whose error it was. "N failures
+ * were never returned to at all" was a bare integer, and it is the strongest
+ * signal there: the model could not recover, by definition. Reading the
+ * archive by hand for exactly that list is how the `background: "stop"`
+ * repair was found.
+ */
+describe('the abandoned failures are named, not counted', () => {
+  const c = (name, target, isError, ts = null) => ({
+    name,
+    target,
+    isError,
+    shape: isError ? 'S' : '',
+    answered: true,
+    ts,
+  });
+
+  it('names the tool, the target and when it was hit', () => {
+    const s = summarise([[c('e', 'a.ts', true, 500), c('r', 'b.ts', false)]]);
+    expect(s.abandoned).toBe(1);
+    expect(s.abandonedCalls).toEqual([
+      { name: 'e', target: 'a.ts', shape: 'S', ts: 500 },
+    ]);
+  });
+
+  it('is empty when every failure was returned to', () => {
+    const s = summarise([[c('e', 'a.ts', true), c('e', 'a.ts', false)]]);
+    expect(s.abandonedCalls).toEqual([]);
+  });
+
+  it('counts exactly what it names', () => {
+    const s = summarise([[c('e', 'a', true), c('w', 'b', true)]]);
+    expect(s.abandonedCalls).toHaveLength(s.abandoned);
+  });
+});
+
+/**
+ * A number computed and never printed is the same gap as a number printed and
+ * never computed, and this file has now met both.
+ *
+ * `abandonedCalls` exists because `abandoned` was a count with nothing behind
+ * it; a mutation sweep then showed that deleting the block which PRINTS it
+ * broke nothing, because the report was sixty lines of `process.stdout.write`
+ * inside a function that opens three databases — untestable by construction.
+ * `reportLines` is the lift, for the reason `doctor-lines.ts` and
+ * `run-fold.mjs` were: it takes what it prints and nothing else.
+ */
+describe('the report says what the summary answers', () => {
+  const summary = (over = {}) => ({
+    calls: 10,
+    errored: 2,
+    errorKinds: { fault: 1, exit: 1, refusal: 0, unrecorded: 0, unavailable: 0 },
+    unanswered: 0,
+    byTool: [{ name: 'execute_command', calls: 10, errored: 2, unanswered: 0 }],
+    runsOfThreePlus: 0,
+    longestRun: 1,
+    retriedImmediately: 1,
+    immediateRecovered: 0,
+    abandoned: 1,
+    abandonedCalls: [
+      { name: 'execute_command', target: 'shopt', shape: 'exited with code <n>', ts: Date.UTC(2026, 8, 21) },
+    ],
+    topShapes: [{ tool: 'execute_command', shape: 'exited with code <n>', count: 2, lastSeen: Date.UTC(2026, 8, 21) }],
+    span: { first: Date.UTC(2026, 6, 5), last: Date.UTC(2026, 8, 21) },
+    ...over,
+  });
+  const render = (over) =>
+    reportLines({ sourceNames: ['vellum-code'], chats: 3, summary: summary(over) }).join('\n');
+
+  it('names each abandoned failure, its target and when it was hit', () => {
+    const t = render();
+    expect(t).toContain('the ones never returned to:');
+    expect(t).toContain('execute_command');
+    expect(t).toContain('shopt');
+    expect(t).toContain('2026-09-21');
+  });
+
+  it('says nothing about them when there are none', () => {
+    expect(render({ abandoned: 0, abandonedCalls: [] })).not.toContain('never returned to:');
+  });
+
+  it('turns the overflow into a count rather than dropping it', () => {
+    const many = Array.from({ length: MAX_ABANDONED_SHOWN + 3 }, (_, i) => ({
+      name: 'e',
+      target: `t${i}`,
+      shape: 'S',
+      ts: null,
+    }));
+    const t = render({ abandoned: many.length, abandonedCalls: many });
+    expect(t).toContain('(+3 more)');
+    expect(t).toContain(`t${MAX_ABANDONED_SHOWN - 1}`);
+    expect(t).not.toContain(`t${MAX_ABANDONED_SHOWN}`);
+  });
+
+  it('dates a row it has no timestamp for as undated, never as 1970', () => {
+    const t = render({
+      abandonedCalls: [{ name: 'e', target: 't', shape: 'S', ts: null }],
+    });
+    expect(t).toContain('undated');
+    expect(t).not.toContain('1970');
+  });
+
+  it('carries every counter the summary holds', () => {
+    const t = render();
+    for (const fragment of ['10 tool calls', '2 answered with an error', 'longest run: 1', '1 time(s)']) {
+      expect(t, fragment).toContain(fragment);
+    }
+  });
+
+  it('keeps the per-tool table under a header that says what the columns are', () => {
+    const t = render();
+    expect(t).toContain('tool                    calls  errored');
+    // The row itself: name, calls, errored, and the rate computed from them.
+    expect(t).toMatch(/execute_command\s+10\s+2\s+20%/);
+  });
+
+  it('names every archive in the count', () => {
+    const t = reportLines({
+      sourceNames: ['vellum-code-dev', 'cli'],
+      chats: 3,
+      summary: summary(),
+    }).join('\n');
+    expect(t).toContain('vellum-code-dev + cli');
+  });
+
+  it('says which archive could not record a kind', () => {
+    const t = reportLines({
+      sourceNames: ['vellum-code'],
+      chats: 1,
+      summary: summary({ errorKinds: { fault: 0, exit: 0, refusal: 0, unrecorded: 0, unavailable: 4 } }),
+      noOutcomeTable: ['vellum-code'],
+    }).join('\n');
+    expect(t).toContain('4 from vellum-code, which has no tool_outcomes table');
+  });
+});
+
+/**
+ * And the sweep the other way: a field the summary answers that no line reads.
+ *
+ * `reportLines` makes the report askable; this keeps it complete, because a
+ * new number added to `summarise` defaults to being computed and never shown
+ * and nobody would notice.
+ */
+describe('every field the summary answers reaches the reader', () => {
+  const src = readFileSync(new URL('./transcript-mining.mjs', import.meta.url), 'utf8');
+
+  /** Top-level keys of `summarise`'s returned object, comments skipped. */
+  const summaryKeys = () => {
+    const body = src.slice(src.indexOf('export function summarise('));
+    const block = body.slice(body.indexOf('  return {'), body.indexOf('\n  };'));
+    return [...block.split('\n').map((l) => l.match(/^ {4}([a-zA-Z]\w*):/)).filter(Boolean)].map(
+      (m) => m[1]
+    );
+  };
+
+  it('finds the keys at all, so an empty sweep cannot pass', () => {
+    expect(summaryKeys().length).toBeGreaterThan(8);
+    expect(summaryKeys()).toContain('abandonedCalls');
+  });
+
+  it('reads each of them in reportLines', () => {
+    // `span` is stamped on by `analyseArchive` rather than by `summarise`,
+    // and is read the same way.
+    const body = src.slice(src.indexOf('export function reportLines('));
+    const unread = [...summaryKeys(), 'span'].filter(
+      (k) => !new RegExp(String.raw`\bs\.` + k + String.raw`\b`).test(body)
+    );
+    expect(unread, 'computed and never printed').toEqual([]);
   });
 });
