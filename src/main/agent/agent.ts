@@ -214,6 +214,11 @@ export interface AgentDeps {
   indexEmbedder?: EmbeddingProvider;
   /** Vector store for semantic_search / find_similar_code tools. */
   vectorStore?: VectorStore;
+  /** Why this workspace's index is empty or stale, when the host knows —
+   *  read per call, so a failure the user has since fixed stops being
+   *  reported. `search_code` hands it to the model in place of advice that
+   *  cannot work. */
+  indexFailure?: () => string | null;
   /** Secret store — forwarded to tools that need generic key access (e.g. web_search). */
   secrets?: SecretStore;
   /** Subagent manager — present only when multitask mode is active. */
@@ -3001,7 +3006,8 @@ export class Agent {
         // had no way to build one (index/code-search.ts).
         semanticSearch: buildCodeSearch(
           this.deps.vectorStore,
-          () => this.deps.indexEmbedder
+          () => this.deps.indexEmbedder,
+          () => this.deps.indexFailure?.() ?? null
         ),
         secrets: this.deps.secrets,
         providerId: this.deps.provider.id,

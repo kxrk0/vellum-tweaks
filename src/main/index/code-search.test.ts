@@ -128,4 +128,44 @@ describe('buildCodeSearch', () => {
     await search('q', 5, ac.signal);
     expect(seen[0]).toBe(ac.signal);
   });
+
+  /**
+   * Why the index is in the state it is in, carried to the model.
+   *
+   * Zero chunks has two causes needing opposite advice — nothing has indexed
+   * this workspace yet, or a pass already ran and could not. The pipeline has
+   * recorded the second since `lastError` landed and only the Settings panel
+   * could read it, so `search_code` went on telling the model to have the user
+   * press Reindex, which fails again the same way.
+   */
+  it('carries the host’s reason on both the meaning and the term answer', async () => {
+    const why = 'Cannot use the openai embedder: no API key for openai.';
+    const meaning = buildCodeSearch(
+      storeWith(),
+      () => embedderThat(async () => [[0.1]]),
+      () => why
+    )!;
+    const terms = buildCodeSearch(storeWith(), () => undefined, () => why)!;
+    expect((await meaning('q', 5)).failure).toBe(why);
+    expect((await terms('q', 5)).failure).toBe(why);
+  });
+
+  it('reads the reason per call, so one the user has fixed stops being reported', async () => {
+    // A GETTER, for the same reason the embedder is one. Captured at
+    // construction, a session that started before a successful pass would go
+    // on blaming a key that has since been restored — and the advice attached
+    // to that reason is "reindexing will not help", which would then be false.
+    let why: string | null = 'Cannot use the openai embedder: no API key for openai.';
+    const search = buildCodeSearch(storeWith(), () => undefined, () => why)!;
+    expect((await search('q', 5)).failure).toBe(why);
+    why = null;
+    expect((await search('q', 5)).failure).toBeNull();
+  });
+
+  it('answers null when the host was never given a reason to report', () => {
+    // The default keeps every other caller honest: an absent argument means
+    // "nothing known", never "nothing wrong".
+    const search = buildCodeSearch(storeWith(), () => undefined)!;
+    return expect(search('q', 5)).resolves.toMatchObject({ failure: null });
+  });
 });

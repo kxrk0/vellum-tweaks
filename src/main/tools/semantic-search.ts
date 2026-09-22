@@ -18,7 +18,7 @@ import type { Tool, SemanticHit } from './types';
  */
 
 /** Where the index isn't usable, say which of the three reasons it is. */
-function unavailable(reason: 'no-index' | 'not-built'): string {
+function unavailable(reason: 'no-index' | 'not-built', failure?: string | null): string {
   if (reason === 'no-index') {
     // Tell the USER what fixes it, not just the model. This state used to be
     // the permanent one on any machine without an OpenAI key — the default
@@ -30,6 +30,17 @@ function unavailable(reason: 'no-index' | 'not-built'): string {
       '(e.g. "auth|login|session|credential") in one pattern rather than one guess at a time. ' +
       'Tell the user once that Settings → Index can configure an embedding model, which ' +
       'makes concept search work; do not repeat it if you call this tool again.'
+    );
+  }
+  if (failure) {
+    // A rebuild ALREADY failed, for a reason the host recorded. Sending the
+    // model to ask for another one spends a turn to arrive back here, and
+    // the user is told to press a button that cannot work. Say what broke
+    // and let them fix that instead.
+    return (
+      `search_code has no index for this workspace, and building one failed: ${failure} ` +
+      'Use search_files with a regex instead. Tell the user that reason once — ' +
+      'reindexing will not help until it is resolved.'
     );
   }
   return (
@@ -89,7 +100,11 @@ export const searchCodeTool: Tool = {
     const limit = Number.isFinite(raw) ? Math.min(Math.max(Math.trunc(raw), 1), 20) : 8;
 
     try {
-      const { mode, hits, indexedChunks } = await ctx.semanticSearch(query, limit, ctx.signal);
+      const { mode, hits, indexedChunks, failure } = await ctx.semanticSearch(
+        query,
+        limit,
+        ctx.signal
+      );
       if (hits.length === 0) {
         // An index that holds nothing and an index that matched nothing are
         // different answers. Reporting the second as the first sent the model
@@ -101,7 +116,11 @@ export const searchCodeTool: Tool = {
         // Same class: there is nothing to search yet, which is the harness
         // declining rather than the tool failing.
         if (!indexedChunks) {
-          return { content: unavailable('not-built'), isError: true, errorKind: 'refusal' };
+          return {
+            content: unavailable('not-built', failure),
+            isError: true,
+            errorKind: 'refusal',
+          };
         }
         const termNote =
           mode === 'text'

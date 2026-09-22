@@ -959,6 +959,7 @@ export function registerChatHandlers(
       sessions: sessionControl,
       indexEmbedder: indexPipeline?.getEmbedder(),
       vectorStore,
+      indexFailure: () => indexPipeline?.getLastError() ?? null,
       secrets: store,
       subagentManager,
       mcp: mcpManager,

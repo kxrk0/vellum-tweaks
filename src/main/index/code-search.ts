@@ -29,7 +29,12 @@ import { logger } from '../core/logger';
  */
 export function buildCodeSearch(
   store: VectorStore | undefined,
-  embedder: () => EmbeddingProvider | undefined
+  embedder: () => EmbeddingProvider | undefined,
+  /** Why the index is empty or stale, when the host knows. A GETTER for
+   *  the same reason `embedder` is one: the pipeline records it at boot
+   *  and clears it when a pass succeeds, and a value captured here would
+   *  go on reporting a failure the user has already fixed. */
+  indexFailure: () => string | null = () => null
 ): ToolContext['semanticSearch'] | undefined {
   if (!store) return undefined;
 
@@ -51,7 +56,12 @@ export function buildCodeSearch(
         if (embedding && embedding.length > 0) {
           const hits = await store.search(Array.from(embedding), limit, model.modelId);
           if (hits.length > 0) {
-            return { mode: 'meaning', hits: toHits(hits), indexedChunks: store.count() };
+            return {
+              mode: 'meaning',
+              hits: toHits(hits),
+              indexedChunks: store.count(),
+              failure: indexFailure(),
+            };
           }
         }
       } catch (err) {
@@ -65,6 +75,7 @@ export function buildCodeSearch(
       // index that holds nothing from a question that matched nothing, and it
       // used to report both as unbuilt.
       indexedChunks: store.count(),
+      failure: indexFailure(),
     };
   };
 }

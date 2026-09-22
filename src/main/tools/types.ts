@@ -190,6 +190,17 @@ export interface ToolContext {
      *  a number with no hits is a question that did not land, which is a
      *  different answer and a different recovery. */
     indexedChunks: number;
+    /**
+     * Why the index is in the state it is in, when the host knows — the
+     * same `failure: string | null` this codebase uses for a reachable
+     * thing that could not be reached.
+     *
+     * Zero chunks has two causes and they need opposite advice. Nothing
+     * has indexed it yet, and a rebuild is the fix; or a rebuild already
+     * ran and could not, and telling the model to ask for another one
+     * spends a turn to arrive back here. Null is the first case.
+     */
+    failure: string | null;
   }>;
   /**
    * Skill catalogue — packaged procedures from ~/.vellum/skills,

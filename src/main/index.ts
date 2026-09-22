@@ -858,7 +858,11 @@ if (!gotLock) {
       toolRunner: () =>
         buildHttpToolRunner(
           workspace,
-          buildCodeSearch(vecStore, () => indexPipeline.getEmbedder())
+          buildCodeSearch(
+            vecStore,
+            () => indexPipeline.getEmbedder(),
+            () => indexPipeline.getLastError()
+          )
         ),
     });
     // Late-bound refs — populated after PluginHost.load() / once recipes
