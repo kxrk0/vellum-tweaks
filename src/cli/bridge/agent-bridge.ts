@@ -27,7 +27,7 @@ import { createApprovalHandler, type ApprovalHandler } from './approval-handler'
 import { createShellRunner } from './shell-runner';
 import { gateUserPrompt, BLOCKED_BY_HOOK } from './prompt-gate';
 import { fireSessionStart, fireSessionEnd } from './session-hooks';
-import { loadOrgGate } from './org-policy';
+import { loadOrgGate, policyDocument } from './org-policy';
 import type { AgentRow } from './agent-rows';
 import { readSecret, cliSecretStore } from './secret-store';
 import { readPrefs } from './prefs-store';
@@ -86,7 +86,7 @@ export interface ContextStats {
 // was never the price of that.
 export type { CompactResult as CompactSummary } from '@shared/types';
 import type { CompactResult as CompactSummary } from '@shared/types';
-import type { RestoreOutcome } from '@shared/types';
+import type { RestoreOutcome, OrgPolicy } from '@shared/types';
 import { rewindTo, type RewindResult } from './rewind';
 import { buildSessionReader } from '../../main/tools/session-reader';
 
@@ -295,10 +295,23 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
   // Settings load from the CLI home in the background; DEFAULTS apply until
   // they land, which is the safe direction to be wrong in.
   const privacyMod = (await loadMain('privacy/privacy-manager.ts')) as {
-    PrivacyManager: new () => { load(): Promise<void> };
+    PrivacyManager: new () => {
+      load(): Promise<void>;
+      applyOrgPolicy(policy: OrgPolicy | null): void;
+    };
   };
   const privacy = new privacyMod.PrivacyManager();
   void privacy.load().catch(() => {});
+
+  // The machine's enterprise policy, loaded before anything it governs is
+  // built. `main/index.ts` applies it to the permission engine and the
+  // privacy manager at boot; neither is reached by filtering tools, because
+  // `forcePermissionMode` LOCKS the engine and `forceLocalOnly` /
+  // `forceRedactSecrets` / `disableTelemetry` are overrides the privacy
+  // manager merges in `get()`. Null is a real value here: it is how a
+  // withdrawn policy stops applying.
+  const orgGate = await loadOrgGate();
+  privacy.applyOrgPolicy(policyDocument(orgGate));
 
   const modesMod = (await loadMain('agent/modes.ts')) as ModesMod;
   const mode = modesMod.getMode(modeId);
@@ -449,6 +462,15 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
       PermissionEngine: new () => unknown;
     };
     permissionEngine = new permMod.PermissionEngine();
+  // The forced half of the same policy. `main/index.ts` applies it to both
+  // of these at boot; neither is reached by filtering tools, because
+  // `forcePermissionMode` locks the engine and `forceLocalOnly` /
+  // `forceRedactSecrets` / `disableTelemetry` are overrides the privacy
+  // manager merges in `get()`. Null is a real value here: it is how a
+  // withdrawn policy stops applying.
+    (permissionEngine as { applyOrgPolicy(p: unknown): void }).applyOrgPolicy(
+      policyDocument(orgGate)
+    );
   } catch {
     permissionEngine = undefined;
   }
@@ -655,12 +677,8 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     hookManager = null;
   }
 
-  // The machine's enterprise policy, before anything is offered to the
-  // model. It filters the tool list, backs the execute path and drops
-  // forbidden MCP servers; a forbidden provider or model is refused here
-  // instead, because filtering tools cannot enforce one this host has
-  // already picked.
-  const orgGate = await loadOrgGate();
+  // A forbidden provider or model is refused HERE rather than by filtering
+  // tools, because this host has already picked one.
   const modelBlocked = orgGate.refuseModel(providerId, model);
   if (modelBlocked) throw new Error(modelBlocked);
 

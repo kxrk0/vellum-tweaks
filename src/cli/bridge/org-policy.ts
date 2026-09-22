@@ -1,3 +1,4 @@
+import type { OrgPolicy, ResolvedOrgPolicy } from '@shared/types';
 import { loadMain } from './main-modules';
 
 /**
@@ -25,21 +26,23 @@ import { loadMain } from './main-modules';
  * each of its own four picking sites.
  */
 
-/** Everything `main/org` asks of a policy. `OrgPolicyLoader` satisfies all of
- *  it; the slices are declared separately over there so each caller depends
- *  only on what it uses. */
+/**
+ * Everything `main/org` asks of a policy. `OrgPolicyLoader` satisfies all of
+ * it; the slices are declared separately over there so each caller depends
+ * only on what it uses.
+ *
+ * `get()` is typed as the loader's real return, not a hand-picked subset of
+ * it. A narrowed mirror is the `*Like` fault `bridge-shapes.test.ts` exists
+ * for, and it bit immediately: written with only the three fields the model
+ * gate reads, it hid `forcePermissionMode`, `forceLocalOnly` and
+ * `forceRedactSecrets` from the appliers below.
+ */
 export interface CliOrgPolicy {
   isToolDisabled(toolId: string): boolean;
   isMcpDisabled?(serverName: string): boolean;
   isProviderAllowed(provider: string): boolean;
   isModelAllowed(model: string): boolean;
-  get(): {
-    policy: {
-      allowedProviders?: string[] | undefined;
-      allowedModels?: string[] | undefined;
-      contact?: string | undefined;
-    } | null;
-  };
+  get(): ResolvedOrgPolicy;
 }
 
 export interface OrgGate {
@@ -73,17 +76,28 @@ export function buildOrgGate(policy: CliOrgPolicy | null, refusal: ModelRefusal)
   if (!policy) return OPEN;
   return {
     policy,
-    refuseModel: (provider, model) => {
-      try {
-        return refusal(provider, model, policy);
-      } catch {
-        // A policy file that parses but whose accessors throw cannot vouch for
-        // this pair. Silence here would GRANT, so it refuses — naming the
-        // provider, which is the broader of the two.
-        return `Your organization's policy could not be read, so the provider "${provider}" is not allowed.`;
-      }
-    },
+    // A policy that cannot be read is NO policy, which is what the loader
+    // itself decides: `load()` swallows an unparseable file per location and
+    // `resolveOrgPolicy(null, null)` yields `policy: null`, so the window
+    // enforces nothing in that case either. Refusing here instead would be a
+    // second answer to a question the app has already answered — and a CLI
+    // that locked every model because a JSON file went bad would be a worse
+    // failure than the one this fixes.
+    refuseModel: (provider, model) => refusal(provider, model, policy),
   };
+}
+
+/**
+ * The policy DOCUMENT, for the subsystems that apply it rather than ask it.
+ *
+ * `PermissionEngine.applyOrgPolicy` and `PrivacyManager.applyOrgPolicy` take
+ * the raw `OrgPolicy` and read `forcePermissionMode`, `forceLocalOnly`,
+ * `forceRedactSecrets` and `disableTelemetry` off it. `main/index.ts` hands
+ * both of them `orgPolicyLoader.get().policy`; this is the same expression,
+ * named once so two CLI hosts cannot spell it differently.
+ */
+export function policyDocument(gate: OrgGate): OrgPolicy | null {
+  return gate.policy?.get().policy ?? null;
 }
 
 /**

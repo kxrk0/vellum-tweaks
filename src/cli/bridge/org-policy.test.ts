@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { stripComments } from '@shared/strip-comments';
 import { modelRefusal } from '../../main/org/model-gate';
-import { buildOrgGate, loadOrgGate, type CliOrgPolicy } from './org-policy';
+import type { OrgPolicy } from '@shared/types';
+import { buildOrgGate, loadOrgGate, policyDocument, type CliOrgPolicy } from './org-policy';
 
 /**
  * The enterprise policy, on the two hosts that ignored it.
@@ -28,7 +29,7 @@ const policy = (over: Partial<CliOrgPolicy> = {}): CliOrgPolicy =>
     isToolDisabled: () => false,
     isProviderAllowed: () => true,
     isModelAllowed: () => true,
-    get: () => ({ policy: null }),
+    get: () => ({ policy: null, source: 'none', locks: [] }),
     ...over,
   }) as CliOrgPolicy;
 
@@ -49,7 +50,13 @@ describe('the model rule this host uses is main’s', () => {
       isProviderAllowed: () => false,
       isModelAllowed: () => false,
       get: () => ({
-        policy: { allowedProviders: ['anthropic'], allowedModels: ['claude-sonnet-5'] },
+        policy: {
+          schemaVersion: '1',
+          allowedProviders: ['anthropic'],
+          allowedModels: ['claude-sonnet-5'],
+        },
+        source: 'system',
+        locks: [],
       }),
     });
     const why = modelRefusal('ollama', 'gpt-oss:120b', p);
@@ -89,15 +96,31 @@ describe('buildOrgGate', () => {
     expect(asked).toEqual([['ollama', 'gpt-oss:120b']]);
   });
 
-  it('refuses rather than grants when the policy’s own accessor throws', () => {
-    // Unlike a hook, silence here would GRANT. A policy that cannot vouch for
-    // a pair is not a policy that permits it.
-    const gate = buildOrgGate(policy(), () => {
-      throw new Error('policy.json is not JSON');
-    });
-    const why = gate.refuseModel('ollama', 'x');
-    expect(why, 'a broken policy granted the provider').not.toBeNull();
-    expect(why).toContain('ollama');
+});
+
+describe('policyDocument', () => {
+  it('is null when there is no policy, so an applier removes any lock', () => {
+    // `PermissionEngine.applyOrgPolicy(null)` clears `lockedMode` and
+    // `PrivacyManager.applyOrgPolicy(null)` clears its overrides. Null has to
+    // reach them for a policy that has been withdrawn to stop applying.
+    expect(policyDocument(buildOrgGate(null, () => null))).toBeNull();
+  });
+
+  it('hands over the DOCUMENT, not the loader', () => {
+    // The appliers read `forcePermissionMode`, `forceLocalOnly` and
+    // `forceRedactSecrets` off the raw policy. A loader in its place would
+    // answer undefined for all three and lock nothing — silently.
+    const doc = { schemaVersion: '1', forcePermissionMode: 'plan' } as OrgPolicy;
+    const p = policy({ get: () => ({ policy: doc, source: 'system', locks: [] }) });
+    expect(policyDocument(buildOrgGate(p, () => null))).toBe(doc);
+  });
+
+  it('is null when the loader read a file it could not parse', () => {
+    // The loader's own reading: `load()` swallows an unparseable file per
+    // location and `resolveOrgPolicy(null, null)` yields `policy: null`, so
+    // the window enforces nothing either. One answer, both hosts.
+    const p = policy({ get: () => ({ policy: null, source: 'none', locks: [] }) });
+    expect(policyDocument(buildOrgGate(p, () => null))).toBeNull();
   });
 });
 
@@ -134,6 +157,25 @@ describe('the policy reaches both CLI hosts', () => {
       // The load alone is not the wiring: `orgPolicy` is the field `agent.ts`
       // reads, and without it the tool list is unfiltered.
       expect(read(...parts), `${file} loads a policy and never passes it`).toMatch(/\borgPolicy\b/);
+    });
+
+    it(`${file} applies the forced half to both subsystems`, () => {
+      // `forcePermissionMode` LOCKS the permission engine and
+      // `forceLocalOnly` / `forceRedactSecrets` / `disableTelemetry` are
+      // overrides the privacy manager merges in `get()`. Neither is reached by
+      // filtering tools, and `main/index.ts` applies both at boot. Measured on
+      // this machine: the CLI engine defaults to `bypass-permissions`, so
+      // without this a policy forcing `plan` changed nothing at all.
+      const src = read(...parts);
+      // Asked per RECEIVER, not by proximity: a loose window matched the
+      // privacy call sitting near the engine and survived deleting the
+      // engine's own, which a mutation sweep found.
+      expect(src, `${file} never locks the permission mode`).toMatch(
+        /permissionEngine[^;]{0,80}\.applyOrgPolicy\(/
+      );
+      expect(src, `${file} never applies the privacy overrides`).toContain(
+        'privacy.applyOrgPolicy('
+      );
     });
 
     it(`${file} refuses a forbidden model before the turn`, () => {
