@@ -1018,6 +1018,18 @@ All five did it with the same two regexes, and that pair is wrong in the directi
 - `vitest.config.ts` — node env, picks `src/main/**` + `src/shared/**`
 - `vitest.web.config.ts` — jsdom env, picks `src/renderer/**`
 - Running renderer tests under the default config fails (no `localStorage`)
+- **`src/renderer/src/test-setup.ts` fills the two jsdom gaps this app mounts
+  anyway**, and `jsdom-gaps.test.ts` is what keeps them filled. `matchMedia` is
+  read by framer-motion's `useReducedMotion` deep inside a render; `getContext`
+  by `thinking-orbs` from a mount effect — and jsdom THROWS there rather than
+  answering null, so the component cannot guard against it. Seventeen
+  `Not implemented: HTMLCanvasElement.prototype.getContext` stacks printed on a
+  run where all 877 tests passed (2026-09-22), across `activity-group.test.tsx`
+  and `run-render.bench.test.tsx`. A run that prints errors and passes teaches
+  its reader to skip errors. The stub is a NO-OP on purpose: whether the orb
+  paints is asked in `run-orb-paint.test.tsx`, which installs a recording
+  context of its own and counts frames. Neither stub is asserted by the
+  components that need them, which is why one going missing would be silent.
 - Both configs pin `testTimeout` / `hookTimeout` / `teardownTimeout`. Vitest
   has no setting that bounds a WHOLE run, so `scripts/run-tests.mjs` adds one
   (`VLM_TEST_TIMEOUT_MS`, default 10 min) plus a survivor sweep: it samples
