@@ -1,11 +1,20 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { mkdtempSync, existsSync } from 'node:fs';
+import { mkdtempSync, existsSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { ToolMetricsStore, MIN_CALLS_FOR_HINT, ALTERNATIVES, TOKENS_PER_CALL_FOR_HINT } from './tool-metrics';
+import {
+  ToolMetricsStore,
+  MIN_CALLS_FOR_HINT,
+  ALTERNATIVES,
+  TOKENS_PER_CALL_FOR_HINT,
+  pruneVanished,
+} from './tool-metrics';
 import { allTools } from '../tools/registry';
 
 const WS = 'C:/work/project';
+/** A root that is really on disk, for the cases that RELOAD a store: the
+ *  constructor drops workspaces whose directory is gone. */
+const LIVE_WS = mkdtempSync(path.join(tmpdir(), 'vlm-metrics-ws-'));
 
 function freshStore(): ToolMetricsStore {
   const dir = mkdtempSync(path.join(tmpdir(), 'vlm-metrics-'));
@@ -389,7 +398,9 @@ describe('ToolMetricsStore.flush', () => {
     const file = freshPath();
     const s = new ToolMetricsStore(file);
     for (let i = 0; i < MIN_CALLS_FOR_HINT + 2; i++) {
-      s.record(WS, 'execute_command', 10, i < 4, 100, 'model-a', i < 4);
+      // A REAL directory: a reload prunes workspaces that are gone, so a
+      // fixture path would test the pruning rather than the flush.
+      s.record(LIVE_WS, 'execute_command', 10, i < 4, 100, 'model-a', i < 4);
     }
     // Nothing on disk yet — this is the state a short run exits in.
     expect(existsSync(file), 'the debounce wrote early, so this proves nothing').toBe(false);
@@ -400,7 +411,7 @@ describe('ToolMetricsStore.flush', () => {
     // And a fresh store reads the counters back, which is what makes the
     // hints accumulate across runs rather than starting over each time.
     const reloaded = new ToolMetricsStore(file);
-    expect(reloaded.snapshot(WS).find((r) => r.tool === 'execute_command')?.calls).toBe(
+    expect(reloaded.snapshot(LIVE_WS).find((r) => r.tool === 'execute_command')?.calls).toBe(
       MIN_CALLS_FOR_HINT + 2
     );
   });
@@ -409,9 +420,181 @@ describe('ToolMetricsStore.flush', () => {
     const file = freshPath();
     const s = new ToolMetricsStore(file);
     expect(() => s.flush()).not.toThrow();
-    s.record(WS, 'read_file', 5, false, 10, 'model-a', false);
+    s.record(LIVE_WS, 'read_file', 5, false, 10, 'model-a', false);
     s.flush();
     expect(() => s.flush()).not.toThrow();
-    expect(new ToolMetricsStore(file).snapshot(WS).length).toBe(1);
+    expect(new ToolMetricsStore(file).snapshot(LIVE_WS).length).toBe(1);
+  });
+});
+
+/**
+ * A counter file keyed by absolute path, never pruned.
+ *
+ * `ToolMetricsStore` keys three maps — `byWorkspace`, `byModel` and `faults` —
+ * on the workspace root, and nothing has ever removed one. Every folder the
+ * app has opened is still in there, including every throwaway: the eval
+ * harness makes a fresh `vlm-eval-<task>-<rand>` temp directory per task per
+ * run, and a project-less chat gets a `sessions/<uuid>` sandbox.
+ *
+ * Measured on this machine, 2026-09-22:
+ *
+ *   ~/.vellum/cli/tool-metrics.json      86.9 KB   91 keys, 77 gone (85%)
+ *   vellum-code-dev/tool-metrics.json    99.1 KB   68 keys,  9 gone
+ *
+ * 89 of the CLI's 91 sit under a temp or session directory. The file is read
+ * and parsed at every start and only grows, and a key whose directory no
+ * longer exists can never be consulted again — `hints()`, `snapshot()` and
+ * `byModelSnapshot()` all look up the CURRENT root.
+ *
+ * A directory that still exists is KEPT however idle: its counters have to
+ * survive to reach `MIN_CALLS_FOR_HINT`, and a workspace opened once a month
+ * is exactly the one this feature is for.
+ */
+describe('pruneVanished', () => {
+  const ws = (paths) => Object.fromEntries(paths.map((p) => [p, { read_file: { calls: 1, errors: 0, totalMs: 1 } }]));
+
+  it('drops a workspace whose directory is gone', () => {
+    const out = pruneVanished(
+      { byWorkspace: ws(['/live', '/gone']), byModel: {}, faults: {} },
+      (p) => p === '/live'
+    );
+    expect(Object.keys(out.maps.byWorkspace)).toEqual(['/live']);
+    expect(out.dropped).toBe(1);
+  });
+
+  it('keeps a live directory however small its counts', () => {
+    const out = pruneVanished({ byWorkspace: ws(['/live']), byModel: {}, faults: {} }, () => true);
+    expect(Object.keys(out.maps.byWorkspace)).toEqual(['/live']);
+    expect(out.dropped).toBe(0);
+  });
+
+  it('never drops the no-workspace bucket, which is not a path', () => {
+    const out = pruneVanished(
+      { byWorkspace: ws(['<no-workspace>']), byModel: {}, faults: {} },
+      () => false
+    );
+    expect(Object.keys(out.maps.byWorkspace)).toEqual(['<no-workspace>']);
+    expect(out.dropped).toBe(0);
+  });
+
+  it('prunes the per-model map on the workspace half of its key', () => {
+    const out = pruneVanished(
+      {
+        byWorkspace: {},
+        byModel: {
+          ['/gone' + String.fromCharCode(0) + 'gpt-oss']: { read_file: { calls: 1, errors: 0, totalMs: 1 } },
+          ['/live' + String.fromCharCode(0) + 'gpt-oss']: { read_file: { calls: 1, errors: 0, totalMs: 1 } },
+        },
+        faults: {},
+      },
+      (p) => p === '/live'
+    );
+    expect(Object.keys(out.maps.byModel)).toEqual(['/live' + String.fromCharCode(0) + 'gpt-oss']);
+  });
+
+  it('prunes the fault shapes too', () => {
+    const out = pruneVanished(
+      {
+        byWorkspace: {},
+        byModel: {},
+        faults: { '/gone': [{ tool: 't', shape: 's', count: 2 }], '/live': [{ tool: 't', shape: 's', count: 2 }] },
+      },
+      (p) => p === '/live'
+    );
+    expect(Object.keys(out.maps.faults)).toEqual(['/live']);
+  });
+
+  it('keeps a path it could not check, because a failed check is not absence', () => {
+    // A network share that times out, a permission error, a path the OS
+    // refuses to stat. Dropping on a throw would delete real counters for a
+    // reason that has nothing to do with the folder being gone.
+    const out = pruneVanished(
+      { byWorkspace: ws(['//nas/project']), byModel: {}, faults: {} },
+      () => {
+        throw new Error('EPERM');
+      }
+    );
+    expect(Object.keys(out.maps.byWorkspace)).toEqual(['//nas/project']);
+    expect(out.dropped).toBe(0);
+  });
+
+  it('counts every map it emptied, once per workspace', () => {
+    const out = pruneVanished(
+      {
+        byWorkspace: ws(['/gone']),
+        byModel: { ['/gone' + String.fromCharCode(0) + 'm']: {} },
+        faults: { '/gone': [] },
+      },
+      () => false
+    );
+    // One workspace left, not three.
+    expect(out.dropped).toBe(1);
+  });
+
+  it('counts a workspace that survives only in a side map', () => {
+    // A file written by an older build, or one whose `byWorkspace` entry was
+    // never created. Counting off `byWorkspace` alone would report nothing
+    // dropped while two maps were emptied.
+    const out = pruneVanished(
+      {
+        byWorkspace: {},
+        byModel: { ['/gone' + String.fromCharCode(0) + 'm']: {} },
+        faults: { '/alsogone': [] },
+      },
+      () => false
+    );
+    expect(Object.keys(out.maps.byModel)).toEqual([]);
+    expect(Object.keys(out.maps.faults)).toEqual([]);
+    expect(out.dropped).toBe(2);
+  });
+});
+
+/**
+ * The store applies it, and its checker can tell absent from unreadable.
+ *
+ * `pruneVanished` above is the rule; these two are the wiring. A sweep that
+ * mutated the constructor to skip the call, and one that swapped
+ * `statSync(..., { throwIfNoEntry: false })` back for `existsSync`, both
+ * survived a suite that only asked the pure function.
+ */
+describe('ToolMetricsStore drops what is gone, on load', () => {
+  it('forgets a workspace whose directory has been deleted', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'vlm-metrics-dead-'));
+    const file = path.join(dir, 'tool-metrics.json');
+    const doomed = mkdtempSync(path.join(tmpdir(), 'vlm-metrics-doomed-'));
+
+    const s = new ToolMetricsStore(file);
+    s.record(doomed, 'read_file', 5, false, 10, 'model-a', false);
+    s.record(LIVE_WS, 'read_file', 5, false, 10, 'model-a', false);
+    s.flush();
+    expect(new ToolMetricsStore(file).snapshot(doomed).length).toBe(1);
+
+    rmSync(doomed, { recursive: true, force: true });
+
+    const reloaded = new ToolMetricsStore(file);
+    expect(reloaded.snapshot(doomed).length).toBe(0);
+    // And the one still on disk survives, which is the whole point.
+    expect(reloaded.snapshot(LIVE_WS).length).toBe(1);
+  });
+
+  it('keeps a key it cannot even ask about', () => {
+    // `existsSync` swallows every error and answers false, so an unmounted
+    // drive or a path the OS refuses would read as deleted and the counters
+    // would go on the next flush. A NUL in the path makes the check itself
+    // throw, which is the shape of "could not look" rather than "not there".
+    const dir = mkdtempSync(path.join(tmpdir(), 'vlm-metrics-unreadable-'));
+    const file = path.join(dir, 'tool-metrics.json');
+    const unaskable = '/mnt/share' + String.fromCharCode(0) + 'project';
+
+    writeFileSync(
+      file,
+      JSON.stringify({
+        byWorkspace: { [unaskable]: { read_file: { calls: 3, errors: 0, totalMs: 9 } } },
+        byModel: {},
+        faults: {},
+      })
+    );
+
+    expect(new ToolMetricsStore(file).snapshot(unaskable).length).toBe(1);
   });
 });

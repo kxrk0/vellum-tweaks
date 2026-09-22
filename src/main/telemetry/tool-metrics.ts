@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { logger } from '../core/logger';
 
 /**
  * ToolMetricsStore — per-workspace tool reliability counters. Every tool
@@ -163,6 +164,79 @@ interface PersistedShape {
   faults?: FaultFile;
 }
 
+/** The bucket for a chat with no folder bound. Not a path, never pruned. */
+const NO_WORKSPACE = '<no-workspace>';
+
+/** The three maps a workspace key appears in. */
+export interface MetricsMaps {
+  byWorkspace: MetricsFile;
+  byModel: ByModelFile;
+  faults: FaultFile;
+}
+
+/**
+ * Drop every workspace whose directory is gone.
+ *
+ * All three maps are keyed on the workspace root and nothing ever removed
+ * one, so the file carried every folder the app had opened since it was
+ * written — including every throwaway. The eval harness makes a fresh
+ * `vlm-eval-<task>-<rand>` temp directory per task per run and a project-less
+ * chat gets a `sessions/<uuid>` sandbox; measured 2026-09-22, the CLI's file
+ * was 86.9 KB across 91 workspaces of which 77 no longer existed and 89 sat
+ * under a temp or session directory.
+ *
+ * A key whose directory is gone can never be consulted again: `hints()`,
+ * `snapshot()` and `byModelSnapshot()` all look up the CURRENT root. A
+ * directory that still exists is KEPT however idle, because its counters have
+ * to survive to reach `MIN_CALLS_FOR_HINT` and a project opened once a month
+ * is exactly the one this feature is for.
+ *
+ * `exists` is injected for the reason `archiveSources` takes it: the decision
+ * is a rule about keys and can be asked without a filesystem. A check that
+ * THROWS keeps the entry — a network share that times out or a path the OS
+ * refuses to stat is not evidence that a folder was deleted.
+ */
+export function pruneVanished(
+  maps: MetricsMaps,
+  exists: (p: string) => boolean
+): { maps: MetricsMaps; dropped: number } {
+  const live = new Map<string, boolean>();
+  const alive = (ws: string): boolean => {
+    if (ws === NO_WORKSPACE) return true;
+    const known = live.get(ws);
+    if (known !== undefined) return known;
+    let ok: boolean;
+    try {
+      ok = exists(ws);
+    } catch {
+      ok = true;
+    }
+    live.set(ws, ok);
+    return ok;
+  };
+
+  const byWorkspace: MetricsFile = {};
+  for (const [ws, tools] of Object.entries(maps.byWorkspace)) {
+    if (alive(ws)) byWorkspace[ws] = tools;
+  }
+  const byModel: ByModelFile = {};
+  for (const [key, tools] of Object.entries(maps.byModel)) {
+    if (alive(key.split(MODEL_SEP)[0] ?? NO_WORKSPACE)) byModel[key] = tools;
+  }
+  const faults: FaultFile = {};
+  for (const [ws, bucket] of Object.entries(maps.faults)) {
+    if (alive(ws)) faults[ws] = bucket;
+  }
+
+  // One per WORKSPACE, not one per map: three entries for the same dead
+  // folder is one folder gone, and a count that says three reads as three
+  // projects.
+  let dropped = 0;
+  for (const [, ok] of live) if (!ok) dropped++;
+
+  return { maps: { byWorkspace, byModel, faults }, dropped };
+}
+
 export class ToolMetricsStore {
   private data: MetricsFile = {};
   private byModel: ByModelFile = {};
@@ -181,6 +255,27 @@ export class ToolMetricsStore {
         this.faults = shaped.faults ?? {};
       } else {
         this.data = (raw as MetricsFile) ?? {};
+      }
+      // On LOAD, because that is the one moment the whole file is in hand and
+      // the cost is one stat per workspace. The pruned shape is not written
+      // back here — the next `record()` flush does that, so a start that
+      // touches nothing leaves the file alone.
+      const pruned = pruneVanished(
+        { byWorkspace: this.data, byModel: this.byModel, faults: this.faults },
+        // `statSync` with `throwIfNoEntry: false` and NOT `existsSync`, which
+        // swallows every error and answers false: an unmounted drive or a
+        // path the OS refuses would read as deleted and the counters would go
+        // on the next flush. This answers undefined for "not there" and
+        // THROWS for "could not look", which is what the guard below is for.
+        (p) => fs.statSync(p, { throwIfNoEntry: false }) !== undefined
+      );
+      this.data = pruned.maps.byWorkspace;
+      this.byModel = pruned.maps.byModel;
+      this.faults = pruned.maps.faults;
+      if (pruned.dropped > 0) {
+        logger.info(
+          `[ToolMetrics] dropped ${pruned.dropped} workspace(s) whose directory is gone`
+        );
       }
     } catch {
       this.data = {};
