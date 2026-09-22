@@ -177,12 +177,27 @@ describe('both hosts go through it', () => {
   });
 
   it('and the CLI builds one at last, so the tool can answer', () => {
-    // The KEY, composed from the reader — `sessions:` alone matches a renamed
-    // field, a comment and a type, and `AgentDeps.sessions` is the one place
-    // that reaches the model.
-    expect(read('cli/bridge/agent-bridge.ts')).toMatch(
-      /[\s{]sessions: \{\s*\.\.\.buildSessionReader\(/
-    );
+    // `sessions:` alone matches a renamed field, a comment and a type, and
+    // `AgentDeps.sessions` is the one place that reaches the model — so this
+    // follows the value: composed from the reader, BOUND to `SessionControl`,
+    // and that binding is what the deps literal hands over.
+    //
+    // The annotation is the load-bearing part and it is why this asks for it
+    // rather than for any one member. `remove` was missing from this literal
+    // for as long as the tool has been on the CLI, and `agentDeps` is declared
+    // `Record<string, unknown>` against a constructor cast to
+    // `new (deps: unknown)`, so nothing compared it to anything. With the
+    // annotation the compiler refuses the next omission by itself, which is a
+    // better gate than a second one here naming members by hand.
+    const src = read('cli/bridge/agent-bridge.ts');
+    const at = src.indexOf('...buildSessionReader(');
+    expect(at, 'the CLI no longer composes the shared reader').toBeGreaterThan(0);
+
+    const decl = src.slice(Math.max(0, at - 200), at);
+    const bound = /const\s+(\w+)\s*:\s*SessionControl\s*=\s*\{\s*$/.exec(decl);
+    expect(bound, 'the composed control is not bound to SessionControl').not.toBeNull();
+
+    expect(src).toMatch(new RegExp(`[\\s{]sessions:\\s*${bound![1]}[,\\s]`));
   });
 
   it('and its send refuses by name rather than reporting success', () => {

@@ -32,6 +32,8 @@ import { installCliEgress } from './egress';
 import { createCliLsp, bindLsp, stopLsp } from './cli-lsp';
 import { createCliArchitecture } from './cli-architecture';
 import type { AgentRow } from './agent-rows';
+import { cliSessionRemove } from './session-remove';
+import type { SessionControl } from '../../main/tools/types';
 import { readSecret, cliSecretStore } from './secret-store';
 import { readPrefs } from './prefs-store';
 import { listed, listFailed, type ListOutcome } from './list-outcome';
@@ -425,6 +427,7 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
       kind?: 'turn' | 'checkpoint'
     ): Promise<SnapshotEntry>;
     enforceLimit(chatId: string, max: number): void;
+    purgeChat(chatId: string): void;
     list(chatId: string): SnapshotEntry[];
     restore(snapshotId: string): Promise<RestoreOutcome>;
   };
@@ -869,6 +872,38 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
   const architecture = await createCliArchitecture(workspace, graphStore, stubWindow);
   architecture?.setWorkspace(opts.workspace);
 
+  /**
+   * TYPED, and that is the fix as much as `remove` is.
+   *
+   * `buildSessionReader` answers `Omit<SessionControl, 'send' | 'remove'>`, so
+   * the contract already said both were this host's job — and `remove` was
+   * missing for as long as the tool has been on the CLI, because `agentDeps`
+   * below is a `Record<string, unknown>` handed to a constructor cast to
+   * `new (deps: unknown)`. Nothing compared the literal to anything. The model
+   * met it at the worst point: `delete` refuses without `confirm: true`, so by
+   * the time `sessions.remove is not a function` fired the user had already
+   * been asked and had said yes.
+   */
+  const sessionControl: SessionControl = {
+    ...buildSessionReader({
+      persistence: persistence ?? null,
+      current: () => chatId ?? null,
+    }),
+    send: async (target: string) => ({
+      ok: false,
+      queued: false,
+      error:
+        target === chatId
+          ? 'That is this session — say it here instead.'
+          : 'The CLI runs one session, so there is nobody to send to. Read the other chat with action "read"; only the desktop app has live sessions to steer.',
+    }),
+    remove: cliSessionRemove({
+      persistence,
+      snapshots: snapshotStore,
+      current: () => chatId ?? null,
+    }),
+  };
+
   const agentDeps: Record<string, unknown> = {
     fileStateTracker,
     privacy,
@@ -952,20 +987,7 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
      * and a steering queue, and a terminal runs one session. Answering "ok"
      * and dropping the message would be the worse half of the same gap.
      */
-    sessions: {
-      ...buildSessionReader({
-        persistence: persistence ?? null,
-        current: () => chatId ?? null,
-      }),
-      send: async (target: string) => ({
-        ok: false,
-        queued: false,
-        error:
-          target === chatId
-            ? 'That is this session — say it here instead.'
-            : 'The CLI runs one session, so there is nobody to send to. Read the other chat with action "read"; only the desktop app has live sessions to steer.',
-      }),
-    },
+    sessions: sessionControl,
     auditLog: auditLog ?? undefined,
     memory: memoryStore ?? undefined,
     hooks: hookManager ?? undefined,

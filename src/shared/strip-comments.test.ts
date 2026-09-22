@@ -144,12 +144,20 @@ describe('stripComments', () => {
       expect(leftovers.slice(0, 3), `comments survived in ${rel.join('/')}`).toEqual([]);
     }
 
-    // And specifically the file a wiring gate reads.
+    // And specifically the file a wiring gate reads: its real code survives.
+    //
+    // The other half of this used to be here — `expect(naive(bridge)).not
+    // .toContain('claudemd,')` — and it was an ANECDOTE about where the
+    // comments happen to fall in one file, not a property. Adding a doc
+    // comment above `agentDeps` moved the `*/` that closed the runaway and
+    // the naive pair stopped eating that particular identifier, so a gate
+    // about this function went red over an edit to an unrelated comment.
+    // The contrast it was making is held twice above with input of its own
+    // (both trap shapes, spelled out) and once tree-wide by `hurt.length`.
     const bridge = readFileSync(
       join(root, 'cli', 'bridge', 'agent-bridge.ts'),
       'utf8'
     ).replace(/\r\n/g, '\n');
     expect(stripComments(bridge)).toContain('claudemd,');
-    expect(naive(bridge)).not.toContain('claudemd,');
   });
 });
