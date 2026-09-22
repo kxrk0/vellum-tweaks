@@ -23,6 +23,7 @@
 import type { CliMcpSummary } from '../bridge/mcp-loader';
 import type { CliPluginSummary } from '../bridge/plugin-loader';
 import type { CliSkillSummary } from '../bridge/skill-loader';
+import type { CliLspSummary } from '../bridge/lsp-probe';
 
 /** One line, already padded to doctor's label column. */
 function row(label: string, body: string): string {
@@ -45,6 +46,49 @@ export function mcpLine(s: CliMcpSummary): string {
   if (s.failure) return row('mcp', `unavailable — ${shortReason(s.failure)}`);
   if (s.serverCount === 0) return row('mcp', 'no servers configured');
   return row('mcp', `${s.connectedCount}/${s.serverCount} connected · ${s.toolCount} tools`);
+}
+
+/**
+ * The language server, and which TypeScript answered.
+ *
+ * Three failures in one day reached the user identically: `read_file` appends
+ * no outline on a cut file and `replace_in_file` runs no pre-flight, because
+ * both readers answer null when no server can be reached and null means
+ * "nobody looked". So the line states the CONSEQUENCE when nothing started —
+ * a refusal with no consequence is a line the reader skips.
+ *
+ * The COPY is named because that is the fact that was wrong: the workspace's
+ * own TypeScript and the one the app ships are both valid answers, and under
+ * ESM the second could not be resolved at all while the failure looked
+ * exactly like a project with none. It is claimed only when a path says so.
+ */
+export function lspLine(s: CliLspSummary): string {
+  if (!s.running) {
+    // `tsserver not found` is the ORDINARY answer for a folder with no
+    // TypeScript, so it gets the plain sentence; anything else is this
+    // command's own failure and keeps its reason, the same split `mcpLine`
+    // and `pluginLine` make.
+    const why = s.failure ? shortReason(s.failure) : '';
+    if (why && !/tsserver not found/i.test(why)) return row('lsp', `unavailable — ${why}`);
+    return row(
+      'lsp',
+      'no TypeScript here — no outline on a cut read and no edit pre-flight ' +
+        '(install typescript in the project)'
+    );
+  }
+  if (!s.tsserverPath) return row('lsp', 'tsserver ready');
+  const own = isInside(s.tsserverPath, s.workspace);
+  return row(
+    'lsp',
+    `tsserver ready · ${own ? "the project's own TypeScript" : 'the copy that ships with Vellum'}`
+  );
+}
+
+/** Whether `file` sits under `dir`, on either separator. */
+function isInside(file: string, dir: string): boolean {
+  const norm = (p: string): string => p.replace(/\\/g, '/').replace(/\/+$/, '');
+  const d = norm(dir);
+  return d.length > 0 && norm(file).startsWith(`${d}/`);
 }
 
 export function pluginLine(s: CliPluginSummary): string {

@@ -28,7 +28,9 @@ import { loadMain } from './main-modules';
 /** What the two tools call. Held against the class by `bridge-shapes.test.ts`. */
 export type LspHostLike = {
   rebind(workspaceRoot: string | null): Promise<void>;
+  onRebindError(fn: (stage: string, err: unknown) => void): void;
   isRunning(): boolean;
+  tsserverPath(): string | null;
   outline(filePath: string, maxDepth?: number, content?: string): Promise<unknown[] | null>;
   previewDiagnostics(
     filePath: string,

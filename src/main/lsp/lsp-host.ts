@@ -136,6 +136,11 @@ export class LspHost {
     return this.ts.isRunning();
   }
 
+  /** Which TypeScript answered — see `TsServerHost.tsserverPath`. */
+  tsserverPath(): string | null {
+    return this.ts.tsserverPath();
+  }
+
   // ── Missing-server callbacks (forwarded from registry) ────────────────────
 
   onMissingServer(fn: (hint: MissingServerHint) => void): void {

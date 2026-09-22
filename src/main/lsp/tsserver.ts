@@ -123,6 +123,15 @@ function appPackageAnchor(): string | null {
 
 export class TsServerHost {
   private proc: ChildProcess | null = null;
+  /**
+   * The tsserver this host actually spawned.
+   *
+   * Which COPY answered is the fact that was wrong: the workspace's own and
+   * the one the app ships are both valid, and under ESM the second could not
+   * be resolved at all while the failure looked exactly like a project with
+   * no TypeScript. `vellum doctor` reports it for that reason.
+   */
+  private resolvedPath: string | null = null;
   private seq = 0;
   private pending = new Map<number, PendingEntry>();
   private buffer = '';
@@ -173,6 +182,7 @@ export class TsServerHost {
     if (!tsserverPath) {
       throw new Error('tsserver not found — install typescript in the project.');
     }
+    this.resolvedPath = tsserverPath;
 
     this.proc = guardChild(
       spawn(process.execPath, [tsserverPath, '--useInferredProjectPerProjectRoot'], {
@@ -478,6 +488,11 @@ export class TsServerHost {
       offset: col
     });
     return Array.isArray(body) ? body : [];
+  }
+
+  /** The tsserver that answered, or null when none has. */
+  tsserverPath(): string | null {
+    return this.proc ? this.resolvedPath : null;
   }
 
   isRunning(): boolean {

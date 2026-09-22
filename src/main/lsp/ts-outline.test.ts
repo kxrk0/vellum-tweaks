@@ -156,8 +156,12 @@ describe('stopping a server that answered', () => {
     await ts.openFile(file, 'export const a = 1;\n');
     await ts.navTree(file).catch(() => undefined);
     expect(ts.isRunning()).toBe(true);
+    expect(ts.tsserverPath(), 'a running server named no tsserver').toBeTruthy();
     await expect(ts.stop()).resolves.toBeUndefined();
     expect(ts.isRunning(), 'it reported running after a clean stop').toBe(false);
+    // The path is about a LIVE server: doctor prints "tsserver ready · <copy>"
+    // from it, and a stale one would name a copy nothing is using.
+    expect(ts.tsserverPath(), 'it named a tsserver after the server was gone').toBeNull();
     // Twice, because the guard is what makes the second call a no-op and a
     // mutation sweep found it untested: with `if (!proc) return` removed,
     // everything above still passed.

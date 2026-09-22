@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { stripComments } from '@shared/strip-comments';
-import { mcpLine, pluginLine, skillsLine, shortReason } from './doctor-lines';
+import { mcpLine, pluginLine, skillsLine, lspLine, shortReason } from './doctor-lines';
 
 /**
  * `vellum doctor` could not tell its own failure from an empty setup.
@@ -154,8 +154,86 @@ describe('the loaders record it', () => {
     expect(src).toMatch(/lines\.push\(\s*mcpLine\(/);
     expect(src).toMatch(/lines\.push\(\s*pluginLine\(/);
     expect(src).toMatch(/lines\.push\(\s*skillsLine\(/);
+    expect(src).toMatch(/lines\.push\(\s*lspLine\(/);
     // The old shapes would go green on a fold that is defined and unreachable.
     expect(src).not.toContain('connected · ');
     expect(src).not.toContain('enabled`');
+  });
+});
+
+/**
+ * The language server, which doctor could not see either.
+ *
+ * This subsystem produced three silent failures in one day: neither CLI path
+ * built a host at all; the copy of TypeScript the app ships was unreachable
+ * under ESM, so a project without its own got nothing; and on the desktop a
+ * folder opened from the welcome screen started no server for the whole
+ * session. Every one of them reaches the user the same way — `read_file`
+ * appends no outline and `replace_in_file` runs no pre-flight, both because
+ * the reader answers null and null means "nobody looked".
+ *
+ * WHICH copy answered is the fact that was wrong, so it is the fact the line
+ * carries.
+ */
+describe('lspLine', () => {
+  const base = { running: false, tsserverPath: null, workspace: '/w', failure: null };
+
+  it('a loader that threw is not a machine with no TypeScript', () => {
+    expect(lspLine({ ...base, failure: 'Cannot find module x\n  at foo' })).toContain(
+      'unavailable — Cannot find module x'
+    );
+  });
+
+  it('names the project’s own TypeScript when that is what answered', () => {
+    const line = lspLine({
+      ...base,
+      running: true,
+      workspace: '/w',
+      tsserverPath: '/w/node_modules/typescript/lib/tsserver.js',
+    });
+    expect(line).toContain('ready');
+    expect(line).toContain("the project's own TypeScript");
+  });
+
+  it('names the shipped copy when the project has none', () => {
+    // The distinction that was broken: under ESM the app's copy could not be
+    // resolved at all, and the failure looked exactly like a project without
+    // TypeScript.
+    const line = lspLine({
+      ...base,
+      running: true,
+      workspace: '/w',
+      tsserverPath: '/opt/vellum/node_modules/typescript/lib/tsserver.js',
+    });
+    expect(line).toContain('the copy that ships with Vellum');
+  });
+
+  it('says what stops working when no server could start', () => {
+    // A refusal with no consequence stated is a line the reader skips.
+    const line = lspLine({ ...base, running: false });
+    expect(line).toMatch(/no TypeScript/i);
+    expect(line).toMatch(/outline/i);
+  });
+
+  it('a sibling folder with the same prefix is not the project', () => {
+    // The boundary `workspace.resolvePath` states in its own comment: `/work`
+    // and `/workspace-extra` must not both pass. Without the separator a
+    // second checkout beside the first is reported as the project's own.
+    const line = lspLine({
+      ...base,
+      running: true,
+      workspace: '/w',
+      tsserverPath: '/w-other/node_modules/typescript/lib/tsserver.js',
+    });
+    expect(line).toContain('the copy that ships with Vellum');
+  });
+
+  it('a running server with no path still reads as ready', () => {
+    // The generic LSP path answers for Python, Go and Rust and never sets a
+    // tsserver path; claiming a copy it did not use would be worse than
+    // saying less.
+    const line = lspLine({ ...base, running: true });
+    expect(line).toContain('ready');
+    expect(line).not.toContain('TypeScript');
   });
 });
