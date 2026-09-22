@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { logger } from '../core/logger';
+import { canonicalRoot } from '../workspace/canonical-root';
 
 /**
  * ToolMetricsStore — per-workspace tool reliability counters. Every tool
@@ -196,6 +197,86 @@ export interface MetricsMaps {
  * THROWS keeps the entry — a network share that times out or a path the OS
  * refuses to stat is not evidence that a folder was deleted.
  */
+/**
+ * Fold the spellings of one folder together.
+ *
+ * `setRoot` canonicalises from 2026-09-22, so nothing new splits — but the
+ * files already on disk carry both. Measured in this machine's own
+ * `tool-metrics.json`: `C:/Users/oguz/Desktop/vellum-tweaks` beside
+ * `C:\\Users\\oguz\\Desktop\\vellum-tweaks`, because a POSIX shell rewrites
+ * `--workspace` on its way to a native binary while `process.cwd()` does not.
+ * `hints()` reads ONE key, so a project whose history was split reached
+ * `MIN_CALLS_FOR_HINT` twice as slowly, or never.
+ *
+ * On LOAD, beside `pruneVanished`, for its reason: that is the one moment the
+ * whole file is in hand. Pure, and the canonicaliser is INJECTED rather than
+ * called — the fold is a rule about keys and a test must be able to ask the
+ * Windows arm of it from a Linux runner.
+ *
+ * Counters add. `lastSeen` on a fault shape takes the LATER of the two,
+ * because it answers "is this still happening" and the older bucket cannot
+ * make a live shape look stale.
+ */
+export function mergeSpellings(
+  maps: MetricsMaps,
+  canon: (p: string) => string
+): { maps: MetricsMaps; merged: number } {
+  let merged = 0;
+  const key = (ws: string): string => (ws === NO_WORKSPACE ? ws : canon(ws));
+
+  const addStat = (into: Record<string, ToolStat>, tool: string, s: ToolStat): void => {
+    const cur = into[tool];
+    if (!cur) {
+      into[tool] = { ...s };
+      return;
+    }
+    cur.calls += s.calls;
+    cur.errors += s.errors;
+    cur.totalMs += s.totalMs;
+    if (s.faults !== undefined) cur.faults = (cur.faults ?? 0) + s.faults;
+    if (s.totalOutChars !== undefined) {
+      cur.totalOutChars = (cur.totalOutChars ?? 0) + s.totalOutChars;
+    }
+  };
+
+  const byWorkspace: MetricsFile = {};
+  for (const [ws, tools] of Object.entries(maps.byWorkspace)) {
+    const k = key(ws);
+    // Counted when a bucket lands on one that is ALREADY there, not when
+    // the spelling changed: the first of two spellings always changes and
+    // has nothing to fold into yet, so keying off that reported zero.
+    if (byWorkspace[k]) merged++;
+    const into = (byWorkspace[k] ??= {});
+    for (const [tool, stat] of Object.entries(tools)) addStat(into, tool, stat);
+  }
+
+  const byModel: ByModelFile = {};
+  for (const [composite, tools] of Object.entries(maps.byModel)) {
+    const at = composite.indexOf(MODEL_SEP);
+    const ws = at === -1 ? composite : composite.slice(0, at);
+    const rest = at === -1 ? '' : composite.slice(at);
+    const k = key(ws) + rest;
+    const into = (byModel[k] ??= {});
+    for (const [tool, stat] of Object.entries(tools)) addStat(into, tool, stat);
+  }
+
+  const faults: FaultFile = {};
+  for (const [ws, bucket] of Object.entries(maps.faults)) {
+    const into = (faults[key(ws)] ??= []);
+    for (const f of bucket) {
+      const found = into.find((g) => g.tool === f.tool && g.shape === f.shape);
+      if (found) {
+        found.count += f.count;
+        found.lastSeen = Math.max(found.lastSeen, f.lastSeen);
+      } else {
+        into.push({ ...f });
+      }
+    }
+  }
+
+  return { maps: { byWorkspace, byModel, faults }, merged };
+}
+
 export function pruneVanished(
   maps: MetricsMaps,
   exists: (p: string) => boolean
@@ -237,6 +318,22 @@ export function pruneVanished(
   return { maps: { byWorkspace, byModel, faults }, dropped };
 }
 
+/**
+ * The key a workspace is stored under, from whatever path a caller has.
+ *
+ * Every entry point took `workspaceRoot` and used it raw, so the store
+ * inherited the split `setRoot` used to have: on Windows one folder arrives
+ * as `C:/Users/…` from a POSIX shell and `C:\\Users\\…` from `process.cwd()`,
+ * and the two accumulated separately. `setRoot` canonicalises now, so a live
+ * session agrees with itself; this makes the store agree with a caller that
+ * did not go through the service, and with the files already on disk that
+ * `mergeSpellings` folds on load. Read and write go through the same
+ * function, which is the only property that matters.
+ */
+function wsKey(workspaceRoot: string | null): string {
+  return workspaceRoot === null ? NO_WORKSPACE : canonicalRoot(workspaceRoot);
+}
+
 export class ToolMetricsStore {
   private data: MetricsFile = {};
   private byModel: ByModelFile = {};
@@ -260,8 +357,14 @@ export class ToolMetricsStore {
       // the cost is one stat per workspace. The pruned shape is not written
       // back here — the next `record()` flush does that, so a start that
       // touches nothing leaves the file alone.
-      const pruned = pruneVanished(
+      // Spellings first, then vanished folders: merging afterwards would
+      // fold a live bucket into one whose directory had just been dropped.
+      const folded = mergeSpellings(
         { byWorkspace: this.data, byModel: this.byModel, faults: this.faults },
+        (p) => canonicalRoot(p)
+      );
+      const pruned = pruneVanished(
+        folded.maps,
         // `statSync` with `throwIfNoEntry: false` and NOT `existsSync`, which
         // swallows every error and answers false: an unmounted drive or a
         // path the OS refuses would read as deleted and the counters would go
@@ -294,7 +397,7 @@ export class ToolMetricsStore {
   recordFault(workspaceRoot: string | null, tool: string, text: string): void {
     const first = (text ?? '').trim();
     if (!first) return;
-    const ws = workspaceRoot ?? '<no-workspace>';
+    const ws = wsKey(workspaceRoot);
     const shape = faultShapeOf(first);
     if (!shape) return;
     const bucket = (this.faults[ws] ??= []);
@@ -316,7 +419,7 @@ export class ToolMetricsStore {
 
   /** Fault shapes worth telling a model about — recurring ones, commonest first. */
   faultShapes(workspaceRoot: string | null, limit = 6): Array<{ tool: string; shape: string; count: number }> {
-    const bucket = this.faults[workspaceRoot ?? '<no-workspace>'] ?? [];
+    const bucket = this.faults[wsKey(workspaceRoot)] ?? [];
     return bucket
       .filter((f) => f.count >= MIN_FAULT_OCCURRENCES)
       .sort((a, b) => b.count - a.count)
@@ -333,7 +436,7 @@ export class ToolMetricsStore {
    * lookup `hints()` needs so the prompt carries the shape everywhere else.
    */
   private dominantShape(workspaceRoot: string | null, tool: string): string | null {
-    const bucket = this.faults[workspaceRoot ?? '<no-workspace>'] ?? [];
+    const bucket = this.faults[wsKey(workspaceRoot)] ?? [];
     const top = bucket
       .filter((f) => f.tool === tool && f.count >= MIN_FAULT_OCCURRENCES)
       .sort((a, b) => b.count - a.count)[0];
@@ -350,7 +453,7 @@ export class ToolMetricsStore {
     /** True when the error is the TOOL's - not a refusal, not a non-zero exit. */
     isFault: boolean = isError
   ): void {
-    const ws = workspaceRoot ?? '<no-workspace>';
+    const ws = wsKey(workspaceRoot);
     const bump = (bucket: Record<string, ToolStat>): void => {
       const stat = (bucket[tool] ??= { calls: 0, errors: 0, totalMs: 0 });
       // A stat written before `faults` existed carries only `errors`. Those
@@ -379,7 +482,7 @@ export class ToolMetricsStore {
     workspaceRoot: string | null,
     minCalls = MIN_CALLS_FOR_HINT
   ): Array<{ model: string; tool: string; calls: number; errorRate: number; avgTokens: number }> {
-    const ws = workspaceRoot ?? '<no-workspace>';
+    const ws = wsKey(workspaceRoot);
     const prefix = `${ws}${MODEL_SEP}`;
     const rows: Array<{ model: string; tool: string; calls: number; errorRate: number; avgTokens: number }> = [];
     for (const [key, bucket] of Object.entries(this.byModel)) {
@@ -420,7 +523,7 @@ export class ToolMetricsStore {
    * which is the best prior available for a tool it has not tried here yet.
    */
   hints(workspaceRoot: string | null, model?: string): string[] {
-    const ws = workspaceRoot ?? '<no-workspace>';
+    const ws = wsKey(workspaceRoot);
     const bucket = this.data[ws];
     if (!bucket) return [];
     const mine = model ? this.byModel[`${ws}${MODEL_SEP}${model}`] : undefined;
@@ -504,7 +607,7 @@ export class ToolMetricsStore {
     workspaceRoot: string | null,
     limit = 5
   ): Array<{ tool: string; calls: number; errorRate: number; avgMs: number; avgTokens: number }> {
-    const bucket = this.data[workspaceRoot ?? '<no-workspace>'];
+    const bucket = this.data[wsKey(workspaceRoot)];
     if (!bucket) return [];
     return Object.entries(bucket)
       .map(([tool, s]) => ({

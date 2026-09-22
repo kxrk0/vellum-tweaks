@@ -7,6 +7,7 @@ import { spawn } from 'node:child_process';
 import type { SearchOpts, SearchMatch, SearchOutcome } from '@shared/types';
 import { classifyWriteTarget, fromShellPath, isForbiddenWrite, isUnder, type WriteTarget } from './write-scope';
 import { logger } from '../core/logger';
+import { canonicalRoot } from './canonical-root';
 
 function safeRealpath(p: string): string | null {
   try {
@@ -86,15 +87,24 @@ export class WorkspaceService {
     // the wired-up override in main/index.ts runs synchronously, so a throw in
     // it aborted `chat-sessions:switch` and left the renderer unbound.
     if (!absolutePath || !path.isAbsolute(absolutePath)) return;
+    // ONE spelling from here down. Everything that identifies a project takes
+    // this string — the metrics store keys three maps on it and
+    // `workspaceIdFromPath` hashes it for the chat list, the memory
+    // directory, the vector index and background tasks — and on Windows the
+    // same folder arrives two ways, because a POSIX shell rewrites
+    // `--workspace` into `C:/Users/…` while `process.cwd()` and the folder
+    // dialog give `C:\Users\…`. Measured in this machine's own
+    // `tool-metrics.json`: both spellings of this repository, side by side.
+    const canonical = canonicalRoot(absolutePath);
     try {
-      if (!fsSync.statSync(absolutePath).isDirectory()) return;
+      if (!fsSync.statSync(canonical).isDirectory()) return;
     } catch {
       // Gone, unreadable, or not a real path — this is not a root.
       return;
     }
-    const changed = this.currentRoot !== absolutePath;
-    this.currentRoot = absolutePath;
-    if (changed) this.emitRootChanged(absolutePath);
+    const changed = this.currentRoot !== canonical;
+    this.currentRoot = canonical;
+    if (changed) this.emitRootChanged(canonical);
   }
 
   /** Detach from any repo — project-less chat. Tools that need a root then

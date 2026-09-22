@@ -1,5 +1,6 @@
 import Database from 'better-sqlite3';
 import * as crypto from 'node:crypto';
+import { canonicalRoot } from '../workspace/canonical-root';
 import type { Message } from '../providers/types';
 import type { AIWrite } from '@shared/types';
 import { extractTextFromBlocks } from './db';
@@ -181,7 +182,17 @@ function blocksAreAllToolResult(contentBlocks: string): boolean {
 
 /** Derive a workspace id from the absolute workspace path — mirrors MemoryStore's slug pattern. */
 export function workspaceIdFromPath(absolutePath: string): string {
-  return crypto.createHash('sha1').update(absolutePath).digest('hex').slice(0, 12);
+  // Canonicalised HERE as well as at `WorkspaceService.setRoot`, and that is
+  // not the duplication this guide warns about: `setRoot` decides what the
+  // SESSION's root is, while this is the identity function, and it is called
+  // with paths that never went through the service — `background/manager.ts`
+  // on a worktree, a row restored from disk. An id function that answers two
+  // things for one folder is the bug; making it total costs one call.
+  return crypto
+    .createHash('sha1')
+    .update(canonicalRoot(absolutePath))
+    .digest('hex')
+    .slice(0, 12);
 }
 
 function rowToSession(row: ChatRow): ChatSession {

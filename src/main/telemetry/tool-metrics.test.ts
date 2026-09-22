@@ -7,9 +7,10 @@ import {
   MIN_CALLS_FOR_HINT,
   ALTERNATIVES,
   TOKENS_PER_CALL_FOR_HINT,
-  pruneVanished,
-} from './tool-metrics';
+  pruneVanished, mergeSpellings } from './tool-metrics';
 import { allTools } from '../tools/registry';
+
+import { canonicalRoot } from '../workspace/canonical-root';
 
 const WS = 'C:/work/project';
 /** A root that is really on disk, for the cases that RELOAD a store: the
@@ -272,8 +273,13 @@ describe('ToolMetricsStore context cost', () => {
   it('survives a metrics file written before output size was tracked', () => {
     // Old rows have no totalOutChars; they must read as 0, not NaN.
     const fresh = freshStore();
+    // Seeded under the key the store itself computes. `WS` is the
+    // forward-slash spelling a POSIX shell produces, and the store
+    // canonicalises both ends since one folder was found keyed two ways on a
+    // real machine — so reaching past the API with a raw key writes
+    // somewhere nothing reads.
     (fresh as unknown as { data: Record<string, Record<string, unknown>> }).data = {
-      [WS]: { read_file: { calls: 3, errors: 0, totalMs: 30 } },
+      [canonicalRoot(WS)]: { read_file: { calls: 3, errors: 0, totalMs: 30 } },
     };
     expect(fresh.snapshot(WS)[0]?.avgTokens).toBe(0);
   });
@@ -327,8 +333,9 @@ describe('per-model tool reliability', () => {
 
   it('reads a metrics file written before the model dimension existed', () => {
     const fresh = freshStore();
+    // Under the store's own key — see the note on the avgTokens case above.
     (fresh as unknown as { data: Record<string, unknown> }).data = {
-      [WS]: { read_file: { calls: 4, errors: 0, totalMs: 40 } },
+      [canonicalRoot(WS)]: { read_file: { calls: 4, errors: 0, totalMs: 40 } },
     };
     // Old history survives; the per-model view is simply empty until new calls
     // arrive, rather than the whole file being discarded as unreadable.
@@ -596,5 +603,115 @@ describe('ToolMetricsStore drops what is gone, on load', () => {
     );
 
     expect(new ToolMetricsStore(file).snapshot(unaskable).length).toBe(1);
+  });
+});
+
+/**
+ * `setRoot` canonicalises from 2026-09-22, so nothing NEW splits. The files
+ * already on disk carry both spellings, and `hints()` reads one key.
+ */
+describe('mergeSpellings', () => {
+  // The canonicaliser is injected, so the Windows arm can be asked from a
+  // Linux runner — the `systemPrefixes()` lesson.
+  const win = (p: string): string => canonicalRoot(p, true);
+
+  it('folds one folder spelled two ways, adding the counters', () => {
+    const { maps, merged } = mergeSpellings(
+      {
+        byWorkspace: {
+          'C:/work/app': { read_file: { calls: 3, errors: 1, totalMs: 30, faults: 1 } },
+          'C:\\work\\app': {
+            read_file: { calls: 4, errors: 0, totalMs: 40, totalOutChars: 90 },
+          },
+        },
+        byModel: {},
+        faults: {},
+      },
+      win
+    );
+    expect(Object.keys(maps.byWorkspace)).toEqual(['C:\\work\\app']);
+    expect(maps.byWorkspace['C:\\work\\app']!['read_file']).toEqual({
+      calls: 7,
+      errors: 1,
+      totalMs: 70,
+      faults: 1,
+      totalOutChars: 90,
+    });
+    expect(merged).toBe(1);
+  });
+
+  it('leaves two genuinely different folders apart', () => {
+    const { maps, merged } = mergeSpellings(
+      {
+        byWorkspace: {
+          'C:/work/a': { read_file: { calls: 1, errors: 0, totalMs: 1 } },
+          'C:/work/b': { read_file: { calls: 1, errors: 0, totalMs: 1 } },
+        },
+        byModel: {},
+        faults: {},
+      },
+      win
+    );
+    expect(Object.keys(maps.byWorkspace).sort()).toEqual(['C:\\work\\a', 'C:\\work\\b']);
+    expect(merged).toBe(0);
+  });
+
+  it('keeps the per-model key intact while folding its workspace half', () => {
+    const SEP = String.fromCharCode(0);
+    const { maps } = mergeSpellings(
+      {
+        byWorkspace: {},
+        byModel: {
+          [`C:/work/app${SEP}gpt-oss`]: { read_file: { calls: 2, errors: 0, totalMs: 2 } },
+          [`C:\\work\\app${SEP}gpt-oss`]: { read_file: { calls: 3, errors: 0, totalMs: 3 } },
+          [`C:/work/app${SEP}other`]: { read_file: { calls: 1, errors: 0, totalMs: 1 } },
+        },
+        faults: {},
+      },
+      win
+    );
+    expect(Object.keys(maps.byModel).sort()).toEqual([
+      `C:\\work\\app${SEP}gpt-oss`,
+      `C:\\work\\app${SEP}other`,
+    ]);
+    expect(maps.byModel[`C:\\work\\app${SEP}gpt-oss`]!['read_file']!.calls).toBe(5);
+  });
+
+  it('merges fault shapes and keeps the LATER sighting', () => {
+    const { maps } = mergeSpellings(
+      {
+        byWorkspace: {},
+        byModel: {},
+        faults: {
+          'C:/work/app': [
+            { tool: 'replace_in_file', shape: 'no match', sample: 'a', count: 2, lastSeen: 100 },
+          ],
+          'C:\\work\\app': [
+            { tool: 'replace_in_file', shape: 'no match', sample: 'b', count: 3, lastSeen: 900 },
+            { tool: 'read_file', shape: 'enoent', sample: 'c', count: 1, lastSeen: 50 },
+          ],
+        },
+      },
+      win
+    );
+    const bucket = maps.faults['C:\\work\\app']!;
+    expect(bucket).toHaveLength(2);
+    const shared = bucket.find((f) => f.tool === 'replace_in_file')!;
+    // "Is this still happening" is what lastSeen answers; the older bucket
+    // must not make a live shape look stale.
+    expect(shared.count).toBe(5);
+    expect(shared.lastSeen).toBe(900);
+  });
+
+  it('never canonicalises the no-workspace bucket into a path', () => {
+    const { maps } = mergeSpellings(
+      {
+        byWorkspace: { '<no-workspace>': { read_file: { calls: 1, errors: 0, totalMs: 1 } } },
+        byModel: {},
+        faults: {},
+      },
+      win
+    );
+    expect(Object.keys(maps.byWorkspace)).toEqual(['<no-workspace>']);
   });
 });
