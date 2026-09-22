@@ -312,27 +312,3 @@ export class LicenseManager {
     try { await fs.unlink(file); } catch { /* already gone */ }
   }
 }
-
-// ---------------------------------------------------------------------------
-// DEV-ONLY: mint a test license token for local development.
-// Never call this from production code paths.
-// ---------------------------------------------------------------------------
-
-// DEV-ONLY
-export function signLicense(payload: LicensePayload, privateKey: Uint8Array): string {
-  const payloadBytes = Buffer.from(JSON.stringify(payload), 'utf8');
-
-  // Build the Ed25519 private key DER (PKCS#8):
-  //   30 2e 02 01 00 30 05 06 03 2b 65 70 04 22 04 20  (16 bytes) + 32-byte seed
-  const PKCS8_PREFIX = new Uint8Array([
-    0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06,
-    0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04, 0x20,
-  ]);
-  const der = Buffer.allocUnsafe(PKCS8_PREFIX.length + privateKey.length);
-  Buffer.from(PKCS8_PREFIX).copy(der, 0);
-  Buffer.from(privateKey).copy(der, PKCS8_PREFIX.length);
-  const privKey = crypto.createPrivateKey({ key: der, format: 'der', type: 'pkcs8' });
-
-  const sigBytes = crypto.sign(null, payloadBytes, privKey);
-  return `${b64urlEncode(Buffer.from(payloadBytes))}.${b64urlEncode(Buffer.from(sigBytes))}`;
-}

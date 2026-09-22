@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ChevronDown, Check } from 'lucide-react';
 import { useChat } from '@/stores/chat';
-import { stepsOf, type PlanStep } from './PlanChecklist';
+import { stepsOf } from './PlanChecklist';
 import { pluralKey, useT } from '@/i18n';
 import { cn } from '@/lib/cn';
 
@@ -94,25 +94,19 @@ function scanForPlanCall(
   return null;
 }
 
-export function currentPlanSteps(
-  turns: ReturnType<typeof useChat.getState>['turns'],
-  toolCalls: ReturnType<typeof useChat.getState>['toolCalls']
-): PlanStep[] {
-  const call = lastPlanCall(turns, toolCalls);
-  return call ? stepsOf(call.finalInput) : [];
-}
-
 export function PlanDock() {
   const tt = useT();
   /**
    * The CALL that carries the plan, not the plan.
    *
-   * A selector has to return something stable, and `currentPlanSteps` builds
-   * fresh objects every time it runs — returned from the selector directly it
-   * never compared equal, not even shallowly, and the dock re-rendered itself
-   * forever ("Maximum update depth exceeded", user report 2026-09-14). The
-   * tool call is a stable reference that changes exactly when the plan does,
-   * so it is what the subscription watches and what the memo is keyed on.
+   * A selector has to return something stable, and building the step list in
+   * one returns fresh objects every time it runs — from the selector directly
+   * it never compared equal, not even shallowly, and the dock re-rendered
+   * itself forever ("Maximum update depth exceeded", user report 2026-09-14).
+   * The tool call is a stable reference that changes exactly when the plan
+   * does, so it is what the subscription watches and what the memo is keyed
+   * on. The `currentPlanSteps` helper that fix replaced outlived it by eight
+   * days, named only by the sentence explaining why it was not used.
    */
   const planCall = useChat((s) => lastPlanCall(s.turns, s.toolCalls));
   const steps = useMemo(() => (planCall ? stepsOf(planCall.finalInput) : []), [planCall]);
