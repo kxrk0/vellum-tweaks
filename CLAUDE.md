@@ -678,6 +678,38 @@ Described in the present tense, they read as features to extend.
     userData, which is the app's directory on the desktop and `~/.vellum/cli`
     under the CLI's stub, and both surfaces that tell a user how to call the
     API used to name a path of their own. …→ log
+  **Two of those routes were declared and refused on the host that serves
+    them (2026-09-22).** Driven live against a real `vellum serve`, every
+    declared GET at once: `/v1/status`, `/v1/workspace`, `/v1/chats`,
+    `/v1/spend`, `/v1/spend/series` and `/v1/tools` all 200, while
+    `/v1/plugins` answered `503 plugin host not initialised` and
+    `/v1/recipes` `503 recipe store not initialised` — and
+    `POST /v1/recipes/:id/run` reads the same dep, so it went with them.
+    `ApiServerDeps` declares `pluginHost?` and `recipeStore?`; `serve.ts`
+    passed neither. Neither is a subsystem this host lacks:
+    `loadPluginsHeadless()` already hands back a live `PluginHost` and is
+    what `vellum doctor` counts `plugin 1/1 enabled` from, and
+    `recipes/store.ts` exports a module singleton the agent bridge binds
+    on every session. The pattern had been recognised once ALREADY, four
+    lines above the gap, in the comment that says passing `spend: null`
+    "made /v1/spend and /v1/spend/series permanent 503s on the host that
+    most wants them" — spend was wired and these two were not. The store
+    is bound HERE rather than relying on the bridge having done it, since
+    a runner whose provider will not start still serves its read routes
+    and `setWorkspace` is a setter. Proved live: **503 → 200**, the
+    plugin route listing the real installed `vellum-example` and the
+    recipe route answering `{"recipes":[]}` — an honest empty list rather
+    than a refusal, which matters because `not initialised` reads like a
+    startup race a dashboard should retry. Six mutants, six killed; the
+    gate asks for the VALUE (`plugins.host`, `recipes`) and not the field
+    name, because `pluginHost: () => null` carries the key and answers
+    nothing — the fault `semantic-search.test.ts` records for
+    `indexFailure`, and a name-only gate survived exactly that mutant.
+    Checked at the same time and sound: `POST /v1/chat/send` takes
+    `{ message }` — the codebase says `text` everywhere else, but
+    `ipc/remote.ts`, our own client, posts `{ message: p }` — and the SSE
+    stream carries a whole turn correctly, `turn-started` through two
+    `turn-end`s with `final:false` to the last with `final:true`.
 - `api-server/sse.ts` — **`GET /v1/events`, the turn as it happens (2026-09-19).** A remote runner could be given work and not watched: the POST answers 202 and `/remote-peek` polls `/v1/chats` for the newest assistant message, so a caller learned that a turn had ENDED and nothing about it while it ran — not which tool, not a failure, not whether it was still thinking. …→ log
 - `api-server/tool-runner.ts` — `buildHttpToolRunner(workspace, git,
   chatPersistence, semanticSearch?)`. Allowlist of read-only tools exposed

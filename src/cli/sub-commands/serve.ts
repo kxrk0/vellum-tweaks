@@ -20,6 +20,7 @@ import { getCliPersistence } from '../bridge/persistence';
 import { resolveProviderModel } from '../bridge/secret-store';
 import { serveBanner } from './serve-banner';
 import { createServeAgent } from './serve-agent';
+import { loadPluginsHeadless } from '../bridge/plugin-loader';
 import type { ServeBridge } from './serve-agent';
 import type { ServeOptions } from '../types';
 
@@ -82,6 +83,41 @@ export async function runServe(opts: ServeOptions): Promise<void> {
     }
   );
 
+  /**
+   * The two routes this host declared and refused.
+   *
+   * Driven live, `/v1/plugins` and `/v1/recipes` answered
+   * `503 … not initialised` while every other GET answered 200, and
+   * `POST /v1/recipes/:id/run` went with them. `ApiServerDeps` declares both
+   * as optional and nothing here passed them — the same gap the comment four
+   * lines below records for `spend`, which was found and fixed while these
+   * two stayed.
+   *
+   * Neither is a subsystem this host lacks. `loadPluginsHeadless()` is what
+   * `vellum doctor` counts `plugin 1/1 enabled` from and it already hands
+   * back a live `PluginHost`; `recipes/store.ts` exports a module singleton.
+   *
+   * Bound HERE rather than relying on the agent bridge having done it: a
+   * runner whose provider will not start still serves its read routes, and
+   * `setWorkspace` is a setter, so saying it twice costs nothing.
+   */
+  const plugins = await loadPluginsHeadless();
+  type ServedRecipeStore = {
+    setWorkspace(root: string | null): void;
+    list(): Promise<unknown[]>;
+    get(id: string): Promise<unknown | null>;
+  };
+  let recipes: ServedRecipeStore | null = null;
+  try {
+    const recMod = await loadMain('recipes/store.ts');
+    recipes = recMod.recipeStore as ServedRecipeStore;
+    recipes.setWorkspace(opts.workspace);
+  } catch {
+    // A store that will not load is a 503 on those routes and nothing else;
+    // the agent, the chats and the tools are unaffected.
+    recipes = null;
+  }
+
   const apiMod = await loadMain('api-server/server.ts');
   const server = new apiMod.ApiServer({
     chatPersistence: persistence,
@@ -98,6 +134,8 @@ export async function runServe(opts: ServeOptions): Promise<void> {
     // Stopping it, which until now meant killing the process.
     abortTurn: () => (agent.ok ? agent.abort : null),
     toolRunner: () => toolRunner,
+    pluginHost: () => (plugins.host as { list: () => unknown[] } | null),
+    recipeStore: () => recipes,
   });
 
   const status = await server.start(opts.port);
