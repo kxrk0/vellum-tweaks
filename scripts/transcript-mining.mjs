@@ -56,7 +56,7 @@ export function targetOf(name, input) {
  * and nothing else. A call with no entry gets `kind: null`, which is a real
  * answer for an archive written before that table existed — not a fault.
  */
-export function callsFrom(messages, kinds = new Map()) {
+export function callsFrom(messages, kinds = new Map(), outcomesUnavailable = false) {
   const results = new Map();
   for (const m of messages) {
     if (!Array.isArray(m.content)) continue;
@@ -84,7 +84,9 @@ export function callsFrom(messages, kinds = new Map()) {
         target: targetOf(b.name, b.input),
         answered: answer !== undefined,
         isError: answer?.isError === true,
-        kind: kinds.get(b.id) ?? null,
+        // A recorded kind always wins: the flag says what the ARCHIVE
+        // could hold, never anything about one call.
+        kind: kinds.get(b.id) ?? (outcomesUnavailable ? UNAVAILABLE_KIND : null),
         shape: answer?.isError ? faultShapeOf(answer.text) : '',
         // What the call asked for and what came back, so the cost of a call
         // and a repeat of one can be measured without walking the rows twice.
@@ -99,6 +101,16 @@ export function callsFrom(messages, kinds = new Map()) {
 /** The three kinds a tool result can carry, and the fourth thing a reader
  *  has to be able to say. `ToolResult.errorKind` defines the first three. */
 const ERROR_KINDS = ['fault', 'exit', 'refusal'];
+
+/**
+ * The archive itself has no `tool_outcomes` table, so no call in it can
+ * carry a kind. Measured 2026-09-22: `vellum-code` was last written
+ * 2026-09-18, before the table existed, and its 19 errored calls were being
+ * counted into the same `27 kind not recorded` as the dev build's genuine
+ * pre-fix gaps — a number that reads as a harness which keeps forgetting and
+ * is mostly a schema older than the feature.
+ */
+const UNAVAILABLE_KIND = 'unavailable';
 
 /**
  * Of the calls that answered with an error, whose error was it.
@@ -117,10 +129,11 @@ const ERROR_KINDS = ['fault', 'exit', 'refusal'];
  * number under a heading nobody can act on.
  */
 export function errorKindSplit(calls) {
-  const out = { fault: 0, exit: 0, refusal: 0, unrecorded: 0 };
+  const out = { fault: 0, exit: 0, refusal: 0, unrecorded: 0, unavailable: 0 };
   for (const c of calls) {
     if (!c.isError) continue;
     if (ERROR_KINDS.includes(c.kind)) out[c.kind]++;
+    else if (c.kind === UNAVAILABLE_KIND) out.unavailable++;
     else out.unrecorded++;
   }
   return out;
@@ -274,6 +287,13 @@ export function chatKey(source, chatId) {
   return `${source}${CHAT_KEY_SEP}${chatId}`;
 }
 
+/** The BUILD a key names, or null when it carries no source. Its other
+ *  half; they are one encoding and are defined together. */
+export function sourceOf(key) {
+  const at = key.indexOf(CHAT_KEY_SEP);
+  return at === -1 ? null : key.slice(0, at);
+}
+
 /** The id inside a key, or the argument itself when it carries no source. */
 export function chatIdOf(key) {
   const at = key.indexOf(CHAT_KEY_SEP);
@@ -414,7 +434,7 @@ export function fillEstimate(messages, opts = {}) {
  * `fill` stays per conversation on purpose: a context window belongs to one
  * history, and an average across fourteen of them describes nothing.
  */
-export function analyseArchive(byChat, kinds = new Map()) {
+export function analyseArchive(byChat, kinds = new Map(), noOutcomeTable = new Set()) {
   const allCalls = [];
   const census = {
     thinkingChars: 0,
@@ -431,7 +451,9 @@ export function analyseArchive(byChat, kinds = new Map()) {
   const fill = [];
 
   for (const [chat, messages] of byChat) {
-    const calls = callsFrom(messages, kinds);
+    // Per build, because the archives are merged into one walk and only
+    // some of them are old enough to lack the table.
+    const calls = callsFrom(messages, kinds, noOutcomeTable.has(sourceOf(chat)));
     allCalls.push(...calls);
     runs.push(...faultRuns(calls));
 

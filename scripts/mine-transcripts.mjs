@@ -90,9 +90,11 @@ function main() {
   // and its snapshot swept.
   const rows = [];
   const kinds = new Map();
-  for (const source of sources) readInto(source, opts, rows, kinds);
+  // Which archives structurally cannot answer "whose error was it".
+  const noOutcomeTable = new Set();
+  for (const source of sources) readInto(source, opts, rows, kinds, noOutcomeTable);
 
-  reportOn(sources, opts, rows, kinds);
+  reportOn(sources, opts, rows, kinds, noOutcomeTable);
 }
 
 /**
@@ -104,7 +106,7 @@ function main() {
  * reads a file opened in two chats as a re-read and joins a failure run
  * across a gap no history spans.
  */
-function readInto(source, opts, rows, kinds) {
+function readInto(source, opts, rows, kinds, noOutcomeTable) {
   const { dst, dir } = snapshotDb(source);
   try {
     const db = new DatabaseSync(dst);
@@ -121,8 +123,11 @@ function readInto(source, opts, rows, kinds) {
         kinds.set(r.tool_use_id, r.kind);
       }
     } catch {
-      // An archive from before the table existed. Every kind is unrecorded,
-      // which is exactly what the empty map reports.
+      // An archive from before the table existed. Every errored call in it
+      // is UNRECORDABLE, which is a different fact from a kind nobody
+      // wrote — and the comment above claimed this distinction for months
+      // while this catch swallowed it.
+      noOutcomeTable.add(sourceName(source));
     }
     const where = opts.chat ? `WHERE chat_id LIKE '${opts.chat.replace(/'/g, '')}%'` : '';
     for (const r of db
@@ -136,7 +141,7 @@ function readInto(source, opts, rows, kinds) {
   }
 }
 
-function reportOn(sources, opts, rows, kinds) {
+function reportOn(sources, opts, rows, kinds, noOutcomeTable) {
 
   const byChat = new Map();
   const chats = new Set();
@@ -155,7 +160,7 @@ function reportOn(sources, opts, rows, kinds) {
   // Everything goes through the one walk that keeps conversation boundaries.
   // A flat walk reads a file opened in two chats as a re-read and joins a
   // failure run across a boundary no history spans.
-  const { summary: s, census, reads, fill } = analyseArchive(byChat, kinds);
+  const { summary: s, census, reads, fill } = analyseArchive(byChat, kinds, noOutcomeTable);
 
   if (opts.json) {
     process.stdout.write(
@@ -193,6 +198,11 @@ function reportOn(sources, opts, rows, kinds) {
     if (k.exit) parts.push(`${k.exit} a non-zero exit — the world answering`);
     if (k.refusal) parts.push(`${k.refusal} refused by the harness`);
     if (k.unrecorded) parts.push(`${k.unrecorded} kind not recorded`);
+    if (k.unavailable) {
+      parts.push(
+        `${k.unavailable} from ${[...noOutcomeTable].join(', ')}, which has no tool_outcomes table`
+      );
+    }
     process.stdout.write(`  of those: ${parts.join(', ')}\n`);
   }
   process.stdout.write('\n');

@@ -10,6 +10,7 @@ import {
   archiveSources,
   chatKey,
   chatIdOf,
+  sourceOf,
 } from './transcript-mining.mjs';
 
 /**
@@ -232,6 +233,7 @@ describe('errorKindSplit', () => {
       exit: 1,
       refusal: 1,
       unrecorded: 0,
+      unavailable: 0,
     });
   });
 
@@ -242,12 +244,13 @@ describe('errorKindSplit', () => {
       exit: 0,
       refusal: 0,
       unrecorded: 3,
+      unavailable: 0,
     });
   });
 
   it('ignores calls that answered without an error', () => {
     const only = callsFrom([messages[6], messages[7]], kinds);
-    expect(errorKindSplit(only)).toEqual({ fault: 0, exit: 0, refusal: 0, unrecorded: 0 });
+    expect(errorKindSplit(only)).toEqual({ fault: 0, exit: 0, refusal: 0, unrecorded: 0, unavailable: 0 });
   });
 
   it('reads a kind it does not know as unrecorded rather than inventing a column', () => {
@@ -465,5 +468,81 @@ describe('a conversation key and the name it is shown under', () => {
 
   it('answers a bare id unchanged, so a key from anywhere still names itself', () => {
     expect(chatIdOf(ID)).toBe(ID);
+  });
+});
+
+/**
+ * "Nobody wrote the kind" and "this build could not" are two different things.
+ *
+ * `tool_outcomes` landed on 2026-09-22 (`d83e4a29`). Measured across this
+ * machine's three archives the same day: the dev database holds 6 rows and 11
+ * errored calls, the 9 without a row all dated before the fix; the CLI has the
+ * table and no errors; and `vellum-code` — last written 2026-09-18 — has **no
+ * `tool_outcomes` table at all**, so its 19 errored calls can never have one.
+ *
+ * The report said `27 kind not recorded`, which reads as a harness that keeps
+ * forgetting and is mostly a schema older than the feature. Its own comment
+ * already claimed the distinction — "An archive written before `tool_outcomes`
+ * existed says so instead of guessing" — and the catch that notices the
+ * missing table swallowed it, so nothing said anything.
+ */
+describe('an archive that cannot record a kind', () => {
+  const messages = [
+    { role: 'assistant', content: [{ type: 'tool_use', id: 'a', name: 'execute_command', input: {} }] },
+    { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'a', is_error: true, content: 'boom' }] },
+    { role: 'assistant', content: [{ type: 'tool_use', id: 'b', name: 'read_file', input: {} }] },
+    { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'b', is_error: true, content: 'boom' }] },
+  ];
+
+  it('is counted apart from a kind nobody wrote', () => {
+    const calls = callsFrom(messages, new Map(), true);
+    expect(errorKindSplit(calls)).toEqual({
+      fault: 0,
+      exit: 0,
+      refusal: 0,
+      unrecorded: 0,
+      unavailable: 2,
+    });
+  });
+
+  it('and a build that HAS the table still reports unrecorded', () => {
+    const calls = callsFrom(messages, new Map(), false);
+    expect(errorKindSplit(calls)).toEqual({
+      fault: 0,
+      exit: 0,
+      refusal: 0,
+      unrecorded: 2,
+      unavailable: 0,
+    });
+  });
+
+  it('a recorded kind wins over the archive-wide answer', () => {
+    // A row exists for this call, so the table plainly did exist; the flag is
+    // about what the archive COULD hold, never about one call.
+    const calls = callsFrom(messages, new Map([['a', 'exit']]), true);
+    expect(errorKindSplit(calls)).toMatchObject({ exit: 1, unavailable: 1 });
+  });
+
+  it('analyseArchive reads it per build, because the archives are merged', () => {
+    const byChat = new Map([
+      [chatKey('vellum-code', 'one'), messages],
+      [chatKey('vellum-code-dev', 'two'), messages],
+    ]);
+    const out = analyseArchive(byChat, new Map(), new Set(['vellum-code']));
+    expect(out.summary.errorKinds.unavailable).toBe(2);
+    expect(out.summary.errorKinds.unrecorded).toBe(2);
+  });
+});
+
+describe('sourceOf', () => {
+  it('names the build a key came from', () => {
+    expect(sourceOf(chatKey('vellum-code-dev', 'abc-123'))).toBe('vellum-code-dev');
+  });
+
+  it('answers null for a bare id, the way chatIdOf answers the id itself', () => {
+    // They are one encoding; a key with no source has no source, and null
+    // says that where '' would look like a build with an empty name.
+    expect(sourceOf('abc-123')).toBeNull();
+    expect(chatIdOf('abc-123')).toBe('abc-123');
   });
 });
