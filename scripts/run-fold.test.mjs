@@ -21,6 +21,20 @@ const start = (id, name, input = {}) => ({ type: 'tool-execute-start', id, name,
 const end = (id, name, over = {}) => ({ type: 'tool-execute-end', id, name, ...over });
 
 describe('foldRunEvents', () => {
+  it('keeps the error a provider answered with, so a refused run is not read as the model failing', () => {
+    // Shape recorded 2026-09-22: qwen3.5 outside the account's free tier.
+    // Eight runs folded to zero turns, an empty answer and no stderr.
+    const r = foldRunEvents(
+      ndjson(
+        { type: 'turn-started' },
+        { type: 'error', message: 'Ollama Cloud (qwen3.5:397b): this model is not included in your free usage' },
+        { type: 'turn-end', stopReason: 'error', final: true }
+      )
+    );
+    expect(r.modelTurns).toBe(0);
+    expect(r.agentErrors).toEqual(['Ollama Cloud (qwen3.5:397b): this model is not included in your free usage']);
+  });
+
   it('records an outcome for every settled call, success and failure alike', () => {
     const r = foldRunEvents(
       ndjson(

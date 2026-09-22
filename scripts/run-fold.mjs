@@ -40,6 +40,10 @@ export function foldRunEvents(out) {
   let outputTokens = 0;
   let cacheReadTokens = 0;
   let modelTurns = 0;
+  // The agent's own `error` events. Without them a run the provider refused
+  // outright (a model outside the account's plan, a bad key) folded to an
+  // empty answer with zero turns and scored as the MODEL failing the task.
+  const agentErrors = [];
   const ANSWER_ARGS = { attempt_completion: 'result', ask_followup_question: 'question' };
   for (const line of out.split('\n')) {
     if (!line.trim()) continue;
@@ -52,7 +56,8 @@ export function foldRunEvents(out) {
       outputTokens += ev.outputTokens ?? 0;
       cacheReadTokens += ev.cacheReadTokens ?? 0;
       modelTurns++;
-    } else if (ev.type === 'text-delta' && typeof ev.text === 'string') answer += ev.text;
+    } else if (ev.type === 'error' && typeof ev.message === 'string') agentErrors.push(ev.message);
+    else if (ev.type === 'text-delta' && typeof ev.text === 'string') answer += ev.text;
     else if (ev.type === 'tool-execute-start') {
       toolCalls++;
       if (ev.name) toolNames.push(ev.name);
@@ -103,5 +108,6 @@ export function foldRunEvents(out) {
     cacheReadTokens,
     modelTurns,
     pricing,
+    agentErrors,
   };
 }

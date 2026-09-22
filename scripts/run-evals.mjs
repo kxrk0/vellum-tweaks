@@ -379,17 +379,20 @@ async function main() {
         toolFaults: run.toolFaults,
         toolErrorTexts: run.toolErrorTexts,
         ...(run.toolFaultInputs.length ? { toolFaultInputs: run.toolFaultInputs } : {}),
+        ...(run.agentErrors.length ? { agentErrors: run.agentErrors.map((m) => m.slice(0, 400)) } : {}),
         changed,
         checks,
         ...(passed ? {} : { answer: run.answer.slice(0, 400), stderr: run.stderr }),
       });
       if (!opts.json) {
-        const mark = passed ? 'PASS' : run.timedOut ? 'HUNG' : 'FAIL';
+        const unanswered = run.modelTurns === 0 && run.agentErrors.length > 0;
+        const mark = passed ? 'PASS' : run.timedOut ? 'HUNG' : unanswered ? 'NOAN' : 'FAIL';
         const failed = describeFailedChecks(checks);
         process.stdout.write(
           `${mark}  ${task.id.padEnd(20)} ${String(Math.round(durationMs / 1000) + 's').padStart(5)}` +
           `  ${run.toolCalls} tools, ${run.toolErrors} failed` +
-          `  ${fmtTokens(run.inputTokens)} in${failed ? `  [${failed}]` : ''}\n`
+          `  ${fmtTokens(run.inputTokens)} in${failed ? `  [${failed}]` : ''}\n` +
+          (unanswered ? `      the provider never answered: ${run.agentErrors[0].slice(0, 200)}\n` : '')
         );
       }
     } finally {
@@ -439,6 +442,9 @@ async function main() {
     // Which tasks did not settle. Read before the totals: a repeated run
     // that swings on one task reports a difference the sample cannot support.
     stability: perTaskStability(results),
+    // Runs the provider refused before the model saw anything. They count as
+    // failures in `passed`, and they are not a score: read this first.
+    unanswered: results.filter((r) => (r.modelTurns ?? 0) === 0 && r.agentErrors?.length).length,
     results,
   };
 
@@ -455,6 +461,12 @@ async function main() {
   if (opts.json) process.stdout.write(JSON.stringify(summary, null, 2) + '\n');
   else {
     process.stdout.write(describeStability(results));
+    if (summary.unanswered > 0) {
+      process.stdout.write(
+        `\n${summary.unanswered} of ${summary.total} run(s) never reached the model — ` +
+        `those failures measure the provider, not the model.\n`
+      );
+    }
     process.stdout.write(
       `\n${summary.passed}/${summary.total} passed · ` +
       `median ${fmtTokens(summary.medianInputTokens)} in, ${summary.medianToolCalls} tools, ${summary.medianSeconds}s · ` +
