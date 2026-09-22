@@ -16,6 +16,7 @@ import fs from 'node:fs';
 import type { TaskOptions } from '../types';
 import { createShellRunner } from '../bridge/shell-runner';
 import { gateUserPrompt, BLOCKED_BY_HOOK } from '../bridge/prompt-gate';
+import { fireSessionStart, fireSessionEnd } from '../bridge/session-hooks';
 import { startMcpWithin, MCP_START_BUDGET_MS } from '../bridge/mcp-start';
 import { envVarFor } from '../bridge/provider-catalog';
 import { readSecret, cliSecretStore } from '../bridge/secret-store';
@@ -602,6 +603,14 @@ export async function runTask(opts: TaskOptions): Promise<void> {
     return;
   }
 
+  // AFTER the prompt gate, which is where the window puts it: `ipc/chat.ts`
+  // checks the block and only then calls `ensureAgent()`, so a refused
+  // prompt starts no session. Placed before it, this left a `SessionStart`
+  // with no `SessionEnd` on that path — the early return above skips the
+  // `finally` below — and a hook reading the two as a pair cannot recover
+  // from a half of one.
+  await fireSessionStart(hooks);
+
   const turn = new Promise<void>((resolve, reject) => {
     const off = agent.on((event: { type: string; final?: boolean }) => {
       // `turn-end` fires after EVERY loop iteration, not just the last one —
@@ -631,6 +640,10 @@ export async function runTask(opts: TaskOptions): Promise<void> {
   try {
     await turn;
   } finally {
+    // Ends however the turn went — a failed run is still a session that
+    // happened, and a hook cleaning up after itself must not be skipped
+    // exactly when something went wrong.
+    await fireSessionEnd(hooks);
     // The one long-lived handle this path really does hold. A background
     // session is a spawned child with two piped streams, none of them
     // unref'd, so a run that started one could not exit whatever its exit

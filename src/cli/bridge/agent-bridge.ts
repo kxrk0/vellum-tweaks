@@ -26,6 +26,7 @@ import { createDiffHandler, type DiffHandler } from './diff-handler';
 import { createApprovalHandler, type ApprovalHandler } from './approval-handler';
 import { createShellRunner } from './shell-runner';
 import { gateUserPrompt, BLOCKED_BY_HOOK } from './prompt-gate';
+import { fireSessionStart, fireSessionEnd } from './session-hooks';
 import type { AgentRow } from './agent-rows';
 import { readSecret, cliSecretStore } from './secret-store';
 import { readPrefs } from './prefs-store';
@@ -652,6 +653,11 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
   } catch {
     hookManager = null;
   }
+
+  // The session exists from here. Awaited, not `void`ed as the window does:
+  // a hook that prepares the workspace has to finish before the first turn
+  // reads it, and `HookManager`'s own per-handler timeout bounds the wait.
+  await fireSessionStart(hookManager);
 
   // InstructionsLoaded, then the first read of the cascade. `watch` also
   // loads, so the explicit load is what makes the failure visible: it is
@@ -1475,6 +1481,11 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     },
 
     shutdown: async () => {
+      // First, because this IS the end signal and everything below it takes
+      // the session apart. Awaited for the reason the shells below are:
+      // `process.exit(0)` follows this call, and a detached hook is a hook
+      // the exit kills.
+      await fireSessionEnd(hookManager);
       try {
         agent.abort();
       } catch {
