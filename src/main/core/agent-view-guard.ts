@@ -28,10 +28,19 @@
  * What stays blocked: 169.254.169.254, private LAN ranges, a hostname that
  * resolves to loopback, `file://` outside the workspace, and any loopback port
  * the app has no record of.
+ *
+ * And, since 2026-09-22, whatever LOCAL-ONLY mode blocks. That is a different
+ * question from SSRF — this one is the user's own switch rather than a defence
+ * against the model — and nothing here was asking it: `take_screenshot` opens
+ * a hidden BrowserWindow, `browser` drives the rail's <webview>, both are
+ * Chromium, and the egress gate patches `globalThis.fetch` and node's
+ * http/https, which sees neither. The first three cases above are all on this
+ * machine or in the user's own committed config, so they return before it.
  */
 
 import { fileURLToPath } from 'node:url';
 import { assertPublicHttpUrl, BlockedUrlError } from './net-guard';
+import { outboundBlocked } from '../privacy/egress-gate';
 import type { WorkspaceService } from '../workspace/service';
 import type { TerminalRunner } from '../tools/types';
 
@@ -195,6 +204,25 @@ export async function assertAgentViewable(
         ctx.terminal?.getDevServers?.() ?? [],
         ctx.terminal?.listBackground?.() ?? []
       )
+    );
+  }
+
+  // Local-only mode, which nothing here asked about until 2026-09-22.
+  // `take_screenshot` opens a hidden BrowserWindow and `browser` drives the
+  // rail's <webview>: both are Chromium, so the egress gate's patches on
+  // `globalThis.fetch` and node's http/https see neither, and this guard is
+  // the one chokepoint they share. It sits ABOVE `assertPublicHttpUrl`
+  // because that resolves the hostname — a DNS query is outbound too, and it
+  // hands the name to the user's resolver whether or not the page loads.
+  //
+  // Everything the design loop needs has already returned above: a file in
+  // the workspace, a dev server this session started, and a host the
+  // workspace committed to `.vellum/env.yaml`.
+  if (outboundBlocked(url.toString()) !== null) {
+    throw new BlockedUrlError(
+      `local-only mode is on, so ${url.hostname} cannot be opened. ` +
+        `Screenshot a file in the workspace or a dev server started from this ` +
+        `session, or add the host to .vellum/env.yaml allowedHosts.`
     );
   }
 

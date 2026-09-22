@@ -1,10 +1,29 @@
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
+
+/**
+ * The resolver, so a test can see whether a hostname left this machine. The
+ * real `lookup` is kept for every other case in this file — only the calls
+ * are counted.
+ */
+const resolved: string[] = [];
+vi.mock('node:dns/promises', async () => {
+  const real = await vi.importActual<typeof import('node:dns/promises')>('node:dns/promises');
+  return {
+    ...real,
+    lookup: (host: string, opts: unknown) => {
+      resolved.push(host);
+      return (real.lookup as unknown as (h: string, o: unknown) => Promise<unknown>)(host, opts);
+    },
+  };
+});
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { assertAgentViewable } from './agent-view-guard';
 import { BlockedUrlError } from './net-guard';
 import type { WorkspaceService } from '../workspace/service';
 import type { TerminalRunner } from '../tools/types';
+import { installEgressGate } from '../privacy/egress-gate';
+import type { PrivacyManager } from '../privacy/privacy-manager';
 
 const ROOT = process.platform === 'win32' ? 'C:\\work\\project' : '/work/project';
 
@@ -180,5 +199,107 @@ describe('loopbackRefusal', () => {
   it('is one line of prose, not a table', () => {
     const msg = loopbackRefusal(8000, ['http://localhost:5173'], [session()]);
     expect(msg.split('\n').length).toBeLessThanOrEqual(2);
+  });
+});
+
+
+/**
+ * Local-only mode, and the browser the agent drives.
+ *
+ * `take_screenshot` opens a hidden `BrowserWindow`; `browser` drives the
+ * rail's `<webview>`. Both are Chromium, so the egress gate's patches on
+ * `globalThis.fetch` and node's `http`/`https` cannot see either — the same
+ * blind spot `net.request` had. This guard was the one chokepoint both go
+ * through, and it read the workspace's `allowedHosts` while never asking
+ * whether the user had said nothing may leave the machine at all.
+ *
+ * The check sits ABOVE `assertPublicHttpUrl`, which resolves the hostname: a
+ * DNS query is outbound traffic too, and it hands the name to the user's
+ * resolver whether or not the page ever loads.
+ *
+ * What local-only must NOT break is the design loop, which is the reason this
+ * guard was widened in the first place: a file the agent just wrote and a dev
+ * server it just started are both on this machine.
+ */
+describe('assertAgentViewable under local-only', () => {
+  afterEach(() => {
+    installEgressGate({ shouldBlock: () => false } as unknown as PrivacyManager);
+  });
+
+  function blockAllRemote(): void {
+    installEgressGate({
+      shouldBlock: (h: string) => !['localhost', '127.0.0.1'].includes(h),
+    } as unknown as PrivacyManager);
+  }
+
+  it('refuses a public host, and says which setting did it', async () => {
+    blockAllRemote();
+    await expect(
+      assertAgentViewable('https://example.com/', { workspace: workspace() })
+    ).rejects.toThrow(/local-only/i);
+  });
+
+  /**
+   * The check sits ABOVE `assertPublicHttpUrl`, which resolves the hostname.
+   * A DNS query is outbound traffic too: it hands the name to the user's
+   * resolver whether or not the page ever loads, and in local-only mode that
+   * is the one thing they asked not to happen. The refusal is identical
+   * either way, so only the resolver can tell the two orders apart.
+   */
+  it('without handing the hostname to the resolver on the way', async () => {
+    blockAllRemote();
+    resolved.length = 0;
+    await expect(
+      assertAgentViewable('https://telemetry.example.net/', { workspace: workspace() })
+    ).rejects.toThrow(/local-only/i);
+    expect(resolved).toEqual([]);
+  });
+
+  it('still renders a file the agent just wrote', async () => {
+    blockAllRemote();
+    const url = pathToFileURL(path.join(ROOT, 'index.html')).toString();
+    await expect(
+      assertAgentViewable(url, { workspace: workspace() })
+    ).resolves.toBeInstanceOf(URL);
+  });
+
+  it('still renders a dev server this session started', async () => {
+    blockAllRemote();
+    await expect(
+      assertAgentViewable('http://localhost:5173/', {
+        workspace: workspace(),
+        terminal: terminal(['http://localhost:5173']),
+      })
+    ).resolves.toBeInstanceOf(URL);
+  });
+
+  /**
+   * `isLoopbackHost` knows `::1`, `0.0.0.0` and the whole 127/8 block;
+   * `PrivacyManager.shouldBlock` exempts only `localhost`, `127.0.0.1` and
+   * `.local`. So the two disagree about the same machine, and a gate applied
+   * to the loopback branch would refuse a dev server the session itself
+   * started. The branch returns ABOVE the check for that reason, and this is
+   * what says so — the first sweep left the mutant alive because every
+   * loopback case here used a spelling both agree on.
+   */
+  it('and one on a loopback alias the privacy manager does not know', async () => {
+    blockAllRemote();
+    for (const addr of ['http://[::1]:5173/', 'http://0.0.0.0:5173/', 'http://127.0.0.2:5173/']) {
+      await expect(
+        assertAgentViewable(addr, {
+          workspace: workspace(),
+          terminal: terminal(['http://localhost:5173']),
+        })
+      ).resolves.toBeInstanceOf(URL);
+    }
+  });
+
+  it('still renders a host the workspace committed to .vellum/env.yaml', async () => {
+    blockAllRemote();
+    await expect(
+      assertAgentViewable('https://staging.example.org/', { workspace: workspace() }, [
+        'staging.example.org',
+      ])
+    ).resolves.toBeInstanceOf(URL);
   });
 });

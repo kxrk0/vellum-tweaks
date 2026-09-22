@@ -9,6 +9,7 @@ import {
   hostFromRequestArgs,
   installEgressGate,
   LocalOnlyError,
+  outboundBlocked,
 } from './egress-gate';
 import type { PrivacyManager } from './privacy-manager';
 
@@ -147,6 +148,16 @@ describe('a path the patches cannot reach', () => {
   it('lets a malformed URL through, to fail where it would have failed anyway', () => {
     installEgressGate(blocking('vellumcode.com'));
     expect(() => assertOutboundAllowed('not a url')).not.toThrow();
+  });
+
+  it('answers the same question without throwing, for a caller with its own words', () => {
+    installEgressGate(blocking('vellumcode.com'));
+    // `agent-view-guard` tells the MODEL what to screenshot instead, so it
+    // writes its own refusal. Catching to rewrite the message would leave a
+    // rethrow branch nothing can reach.
+    expect(outboundBlocked('https://vellumcode.com/plugins.json')).toBe('vellumcode.com');
+    expect(outboundBlocked('https://registry.npmjs.org/x')).toBeNull();
+    expect(outboundBlocked('not a url')).toBeNull();
   });
 
   it('is inert before any manager exists — no policy is not a deny', async () => {

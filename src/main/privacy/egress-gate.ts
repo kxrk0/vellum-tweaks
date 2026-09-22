@@ -101,14 +101,25 @@ function patchModule(
  * and one wording. A malformed URL passes, the same policy the fetch wrapper
  * takes: it fails where it would have failed anyway.
  */
-export function assertOutboundAllowed(url: string): void {
+export function outboundBlocked(url: string): string | null {
   let host = '';
   try {
     host = new URL(url).hostname;
   } catch {
-    return;
+    return null;
   }
-  if (blocks(host)) throw new LocalOnlyError(host);
+  return blocks(host) ? host : null;
+}
+
+/**
+ * The same question as `outboundBlocked`, for a caller that wants the standard
+ * error. A caller writing its own refusal — `agent-view-guard`, which tells the
+ * MODEL what to screenshot instead — asks the predicate, because catching this
+ * to rewrite the message leaves a rethrow branch nothing can reach.
+ */
+export function assertOutboundAllowed(url: string): void {
+  const host = outboundBlocked(url);
+  if (host !== null) throw new LocalOnlyError(host);
 }
 
 /**
