@@ -1111,8 +1111,25 @@ All five did it with the same two regexes, and that pair is wrong in the directi
   `.gitignore` and ships **815 files / 6.6 MB**, including
   `.claude/settings.local.json`, the internal docs and the landing page. A
   rule in prose, checked by nobody. Measured with `npm pack --dry-run` today:
-  **38 files, 2.2 MB packed / 8.3 MB unpacked**, no dotfiles — 8.2 MB of it
-  `dist/cli/index.mjs`, which esbuild bundles whole but for six externals. **And the
+  **38 files, 1.1 MB packed / 5.3 MB unpacked**, no dotfiles — 5.0 MB of it
+  `dist/cli/index.mjs`, which esbuild bundles whole but for its externals.
+  **That bundle was 8.2 MB until 2026-09-22 and 37% of it was one package.** Its size
+  was printed to stderr and enforced by nothing — the renderer has `check:bundle` and
+  the CLI had no budget — while the metafile named `gpt-tokenizer` at 2,944 KB.
+  `agent/tokenize.ts` reaches it through a guarded `require`, so esbuild inlined the
+  whole package, and npm installs it beside the bundle regardless: it shipped TWICE.
+  Marking it `external` is the reasoning `better-sqlite3` and `jsdom` already carry in
+  that list, and the banner's `createRequire` resolves the installed copy — proved
+  against the built file, which tokenises this repository's CLAUDE.md to the same 51,580
+  either way. `BUDGET_KB = 5500` locks it in, on the 10% headroom rule
+  `check-bundle-size.mjs` states. Nine mutants, nine killed. **And the measurement turned
+  up a second defect, recorded and not yet fixed:** from a CHECKOUT, `vellum doctor`
+  reports the instruction cascade at ~53,123 tokens where the bundle says ~53,676 — and
+  the bundle is right (CLAUDE.md 51,580 + AGENTS.md 2,105 = 53,685). Both entry points of
+  `gpt-tokenizer` agree on the same text, so the package is not the difference:
+  `tokenize.ts` calls a bare `require`, which is undefined when the CLI loads it as ESM
+  under type-stripping, and the guard silently degrades to char÷4 — the `__dirname`
+  fault `core/module-dir.ts` exists for, one module over. **And the
   contract read the `files` LIST and never the tarball, until 2026-09-22.**
   `resources/skills` is one entry and npm ships the tree under it whatever has landed
   there: two compiled-Python files were in the box (`__pycache__/core.cpython-311.pyc`,

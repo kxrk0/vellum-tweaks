@@ -67,6 +67,14 @@ const result = await build({
     // so a bundled copy dies on the first construction. It is a real
     // `dependencies` entry, so npm installs it beside the bundle.
     'jsdom',
+    // 2,944 KB of BPE rank tables — 37% of the whole bundle, measured with
+    // the metafile. `agent/tokenize.ts` reaches it through a guarded
+    // `require`, so esbuild inlined it whole, and npm installs the package
+    // beside the bundle anyway: it was shipping TWICE. Same reasoning as
+    // `better-sqlite3` and `jsdom` above; the banner's `createRequire`
+    // resolves it from the installed copy, and `tokenize.ts` already falls
+    // back to char-based counting if it ever cannot.
+    'gpt-tokenizer',
   ],
 });
 
@@ -79,6 +87,29 @@ cpSync(
   path.join(OUT, 'stubs', 'electron-stub.mjs')
 );
 
+/**
+ * The CLI bundle has a budget for the reason the renderer does.
+ *
+ * It is 99% of what `npm publish` puts in the box — measured 2026-09-22, 8.2
+ * of the package's 8.3 MB — and every user downloads it. The size was printed
+ * and enforced by nothing, so `gpt-tokenizer` sat inside it at 2,944 KB, 37%
+ * of the whole, reached through a guarded `require` that esbuild inlined and
+ * shipping TWICE because npm installs the package beside the bundle anyway.
+ *
+ * Headroom is about 10% over the current size, the same rule
+ * `check-bundle-size.mjs` states: raise it here on purpose when a feature
+ * needs it, never to silence a red run.
+ */
+const BUDGET_KB = 5500;
+
 const bytes = Object.values(result.metafile.outputs)[0]?.bytes ?? 0;
+const sizeKb = Math.round(bytes / 1024);
 // stderr: `prepack` runs this, and `npm pack --json` parses stdout.
-console.error(`[build-cli] dist/cli/index.mjs — ${(bytes / 1024).toFixed(0)} KB`);
+console.error(`[build-cli] dist/cli/index.mjs — ${sizeKb} KB (budget ${BUDGET_KB} KB)`);
+if (sizeKb > BUDGET_KB) {
+  console.error(
+    `[build-cli] over budget by ${sizeKb - BUDGET_KB} KB. Something large became eager — ` +
+      'check the metafile before raising the number.'
+  );
+  process.exit(1);
+}

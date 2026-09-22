@@ -132,7 +132,10 @@ describe('what npm pack actually emits', () => {
   let files: string[] = [];
   beforeAll(() => {
     files = packList();
-  }, 120_000);
+    // A ceiling, not a duration: `npm pack` spawns npm beside 340 other
+    // files and one run in three exceeded a tighter one. Costs nothing when
+    // it lands in two seconds, which it does.
+  }, 240_000);
 
   const packList = (): string[] => {
     // One fixed command string, not a name plus args. `execFileSync('npm')`
@@ -167,5 +170,62 @@ describe('what npm pack actually emits', () => {
     // `.gitignore` and `.claude/settings.local.json` went in the box.
     const dotted = files.filter((p) => p.split('/').some((seg) => seg.startsWith('.')));
     expect(dotted, 'dotfiles in the published package').toEqual([]);
+  });
+});
+
+/**
+ * And the bundle has a budget, because it IS the package.
+ *
+ * `dist/cli/index.mjs` was 8.2 MB of the package's 8.3 — every user downloads
+ * it, its size was printed to stderr and enforced by nothing, and the metafile
+ * said 2,944 KB of it (37%) was `gpt-tokenizer`. `agent/tokenize.ts` reaches
+ * that package through a guarded `require`, so esbuild inlined the whole thing
+ * while npm installed it beside the bundle as well: it shipped twice. Marking
+ * it external took the bundle to 5,020 KB, and the banner's `createRequire`
+ * resolves the installed copy — verified against the built file, which
+ * tokenises this repository's CLAUDE.md to the same 51,580 either way.
+ *
+ * Read from the script rather than the built file: `dist/` is generated at
+ * `prepack` and a fresh checkout has none, so a test that stats it would be
+ * asserting on whether someone happened to build.
+ */
+describe('the CLI bundle budget', () => {
+  const src = readFileSync(join(process.cwd(), 'scripts', 'build-cli.mjs'), 'utf-8');
+
+  /**
+   * The `external:` array's own text.
+   *
+   * Sliced and asked a plain question. Built as a RegExp from a template
+   * literal, `[\s\S]` became `[sS]` — which matched nothing and read as a
+   * passing gate until one of the four packages failed it.
+   */
+  const externals = ((): string => {
+    const from = src.indexOf('external: [');
+    return from === -1 ? '' : src.slice(from, src.indexOf(']', from));
+  })();
+
+  it('has one, and refuses when it is exceeded', () => {
+    expect(src).toMatch(/const BUDGET_KB = \d+;/);
+    expect(src, 'over budget is reported and not enforced').toMatch(
+      /if \(sizeKb > BUDGET_KB\)[\s\S]{0,200}process\.exit\(1\)/
+    );
+  });
+
+  it('finds the external list at all, so an empty sweep cannot pass', () => {
+    expect(externals).toContain('external: [');
+  });
+
+  it('keeps the tokenizer out of it', () => {
+    // 37% of the bundle, and installed beside it regardless.
+    expect(externals).toContain("'gpt-tokenizer'");
+  });
+
+  it('keeps every package that cannot survive bundling out of it', () => {
+    // Each of these fails differently when inlined: a native binding, a
+    // package that require()s sibling files at run time, the host's own
+    // electron modules.
+    for (const pkg of ['better-sqlite3', 'node-pty', 'jsdom', 'electron']) {
+      expect(externals, `${pkg} must stay external`).toContain(`'${pkg}'`);
+    }
   });
 });
