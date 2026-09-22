@@ -69,9 +69,38 @@ export interface AuditDigest {
    *  arrived, not a free request. */
   noUsage: number;
   failed: number;
-  /** Failure shapes, commonest first. Shapes GROUP — forty sockets
-   *  resetting is one fact. */
+  /**
+   * Failure SHAPES, commonest first — the masked message, so forty sockets
+   * resetting is one fact.
+   *
+   * Only rows that carry one. This list used to fall back to `errorKind` and
+   * then to the literal string `unknown`, which put three different kinds of
+   * thing in one ranking: a wall a reader can act on (`<n> model <value> not
+   * found`), a classification (`rate-limit`), and the absence of both.
+   * Measured 2026-09-22 over this machine's three logs, the report's leading
+   * item was `40 unknown` — forty failures older than the `errorShape` field
+   * itself, named as though the harness had looked and come up empty.
+   */
   shapes: Array<{ shape: string; count: number }>;
+  /**
+   * Failure KINDS, commonest first — the classification, on its own axis.
+   *
+   * Kept rather than folded away: `21 rate-limit` is a real fact about a
+   * week's requests and dropping it to clean up the wall list would have lost
+   * more than it fixed. A row can carry both; they are independent facts
+   * about one failure, not alternatives.
+   */
+  kinds: Array<{ kind: string; count: number }>;
+  /**
+   * Failures carrying no shape at all, and when the newest one was.
+   *
+   * The date is the point. `errorShape` was first recorded at 2026-09-21
+   * 21:26 and every one of this machine's 80 shapeless failures predates it,
+   * which a bare count cannot say — the remedy `mine-transcripts.mjs` took for
+   * the same reason: a wall is current or it is history, and the count alone
+   * cannot tell them apart. `null` and never 0, because 0 is a date in 1970.
+   */
+  shapeless: { count: number; lastTs: number | null };
   /** Models by failure RATE first: the one you use most is the one you
    *  already trust, so the one failing is the one worth seeing. */
   models: ModelDigest[];
@@ -90,6 +119,8 @@ export function digestRequests(records: readonly AuditLLMRequest[]): AuditDigest
     noUsage: 0,
     failed: 0,
     shapes: [],
+    kinds: [],
+    shapeless: { count: 0, lastTs: null },
     models: [],
   };
   if (records.length === 0) return empty;
@@ -104,6 +135,9 @@ export function digestRequests(records: readonly AuditLLMRequest[]): AuditDigest
   let from = Number.POSITIVE_INFINITY;
   let to = Number.NEGATIVE_INFINITY;
   const shapes = new Map<string, number>();
+  const kinds = new Map<string, number>();
+  let shapeless = 0;
+  let shapelessLast: number | null = null;
   const models = new Map<string, ModelDigest>();
 
   for (const r of records) {
@@ -128,8 +162,17 @@ export function digestRequests(records: readonly AuditLLMRequest[]): AuditDigest
     const broke = r.status === 'error';
     if (broke) {
       failed += 1;
-      const shape = r.errorShape ?? r.errorKind ?? 'unknown';
-      shapes.set(shape, (shapes.get(shape) ?? 0) + 1);
+      if (r.errorShape !== undefined) {
+        shapes.set(r.errorShape, (shapes.get(r.errorShape) ?? 0) + 1);
+      } else {
+        shapeless += 1;
+        if (typeof r.ts === 'number' && (shapelessLast === null || r.ts > shapelessLast)) {
+          shapelessLast = r.ts;
+        }
+      }
+      if (r.errorKind !== undefined) {
+        kinds.set(r.errorKind, (kinds.get(r.errorKind) ?? 0) + 1);
+      }
     }
 
     const key = `${r.provider}/${r.model}`;
@@ -162,6 +205,10 @@ export function digestRequests(records: readonly AuditLLMRequest[]): AuditDigest
     shapes: [...shapes]
       .map(([shape, count]) => ({ shape, count }))
       .sort((a, b) => b.count - a.count || a.shape.localeCompare(b.shape)),
+    kinds: [...kinds]
+      .map(([kind, count]) => ({ kind, count }))
+      .sort((a, b) => b.count - a.count || a.kind.localeCompare(b.kind)),
+    shapeless: { count: shapeless, lastTs: shapelessLast },
     models: [...models.values()]
       .map((m) => ({ ...m, rated: m.calls >= MIN_CALLS_FOR_RATE }))
       // Rated first, worst rate at the top; then the rest by how often they

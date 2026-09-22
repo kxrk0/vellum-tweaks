@@ -801,9 +801,25 @@ const requestsCommand: SlashCommand = {
             (d.cacheSilent ? `  (${d.cacheSilent} said nothing)` : ''),
         `  failed   ${d.failed}${d.noUsage ? ` · ${d.noUsage} with no usage reported` : ''}`,
       ];
+      // Three separate facts, and they used to share one ranking: a masked
+      // MESSAGE a reader can act on, a CLASSIFICATION, and the absence of
+      // both. Measured on the real log, the leading wall was `40 unknown` —
+      // forty failures older than the `errorShape` field itself.
       if (d.shapes.length > 0) {
         lines.push('', 'walls, commonest first:');
         for (const s of d.shapes.slice(0, 5)) lines.push(`  ${String(s.count).padStart(4)}  ${s.shape}`);
+      }
+      if (d.kinds.length > 0) {
+        lines.push('', 'by kind:');
+        lines.push('  ' + d.kinds.slice(0, 6).map((k) => `${k.kind} ${k.count}`).join(' · '));
+      }
+      if (d.shapeless.count > 0) {
+        // Dated, so a reader can see whether it is history without opening
+        // the log: every shapeless row on this machine predates the field.
+        const when = d.shapeless.lastTs
+          ? new Date(d.shapeless.lastTs).toLocaleDateString()
+          : 'undated';
+        lines.push(`  ${d.shapeless.count} carried no shape (newest ${when})`);
       }
       // Rated rows only. A model tried once that failed once used to fill all
       // eight of these lines at 100% — measured on the real log, 37 of 56

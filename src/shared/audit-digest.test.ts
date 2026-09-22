@@ -260,11 +260,115 @@ describe('/requests prints the rated rows', () => {
     expect(src, 'the unfiltered slice is back').not.toMatch(/d\.models\.slice\(0, 8\)/);
   });
 
+  it('prints the kinds and the shapeless count on their own axes', () => {
+    // The GUARDS, not just the sentences: an `if (false)` around either block
+    // leaves every asserted string in place inside code nothing reaches.
+    expect(src, 'the kinds block is unreachable').toMatch(/if \(d\.kinds\.length > 0\)/);
+    expect(src, 'the shapeless line is unreachable').toMatch(/if \(d\.shapeless\.count > 0\)/);
+    expect(src).toMatch(/carried no shape/);
+    // And the old collapse: one ranking holding shapes, kinds and `unknown`.
+    expect(src, 'the fallback ranking is back').not.toMatch(/errorShape \?\? /);
+  });
+
   it('says how many were left out, and why', () => {
     expect(src).toContain('MIN_CALLS_FOR_RATE');
     expect(src).toMatch(/too few to rate/);
     // The GUARD, not just the sentence: a mutant that replaced it with
     // `if (false)` left both strings in place inside a block nothing reaches.
     expect(src, 'the footer is unreachable').toMatch(/if \(unrated > 0\)/);
+  });
+});
+
+/**
+ * A classification is not a wall.
+ *
+ * `shapes` was built as `errorShape ?? errorKind ?? 'unknown'`, so one ranked
+ * list held three different kinds of thing. `errorShape` is a MASKED MESSAGE
+ * — `<n> model <value> not found` — which is a wall a reader can act on;
+ * `errorKind` is a CLASSIFICATION — `rate-limit`, `auth`, `bad-request` —
+ * which is a category; and `unknown` is neither, it is the absence of both.
+ *
+ * Measured over this machine's three logs on 2026-09-22, the report's top
+ * line was:
+ *
+ *     walls, commonest first:
+ *        40  unknown
+ *        21  rate-limit
+ *        16  bad-request
+ *         4  <n> model <value> not found
+ *
+ * `errorShape` was first recorded at 2026-09-21T21:26, and of the 80 failures
+ * carrying no shape, ZERO are after that moment. So the leading item in a
+ * report about what is going wrong was forty rows that are older than the
+ * field, named as though the harness had classified them and come up empty.
+ *
+ * Kinds are kept — dropping them would lose `21 rate-limit`, which is a real
+ * fact — but on their own axis, and the shapeless count says WHEN its newest
+ * row was, which is what lets a reader see at a glance that it is history.
+ * The remedy `mine-transcripts.mjs` already took: "a wall is current or it is
+ * history, and the count alone cannot tell them apart."
+ */
+describe('a shape, a kind and an absence are three things', () => {
+  const fail = (over: Record<string, unknown>): AuditLLMRequest =>
+    ({
+      id: 'x',
+      ts: 1_000,
+      provider: 'p',
+      model: 'm',
+      redactionCount: 0,
+      userMessageSha256: 'x',
+      status: 'error',
+      ...over,
+    }) as unknown as AuditLLMRequest;
+
+  it('keeps a classification out of the wall list', () => {
+    const d = digestRequests([
+      fail({ errorKind: 'rate-limit' }),
+      fail({ errorShape: '<n> model <value> not found', errorKind: 'model-not-found' }),
+    ]);
+    expect(d.shapes).toEqual([{ shape: '<n> model <value> not found', count: 1 }]);
+    expect(d.kinds).toEqual([{ kind: 'model-not-found', count: 1 }, { kind: 'rate-limit', count: 1 }]);
+  });
+
+  it('never invents the word unknown', () => {
+    const d = digestRequests([fail({ errorKind: 'unknown' }), fail({})]);
+    expect(d.shapes).toEqual([]);
+    // A row with no kind at all is not the kind `unknown` either.
+    expect(d.kinds).toEqual([{ kind: 'unknown', count: 1 }]);
+  });
+
+  it('counts the failures that carry no shape, and dates the newest', () => {
+    const d = digestRequests([
+      fail({ ts: 100, errorKind: 'rate-limit' }),
+      fail({ ts: 900, errorKind: 'auth' }),
+      fail({ ts: 500, errorShape: 'boom' }),
+    ]);
+    expect(d.shapeless).toEqual({ count: 2, lastTs: 900 });
+  });
+
+  it('says none rather than a zero-dated row when every failure had a shape', () => {
+    const d = digestRequests([fail({ errorShape: 'boom' })]);
+    expect(d.shapeless).toEqual({ count: 0, lastTs: null });
+  });
+
+  it('ranks both lists commonest first', () => {
+    const d = digestRequests([
+      fail({ errorShape: 'rare' }),
+      fail({ errorShape: 'common' }),
+      fail({ errorShape: 'common' }),
+      fail({ errorKind: 'b' }),
+      fail({ errorKind: 'a' }),
+      fail({ errorKind: 'a' }),
+    ]);
+    expect(d.shapes.map((x) => x.shape)).toEqual(['common', 'rare']);
+    expect(d.kinds.map((x) => x.kind)).toEqual(['a', 'b']);
+  });
+
+  it('counts a kind on a row that also carries a shape', () => {
+    // The two are independent facts about one failure, not alternatives.
+    const d = digestRequests([fail({ errorShape: 'boom', errorKind: 'auth' })]);
+    expect(d.shapes).toEqual([{ shape: 'boom', count: 1 }]);
+    expect(d.kinds).toEqual([{ kind: 'auth', count: 1 }]);
+    expect(d.shapeless.count).toBe(0);
   });
 });
