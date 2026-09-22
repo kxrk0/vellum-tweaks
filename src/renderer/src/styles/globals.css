@@ -14041,7 +14041,7 @@ textarea.vlm-settings-input {
   content: '';
   position: absolute;
   top: 0;
-  left: -30%;
+  left: 0;
   width: 30%;
   height: 100%;
   background: linear-gradient(
@@ -14050,10 +14050,16 @@ textarea.vlm-settings-input {
     color-mix(in srgb, var(--accent) 55%, transparent),
     transparent
   );
+  /* Transform, not `left`: this runs for the whole of every turn, and a
+     layout property would cost a main-thread layout pass per frame on the
+     thread draining the stream. Same path as before — the bar's own width
+     is 30% of the line, so -100% → 333.33% is -30% → 100%. */
+  transform: translateX(-100%);
+  will-change: transform;
   animation: vlm-busy-drift 2.2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }
 @keyframes vlm-busy-drift {
-  to { left: 100%; }
+  to { transform: translateX(333.33%); }
 }
 @media (prefers-reduced-motion: reduce) {
   .vlm-composer-busy-line::after,

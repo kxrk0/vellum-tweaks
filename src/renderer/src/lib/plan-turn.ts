@@ -24,8 +24,8 @@ export interface PlanView {
  * without mounting the heavy MessageBubble.
  */
 export function computePlanView(text: string, inPlanMode: boolean, streaming: boolean): PlanView {
-  const stripped = text.split(PLAN_READY_MARKER).join('');
   const hasMarker = text.includes(PLAN_READY_MARKER);
+  const stripped = hasMarker ? text.split(PLAN_READY_MARKER).join('') : text;
   const planReady = inPlanMode && !streaming && hasMarker;
   const isPlanTurn = inPlanMode && (planReady || (streaming && stripped.trim().length > 0));
   // Approval exits plan mode, so a settled marker turn outside plan mode is

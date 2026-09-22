@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import type { SubagentSummary } from '@shared/types';
 import type { AgentEvent } from '../lib/types';
 import { reduceChatEvent, type ChatTimelineState } from '../lib/chat-reducer';
+import { mergeDeltas } from '../lib/merge-deltas';
 
 /**
  * Subagent store — the live state for the inline subagent rows.
@@ -41,9 +42,32 @@ export const useSubagents = create<SubagentsState>((set) => ({
 }));
 
 /**
+ * A frame's queued deltas, merged within each child. Children are separate
+ * transcripts, so only the order inside one child matters, and `mergeDeltas`
+ * keeps that.
+ */
+export function mergeSubagentDeltas(
+  drained: readonly { subagentId: string; event: AgentEvent }[]
+): { subagentId: string; event: AgentEvent }[] {
+  const byChild = new Map<string, AgentEvent[]>();
+  for (const { subagentId, event } of drained) {
+    const events = byChild.get(subagentId);
+    if (events) events.push(event);
+    else byChild.set(subagentId, [event]);
+  }
+  const out: { subagentId: string; event: AgentEvent }[] = [];
+  for (const [subagentId, events] of byChild) {
+    for (const event of mergeDeltas(events)) out.push({ subagentId, event });
+  }
+  return out;
+}
+
+/**
  * Fetch the current list + subscribe to status updates and the per-subagent
- * event stream. Delta events are rAF-coalesced (a running subagent streams
- * deltas at network speed — same throttle as the main chat in App.tsx).
+ * event stream. Delta events are rAF-coalesced AND merged per child, as the
+ * main chat's are in App.tsx: coalescing alone capped the paints, not the
+ * store writes — every queued delta was its own `set()`, so a child streaming
+ * 200 chunks into a frame re-ran every `useSubagents` selector 200 times.
  */
 export async function bootstrapSubagents(): Promise<() => void> {
   const api = window.api?.subagents;
@@ -60,9 +84,8 @@ export async function bootstrapSubagents(): Promise<() => void> {
   let raf = 0;
   const flush = (): void => {
     raf = 0;
-    const drained = queue.splice(0);
     const apply = useSubagents.getState().applyEvent;
-    for (const { subagentId, event } of drained) apply(subagentId, event);
+    for (const { subagentId, event } of mergeSubagentDeltas(queue.splice(0))) apply(subagentId, event);
   };
   const isDelta = (e: AgentEvent): boolean =>
     e.type === 'text-delta' || e.type === 'thinking-delta' || e.type === 'tool-input-delta';

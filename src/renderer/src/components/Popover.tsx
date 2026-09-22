@@ -188,12 +188,25 @@ export function Popover({
   // Re-place on viewport changes.
   useEffect(() => {
     if (!open) return;
-    const onChange = (): void => place();
+    // Coalesced like the ResizeObserver above. The scroll listener is on
+    // window in capture phase, so it hears every scroller in the app — and
+    // the timeline scrolls every frame while a turn streams, which made an
+    // open slash or mention menu two layout reads per frame for an anchor
+    // that had not moved.
+    let pending = 0;
+    const onChange = (): void => {
+      if (pending) return;
+      pending = requestAnimationFrame(() => {
+        pending = 0;
+        place();
+      });
+    };
     window.addEventListener('resize', onChange);
-    window.addEventListener('scroll', onChange, true);
+    window.addEventListener('scroll', onChange, { capture: true, passive: true });
     return () => {
       window.removeEventListener('resize', onChange);
       window.removeEventListener('scroll', onChange, true);
+      if (pending) cancelAnimationFrame(pending);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, anchorEl]);
