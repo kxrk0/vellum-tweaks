@@ -183,7 +183,11 @@ export async function initIndexEmbedder(
   } catch (err) {
     // A stored config that cannot be built (a key was removed, say) is not the
     // same as none at all, and silence here is what made this invisible.
+    // The same sentence `SetSettings` throws, because it is the same
+    // failure — and handing it over is what stops the next pass from
+    // reporting "nothing configured" about a choice the user can see.
+    const why = err instanceof Error ? err.message : String(err);
     logger.warn('[index] embedder unavailable:', err);
-    pipeline.setEmbedder(null);
+    pipeline.setEmbedder(null, `Cannot use the ${config.provider} embedder: ${why}`);
   }
 }

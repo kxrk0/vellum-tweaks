@@ -73,8 +73,20 @@ export class IndexingPipeline {
     private readonly mainWindow: BrowserWindow
   ) {}
 
-  setEmbedder(embedder: EmbeddingProvider | null): void {
+  /**
+   * @param reason why there is none, when the caller knows.
+   *
+   * `initIndexEmbedder` catches a `createEmbedder` throw — a saved
+   * provider whose key has since gone — logged it and called this with
+   * `null`. The reason stopped there, so every later pass reported the
+   * generic "No embedder configured", which contradicts what Settings
+   * shows: the user's saved choice is on screen while the index says
+   * nothing is chosen. Nothing chosen and a choice that cannot be built
+   * need different fixes from the person reading it.
+   */
+  setEmbedder(embedder: EmbeddingProvider | null, reason?: string): void {
     this.embedder = embedder;
+    this.embedderError = embedder ? null : (reason ?? null);
   }
 
   getEmbedder(): EmbeddingProvider | undefined {
@@ -117,6 +129,9 @@ export class IndexingPipeline {
    * `error` and not what the error WAS.
    */
   private lastError: string | null = null;
+  /** Why there is no embedder, when whoever cleared it knew. Kept apart
+   *  from `lastError`, which every pass resets. */
+  private embedderError: string | null = null;
 
   getLastError(): string | null {
     return this.lastError;
@@ -159,8 +174,9 @@ export class IndexingPipeline {
     this.abort = new AbortController();
     if (!this.embedder) {
       this.setState('error');
-      this.lastError = 'No embedder configured.';
-      this.broadcast(IPC.Index.Error, 'No embedder configured.');
+      const why = this.embedderError ?? 'No embedder configured.';
+      this.lastError = why;
+      this.broadcast(IPC.Index.Error, why);
       return;
     }
     const modelId = this.embedder.modelId;

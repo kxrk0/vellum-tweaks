@@ -118,3 +118,68 @@ describe('a pass with no embedder', () => {
     expect(p.getLastError()).toBeNull();
   });
 });
+
+/**
+ * And WHICH embedder could not be built, not just that there is none.
+ *
+ * `initIndexEmbedder` catches a `createEmbedder` throw — a saved provider
+ * whose key has since gone, say — writes `logger.warn` and calls
+ * `setEmbedder(null)`. The reason stops there. Every later pass then reports
+ * the generic `'No embedder configured.'`, which is true and contradicts what
+ * Settings shows: the user's saved choice is right there on screen while the
+ * index says nothing is configured.
+ *
+ * The two are different facts and need different fixes — nothing chosen means
+ * choose one, a choice that cannot be built means the key it needs is gone.
+ */
+describe('an embedder that was chosen and could not be built', () => {
+  const build = () =>
+    new IndexingPipeline(
+      {} as never,
+      { dropOtherModels: () => 0, setWorkspace: () => {}, codePaths: () => [], deleteByPath: () => 0 } as never,
+      { getAllFiles: async () => [], resolvePath: (p: string) => p, getRoot: () => '/w' } as never,
+      { isDestroyed: () => true, webContents: { send: () => {} } } as never
+    );
+
+  it('reports the reason it was given, not the generic line', async () => {
+    const p = build();
+    p.setEmbedder(null, 'Cannot use the openrouter embedder: no API key');
+    await p.runFullReindex();
+    expect(p.getLastError()).toBe('Cannot use the openrouter embedder: no API key');
+  });
+
+  it('and falls back to the generic line when nobody said why', async () => {
+    const p = build();
+    p.setEmbedder(null);
+    await p.runFullReindex();
+    expect(p.getLastError()).toMatch(/No embedder configured/);
+  });
+
+  it('a working embedder clears the reason it replaced', async () => {
+    const p = build();
+    p.setEmbedder(null, 'Cannot use the openrouter embedder: no API key');
+    p.setEmbedder({ modelId: 'm', displayName: 's', embed: async () => [] } as never);
+    await p.runFullReindex();
+    expect(p.getLastError()).toBeNull();
+  });
+
+  it('and the cleared reason does not come back when the next one has none', async () => {
+    // A stale sentence is worse than a generic one: it blames a provider
+    // the user may have changed since, and sends them to fix the wrong key.
+    const p = build();
+    p.setEmbedder(null, 'Cannot use the openrouter embedder: no API key');
+    p.setEmbedder({ modelId: 'm', displayName: 's', embed: async () => [] } as never);
+    p.setEmbedder(null);
+    await p.runFullReindex();
+    expect(p.getLastError()).toMatch(/No embedder configured/);
+  });
+
+  it('and initIndexEmbedder hands the reason over rather than only logging it', () => {
+    const src = stripComments(
+      fs.readFileSync(path.resolve(MAIN, 'ipc', 'index.ts'), 'utf8')
+    );
+    const at = src.indexOf('export async function initIndexEmbedder');
+    const body = src.slice(at, src.indexOf('\n}', at));
+    expect(body).toMatch(/setEmbedder\(null,/);
+  });
+});
