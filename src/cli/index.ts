@@ -224,6 +224,13 @@ export async function main(): Promise<void> {
   cli
     .command('mcp <action> [...args]', 'Manage .vellum/mcp.json (list / add / remove)')
     .option('--global', 'Target ~/.vellum/cli/mcp.json instead of the workspace file')
+    // DECLARED, which is the whole of the fix: `mcp add` printed
+    // `--command "..."` as its own usage and the handler scanned the
+    // positional args for it, while cac — never told the flag existed —
+    // threw `unknown option` before the action ran. Both documented forms
+    // were impossible.
+    .option('--command <bin>', 'stdio server: the binary to run')
+    .option('--url <url>', 'http/sse server: the endpoint')
     .action(
       async (action: string, args: string[], options: Record<string, unknown>) => {
         await runMcp({
@@ -231,6 +238,11 @@ export async function main(): Promise<void> {
           args: args ?? [],
           workspace: (options['workspace'] as string) ?? process.cwd(),
           global: Boolean(options['global']),
+          ...(typeof options['command'] === 'string' ? { command: options['command'] } : {}),
+          ...(typeof options['url'] === 'string' ? { url: options['url'] } : {}),
+          // Everything after `--`, which cac collects verbatim — the server's
+          // own argv, flags and all.
+          rest: Array.isArray(options['--']) ? (options['--'] as string[]) : [],
         });
       }
     );

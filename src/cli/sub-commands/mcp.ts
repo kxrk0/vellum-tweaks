@@ -9,12 +9,19 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
+import { planMcpAdd, MCP_ADD_USAGE } from './mcp-add';
 
 export interface McpOptions {
   action: string;
   args: string[];
   workspace: string;
   global?: boolean;
+  /** `--command <bin>` — declared on the command so cac forwards it. */
+  command?: string;
+  /** `--url <url>` — the same. */
+  url?: string;
+  /** Everything after `--`: the stdio server's own argv, verbatim. */
+  rest?: string[];
 }
 
 interface McpServer {
@@ -63,24 +70,17 @@ export async function runMcp(opts: McpOptions): Promise<void> {
       break;
     }
     case 'add': {
-      const name = opts.args[0];
-      if (!name) {
-        process.stderr.write('Usage: vellum mcp add <name> --command "..." [args...]\n');
+      const outcome = planMcpAdd(opts.args[0] ?? '', {
+        ...(opts.command !== undefined ? { command: opts.command } : {}),
+        ...(opts.url !== undefined ? { url: opts.url } : {}),
+        rest: opts.rest ?? [],
+      });
+      if (outcome.kind === 'error') {
+        process.stderr.write(`${outcome.message}\n`);
         process.exit(1);
       }
-      const cmdIdx = opts.args.indexOf('--command');
-      const urlIdx = opts.args.indexOf('--url');
-      const server: McpServer = { name, enabled: true };
-      if (cmdIdx >= 0) {
-        server.command = opts.args[cmdIdx + 1];
-        server.args = opts.args.slice(cmdIdx + 2).filter((a) => !a.startsWith('--'));
-      } else if (urlIdx >= 0) {
-        server.url = opts.args[urlIdx + 1];
-      } else {
-        process.stderr.write('Usage: vellum mcp add <name> --command "..." [args...]\n');
-        process.stderr.write('       vellum mcp add <name> --url "https://…"\n');
-        process.exit(1);
-      }
+      const server = outcome.server;
+      const name = server.name;
       const next = servers.filter((s) => s.name !== name);
       next.push(server);
       writeServers(file, next);
@@ -106,7 +106,7 @@ export async function runMcp(opts: McpOptions): Promise<void> {
       break;
     }
     default:
-      process.stderr.write('Usage: vellum mcp <list|add|remove>\n');
+      process.stderr.write(`Usage: vellum mcp <list|add|remove>\n${MCP_ADD_USAGE}\n`);
       process.exit(1);
   }
 }
