@@ -19,6 +19,7 @@
  */
 
 import cac from 'cac';
+import { unknownCommandNotice, parseErrorNotice, KNOWN_COMMANDS } from './cli-errors';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -281,5 +282,31 @@ export async function main(): Promise<void> {
     return;
   }
 
-  cli.parse();
+  /**
+   * A typo is an ERROR, and it used to be a success.
+   *
+   * `cli.parse()` matches nothing for an unknown command, falls through and
+   * returns — so `vellum frobnicate` printed zero bytes and exited 0, and a
+   * script that shells out to a mistyped command read that as the work having
+   * happened. Checked BEFORE parse: afterwards there is nothing left to tell
+   * "ran nothing" from "ran and said nothing".
+   */
+  const unknown = unknownCommandNotice(rawArgs, KNOWN_COMMANDS);
+  if (unknown) {
+    process.stderr.write(`${unknown}\n`);
+    process.exit(1);
+  }
+
+  try {
+    cli.parse();
+  } catch (err) {
+    // cac raises `CACError` on purpose for an unknown option and for missing
+    // arguments. Without this it reached the shim's catch-all, which writes
+    // `err.stack` — five frames of `node_modules` and the absolute install
+    // path, at somebody who mistyped a flag. A real crash still goes there.
+    const notice = parseErrorNotice(err, rawArgs);
+    if (!notice) throw err;
+    process.stderr.write(`${notice}\n`);
+    process.exit(1);
+  }
 }
