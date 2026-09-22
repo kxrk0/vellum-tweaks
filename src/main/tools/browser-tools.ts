@@ -2,7 +2,7 @@ import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import { app, BrowserWindow } from 'electron';
 import { assertAgentViewable } from '../core/agent-view-guard';
-import { isUniformBitmap, blankCaptureNote } from './blank-capture';
+import { isUniformBitmap, blankCaptureNote, blankBrowserNote } from './blank-capture';
 import type { RailBrowserAction } from '@shared/types';
 import type { NativeImage } from 'electron';
 
@@ -387,10 +387,18 @@ export const browserTool: Tool = {
 
       const { base64: jpegBase64, width, height } = forModel(full);
       const caption = `${res.url ?? 'page'} · ${width}×${height}`;
+      // `blank-capture.ts` was written because a flat frame came back as a
+      // success with "inspect it before claiming the page looks right", and
+      // design mode's protocol then asked the model to judge it. That is this
+      // tool too — the one capturing the tab the agent has been driving — and
+      // it had no check at all.
+      const blank = isUniformBitmap(full.toBitmap(), width, height);
       return {
-        content: `Captured the browser tab (${width}x${height}px) showing ${res.url}.
+        content:
+          `Captured the browser tab (${width}x${height}px) showing ${res.url}.
 Saved to: ${outPath}
-The screenshot is attached — inspect it before claiming the page looks right.`,
+The screenshot is attached — inspect it before claiming the page looks right.` +
+          (blank ? blankBrowserNote(res.url ?? 'the page') : ''),
         images: [{ mediaType: 'image/jpeg', base64: jpegBase64 }],
         display: {
           kind: 'image',

@@ -82,3 +82,22 @@ export function blankCaptureNote(url: string, waitedMs: number): string {
     `drive it with the browser tool instead.`
   );
 }
+/**
+ * The same fact, for the tool that is already driving the page.
+ *
+ * `blankCaptureNote` ends "drive it with the browser tool instead", which is a
+ * dead end when the browser tool is what took the capture. It has `wait_for`,
+ * so the next move is the one `take_screenshot` cannot offer.
+ *
+ * No wait is quoted because none was spent: `take_screenshot` opens a fresh
+ * window and re-captures while the frame is flat, and this is a live tab the
+ * agent has been clicking — re-capturing blind would be inventing a settle
+ * the caller did not ask for.
+ */
+export function blankBrowserNote(url: string): string {
+  return (
+    `\n\nNOTE: this capture is a single flat colour — nothing rendered. ` +
+    `Either ${url} is genuinely blank, or it had not painted when the frame was taken. ` +
+    `wait_for a selector that should be on the page, then screenshot again.`
+  );
+}
