@@ -27,6 +27,7 @@ import { createApprovalHandler, type ApprovalHandler } from './approval-handler'
 import { createShellRunner } from './shell-runner';
 import type { AgentRow } from './agent-rows';
 import { readSecret, cliSecretStore } from './secret-store';
+import { readPrefs } from './prefs-store';
 import { envVarFor } from './provider-catalog';
 
 import type { AgentEvent } from '../../main/agent/agent';
@@ -70,6 +71,9 @@ export interface ContextStats {
   historyLength: number;
   /** Rough char-divided-by-4 token estimate over the whole history. */
   estTokens: number;
+  /** What this session is actually measured against — the model's window,
+   *  scaled by the 1M opt-in when it applies. Same fold the compactor uses. */
+  contextWindow: number;
 }
 
 // The shared result type under the bridge's own name. The CLI reaches main
@@ -853,6 +857,17 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
      */
     secrets: cliSecretStore(),
     /**
+     * The 1M-context opt-in, which this host could not make at all.
+     *
+     * Without it `StreamRequest.beta1M` is false, so the header never goes
+     * out and the API caps at 200k — and `getContextWindow` reads the same
+     * missing flag, so the compactor fired at 75% of 200k on a session the
+     * user had paid to make five times larger. Read fresh each turn rather
+     * than captured: `vellum config set anthropic1MContext true` in another
+     * terminal should take effect on the next request, not the next launch.
+     */
+    anthropic1M: () => readPrefs().anthropic1MContext === true,
+    /**
      * What earlier runs in this workspace found.
      *
      * `AgentDeps.sessions` was set in exactly one place — `ipc/chat.ts` — so
@@ -931,6 +946,7 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     on: (fn: (e: AgentEvent) => void) => () => void;
     getHistory: () => readonly Message[];
     updateDeps: (patch: Record<string, unknown>) => void;
+    getContextWindow: () => number;
   };
   const agent = new Agent(agentDeps) as unknown as AgentLike & {
     replaceHistory?: (m: Message[]) => void;
@@ -1579,7 +1595,14 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
           else if (block.type === 'tool_result' && block.content) chars += String(block.content).length;
         }
       }
-      return { historyLength: history.length, estTokens: Math.ceil(chars / 4) };
+      return {
+        historyLength: history.length,
+        estTokens: Math.ceil(chars / 4),
+        // The denominator. An estimate without the window it is measured
+        // against is half a measurement, and the welcome card had to invent
+        // one — it printed a literal `(1M context)` for every model.
+        contextWindow: agent.getContextWindow(),
+      };
     },
   };
 

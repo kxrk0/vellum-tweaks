@@ -47,7 +47,7 @@ import { partitionToolBatches } from './tool-batching';
 import { repairToolFrames, INTERRUPTED_RESULT } from './history-repair';
 import { isGatedTool, gatingSkill, gateRefusal } from './skill-gate';
 import { buildFileMap } from './prompts/file-map';
-import { supports1MContext, CONTEXT_1M_WINDOW } from '../providers/anthropic';
+import { contextWindowFor } from './context-window';
 import type { HookManager } from '../hooks/manager';
 import type { GitService } from '../git/service';
 import type { LspHost } from '../lsp/lsp-host';
@@ -716,16 +716,15 @@ export class Agent {
   getContextWindow(): number {
     // 1M opt-in scales the window so the auto-compactor fires at 75% of the
     // real cap instead of 75% of 200k (which would compact ~5× too early and
-    // throw away the larger window the user paid for).
-    if (
-      this.deps.provider.id === 'anthropic' &&
-      this.deps.anthropic1M?.() &&
-      supports1MContext(this.deps.model)
-    ) {
-      return CONTEXT_1M_WINDOW;
-    }
-    const meta = this.deps.provider.models.find((m) => m.id === this.deps.model);
-    return meta?.contextWindow ?? 128_000;
+    // throw away the larger window the user paid for). Shared with the CLI's
+    // welcome card, which stated a window without computing one — see
+    // `context-window.ts`.
+    return contextWindowFor(
+      this.deps.provider.id,
+      this.deps.model,
+      this.deps.provider.models,
+      this.deps.anthropic1M?.() === true
+    );
   }
 
   /**

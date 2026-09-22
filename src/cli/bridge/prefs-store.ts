@@ -21,6 +21,16 @@ export interface Prefs {
    *  `vellum config set failoverProvider/failoverModel`. */
   failoverProvider?: string;
   failoverModel?: string;
+  /**
+   * Opt in to Anthropic's 1M-context beta (`vellum config set
+   * anthropic1MContext true`). Off by default: it is priced differently above
+   * 200k, so it is the user's call, and sending the header for a model that
+   * cannot take it is a hard 400.
+   *
+   * `config set` validates no keys, so this was already writable — and
+   * nothing read it back, while the welcome card claimed 1M unconditionally.
+   */
+  anthropic1MContext?: boolean;
 }
 
 function prefsPath(): string {

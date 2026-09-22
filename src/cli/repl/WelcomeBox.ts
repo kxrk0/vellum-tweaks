@@ -15,6 +15,19 @@ interface WelcomeBoxProps {
   subsystems?: string | undefined;
   /** Active chat session id (short prefix when present). */
   chatId?: string | undefined;
+  /**
+   * The window this session actually has, from the same fold the compactor
+   * divides by. Undefined before a bridge exists, and then the clause is
+   * omitted — the line used to read `(1M context)` as a hard-coded literal
+   * for every provider and every model, including a 131k one.
+   */
+  contextWindow?: number | undefined;
+}
+
+/** `1M`, `200k`, `131k` — a window as a reader says it. */
+function windowLabel(tokens: number): string {
+  if (tokens >= 1_000_000) return `${Math.round(tokens / 1_000_000)}M`;
+  return `${Math.round(tokens / 1000)}k`;
 }
 
 const TIPS = [
@@ -63,7 +76,9 @@ export function WelcomeBox(props: WelcomeBoxProps): ReactElement {
         Text,
         { color: 'gray' },
         `Vellum Code v${props.version} `,
-        h(Text, { dimColor: true }, '(1M context)')
+        props.contextWindow
+          ? h(Text, { dimColor: true }, `(${windowLabel(props.contextWindow)} context)`)
+          : null
       ),
       h(
         Box,

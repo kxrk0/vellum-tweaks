@@ -566,6 +566,7 @@ export function App(props: AppProps): ReactElement {
         whatsNew: props.whatsNew,
         subsystems: props.subsystems,
         chatId: bridge?.chatId ?? undefined,
+        contextWindow: bridge?.contextStats().contextWindow,
       });
     }
     if (it.kind === 'user') {
