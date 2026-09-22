@@ -17,6 +17,7 @@ import type { TaskOptions } from '../types';
 import { createShellRunner } from '../bridge/shell-runner';
 import { gateUserPrompt, BLOCKED_BY_HOOK } from '../bridge/prompt-gate';
 import { fireSessionStart, fireSessionEnd } from '../bridge/session-hooks';
+import { loadOrgGate } from '../bridge/org-policy';
 import { startMcpWithin, MCP_START_BUDGET_MS } from '../bridge/mcp-start';
 import { envVarFor } from '../bridge/provider-catalog';
 import { readSecret, cliSecretStore } from '../bridge/secret-store';
@@ -490,6 +491,19 @@ export async function runTask(opts: TaskOptions): Promise<void> {
         }
       : {}),
   };
+
+  // The machine's enterprise policy. Same three effects as in the window
+  // — the tool list, the execute backstop, the MCP servers — plus the
+  // provider/model refusal, which filtering tools cannot cover because
+  // this command has already picked one.
+  const orgGate = await loadOrgGate();
+  const modelBlocked = orgGate.refuseModel(provider, opts.model);
+  if (modelBlocked) {
+    process.stderr.write(`${modelBlocked}\n`);
+    process.exitCode = 1;
+    return;
+  }
+  if (orgGate.policy) (agentDeps as Record<string, unknown>)['orgPolicy'] = orgGate.policy;
 
   const agent = new Agent(agentDeps);
 

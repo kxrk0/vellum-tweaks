@@ -27,6 +27,7 @@ import { createApprovalHandler, type ApprovalHandler } from './approval-handler'
 import { createShellRunner } from './shell-runner';
 import { gateUserPrompt, BLOCKED_BY_HOOK } from './prompt-gate';
 import { fireSessionStart, fireSessionEnd } from './session-hooks';
+import { loadOrgGate } from './org-policy';
 import type { AgentRow } from './agent-rows';
 import { readSecret, cliSecretStore } from './secret-store';
 import { readPrefs } from './prefs-store';
@@ -654,6 +655,15 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     hookManager = null;
   }
 
+  // The machine's enterprise policy, before anything is offered to the
+  // model. It filters the tool list, backs the execute path and drops
+  // forbidden MCP servers; a forbidden provider or model is refused here
+  // instead, because filtering tools cannot enforce one this host has
+  // already picked.
+  const orgGate = await loadOrgGate();
+  const modelBlocked = orgGate.refuseModel(providerId, model);
+  if (modelBlocked) throw new Error(modelBlocked);
+
   // The session exists from here. Awaited, not `void`ed as the window does:
   // a hook that prepares the workspace has to finish before the first turn
   // reads it, and `HookManager`'s own per-handler timeout bounds the wait.
@@ -847,6 +857,7 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     model,
     mode,
     tools,
+    ...(orgGate.policy ? { orgPolicy: orgGate.policy } : {}),
     workspace,
     mainWindow: stubWindow,
     diffQueue,
