@@ -3006,14 +3006,8 @@ export class Agent {
           this.deps.diffQueue.request({ ...payload, sourceChatId: this.deps.currentChatId }),
         terminal: this.deps.terminal,
         emitToolOutput: (chunk) => this.emit({ type: 'tool-output-chunk', id: tu.id, chunk }),
-        compactor: this.deps.compactor,
-        memory: this.deps.memory,
-        diagnostics: this.deps.diagnostics,
         skillLoader: this.deps.skillLoader?.(),
-        git: this.deps.git,
         lsp: this.deps.lsp,
-        indexEmbedder: this.deps.indexEmbedder,
-        vectorStore: this.deps.vectorStore,
         // search_code, over the index this session was given. The function
         // is shared with the HTTP tool runner, which allows the same tool and
         // had no way to build one (index/code-search.ts).
@@ -3024,18 +3018,10 @@ export class Agent {
         secrets: this.deps.secrets,
         providerId: this.deps.provider.id,
         subagentManager: this.deps.subagentManager,
-        mcpManager: this.deps.mcp,
-        backgroundManager: this.deps.backgroundManager,
         fileStateTracker: this.deps.fileStateTracker,
-        dnaScanner: this.deps.dnaScanner,
-        composerQueue: this.deps.composerQueue,
-        snapshotStore: this.deps.snapshotStore,
-        chatPersistence: this.deps.chatPersistence,
         sessions: this.deps.sessions,
         currentChatId: this.deps.currentChatId,
-        dependencyGraph: this.deps.dependencyGraph,
         architectureValidator: this.deps.architectureValidator,
-        gh: this.deps.gh,
         railBrowser: this.deps.railBrowser,
         currentToolUseId: tu.id
       };

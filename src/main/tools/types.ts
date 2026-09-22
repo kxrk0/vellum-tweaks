@@ -3,28 +3,14 @@ import type { ProviderId } from '@shared/types';
 import type { ToolCapability } from '../agent/modes';
 import type { WorkspaceService } from '../workspace/service';
 import type { BrowserWindow } from 'electron';
-import type { DiffRequestPayload, DiffResponsePayload, Diagnostic, ToolDisplay } from '@shared/types';
-import type { Compactor } from '../agent/compactor';
-import type { MemoryStore } from '../memory/store';
-import type { GitService } from '../git/service';
+import type { DiffRequestPayload, DiffResponsePayload, ToolDisplay } from '@shared/types';
 import type { LspHost } from '../lsp/lsp-host';
-import type { EmbeddingProvider } from '../index/embedders/types';
-import type { VectorStore } from '../index/vector-store';
 import type { SecretStore } from '../secrets';
 import type { SubagentManager } from '../agent/subagent-manager';
-import type { BackgroundManager } from '../background/manager';
 import type { FileStateTracker } from '../agent/file-state-tracker';
-import type { DNAScanner } from '../dna/scanner';
-import type { ComposerQueue } from '../composer/queue';
-import type { SnapshotStore } from '../snapshots/store';
-import type { ChatPersistence } from '../persistence/chat-store';
-import type { DependencyGraphStore } from '../dependency-graph/store';
 import type { ArchitectureValidator } from '../architecture/validator';
-import type { GhService } from '../gh/service';
 import type { RailBrowserBridge } from '../browser/rail-browser';
-import type { MCPManager } from '../mcp/manager';
 import type { SkillLoader } from '../skills/loader';
-import type { DiagnosticsAnswer } from '../ipc/problems-mention';
 
 /**
  * Minimal terminal interface exposed to tools — prevents tools from
@@ -185,28 +171,6 @@ export interface ToolContext {
    */
   emitToolOutput?: (chunk: string) => void;
   /**
-   * Context compactor — available when the session was initialised with one.
-   * Tools that don't touch context can safely ignore this field.
-   */
-  compactor?: Compactor;
-  /**
-   * Memory store — available when the session was initialised with one.
-   * Memory tools read/write entries here; other tools can safely ignore it.
-   */
-  memory?: MemoryStore;
-  /**
-   * Diagnostics bridge — fetches Monaco editor markers from the renderer.
-   * Present only when a main window is available.
-   */
-  /** The editor surface's markers, and whether it answered at all — an
-   *  unanswered request is not a clean workspace. See problems-mention.ts. */
-  diagnostics?: { collect: (pathFilter?: string) => Promise<DiagnosticsAnswer> };
-  /**
-   * Embedding search over the workspace index — backs `search_code`.
-   * Absent when no embedder is configured, which the tool reports as a
-   * "use search_files instead" rather than a bare failure.
-   */
-  /**
    * Find code by description. `mode` says HOW it answered: 'meaning' when an
    * embedding model ranked the chunks, 'text' when the store's own term
    * search did — which is what happens with no embedder configured or one
@@ -233,26 +197,11 @@ export interface ToolContext {
    */
   skillLoader?: SkillLoader;
   /**
-   * Git service — vends SimpleGit instances keyed by workspace root.
-   * Present when a workspace is open and GitService has been wired in.
-   */
-  git?: GitService;
-  /**
    * TypeScript language server host — provides navigation, definitions,
    * references, hover, rename, and hierarchy queries. Present when a
    * workspace with TypeScript is open.
    */
   lsp?: LspHost;
-  /**
-   * Embedding provider — wraps OpenAI / Voyage / Ollama embed endpoints.
-   * Present when indexing is configured in Settings → Index.
-   */
-  indexEmbedder?: EmbeddingProvider;
-  /**
-   * Vector store — SQLite-backed cosine-similarity search over indexed chunks.
-   * Present when a workspace with an active embedder is open.
-   */
-  vectorStore?: VectorStore;
   /**
    * Secret store — access to generic (non-provider) secrets such as Tavily.
    * Present when the main process has wired it in via the chat handler.
@@ -274,65 +223,24 @@ export interface ToolContext {
    */
   subagentManager?: SubagentManager;
   /**
-   * MCP manager — connected Model Context Protocol servers and their bridged
-   * tools. Present when MCP is wired in. Tools that introspect the full
-   * available toolset (e.g. list_capabilities) pass it to `getAllTools` so the
-   * MCP-bridged tools are included.
-   */
-  mcpManager?: MCPManager;
-  /**
-   * Background manager — dispatches long-running agent tasks with optional
-   * git worktree isolation. Present when wired in by the chat handler.
-   */
-  backgroundManager?: BackgroundManager;
-  /**
    * File-state tracker — records read/write snapshots for change detection
    * and decay weight computation. Present in every standard session.
    */
   fileStateTracker?: FileStateTracker;
   /**
-   * DNA scanner — auto-detects project conventions and persists to
-   * .vellum/dna.json. Present when wired in by the chat handler.
-   */
-  dnaScanner?: DNAScanner;
-  /**
-   * Composer queue — pauses compose_changes tool calls for user review
-   * of the full multi-file plan. Present when wired in by the chat handler.
-   */
-  composerQueue?: ComposerQueue;
-  /**
-   * Snapshot store — per-turn workspace state capture. Present when wired
-   * in by the chat handler. Used by temporal-rewind tools.
-   */
-  snapshotStore?: SnapshotStore;
-  /**
-   * Chat persistence — required by branch_from_turn to fork the chat session.
-   * Present when wired in by the chat handler.
-   */
-  chatPersistence?: ChatPersistence;
-  /**
-   * Active chat id — required by snapshot tools to look up per-chat snapshots.
-   * Set when chatPersistence is wired in.
+   * Active chat id. Its one reader is `write_to_file`, which uses it to adopt
+   * a per-session scratch root when no folder is open. The snapshot tools it
+   * used to name went with the 118-tool registry.
    */
   currentChatId?: string;
   /** The other sessions in this app, for the `sessions` tool. Built by the
    *  chat IPC layer, which alone knows which sessions are live. */
   sessions?: SessionControl;
   /**
-   * Dependency graph store — import-based codebase map (Phase 23A).
-   * Present when a workspace is open and the graph has been built.
-   */
-  dependencyGraph?: DependencyGraphStore;
-  /**
    * Architecture validator — evaluates files against architectural rules
    * from .vellum/architecture.yaml (Phase 25A).
    */
   architectureValidator?: ArchitectureValidator;
-  /**
-   * GitHub CLI service — wraps `gh` for PR operations (Phase 26A).
-   * Present when GhService has been instantiated and wired in.
-   */
-  gh?: GhService;
   /**
    * The rail's Browser tab, driven from main through the renderer. Present in
    * the desktop app; absent in the CLI and in the HTTP tool runner, where the

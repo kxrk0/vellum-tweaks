@@ -858,8 +858,6 @@ if (!gotLock) {
       toolRunner: () =>
         buildHttpToolRunner(
           workspace,
-          gitService,
-          chatPersistence,
           buildCodeSearch(vecStore, () => indexPipeline.getEmbedder())
         ),
     });

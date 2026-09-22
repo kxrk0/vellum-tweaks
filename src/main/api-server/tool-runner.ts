@@ -1,6 +1,4 @@
 import type { WorkspaceService } from '../workspace/service';
-import type { GitService } from '../git/service';
-import type { ChatPersistence } from '../persistence/chat-store';
 import type { ToolContext } from '../tools/types';
 import { getTool } from '../tools/registry';
 
@@ -45,8 +43,6 @@ export interface HttpToolRunner {
  */
 export function buildHttpToolRunner(
   workspace: WorkspaceService,
-  git: GitService,
-  chatPersistence: ChatPersistence | null,
   semanticSearch?: ToolContext['semanticSearch']
 ): HttpToolRunner {
   // `search_code` is the one allowed tool with a backend behind it. Without
@@ -76,8 +72,6 @@ export function buildHttpToolRunner(
     workspace,
     signal,
     mainWindow: null,
-    git,
-    ...(chatPersistence ? { chatPersistence } : {}),
     ...(semanticSearch ? { semanticSearch } : {}),
     // Destructive surface — must throw if any whitelisted tool tries to
     // reach for it. Tools known not to use these don't trigger this path.

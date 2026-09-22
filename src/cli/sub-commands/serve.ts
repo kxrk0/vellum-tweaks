@@ -54,7 +54,7 @@ export async function runServe(opts: ServeOptions): Promise<void> {
   // `search_code` out of the advertised list rather than offering a tool that
   // can only refuse.
   const runnerMod = await loadMain('api-server/tool-runner.ts');
-  const toolRunner = runnerMod.buildHttpToolRunner(workspace, git, persistence);
+  const toolRunner = runnerMod.buildHttpToolRunner(workspace);
 
   // The agent every `/remote <name> <task>` lands on. Built eagerly so the
   // banner can say whether this server can be given work at all, and built

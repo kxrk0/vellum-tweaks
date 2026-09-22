@@ -67,24 +67,24 @@ describe('the HTTP tool surface offers only what it can run', () => {
   });
 
   it('does not advertise search_code when nothing can answer it', () => {
-    const runner = buildHttpToolRunner(ws(dir), git, null);
+    const runner = buildHttpToolRunner(ws(dir));
     expect([...runner.allowed].sort()).toEqual(['list_files', 'read_file', 'search_files']);
   });
 
   it('describes exactly what it allows', () => {
-    const runner = buildHttpToolRunner(ws(dir), git, null);
+    const runner = buildHttpToolRunner(ws(dir));
     expect(runner.describe().map((t) => t.name)).toEqual([...runner.allowed].sort());
   });
 
   it('refuses search_code by name rather than sending the caller to a Settings panel', async () => {
-    const runner = buildHttpToolRunner(ws(dir), git, null);
+    const runner = buildHttpToolRunner(ws(dir));
     await expect(runner.run('search_code', { query: 'where is login handled' })).rejects.toThrow(
       /allowlist/
     );
   });
 
   it('offers search_code, and it answers, once a backend is supplied', async () => {
-    const runner = buildHttpToolRunner(ws(dir), git, null, answering);
+    const runner = buildHttpToolRunner(ws(dir), answering);
     expect(runner.allowed.has('search_code')).toBe(true);
     expect(runner.describe().map((t) => t.name)).toContain('search_code');
 
@@ -99,14 +99,14 @@ describe('the HTTP tool surface offers only what it can run', () => {
    * context with no file-state tracker, no LSP and no terminal.
    */
   it('still reads a file through the stub context', async () => {
-    const runner = buildHttpToolRunner(ws(dir), git, null);
+    const runner = buildHttpToolRunner(ws(dir));
     const out = await runner.run('read_file', { path: 'hello.txt' });
     expect(out.isError).toBeUndefined();
     expect(out.content).toContain('line two');
   });
 
   it('still refuses a tool outside the list', async () => {
-    const runner = buildHttpToolRunner(ws(dir), git, null);
+    const runner = buildHttpToolRunner(ws(dir));
     await expect(runner.run('write_to_file', { path: 'x', content: 'y' })).rejects.toThrow(
       /allowlist/
     );
