@@ -131,3 +131,54 @@ export function resolveProviderModel(opts: {
   }
   return null;
 }
+
+/**
+ * A NAMED secret — one that is not a provider.
+ *
+ * `vellum keys set <name> <key>` casts its argument to `ProviderId` and
+ * validates nothing, so an entry like `tavily` lands in the pool today and
+ * nothing could read it back: `readSecret` answers '' for any name outside
+ * `ENV_MAP`. The environment variable is derived the same way a provider's
+ * is, rather than listed, so a second named secret needs no second table.
+ */
+export function readNamedSecret(name: string): string {
+  const envVar = `${name.toUpperCase().replace(/[^A-Z0-9]/g, '_')}_API_KEY`;
+  if (process.env[envVar]) return process.env[envVar]!;
+  return readAll()[name] ?? '';
+}
+
+/**
+ * The two methods the tool surface actually calls, over the store the CLI
+ * already has.
+ *
+ * `AgentDeps.secrets` was set by `ipc/chat.ts` and by nothing here, so
+ * `ToolContext.secrets` was undefined on every CLI run — and two live tools
+ * read it. `replace_in_file` gates its fast-model RE-ANCHOR repair on it, so
+ * a SEARCH gone stale is repaired against the real buffer on the desktop and
+ * simply fails in a terminal; mined from this machine's archive,
+ * `replace_in_file` is 61 calls with 10 errors, 16%, the highest-volume
+ * failure of any tool. `web_search` reads `getKey('tavily')` and could only
+ * ever take the unauthenticated route.
+ *
+ * Deliberately not a `SecretStore`: that class is DPAPI-backed through
+ * Electron's `safeStorage` and carries per-workspace tiers, writes and a
+ * generic pool this host has no equivalent for. What the tools exercise is
+ * `getApiKey` and `getKey`, so that is what this promises — a narrower object
+ * that cannot pretend to encryption it does not have.
+ *
+ * Null, never '': an absent key and a key of length zero are different facts,
+ * and the interface being matched says `string | null`.
+ */
+export function cliSecretStore(): {
+  getApiKey(provider: ProviderId): Promise<string | null>;
+  getKey(name: string): Promise<string | null>;
+} {
+  return {
+    async getApiKey(provider) {
+      return readSecret(provider) || null;
+    },
+    async getKey(name) {
+      return readNamedSecret(name) || null;
+    },
+  };
+}

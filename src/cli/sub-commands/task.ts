@@ -17,7 +17,7 @@ import type { TaskOptions } from '../types';
 import { createShellRunner } from '../bridge/shell-runner';
 import { startMcpWithin, MCP_START_BUDGET_MS } from '../bridge/mcp-start';
 import { envVarFor } from '../bridge/provider-catalog';
-import { readSecret } from '../bridge/secret-store';
+import { readSecret, cliSecretStore } from '../bridge/secret-store';
 import { noticeForEvent } from '../repl/event-notices';
 import type { AgentEvent } from '../../main/agent/agent';
 
@@ -459,6 +459,11 @@ export async function runTask(opts: TaskOptions): Promise<void> {
     // prompt afterwards and nothing for `take_screenshot`'s loopback refusal
     // to name as the way back to it.
     devServers: () => terminal.getDevServers(),
+    // `replace_in_file` gates its fast-model RE-ANCHOR repair on this, so
+    // without it a stale SEARCH fails here where the desktop repairs it — on
+    // the tool this archive shows failing most often, and on the path
+    // `npm run eval` measures.
+    secrets: cliSecretStore(),
     permissionEngine,
     ...(hooks ? { hooks } : {}),
     ...(auditLog ? { auditLog } : {}),

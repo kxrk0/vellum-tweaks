@@ -26,7 +26,7 @@ import { createDiffHandler, type DiffHandler } from './diff-handler';
 import { createApprovalHandler, type ApprovalHandler } from './approval-handler';
 import { createShellRunner } from './shell-runner';
 import type { AgentRow } from './agent-rows';
-import { readSecret } from './secret-store';
+import { readSecret, cliSecretStore } from './secret-store';
 import { envVarFor } from './provider-catalog';
 
 import type { AgentEvent } from '../../main/agent/agent';
@@ -842,6 +842,16 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
       : {}),
     chatPersistence: persistence ?? undefined,
     currentChatId: chatId ?? undefined,
+    /**
+     * The two keys the tool surface reaches for.
+     *
+     * Without this `ToolContext.secrets` is undefined, and `replace_in_file`
+     * gates its fast-model RE-ANCHOR repair on exactly that — so a SEARCH
+     * gone stale is repaired against the real buffer on the desktop and
+     * simply fails in a terminal, on the tool that is this archive's
+     * highest-volume failure at 16%.
+     */
+    secrets: cliSecretStore(),
     /**
      * What earlier runs in this workspace found.
      *
