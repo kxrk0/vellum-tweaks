@@ -23,6 +23,41 @@
  * nobody sent.
  */
 
+/** Reserved key: the arguments could not be read at all. */
+const INVALID_ARGS_KEY = '__invalidJson';
+
+/**
+ * What a tool call's arguments ARE, decided once for every provider.
+ *
+ * Three states, and they are not the same answer: a well-formed object; one
+ * repaired from something untidy; and one that parses only because a cut-off
+ * value was closed for it, which `agent.ts` refuses so a truncated `diff` is
+ * not read back to the model as a missing `=======` marker.
+ *
+ * `anthropic.ts` had none of this — every failure became `__invalidJson` under
+ * the comment "Model produced malformed JSON", so a turn cut at its output cap
+ * was reported as bad JSON the model had not written, on the provider where
+ * that message is least likely to be true. Truncation is not a model-quality
+ * problem; it is an output cap, and every provider has one.
+ *
+ * The non-object guard is the other half, and it was missing on BOTH sides.
+ * `JSON.parse('"hi"')` succeeds and yields a string; `agent.ts` then asks
+ * `'__invalidJson' in tu.input`, and `in` on a primitive THROWS — taking the
+ * turn down rather than refusing the call.
+ */
+export function parseToolArgs(raw: string): Record<string, unknown> {
+  if (!raw) return {};
+  try {
+    const direct: unknown = JSON.parse(raw);
+    if (direct !== null && typeof direct === 'object' && !Array.isArray(direct)) {
+      return direct as Record<string, unknown>;
+    }
+  } catch {
+    // Fall through to the repairs.
+  }
+  return tryRepairJson(raw) ?? { [INVALID_ARGS_KEY]: raw };
+}
+
 /** Reserved key: the object parsed only because a cut-off value was closed. */
 export const TRUNCATED_ARGS_KEY = '__truncatedArgs';
 

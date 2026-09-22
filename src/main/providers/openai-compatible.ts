@@ -1,7 +1,7 @@
 import OpenAI from 'openai';
 import { probeSignal } from './probe';
 import { nativeFetch } from './native-fetch';
-import { tryRepairJson } from './json-repair';
+import { parseToolArgs } from './json-repair';
 import { getCatalog, enrichFromCatalog } from './model-catalog';
 import { logger } from '../core/logger';
 import type {
@@ -382,16 +382,11 @@ export class OpenAICompatibleProvider implements Provider {
     }
 
     for (const [, entry] of partialArgs) {
-      let parsed: Record<string, unknown> = {};
-      try {
-        parsed = entry.args ? JSON.parse(entry.args) : {};
-      } catch {
-        // Weaker OSS models emit almost-JSON (fenced, trailing commas,
-        // truncated) — cheap validated repairs beat a guaranteed tool
-        // failure + retry round-trip.
-        parsed = tryRepairJson(entry.args) ?? { __invalidJson: entry.args };
-      }
-      yield { type: 'tool-use-stop', id: entry.id, finalInput: parsed };
+      // Weaker OSS models emit almost-JSON (fenced, trailing commas,
+      // truncated) — cheap validated repairs beat a guaranteed tool failure
+      // plus a retry round-trip. The decision is shared with `anthropic.ts`,
+      // which had none of it.
+      yield { type: 'tool-use-stop', id: entry.id, finalInput: parseToolArgs(entry.args) };
     }
 
     yield {

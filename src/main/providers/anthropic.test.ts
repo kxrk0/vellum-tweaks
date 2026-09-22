@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { StreamChunk } from './types';
+import { TRUNCATED_ARGS_KEY } from './json-repair';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -201,7 +202,15 @@ describe('Anthropic adapter — tool_use streaming', () => {
     expect(final?.stopReason).toBe('tool_use');
   });
 
-  it('malformed tool input JSON surfaces as __invalidJson', async () => {
+  /**
+   * `{"a":1` is not malformed, it is CUT — and the two want different things
+   * from the model. This path answered `__invalidJson` for both until
+   * 2026-09-22, under the comment "Model produced malformed JSON", so a turn
+   * that hit its output cap was told it had written bad JSON on the provider
+   * where that is least likely to be true. `agent.ts` already distinguished
+   * them; only `openai-compatible.ts` was giving it the difference.
+   */
+  it('a cut-off object is reported as cut off, not as bad JSON', async () => {
     scriptedEvents = [
       { type: 'message_start', message: { usage: { input_tokens: 1 } } },
       {
@@ -225,7 +234,7 @@ describe('Anthropic adapter — tool_use streaming', () => {
     const stop = chunks.find((c) => c.type === 'tool-use-stop') as
       | Extract<StreamChunk, { type: 'tool-use-stop' }>
       | undefined;
-    expect(stop?.finalInput).toEqual({ __invalidJson: '{"a":1' });
+    expect(stop?.finalInput).toEqual({ a: 1, [TRUNCATED_ARGS_KEY]: true });
   });
 
   it('parallel tool_use blocks: input deltas route to the right block by index', async () => {

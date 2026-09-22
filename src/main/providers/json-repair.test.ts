@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { tryRepairJson, TRUNCATED_ARGS_KEY } from './json-repair';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { stripComments } from '@shared/strip-comments';
+import { tryRepairJson, TRUNCATED_ARGS_KEY, parseToolArgs } from './json-repair';
 
 describe('tryRepairJson', () => {
   it('returns null for hopeless input', () => {
@@ -62,5 +65,79 @@ describe('tryRepairJson', () => {
   it('rejects non-object JSON (arrays, scalars)', () => {
     expect(tryRepairJson('[1,2,3]')).toBeNull();
     expect(tryRepairJson('42')).toBeNull();
+  });
+});
+
+/**
+ * One decision, both providers.
+ *
+ * `openai-compatible.ts` distinguished three states — valid, repairable, and
+ * repaired-from-truncation, which `agent.ts` refuses so a cut-off `diff` is
+ * not read back as a missing `=======` marker. `anthropic.ts` collapsed all
+ * of them into `__invalidJson` with the comment "Model produced malformed
+ * JSON", so a turn cut at its output cap was reported to the model as bad
+ * JSON it had not written, on the one provider where that message is least
+ * likely to be true.
+ *
+ * Truncation is not a model-quality problem. It is an output cap, and every
+ * provider has one.
+ *
+ * The non-object guard is the other half. `JSON.parse('"hi"')` succeeds and
+ * yields a STRING, and `agent.ts` then asks `'__invalidJson' in tu.input` —
+ * `in` on a primitive throws, which takes the turn down rather than refusing
+ * the call. Same for a bare `null`.
+ */
+describe('parseToolArgs', () => {
+  it('passes a well-formed object through untouched', () => {
+    expect(parseToolArgs('{"path":"a.ts","content":"x"}')).toEqual({ path: 'a.ts', content: 'x' });
+  });
+
+  it('answers an empty object for no arguments at all', () => {
+    expect(parseToolArgs('')).toEqual({});
+  });
+
+  it('marks a cut-off value rather than handing back an ending nobody sent', () => {
+    // The 2026-09-13 shape, verbatim from this machine's archive: a diff that
+    // stops after its SEARCH text.
+    const raw =
+      '{"path":"package.json","diff":"<<<<<<< SEARCH' +
+      String.raw`\n    \"typecheck\": \"tsc`;
+    const out = parseToolArgs(raw);
+    expect(out[TRUNCATED_ARGS_KEY]).toBe(true);
+  });
+
+  it('still repairs what is only untidy', () => {
+    expect(parseToolArgs('```json\n{"a":1}\n```')).toEqual({ a: 1 });
+    expect(parseToolArgs('{"a":1,}')).toEqual({ a: 1 });
+  });
+
+  it('refuses what cannot be read', () => {
+    const out = parseToolArgs('not json at all');
+    expect(out['__invalidJson']).toBe('not json at all');
+  });
+
+  it('refuses a value that parses but is not an object', () => {
+    // `'x' in "abc"` throws, so this would take the turn down rather than
+    // refuse the call.
+    for (const raw of ['"hi"', 'null', '42', '[1,2]', 'true']) {
+      expect(parseToolArgs(raw)['__invalidJson'], raw).toBe(raw);
+    }
+  });
+});
+
+describe('both providers decide it the same way', () => {
+  const read = (rel: string): string =>
+    stripComments(fs.readFileSync(path.resolve(__dirname, '..', rel), 'utf8'));
+
+  it('anthropic and openai-compatible both call parseToolArgs', () => {
+    for (const file of ['providers/anthropic.ts', 'providers/openai-compatible.ts']) {
+      expect(read(file), file).toMatch(/parseToolArgs\(/);
+    }
+  });
+
+  it('and neither keeps a second copy of the decision', () => {
+    for (const file of ['providers/anthropic.ts', 'providers/openai-compatible.ts']) {
+      expect(read(file), file).not.toMatch(/__invalidJson/);
+    }
   });
 });

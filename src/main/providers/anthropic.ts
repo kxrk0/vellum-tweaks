@@ -1,6 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { probeSignal } from './probe';
 import { nativeFetch } from './native-fetch';
+import { parseToolArgs } from './json-repair';
 import type {
   Provider,
   StreamRequest,
@@ -272,15 +273,10 @@ export class AnthropicProvider implements Provider {
           const blockId = (blockIdByIndex.get(event.index) ?? null);
           if (blockId) {
             const raw = partialInputs.get(blockId) ?? '';
-            let parsed: Record<string, unknown> = {};
-            try {
-              parsed = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
-            } catch {
-              // Model produced malformed JSON — surface as empty object;
-              // tool execution layer will reject it as invalid input.
-              parsed = { __invalidJson: raw };
-            }
-            yield { type: 'tool-use-stop', id: blockId, finalInput: parsed };
+            // One decision for every provider. This path used to collapse
+            // every failure into `__invalidJson`, which told a model whose
+            // turn was cut at the output cap that it had written bad JSON.
+            yield { type: 'tool-use-stop', id: blockId, finalInput: parseToolArgs(raw) };
             partialInputs.delete(blockId);
           }
           break;
