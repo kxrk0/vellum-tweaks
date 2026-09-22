@@ -688,10 +688,17 @@ if (!gotLock) {
       logger.warn(`${label}:`, err);
     };
 
+    // `rebind` cannot reject — a folder with no TypeScript must not fail the
+    // switch — so this is the only place a failed start is heard about. The
+    // `.catch(warnLspOnce)` these call sites used to carry is what it replaces.
+    lsp.onRebindError((stage, err) => warnLspOnce(`LSP ${stage} failed`, err));
+
     // Start LSP against the initial workspace root (if one is already set).
+    // Through `rebind` and not `start`, so the boot and the first folder
+    // switch share one serialised channel and cannot race into two servers.
     const initialRoot = workspace.getRoot();
     if (initialRoot) {
-      lsp.start(initialRoot).catch((err) => warnLspOnce('LSP start failed', err));
+      void lsp.rebind(initialRoot);
     }
 
     // Watch package.json changes — dependency installs can affect tsserver resolution.
@@ -703,7 +710,7 @@ if (!gotLock) {
         'package.json'
       );
       pkgWatcher.on('change', () => {
-        lsp.restart().catch((err) => warnLspOnce('LSP restart (pkg change) failed', err));
+        void lsp.restart();
       });
     }
     if (initialRoot) watchPackageJson(initialRoot);
@@ -724,7 +731,13 @@ if (!gotLock) {
       void loadEnvManifest(absolutePath).then((m) => privacyManager.setManifestHosts(m.allowedHosts));
       // Multi-root — reload this workspace's attached read-only folders.
       void loadAttachedRoots(workspace);
-      lsp.restart().catch((err) => warnLspOnce('LSP restart (workspace change) failed', err));
+      // The new path, like every other line in this override. `restart()`
+      // comes back on the root the host was ALREADY on — and `initialRoot`
+      // is null whenever the last workspace was a sandbox, unregistered or
+      // gone, so opening a folder from the welcome screen restarted onto
+      // NOTHING and no tsserver ran for the whole session: no outline on any
+      // cut read, no pre-flight on any edit, both silently.
+      void lsp.rebind(absolutePath);
       watchPackageJson(absolutePath);
       // Index pipeline: switch workspace and kick off a fresh reindex.
       // vecStore / indexPipeline are not yet in scope here; they're hoisted via

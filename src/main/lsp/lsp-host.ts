@@ -21,6 +21,7 @@ import type {
   NavigationItem
 } from './tsserver';
 import { ServerRegistry } from './server-registry';
+import { createRebinder, type RebindStage } from './rebind';
 import type { MissingServerHint } from './server-registry';
 import type { LspLocation, LspLocationLink, LspDiagnostic } from './lsp-client';
 
@@ -81,6 +82,13 @@ export class LspHost {
   /** The file the cache above is about; anything else empties it. */
   private tsDiagCacheFile: string | null = null;
 
+  /** The one channel every bind, rebind and teardown goes through. */
+  private readonly rebinder = createRebinder(this, (stage, err) =>
+    this.rebindErrorCb?.(stage, err)
+  );
+
+  private rebindErrorCb: ((stage: RebindStage, err: unknown) => void) | null = null;
+
   constructor() {
     this.ts = new TsServerHost();
     this.registry = new ServerRegistry();
@@ -102,10 +110,26 @@ export class LspHost {
     this.workspaceRoot = null;
   }
 
+  /**
+   * Point this host at a root, or at nothing — the one call a caller that
+   * knows WHERE should make.
+   *
+   * `start` is the only setter for the root and it does not stop what is
+   * already running; `restart()` comes back on the root it was ALREADY on,
+   * which is right for a `package.json` change and wrong for a folder switch.
+   * `main/index.ts` used `restart()` for both, so opening a folder from the
+   * welcome screen — where nothing had started and the root was null —
+   * restarted onto nothing and spawned no server for the whole session.
+   *
+   * Serialised and non-rejecting; see `rebind.ts` for why both.
+   */
+  rebind(workspaceRoot: string | null): Promise<void> {
+    return this.rebinder(workspaceRoot);
+  }
+
+  /** Come back on the SAME root — what a dependency install wants. */
   async restart(): Promise<void> {
-    const root = this.workspaceRoot;
-    await this.stop();
-    if (root) await this.start(root);
+    await this.rebinder(this.workspaceRoot);
   }
 
   isRunning(): boolean {
@@ -116,6 +140,18 @@ export class LspHost {
 
   onMissingServer(fn: (hint: MissingServerHint) => void): void {
     this.registry.onMissingServer(fn);
+  }
+
+  /**
+   * Why a bind could not complete.
+   *
+   * `rebind` never rejects — a folder switch must not fail because a project
+   * has no TypeScript — so this is the only way a caller hears about it. The
+   * shape is `onMissingServer`'s, next door, because it answers the same kind
+   * of question.
+   */
+  onRebindError(fn: (stage: RebindStage, err: unknown) => void): void {
+    this.rebindErrorCb = fn;
   }
 
   // ── Routing helpers ───────────────────────────────────────────────────────

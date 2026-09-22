@@ -27,8 +27,7 @@ import { loadMain } from './main-modules';
 
 /** What the two tools call. Held against the class by `bridge-shapes.test.ts`. */
 export type LspHostLike = {
-  start(workspaceRoot: string): Promise<void>;
-  stop(): Promise<void>;
+  rebind(workspaceRoot: string | null): Promise<void>;
   isRunning(): boolean;
   outline(filePath: string, maxDepth?: number, content?: string): Promise<unknown[] | null>;
   previewDiagnostics(
@@ -58,53 +57,24 @@ export async function createCliLsp(): Promise<LspHostLike | null> {
 }
 
 /**
- * Point the host at a root, in the background.
+ * Point the host at a root, tolerating a host that was never built.
  *
- * A bind and a REBIND are the same act — `LspHost.start` is the only setter
- * for its root, so `/workspace` has to stop and start rather than call
- * `restart()`, which restarts onto the root the session began in. That is the
- * gap `/workspace` had for the rules, the hooks, the CLAUDE.md cascade and
- * the project's skills, and adding a subsystem without rebinding it is how it
- * happens again.
+ * The serialisation, the generation check and the non-rejecting contract all
+ * live in `LspHost.rebind` — see `main/lsp/rebind.ts`. They belong there and
+ * not here: the desktop needs exactly the same rule (`main/index.ts` used
+ * `restart()`, which comes back on the root it was ALREADY on, so opening a
+ * folder from the welcome screen started nothing at all), and two copies of
+ * one rule is how only one of them ever gets fixed.
  *
- * The call sites `void` the result on purpose: awaiting would put a tsserver
+ * What is left is the CLI's own half: `null` is a real answer here, because
+ * `createCliLsp` returns one when the module cannot be loaded.
+ *
+ * The call sites `void` the result on purpose — awaiting would put a tsserver
  * boot in front of every `vellum task`, including the ones that never open a
- * file, and the honest failure while it is still coming up is already written
- * — both readers check `isRunning()` and answer null, which is "nobody
- * looked" rather than "nothing is wrong". It still RETURNS the promise,
- * because a caller that needs the server up has no other way to know and the
- * alternative is polling a clock.
- *
- * Serialised, and superseded binds are skipped. Two overlapping calls — a
- * `/workspace` typed twice, or a switch during the boot that the constructor
- * kicked off — otherwise interleave a stop and a start with no defined
- * winner: measured, a rebind issued while the first was still coming up left
- * the server on the FOLDER THE SESSION LEFT, answering `No Project` for every
- * file in the new one. The generation check is why the loser does no work at
- * all rather than starting a root it is about to stop.
+ * file — and a caller that needs the server up awaits it instead of polling.
  */
-const bindings = new WeakMap<LspHostLike, { queue: Promise<void>; generation: number }>();
-
 export function bindLsp(lsp: LspHostLike | null, root: string | null): Promise<void> {
-  if (!lsp) return Promise.resolve();
-  const state = bindings.get(lsp) ?? { queue: Promise.resolve(), generation: 0 };
-  const mine = ++state.generation;
-  bindings.set(lsp, state);
-  state.queue = state.queue.then(async () => {
-    if (mine !== state.generation) return;
-    try {
-      await lsp.stop();
-    } catch {
-      /* nothing was running */
-    }
-    if (!root || mine !== state.generation) return;
-    try {
-      await lsp.start(root);
-    } catch {
-      /* no TypeScript here — the two readers answer null, which is honest */
-    }
-  });
-  return state.queue;
+  return lsp ? lsp.rebind(root) : Promise.resolve();
 }
 
 /**
@@ -120,7 +90,7 @@ export function bindLsp(lsp: LspHostLike | null, root: string | null): Promise<v
  * task` that refuses its prompt, a REPL closed on the welcome card — would
  * stop a server that had not started yet and then watch the queued `start`
  * spawn one behind it. Going through the same queue supersedes that bind
- * instead. `bindLsp` never rejects, so there is nothing here to catch.
+ * instead. `rebind` never rejects, so there is nothing here to catch.
  */
 export async function stopLsp(lsp: LspHostLike | null): Promise<void> {
   await bindLsp(lsp, null);

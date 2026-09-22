@@ -326,10 +326,43 @@ replay through those sets, so a chat from before this change still renders.
 ### LSP
 - `lsp/lsp-host.ts` — `LspHost`. Owns either a TypeScript tsserver (legacy
   fast path) or an LSP client over stdio depending on the language. Public API:
-  `start(root)`, `stop()`, `restart()`, `isRunning()`, `onMissingServer(cb)`,
+  `start(root)`, `stop()`, **`rebind(root | null)`**, `restart()`,
+  `isRunning()`, `onMissingServer(cb)`, **`onRebindError(cb)`**,
   `workspaceSymbol(query)`, **`outline(path, maxDepth, content?)`** and
   **`previewDiagnostics(path, current, proposed)`** — and that is the whole of
-  it. This line used to add `openFile(path)` and
+  it.
+  **Opening a folder from the welcome screen started no server at all
+  (2026-09-22).** `workspace.setRoot` is overridden in `main/index.ts` and
+  rebinds ten subsystems, each taking the new `absolutePath`; the language
+  server was the one exception and got `lsp.restart()`, which comes back on
+  the root it was ALREADY on — captured before `stop()` clears it. `start` is
+  the only setter for that root, so `restart()` structurally cannot carry a
+  new one. Boot restores a root only when `lastWorkspace` exists AND is a
+  registered project, so a first run, a session sandbox, an unregistered
+  folder or a deleted directory all left `initialRoot` null and `lsp.start`
+  unrun — and the `restart()` on the folder the user then picked restarted
+  onto NOTHING. No tsserver for the whole session, which is `read_file`
+  offering no outline on any cut file and `replace_in_file` running no
+  pre-flight, both silently, because each answers null when no server can be
+  reached and null means "nobody looked". `lsp/rebind.ts` is the rule, shared
+  with the CLI rather than copied — `createRebinder` serialises and skips a
+  superseded bind, because two switches otherwise interleave a `stop` that
+  nulls the handle with a `start` still in flight that assigns a fresh child
+  over the top, leaving two servers and the OLD root's standing. `restart()`
+  stays and is now the only caller that means "the same root", which is what
+  a `package.json` change wants. The rebinder cannot REJECT — a folder with
+  no TypeScript must not fail the switch — so `onRebindError` is how a failure
+  is still heard: every call site it replaced ended in `.catch((err) =>
+  warnLspOnce(…))`, and swallowing it here would have deleted the only record
+  that a server failed to come up. Fourteen mutants, fourteen killed; the
+  survivor of the first sweep was `restart()` reduced to a plain stop, which
+  would have killed the server on every dependency install. **Worktree tasks
+  were checked at the same time and are NOT affected** — `taskDeps` swaps in a
+  `WorkspaceService` rooted at the worktree while `lsp` is inherited from the
+  parent, but tsserver opens an inferred project for a file outside its root
+  and answers about it: probed directly, a host started on one directory
+  returned both the outline and `Type 'string' is not assignable to type
+  'number'` for a file in an unrelated one. Recorded rather than changed. This line used to add `openFile(path)` and
   `definition/references/hover/rename/navTree`; none of the six is on this
   class (they belong to `TsServerHost` and `LspClient`), so the guide sent a
   reader to an API that is not there.
@@ -443,7 +476,7 @@ replay through those sets, so a chat from before this change still renders.
 - `permissions/danger.ts` — `classifyDanger`: the seatbelt that fires EVEN in bypass-permissions mode, deliberately narrow and catastrophe-class only, because a chatty gate teaches the user to click through it. It runs over the WHOLE line rather than per segment, which is what lets it see through the wrappers the rule layer cannot: `sudo rm -rf /`, `sh -c "rm -rf x"` and `find . | xargs rm -rf` are all caught. …→ log
 - `permissions/tool-approval-queue.ts` — `ToolApprovalQueue` — non-edit tool approval surface (edits go through diff queue).
 - `privacy/privacy-manager.ts` — `PrivacyManager`. `localOnly` flag, redaction toggles, allowed-host list. Applies org policy.
-- **`cli/bridge/cli-lsp.ts` — neither CLI path had a language server until 2026-09-22.** `ToolContext.lsp` is read by exactly two tools and both matter MORE in a terminal: `read_file` appends the file's outline when the 500-line budget cuts it, and `replace_in_file` runs `previewDiagnostics` before it proposes a diff — the errors an edit would INTRODUCE. The desktop has three other ways to surface a type error (Monaco's markers, the build watcher, the diagnostics panel) and `vellum task` has none, because it is one-shot and nothing looks afterwards. `lsp` was set in exactly one place, `main/index.ts`, and `src/cli` named `LspHost` nowhere but in a comment claiming the deps were "stripped (no LSP, no MCP, no persistence)" — two thirds of which had stopped being true. The same optional-dep asymmetry met for `fileStateTracker`, `skillLoader`, `privacy`, `sessions`, `secrets`, `hooks` and `orgPolicy`. One composition, not a subsystem: `LspHost` imports no electron and `typescript` is a real dependency of this package. `bindLsp` is the bind AND the rebind, because `LspHost.start` is the only setter for its root — `restart()` restarts onto the root the session began in — so `/workspace` stops and starts, the gap it already had for the rules, the hooks, the CLAUDE.md cascade and the project's skills. It is SERIALISED with a generation check, which the live tests could not see: a final state cannot observe a start that should never have happened nor a stop that landed in the middle of one, and a mutation sweep left all three race mutants alive until a recording host asked for the SEQUENCE. `stopLsp` is a bind to NOTHING rather than a bare `stop()`, so a short run — a `vellum task` whose prompt a hook refuses — cannot stop a server that has not started and then watch the queued `start` spawn an orphan behind it. Twelve mutants, twelve killed; the survivor was judged equivalent, because `createRequire` walks up and both anchors reach the same `node_modules`. `bridge-shapes.test.ts` now reads the WHOLE bridge directory rather than `agent-bridge.ts` alone — its own first line always said "every hand-written `*Like` type in the CLI bridge" — and its member parser measures the body's own indentation, since a mirror at module level put its multi-line signature's PARAMETERS where the fixed four-space rule read them as members.
+- **`cli/bridge/cli-lsp.ts` — neither CLI path had a language server until 2026-09-22.** `ToolContext.lsp` is read by exactly two tools and both matter MORE in a terminal: `read_file` appends the file's outline when the 500-line budget cuts it, and `replace_in_file` runs `previewDiagnostics` before it proposes a diff — the errors an edit would INTRODUCE. The desktop has three other ways to surface a type error (Monaco's markers, the build watcher, the diagnostics panel) and `vellum task` has none, because it is one-shot and nothing looks afterwards. `lsp` was set in exactly one place, `main/index.ts`, and `src/cli` named `LspHost` nowhere but in a comment claiming the deps were "stripped (no LSP, no MCP, no persistence)" — two thirds of which had stopped being true. The same optional-dep asymmetry met for `fileStateTracker`, `skillLoader`, `privacy`, `sessions`, `secrets`, `hooks` and `orgPolicy`. One composition, not a subsystem: `LspHost` imports no electron and `typescript` is a real dependency of this package. `bindLsp` is the bind AND the rebind, because `LspHost.start` is the only setter for its root — `restart()` restarts onto the root the session began in — so `/workspace` stops and starts, the gap it already had for the rules, the hooks, the CLAUDE.md cascade and the project's skills. It is SERIALISED with a generation check, which the live tests could not see: a final state cannot observe a start that should never have happened nor a stop that landed in the middle of one, and a mutation sweep left all three race mutants alive until a recording host asked for the SEQUENCE. That rule moved to `main/lsp/rebind.ts` the same day and `bindLsp` delegates to `LspHost.rebind`: the desktop needs it identically, and two copies of one rule is how only one of them ever gets fixed. `stopLsp` is a bind to NOTHING rather than a bare `stop()`, so a short run — a `vellum task` whose prompt a hook refuses — cannot stop a server that has not started and then watch the queued `start` spawn an orphan behind it. Twelve mutants, twelve killed; the survivor was judged equivalent, because `createRequire` walks up and both anchors reach the same `node_modules`. `bridge-shapes.test.ts` now reads the WHOLE bridge directory rather than `agent-bridge.ts` alone — its own first line always said "every hand-written `*Like` type in the CLI bridge" — and its member parser measures the body's own indentation, since a mirror at module level put its multi-line signature's PARAMETERS where the fixed four-space rule read them as members.
 - **The CLI had none of this until 2026-09-19.** `redactSecrets` DEFAULTS to
   true and `agent.ts` guards the whole redaction step behind `if
   (this.deps.privacy)` — so an absent PrivacyManager does not turn redaction

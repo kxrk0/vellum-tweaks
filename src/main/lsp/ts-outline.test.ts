@@ -100,6 +100,34 @@ describe('outline over TypeScript', () => {
   }, 60_000);
 });
 
+describe('restarting on the SAME root', () => {
+  it('comes back up and still answers', async () => {
+    // `restart()` is what the package.json watcher calls, because a
+    // dependency install can change which TypeScript resolves. It is the one
+    // caller that wants the root it is already on - every other went to
+    // `rebind`, which takes the root it is given. A mutant turning this into
+    // a plain stop would kill the server on every `npm install`, silently,
+    // since both readers answer null when none is reachable.
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), 'vlm-restart-'));
+    const file = path.join(dir, 'shapes.ts');
+    await fs.writeFile(file, SOURCE, 'utf8');
+    await fs.writeFile(
+      path.join(dir, 'tsconfig.json'),
+      JSON.stringify({ compilerOptions: { strict: true }, include: ['*.ts'] }),
+      'utf8'
+    );
+
+    host = new LspHost();
+    await host.start(dir);
+    expect(host.isRunning()).toBe(true);
+
+    await host.restart();
+    expect(host.isRunning(), 'a restart left nothing running').toBe(true);
+    const symbols = await host.outline(file, 2, SOURCE);
+    expect((symbols ?? []).map((s) => s.name), 'it came back on no project').toContain('Box');
+  }, 90_000);
+});
+
 describe('stopping a server that answered', () => {
   it('does not throw on the ordinary path', async () => {
     // `stop()` guards `if (!this.proc) return` BEFORE its await, then
