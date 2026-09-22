@@ -1,3 +1,7 @@
+// @vitest-environment node
+// This file asserts on pure functions and never touches the DOM, so it
+// skips the jsdom environment. See `jsdom-gaps.test.ts` for what that
+// environment provides when a file does need it.
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { host, type HostMessage } from './host';
 

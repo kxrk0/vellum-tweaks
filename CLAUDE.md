@@ -1018,6 +1018,22 @@ All five did it with the same two regexes, and that pair is wrong in the directi
 - `vitest.config.ts` — node env, picks `src/main/**` + `src/shared/**`
 - `vitest.web.config.ts` — jsdom env, picks `src/renderer/**`
 - Running renderer tests under the default config fails (no `localStorage`)
+- **jsdom is built per FILE, and 66 of the 108 renderer tests never used it
+  (2026-09-22).** The cost does not appear in the number a reader looks at:
+  `npm run test:web` reported `tests 12.28s` inside a **17.96s** wall, with
+  `environment 96.30s` summed across workers — the environment construction was
+  serialising them. Those 66 assert on pure functions; `// @vitest-environment
+  node` as their first line took the wall to **6.7s**, a 62% cut, with every
+  test still passing. `node-env-coverage.test.ts` keeps it: the saving rots
+  silently, since a new pure file defaults to jsdom and nobody notices, which
+  is how it reached 66. The rule is ONE-DIRECTIONAL on purpose — a file that
+  looks pure and is not fails loudly with `document is not defined`, and one
+  that looks DOM-touching and is not merely stays slower, so only the silent
+  mistake is gated. It reads COMMENTS STRIPPED, which found three more files
+  whose only `document` was in a sentence about something else, and it asks
+  `needsJsdom` and `classify` with input of their own: a sweep over a tree that
+  is already correct cannot tell an arm that works from one that answers
+  `false`, and both arms survived a tree-only version.
 - **`src/renderer/src/test-setup.ts` fills the two jsdom gaps this app mounts
   anyway**, and `jsdom-gaps.test.ts` is what keeps them filled. `matchMedia` is
   read by framer-motion's `useReducedMotion` deep inside a render; `getContext`
