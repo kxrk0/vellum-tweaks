@@ -202,16 +202,33 @@ export class AnthropicProvider implements Provider {
 
     for await (const event of stream) {
       switch (event.type) {
-        case 'message_start':
+        case 'message_start': {
+          // Anthropic reports three DISJOINT counters; every other adapter
+          // here reports a total with the cached part inside it. The contract
+          // on `StreamChunk.usage` is the second, so the fold happens once,
+          // at the boundary, rather than in each of the two readers that
+          // divide or sum these.
+          //
+          // A counter the provider did not mention stays absent: `?? 0` would
+          // tell `promptCacheRate` that a request with no cache in play
+          // scored a 0% hit, which is the rule `inputTokens` states one file
+          // over — a number nobody reported is not the number zero.
+          const u = event.message.usage;
+          // The SDK types both counters `number | null`; `?? undefined` keeps a
+          // real 0 and turns "the field was null" into absent, which is what
+          // the contract means by "nobody reported it".
+          const read = u.cache_read_input_tokens ?? undefined;
+          const written = u.cache_creation_input_tokens ?? undefined;
           yield {
             type: 'message-start',
             usage: {
-              inputTokens: event.message.usage.input_tokens,
-              cacheReadTokens: event.message.usage.cache_read_input_tokens ?? 0,
-              cacheWriteTokens: event.message.usage.cache_creation_input_tokens ?? 0
+              inputTokens: u.input_tokens + (read ?? 0) + (written ?? 0),
+              ...(read !== undefined ? { cacheReadTokens: read } : {}),
+              ...(written !== undefined ? { cacheWriteTokens: written } : {})
             }
           };
           break;
+        }
 
         case 'content_block_start':
           if (event.content_block.type === 'tool_use') {

@@ -1676,6 +1676,7 @@ export class Agent {
     let auditInputTokens: number | undefined;
     let auditOutputTokens: number | undefined;
     let auditCacheReadTokens: number | undefined;
+    let auditCacheWriteTokens: number | undefined;
     let redactionCount = 0;
 
     /**
@@ -1714,6 +1715,9 @@ export class Agent {
         ...(auditInputTokens !== undefined ? { inputTokens: auditInputTokens } : {}),
         ...(auditOutputTokens !== undefined ? { outputTokens: auditOutputTokens } : {}),
         ...(auditCacheReadTokens !== undefined ? { cacheReadTokens: auditCacheReadTokens } : {}),
+        ...(auditCacheWriteTokens !== undefined
+          ? { cacheWriteTokens: auditCacheWriteTokens }
+          : {}),
         redactionCount,
         userMessageSha256: LLMAuditLog.hashPrompt(promptText),
         systemSha256,
@@ -1865,6 +1869,9 @@ export class Agent {
           if (chunk.usage.outputTokens !== undefined) auditOutputTokens = chunk.usage.outputTokens;
           if (chunk.usage.cacheReadTokens !== undefined) {
             auditCacheReadTokens = chunk.usage.cacheReadTokens;
+          }
+          if (chunk.usage.cacheWriteTokens !== undefined) {
+            auditCacheWriteTokens = chunk.usage.cacheWriteTokens;
           }
         }
         const handled = this.handleChunk(chunk, {
@@ -2062,6 +2069,9 @@ export class Agent {
           inputTokens: auditInputTokens ?? 0,
           outputTokens: auditOutputTokens ?? 0,
           ...(auditCacheReadTokens !== undefined ? { cacheReadTokens: auditCacheReadTokens } : {}),
+          ...(auditCacheWriteTokens !== undefined
+            ? { cacheWriteTokens: auditCacheWriteTokens }
+            : {}),
         });
       }
 

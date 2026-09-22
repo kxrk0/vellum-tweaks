@@ -74,3 +74,52 @@ describe('a damaged audit log', () => {
     expect((await log.list())[0]?.userMessageSha256).toBe('deadbeef');
   });
 });
+
+/**
+ * The CSV export is two parallel arrays that have to stay in step.
+ *
+ * `exportCsv` builds a header list and a value list by hand, in order, and
+ * nothing compared them. Dropping or adding one entry on either side does not
+ * fail to compile and does not throw — it SHIFTS every column after it, so
+ * `redactionCount` lands under `cacheWriteTokens` and a reader believes a
+ * number that belongs to another field. A missing column is the smaller of
+ * the two failures and was the one a mutation sweep could still walk through.
+ */
+describe('the CSV export', () => {
+  it('keeps the header and the row the same width', async () => {
+    writeFileSync(file, line({}) + String.fromCharCode(10));
+    const csv = await log.exportCsv();
+    const [header, row] = csv.trim().split(String.fromCharCode(10));
+    expect(header!.split(',').length).toBe(row!.split(',').length);
+  });
+
+  it('carries both cache counters, under their own names', async () => {
+    writeFileSync(
+      file,
+      line({ inputTokens: 41200, cacheReadTokens: 40000, cacheWriteTokens: 1000 }) +
+        String.fromCharCode(10)
+    );
+    const csv = await log.exportCsv();
+    const [header, row] = csv.trim().split(String.fromCharCode(10));
+    const cols = header!.split(',');
+    const vals = row!.split(',');
+    const at = (name) => vals[cols.indexOf(name)];
+    expect(cols).toContain('cacheWriteTokens');
+    expect(at('inputTokens')).toBe('41200');
+    expect(at('cacheReadTokens')).toBe('40000');
+    expect(at('cacheWriteTokens')).toBe('1000');
+    // The field AFTER them, so a shifted column is caught rather than a
+    // missing one being the whole test.
+    expect(at('redactionCount')).toBe('0');
+  });
+
+  it('leaves a counter the provider never sent empty, not zero', async () => {
+    writeFileSync(file, line({}) + String.fromCharCode(10));
+    const csv = await log.exportCsv();
+    const [header, row] = csv.trim().split(String.fromCharCode(10));
+    const cols = header!.split(',');
+    const vals = row!.split(',');
+    expect(vals[cols.indexOf('cacheReadTokens')]).toBe('');
+    expect(vals[cols.indexOf('cacheWriteTokens')]).toBe('');
+  });
+});

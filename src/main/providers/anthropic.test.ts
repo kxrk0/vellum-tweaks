@@ -81,7 +81,11 @@ describe('Anthropic adapter — text + usage', () => {
     const start = chunks.find((c) => c.type === 'message-start') as
       | Extract<StreamChunk, { type: 'message-start' }>
       | undefined;
-    expect(start?.usage).toEqual({ inputTokens: 100, cacheReadTokens: 50, cacheWriteTokens: 20 });
+    // `inputTokens` is every prompt token billed, cache included — see
+     // `usage-contract.test.ts`. This used to assert the three disjoint
+     // counters Anthropic reports, which is the provider's convention and not
+     // this codebase's.
+    expect(start?.usage).toEqual({ inputTokens: 170, cacheReadTokens: 50, cacheWriteTokens: 20 });
   });
 
   it('text_delta events become text-delta chunks; message_delta becomes message-stop', async () => {

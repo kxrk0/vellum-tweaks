@@ -65,7 +65,18 @@ const answer = [
   { type: 'message-stop', stopReason: 'end_turn', usage: { inputTokens: 7, outputTokens: 3 } },
 ] as unknown as StreamChunk[];
 
-type Plan = 'silent' | 'answer' | 'loop' | 'drop' | 'local-only';
+/** An answer whose prompt was mostly served from cache, and partly written. */
+const cachedAnswer = [
+  { type: 'message-start' },
+  { type: 'text-delta', text: 'from cache' },
+  {
+    type: 'message-stop',
+    stopReason: 'end_turn',
+    usage: { inputTokens: 41_200, outputTokens: 3, cacheReadTokens: 40_000, cacheWriteTokens: 1_000 },
+  },
+] as unknown as StreamChunk[];
+
+type Plan = 'silent' | 'answer' | 'loop' | 'drop' | 'local-only' | 'cached';
 
 function provider(plan: Plan[]): Provider & { calls: number } {
   let i = 0;
@@ -77,6 +88,7 @@ function provider(plan: Plan[]): Provider & { calls: number } {
       const what = plan[i++] ?? 'answer';
       p.calls = i;
       if (what === 'silent') return silentStream(req);
+      if (what === 'cached') return (async function* () { yield* cachedAnswer; })();
       if (what === 'loop') {
         return {
           async *[Symbol.asyncIterator](): AsyncIterator<StreamChunk> {
@@ -234,6 +246,30 @@ describe('the request log and the failures a user actually meets', () => {
     expect(rows[0]?.status).toBe('success');
     expect(rows[0]?.errorKind).toBeUndefined();
     expect(rows[0]?.outputTokens).toBe(3);
+  });
+
+  it('carries both cache counters, because one of them is the bill', async () => {
+    // A cache WRITE is billed at 1.25x input where a read is 0.1x, so a
+    // session that rebuilds its prefix every turn costs twelve times one that
+    // reuses it. The adapter had reported the number since caching was added
+    // and nothing read it.
+    const { rows, log } = auditStub();
+    const { agent } = agentOver(provider(['cached']), log);
+    await agent.sendMessage('hello');
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.inputTokens).toBe(41_200);
+    expect(rows[0]?.cacheReadTokens).toBe(40_000);
+    expect(rows[0]?.cacheWriteTokens).toBe(1_000);
+  });
+
+  it('leaves both out when the provider mentioned neither', async () => {
+    const { rows, log } = auditStub();
+    const { agent } = agentOver(provider(['answer']), log);
+    await agent.sendMessage('hello');
+
+    expect(rows[0]?.cacheReadTokens).toBeUndefined();
+    expect(rows[0]?.cacheWriteTokens).toBeUndefined();
   });
 
   it('records a connection that died after visible output, and what said so', async () => {

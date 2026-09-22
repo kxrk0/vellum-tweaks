@@ -725,4 +725,30 @@ describe('usage the provider never sent', () => {
     expect(stop!.usage.inputTokens).toBe(12);
     expect(stop!.usage.outputTokens).toBeUndefined();
   });
+
+  it('keeps the cached half INSIDE the prompt count', async () => {
+    // This adapter's half of the contract `usage-contract.test.ts` states for
+    // Anthropic: `cacheReadTokens` is a subset of `inputTokens`, never a
+    // number beside it. Here it is free — `prompt_tokens` already includes
+    // `cached_tokens` — and locking it is what makes the contract
+    // cross-provider, since five of the six adapters come through this file.
+    scriptedChunks = [
+      { choices: [{ delta: {}, finish_reason: 'stop' }] },
+      {
+        choices: [],
+        usage: {
+          prompt_tokens: 1000,
+          completion_tokens: 10,
+          prompt_tokens_details: { cached_tokens: 900 },
+        },
+      },
+    ] as OAIChunk[];
+    const chunks = await drain();
+    const stop = chunks.find((c) => c.type === 'message-stop') as
+      | Extract<StreamChunk, { type: 'message-stop' }>
+      | undefined;
+    expect(stop!.usage.inputTokens).toBe(1000);
+    expect(stop!.usage.cacheReadTokens).toBe(900);
+    expect(stop!.usage.cacheReadTokens!).toBeLessThanOrEqual(stop!.usage.inputTokens!);
+  });
 });

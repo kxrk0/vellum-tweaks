@@ -87,7 +87,30 @@ export interface TokenUsage {
    */
   inputTokens?: number;
   outputTokens?: number;
+  /**
+   * How many of `inputTokens` came from cache — a SUBSET, never a number
+   * beside it.
+   *
+   * The two conventions differ and this field used to carry whichever one
+   * the adapter happened to meet. OpenAI-compatible providers report
+   * `prompt_tokens` INCLUDING `prompt_tokens_details.cached_tokens`;
+   * Anthropic reports `input_tokens` EXCLUDING both cache counters. Two
+   * readers act on the relation and each was wrong for one of them:
+   * `PulseAggregator` divides these to get `promptCacheRate`, which under
+   * the disjoint reading is unbounded rather than a rate, and
+   * `SpendManager` sums `inputTokens + outputTokens` against a token budget
+   * and a price table, which under the disjoint reading cannot see a cached
+   * token at all. Measured across this machine's three audit logs, 93.8M
+   * cache-read tokens sit beside 120.5M counted.
+   *
+   * The subset reading wins because four of the five adapters already
+   * produce it and because it is the only one under which the ratio means
+   * anything. `anthropic.ts` folds its three counters into the total.
+   */
   cacheReadTokens?: number;
+  /** Of `inputTokens`, how many were WRITTEN to cache this turn. Anthropic
+   *  only, and the expensive half — billed at 1.25x input where a read is
+   *  0.1x — which is why it is reported rather than folded away. */
   cacheWriteTokens?: number;
 }
 

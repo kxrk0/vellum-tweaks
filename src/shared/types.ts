@@ -2184,6 +2184,17 @@ export interface AuditLLMRequest {
    * would have kept it that way.
    */
   cacheReadTokens?: number;
+  /**
+   * Of `inputTokens`, how many were WRITTEN to cache this turn.
+   *
+   * Anthropic only, and the half that explains a bill: a write is billed at
+   * 1.25x the input rate where a read is 0.1x, so a session that rebuilds
+   * its cacheable prefix costs twelve times one that reuses it. The adapter
+   * has reported it since caching was added and nothing read it, which is
+   * why `promptCacheRate` could say a session was 95% cached while the
+   * remaining 5% was being re-written every turn.
+   */
+  cacheWriteTokens?: number;
   redactionCount: number;
   /**
    * Hash of the USER message this request carried. Named `promptSha256`

@@ -114,14 +114,15 @@ export class LLMAuditLog {
     const all = await this.list();
     const headers = [
       'id', 'ts', 'provider', 'model', 'chatId',
-      'inputTokens', 'outputTokens', 'cacheReadTokens', 'redactionCount',
+      'inputTokens', 'outputTokens', 'cacheReadTokens', 'cacheWriteTokens', 'redactionCount',
       'userMessageSha256', 'systemSha256', 'durationMs', 'status', 'errorKind', 'errorShape',
     ];
     const rows = [headers.join(',')];
     for (const r of all) {
       const vals: (string | number | undefined)[] = [
         r.id, r.ts, r.provider, r.model, r.chatId ?? '',
-        r.inputTokens ?? '', r.outputTokens ?? '', r.cacheReadTokens ?? '', r.redactionCount,
+        r.inputTokens ?? '', r.outputTokens ?? '', r.cacheReadTokens ?? '',
+        r.cacheWriteTokens ?? '', r.redactionCount,
         r.userMessageSha256, r.systemSha256 ?? '', r.durationMs ?? '', r.status, r.errorKind ?? '',
         r.errorShape ?? '',
       ];
