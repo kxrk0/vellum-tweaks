@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { renameSync } from 'node:fs';
 import { app } from 'electron';
 import log from 'electron-log/main';
 
@@ -16,8 +17,7 @@ export function initLogger(): void {
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
     const archived = path.join(info.dir, `${info.name}.${stamp}${info.ext}`);
     try {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      require('node:fs').renameSync(oldLog, archived);
+      renameSync(oldLog.toString(), archived);
     } catch {
       /* noop */
     }

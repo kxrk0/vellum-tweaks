@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { cjsFilename } from '../core/module-dir';
+import { cjsFilename, appPackageAnchor } from '../core/module-dir';
 import { guardChild } from '../core/watch-guard';
 import type { ChildProcess } from 'node:child_process';
 import * as path from 'node:path';
@@ -116,11 +116,6 @@ type PendingEntry = {
  * root and `node_modules` sits beside it — in a published install that is
  * where npm put `typescript`, which this package depends on outright.
  */
-function appPackageAnchor(): string | null {
-  const resources = process.env['VELLUM_RESOURCES_DIR'];
-  return resources ? path.join(path.dirname(resources), 'package.json') : null;
-}
-
 export class TsServerHost {
   private proc: ChildProcess | null = null;
   /**

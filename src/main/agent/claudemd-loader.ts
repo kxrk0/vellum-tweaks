@@ -16,6 +16,7 @@
  *   Max recursion depth: MAX_INCLUDE_HOPS (5). Cycle detection via a visited Set.
  */
 
+import chokidar from 'chokidar';
 import * as fs from 'node:fs/promises';
 import { guardWatcher } from '../core/watch-guard';
 import * as path from 'node:path';
@@ -74,7 +75,6 @@ export class ClaudeMdLoader {
 
   /**
    * Start (or restart) watching the CLAUDE.md files for the given root.
-   * No-op when chokidar is unavailable — first-load still works.
    */
   watch(workspaceRoot: string | null): void {
     this.watchedRoot = workspaceRoot;
@@ -244,15 +244,6 @@ export class ClaudeMdLoader {
       paths.push(path.join(workspaceRoot, 'AGENTS.md'));
       paths.push(path.join(workspaceRoot, 'CLAUDE.md.local'));
       paths.push(path.join(workspaceRoot, 'AGENTS.md.local'));
-    }
-
-    let chokidar: typeof import('chokidar') | null = null;
-    try {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      chokidar = require('chokidar') as typeof import('chokidar');
-    } catch {
-      // chokidar not available — file watching disabled; loader still works on first load.
-      return;
     }
 
     this.watcher = guardWatcher(

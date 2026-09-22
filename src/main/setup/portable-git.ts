@@ -26,7 +26,7 @@ import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import * as cp from 'node:child_process';
 import { createWriteStream } from 'node:fs';
-import { app, BrowserWindow } from 'electron';
+import { app, BrowserWindow, ipcMain } from 'electron';
 import { IPC } from '@shared/ipc-channels';
 import { logger } from '../core/logger';
 import { resetAgentShellCache } from '../terminal/manager';
@@ -256,8 +256,6 @@ async function doInstall(): Promise<string | null> {
 /* ------------------------------------------------------------------ */
 
 export function registerPortableGitHandlers(getWindow: () => BrowserWindow | null): void {
-  const { ipcMain } = require('electron') as typeof import('electron');
-
   ipcMain.handle(IPC.PortableGit.Status, () => snapshot());
 
   ipcMain.handle(IPC.PortableGit.Install, async () => {

@@ -12,6 +12,7 @@
 
 import type { ContentBlock, Message } from '../providers/types';
 import type { ProviderId } from '@shared/types';
+import { cjsRequire } from '../core/module-dir';
 
 export type TokenizeFn = (text: string) => number;
 
@@ -24,8 +25,13 @@ let _gptEncode: ((text: string) => number[]) | null = null;
 function getGptEncode(): ((text: string) => number[]) | null {
   if (_gptEncode !== null) return _gptEncode;
   try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const mod = require('gpt-tokenizer') as { encode: (text: string) => number[] };
+    // `cjsRequire()` and not a bare `require`: this file is loaded as ESM by
+    // the CLI, where `require` is a ReferenceError the catch below swallowed —
+    // so every run from a checkout counted at char÷4 and nothing said so.
+    // Measured on code, which is what a tool result is: 380 tokens against 200.
+    const req = cjsRequire();
+    if (!req) return null;
+    const mod = req('gpt-tokenizer') as { encode: (text: string) => number[] };
     _gptEncode = mod.encode;
     return _gptEncode;
   } catch {

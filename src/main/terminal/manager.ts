@@ -60,6 +60,14 @@ type PtyModule = {
 let ptyMod: PtyModule | null = null;
 let ptyAvailable = false;
 
+// Bare `require` ON PURPOSE, and the only two left in `src/main` — see
+// `module-dir.test.ts`, which exempts this file and checks the exemption.
+// A PTY is genuinely optional here: two candidate packages, one of them a
+// native module bound to Electron's ABI. Under the CLI's ESM load `require`
+// is a ReferenceError, the catch below lands on the spawn shim, and that
+// shim is the path a terminal drives anyway (`cli/bridge/shell-runner.ts`
+// exists for exactly this). Resolving it properly would dlopen a native
+// module on every `vellum task` for a subsystem no CLI path constructs.
 try {
   // Prefer Microsoft node-pty (locally built ConPTY on Win10+, winpty fallback);
   // fall back to the prebuilt homebridge fork if that's what's installed instead.
@@ -73,7 +81,9 @@ try {
   ptyAvailable = true;
 } catch (err) {
   logger.warn(
-    '[TerminalManager] node-pty unavailable — falling back to child_process.spawn shim.',
+    '[TerminalManager] No PTY in this process — using the child_process.spawn shim. ' +
+      'On the desktop that means node-pty is missing or built for another ABI; ' +
+      'under the CLI it means this file was loaded as ESM, which has no `require`.',
     err
   );
 }

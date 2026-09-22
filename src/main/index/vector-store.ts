@@ -1,4 +1,5 @@
 import Database from 'better-sqlite3';
+import * as crypto from 'node:crypto';
 
 export interface VectorEntry {
   chunkId: string;
@@ -189,8 +190,8 @@ export class VectorStore {
       this.workspaceId = null;
       return;
     }
-    // Mirror workspaceIdFromPath pattern used by ChatPersistence.
-    const crypto = require('node:crypto') as typeof import('node:crypto');
+    // Mirror workspaceIdFromPath pattern used by ChatPersistence — which
+    // imports `node:crypto` statically, as this now does.
     this.workspaceId = crypto.createHash('sha1').update(root).digest('hex').slice(0, 12);
   }
 

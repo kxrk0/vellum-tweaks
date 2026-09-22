@@ -70,6 +70,28 @@ describe('cjsDirname / cjsFilename', () => {
   });
 });
 
+/** The file where a bare `require` is deliberate; see its own case. */
+const PTY_EXEMPT = 'terminal/manager.ts';
+
+/**
+ * Every BARE `require(` in one main module, comments stripped.
+ *
+ * The `[^.\w]` prefix is the whole rule, and it is what makes `createRequire`
+ * and `cjsRequire()` — the two ways to HAVE a require under ESM — not hits:
+ * both end in a word character, and a member call carries the dot. A second
+ * guard naming them by hand was here and a mutation sweep proved it could
+ * never fire, which is the duplication this codebase warns about.
+ */
+function bareRequires(rel: string): string[] {
+  const src = stripComments(fs.readFileSync(path.join(MAIN, rel), 'utf8'));
+  const hits: string[] = [];
+  for (const m of src.matchAll(/(^|[^.\w])require\s*\(/g)) {
+    const at = m.index ?? 0;
+    hits.push(src.slice(at, at + 44).replace(/\s+/g, ' ').trim());
+  }
+  return hits;
+}
+
 describe('no CLI-reachable module assumes CJS', () => {
   it('and the sweep really reaches most of main, or it proves nothing', () => {
     // A traversal that silently found six files would pass this suite while
@@ -87,6 +109,45 @@ describe('no CLI-reachable module assumes CJS', () => {
       if (/(^|[^.\w])(__dirname|__filename)\b/.test(src)) offenders.push(rel);
     }
     expect(offenders).toEqual([]);
+  });
+
+  it('calls no bare require either, which fails the same way', () => {
+    // The third CJS global, and the one that hid longest: every call site
+    // sits in a try, so the ReferenceError under ESM is CAUGHT and the
+    // module degrades. `agent/tokenize.ts` counted every CLI token at
+    // char/4 from a checkout for exactly that reason — measured on code,
+    // 200 against a real 380 — and `agent/claudemd-loader.ts` returned
+    // early from its watcher, so the instruction cascade never reloaded.
+    //
+    // `createRequire` and `cjsRequire()` are the ways to have one.
+    const offenders: string[] = [];
+    for (const rel of cliReachable()) {
+      if (rel === 'core/module-dir.ts') continue; // the guard itself
+      if (rel === PTY_EXEMPT) continue; // deliberate — its own case below
+      for (const hit of bareRequires(rel)) offenders.push(`${rel}  ${hit}`);
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  it('exempts the PTY pick, and the exemption is checked', () => {
+    // The one place a bare `require` is the right answer: `node-pty` is a
+    // native module bound to Electron's ABI and `@homebridge/...` is a second
+    // candidate that may not be installed at all, so the try is load-bearing
+    // rather than defensive. Under ESM the ReferenceError lands on the spawn
+    // shim — which is the path a terminal drives anyway, `shell-runner.ts`
+    // existing for exactly that — so resolving it properly would dlopen a
+    // native module on every `vellum task` for a subsystem no CLI path builds.
+    //
+    // Checked, the way `rebind-coverage.test.ts` checks its one exemption: a
+    // stale entry here would silently re-open the hole the sweep above closes.
+    expect(bareRequires(PTY_EXEMPT)).toHaveLength(2);
+
+    // And the warning must not name a cause it cannot know. It read
+    // "node-pty unavailable", which under the CLI was a guess about the
+    // package when the truth was the module system.
+    const src = fs.readFileSync(path.join(MAIN, PTY_EXEMPT), 'utf8');
+    expect(src).not.toMatch(/node-pty unavailable/);
+    expect(src).toMatch(/no `require`/);
   });
 });
 
