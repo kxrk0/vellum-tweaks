@@ -22,10 +22,21 @@ const read = (p: string): string => fs.readFileSync(path.resolve(__dirname, '..'
 describe('the audit record can answer what it is for', () => {
   it('records the prefix hash on every request the agent logs', () => {
     const agent = read('main/agent/agent.ts');
-    // One hash per turn, used by both audit call sites.
+    // One hash per turn, carried by every record the agent writes.
     expect(agent).toContain('const systemSha256 = LLMAuditLog.hashPrompt(system);');
-    const uses = agent.match(/^\s*systemSha256,$/gm) ?? [];
-    expect(uses.length, 'both audit sites must carry it').toBe(2);
+    // Counting the uses asked for TWO until 2026-09-22, which was the number
+    // of call sites and not the property: the sites collapsed into one
+    // `recordAudit`, the count fell to one, and a gate reading the right thing
+    // went red on correct code. The question is whether a record can be
+    // written WITHOUT the hash, so it is asked of each record.
+    const writes = agent.split('.record({').slice(1);
+    expect(writes.length).toBeGreaterThan(0);
+    for (const w of writes) {
+      const body = w.slice(0, w.indexOf('});'));
+      expect(body, 'every audit record must carry the prefix hash').toMatch(
+        /^\s*systemSha256,$/m
+      );
+    }
   });
 
   it('no longer calls the user message the prompt', () => {

@@ -1677,6 +1677,53 @@ export class Agent {
     let auditCacheReadTokens: number | undefined;
     let redactionCount = 0;
 
+    /**
+     * One request, one row.
+     *
+     * `LLMAuditLog` says it records every outbound LLM request, and everything
+     * downstream reads it that way: `SpendManager.computeUsage` sums the rows
+     * and `digestRequests` ranks models by failure RATE. This function had two
+     * call sites — the end of a successful turn and the provider-error catch —
+     * and `streamTurn` has eight exits. The four in between are requests that
+     * WENT OUT and did not complete: a stream that repeated itself, one that
+     * stalled, the attempt before a silent re-stream, and a connection that
+     * died after visible output. Each wrote nothing, so the two failures with
+     * no HTTP status and no provider message — the two with no trace anywhere
+     * else in the system — were the two the log could not see, and a model
+     * that stalls on every turn read as a 0% failure rate.
+     *
+     * A failure keeps whatever the request already told us. The old error
+     * branch dropped the token counts and the time-to-first-token outright,
+     * which is how a runaway stream came to cost real tokens and report none.
+     *
+     * A user's own Stop is not a call here. The request went out, but nothing
+     * failed, and putting it in a model's failure rate is the same lie
+     * pointing the other way.
+     */
+    const recordAudit = (failure?: { kind: string; shape?: string }): void => {
+      const log = this.deps.auditLog;
+      if (!log) return;
+      const lastUserMsg = [...this.history].reverse().find((m) => m.role === 'user');
+      const promptText = lastUserMsg ? JSON.stringify(lastUserMsg.content) : '';
+      void log.record({
+        ts: auditTs,
+        provider: this.deps.provider.id,
+        model: this.deps.model,
+        chatId: this.deps.currentChatId,
+        ...(auditInputTokens !== undefined ? { inputTokens: auditInputTokens } : {}),
+        ...(auditOutputTokens !== undefined ? { outputTokens: auditOutputTokens } : {}),
+        ...(auditCacheReadTokens !== undefined ? { cacheReadTokens: auditCacheReadTokens } : {}),
+        redactionCount,
+        userMessageSha256: LLMAuditLog.hashPrompt(promptText),
+        systemSha256,
+        durationMs: Date.now() - auditTs,
+        ...(auditTtftMs !== undefined ? { ttftMs: auditTtftMs } : {}),
+        status: failure ? 'error' : 'success',
+        ...(failure ? { errorKind: failure.kind } : {}),
+        ...(failure?.shape ? { errorShape: failure.shape } : {}),
+      });
+    };
+
     // Spend limit check — hard-block if daily/monthly cap exceeded.
     if (this.deps.spendManager) {
       try {
@@ -1841,7 +1888,23 @@ export class Agent {
       }
       this.streamPhase = false;
       if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
+
+      // Streaming health, recorded where the answer is still provider-shaped.
+      // A buffered response is the provider's doing and no renderer change can
+      // fix it — saying so in the log stops the next investigation from
+      // starting at the wrong end. Taken BEFORE the runaway check below: a
+      // stream that repeated itself streamed, and the measurement is the same
+      // one the failing row now carries.
+      const shape = timing.shape();
+      if (shape) {
+        auditTtftMs = shape.ttftMs;
+        const line = `stream ${this.deps.model}: ${describeShape(shape)}`;
+        if (looksBuffered(shape)) logger.warn(`${line} — arrived buffered, not streamed`);
+        else logger.info(line);
+      }
+
       if (streamLooped) {
+        recordAudit({ kind: 'stream-loop' });
         this.emit({
           type: 'error',
           message:
@@ -1849,18 +1912,6 @@ export class Agent {
             'Retry, or switch to a larger model.',
         });
         return 'stream-loop';
-      }
-
-      // Streaming health, recorded where the answer is still provider-shaped.
-      // A buffered response is the provider's doing and no renderer change can
-      // fix it — saying so in the log stops the next investigation from
-      // starting at the wrong end.
-      const shape = timing.shape();
-      if (shape) {
-        auditTtftMs = shape.ttftMs;
-        const line = `stream ${this.deps.model}: ${describeShape(shape)}`;
-        if (looksBuffered(shape)) logger.warn(`${line} — arrived buffered, not streamed`);
-        else logger.info(line);
       }
 
       // Weak-model salvage: the turn ended with an attempt_completion call
@@ -2014,27 +2065,7 @@ export class Agent {
       }
 
       // Fire-and-forget audit record — never blocks the agent loop.
-      if (this.deps.auditLog) {
-        const lastUserMsg = [...this.history].reverse().find((m) => m.role === 'user');
-        const promptText = lastUserMsg ? JSON.stringify(lastUserMsg.content) : '';
-        void this.deps.auditLog.record({
-          ts: auditTs,
-          provider: this.deps.provider.id,
-          model: this.deps.model,
-          chatId: this.deps.currentChatId,
-          inputTokens: auditInputTokens,
-          outputTokens: auditOutputTokens,
-          ...(auditCacheReadTokens !== undefined
-            ? { cacheReadTokens: auditCacheReadTokens }
-            : {}),
-          redactionCount,
-          userMessageSha256: LLMAuditLog.hashPrompt(promptText),
-          systemSha256,
-          durationMs: Date.now() - auditTs,
-          ...(auditTtftMs !== undefined ? { ttftMs: auditTtftMs } : {}),
-          status: 'success',
-        });
-      }
+      recordAudit();
 
       // Fire-and-forget snapshot capture after every assistant turn.
       // Failures are non-fatal — log and continue the agent loop.
@@ -2221,10 +2252,17 @@ export class Agent {
             logger.warn(
               `[agent] no stream data for ${Math.round(STREAM_IDLE_MS / 1000)}s and nothing had arrived — re-streaming the turn`
             );
+            // The re-stream is the harness recovering; the request still
+            // failed, and a recovery nobody can count is a cost nobody sees.
+            recordAudit({ kind: 'silent-retry' });
             return 'silent-retry';
           }
           if (await this.swapToFallback()) return 'failover-retry';
         }
+        // No shape: the error in hand is OUR abort, and `aborted` in the log
+        // would read as the user's Stop. The kind is the whole of what is
+        // known, which is why it is recorded at all.
+        recordAudit({ kind: 'stream-idle' });
         this.emit({
           type: 'error',
           message:
@@ -2258,6 +2296,9 @@ export class Agent {
           this.deps.chatPersistence.appendMessage(this.deps.currentChatId, 'assistant', salvage);
         }
         this.lastTurnVisibleOutput = true;
+        // A real provider failure, whatever the nudge below recovers. This one
+        // HAS a message — the MidStreamError's cause is the socket or the SDK.
+        recordAudit({ kind: 'mid-stream-drop', shape: providerErrorShape(err) });
         return 'mid-stream-drop';
       }
       // Provider failover — a transient error (429/5xx/network) survived every
@@ -2272,28 +2313,11 @@ export class Agent {
       ) {
         if (await this.swapToFallback()) return 'failover-retry';
       }
-      // Fire-and-forget audit record for failed turns.
-      if (this.deps.auditLog) {
-        const lastUserMsg = [...this.history].reverse().find((m) => m.role === 'user');
-        const promptText = lastUserMsg ? JSON.stringify(lastUserMsg.content) : '';
-        void this.deps.auditLog.record({
-          ts: auditTs,
-          provider: this.deps.provider.id,
-          model: this.deps.model,
-          chatId: this.deps.currentChatId,
-          redactionCount,
-          userMessageSha256: LLMAuditLog.hashPrompt(promptText),
-          systemSha256,
-          durationMs: Date.now() - auditTs,
-          status: 'error',
-          errorKind: classifyProviderError(err),
-          // The classifier reads the HTTP status and nothing else, so an error
-          // carrying none lands in `unknown` — half the failures in this
-          // machine's audit log. The shape says what it was without the log
-          // starting to hold content.
-          ...(providerErrorShape(err) ? { errorShape: providerErrorShape(err) } : {}),
-        });
-      }
+      // Fire-and-forget audit record for failed turns. The classifier reads the
+      // HTTP status and nothing else, so an error carrying none lands in
+      // `unknown` — half the failures in this machine's audit log. The shape
+      // says what it was without the log starting to hold content.
+      recordAudit({ kind: classifyProviderError(err), shape: providerErrorShape(err) });
       this.emit({
         type: 'error',
         message: formatProviderError(err, this.deps.provider.displayName, this.deps.model)
