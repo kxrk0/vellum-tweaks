@@ -10,6 +10,12 @@ interface CommonProps {
   children: React.ReactNode;
 }
 
+/** The classes a button wears, for a control that has to render its own
+ *  element — a link with behaviour of its own, like the one that plays the tour. */
+export function buttonClassName(weight: Weight = 'primary', size: Size = 'md'): string {
+  return cx(s.base, s[size], s[weight]);
+}
+
 export function ButtonLink({
   href,
   external = false,
@@ -21,7 +27,7 @@ export function ButtonLink({
     <a
       href={href}
       {...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
-      className={cx(s.base, s[size], s[weight])}
+      className={buttonClassName(weight, size)}
     >
       {children}
     </a>
@@ -37,7 +43,7 @@ export function Button({
   ...rest
 }: CommonProps & { onClick?: () => void; type?: 'button' | 'submit' } & React.AriaAttributes) {
   return (
-    <button type={type} onClick={onClick} {...rest} className={cx(s.base, s[size], s[weight])}>
+    <button type={type} onClick={onClick} {...rest} className={buttonClassName(weight, size)}>
       {children}
     </button>
   );

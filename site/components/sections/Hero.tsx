@@ -1,105 +1,59 @@
-import { Download, ArrowRight, Check, Scale, MonitorSmartphone, Tag, ChevronsDown } from 'lucide-react';
+import { Download, Play } from 'lucide-react';
 import s from '../../styles/components/hero.module.scss';
-import { cx } from '../../lib/cx';
-import { ButtonLink } from '../ui/Button';
-import { Shell } from '../ui/primitives';
-import { VellumField } from '../hero/VellumField';
-
-const NOTES = [
-  'Signed installer · auto-updates in-app',
-  'No VSCode required',
-  'Your keys stay on your machine',
-] as const;
+import { ButtonLink, buttonClassName } from '../ui/Button';
+import { PlayTourLink } from '../hero/PlayTourLink';
+import { TurnSky } from '../sky/TurnSky';
 
 /**
- * The hero is the full viewport, and the drama is lighting rather than colour.
+ * The first plate of the atlas: the sky, charting a turn while it runs.
  *
- * The word VELLUM IS the headline, drawn as particles rather than set as type,
- * so everything else is arranged under it: the lede, the buttons, the notes,
- * down the middle.
+ * The headline is set, not drawn — the claim is the page's first heading and
+ * it reads before a single star is out. It holds the lower left, the way a
+ * plate's title sits in its cartouche. Beside it the plate's name, VELLUM, is
+ * written in the sky's own stars, and above the name the sky charts its turns.
  *
- * Because the headline is a canvas, the real one is a visually-hidden `h1`. A
- * page whose first heading exists only as pixels has no heading at all as far
- * as a screen reader or a crawler is concerned.
- *
- * The version and platform pills sit just under the nav, and they are taken out
- * of the flow to get there (user call). In the centred stack they were the one
- * thing standing between the word and the top of the frame; out of it, they can
- * be at the top AND the word can rise.
- *
- * Three backdrop layers left: a spotlight that says where to look, grain so the
- * gradients do not band, and a vignette that closes the edges. The sweeping
- * beam went by request, and the scrim went with it — the scrim was washing the
- * left of the frame, which is what made the V read dimmer than the rest of the
- * word.
+ * The chart box and the word slot are empty on purpose. They are where the sky
+ * may put a figure and the name, and the canvas reads their rects, so the CSS
+ * that moves them moves what is drawn in them.
  */
 export function Hero({ version }: { version: string }) {
   return (
     <section className={s.hero} id="top">
-      <div className={s.backdrop} aria-hidden>
-        <div className={s.spot} />
-        <VellumField />
-        <div className={s.grain} />
-        <div className={s.vignette} />
+      <TurnSky />
+
+      <div className={s.frame}>
+        <div className={s.copy}>
+          <h1 className={s.title}>An agent that shows its work.</h1>
+
+          <p className={s.lede}>
+            Vellum Code reads your project, makes the change, checks it and reports back, and every call it makes is
+            a line you can open. One engine behind a desktop app and a CLI, on your own keys.
+          </p>
+
+          <div className={s.cta}>
+            <ButtonLink href="#download">
+              <Download size={15} strokeWidth={1.75} aria-hidden />
+              Download for Windows
+            </ButtonLink>
+            <PlayTourLink className={buttonClassName('quiet')}>
+              <Play size={14} strokeWidth={1.75} aria-hidden />
+              Watch it work
+            </PlayTourLink>
+          </div>
+
+          <p className={s.meta}>
+            Version {version} for Windows, MIT licensed. No VSCode required, and nothing to sign up for.
+          </p>
+        </div>
+
+        <div className={s.side}>
+          <div className={s.chart} data-turn-chart aria-hidden />
+          <div className={s.word} data-vellum-word aria-hidden />
+          <p className={s.caption}>
+            Fig. 1. A turn, charted while it runs. Each light is one call the agent made.
+          </p>
+        </div>
       </div>
-
-      <div className={s.badges}>
-        <span className={cx(s.pill, s.pillStrong)}>
-          <Tag size={11} strokeWidth={2} aria-hidden />v{version}
-        </span>
-        <span className={s.pill}>
-          <Scale size={11} strokeWidth={2} aria-hidden />
-          MIT
-        </span>
-        <span className={s.pill}>
-          <MonitorSmartphone size={11} strokeWidth={2} aria-hidden />
-          Windows
-        </span>
-        </div>
-
-      <Shell className={s.inner}>
-        <h1 className={s.srOnly}>Vellum Code — an agent that shows its work</h1>
-
-        {/* The display word is painted on the canvas behind this box. The box
-            reserves its place in the flow and tells the field where to put it,
-            so the copy below can never slide under the word. */}
-        <div className={s.wordSlot} data-vellum-word-slot aria-hidden />
-
-        <p className={s.lede}>
-          Vellum Code reads your project, makes the change, verifies it, and reports back — with the
-          whole operation visible. GUI‑first and local‑first, MCP‑native, seven providers, and a CLI
-          that shares the same brain.
-        </p>
-
-        <div className={s.cta}>
-          <ButtonLink href="#download">
-            <Download size={15} strokeWidth={1.75} aria-hidden />
-            Download for Windows
-          </ButtonLink>
-          <ButtonLink href="#features" weight="quiet">
-            See what it does
-            <ArrowRight size={15} strokeWidth={1.75} aria-hidden />
-          </ButtonLink>
-        </div>
-
-        <div className={s.notes}>
-          {NOTES.map((note) => (
-            <span key={note} className={s.note}>
-              <Check size={13} strokeWidth={2.25} aria-hidden className={s.noteIcon} />
-              {note}
-            </span>
-          ))}
-        </div>
-
-      </Shell>
-
-      {/* Anchored to the floor of the viewport rather than trailing the copy.
-          Left in the flow it was a label and a rule sitting in an empty band,
-          which read as something that had failed to load. */}
-      <a href="#window" className={s.cue}>
-        <span className={s.cueLabel}>See it in action</span>
-        <ChevronsDown size={16} strokeWidth={1.5} aria-hidden className={s.cueIcon} />
-      </a>
     </section>
   );
 }

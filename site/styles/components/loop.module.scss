@@ -1,0 +1,171 @@
+@use '../tokens' as *;
+
+// The loop's figure: a square of four stars with its entries set either side
+// of it, each level with its own star, the way an atlas sets a star's name
+// beside the star.
+
+$chart-w: 440px;
+$entry-gap: 26px;
+
+.figure {
+  margin: 0;
+}
+
+// The stage is exactly the chart's height, so an entry's `--v` is the same
+// fraction of it as its star's is of the chart.
+.stage {
+  position: relative;
+  width: 100%;
+
+  @include below($bp-wide) {
+    display: flex;
+    flex-direction: column;
+    gap: $space-xl;
+  }
+}
+
+.chart {
+  display: block;
+  width: $chart-w;
+  max-width: 100%;
+  margin-inline: auto;
+  overflow: visible;
+  color: var(--ink);
+
+  @include below($bp-wide) {
+    width: min(360px, 100%);
+    margin-inline: 0;
+  }
+}
+
+.entries {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  @include below($bp-wide) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: $space-lg $space-xl;
+    order: 2;
+  }
+
+  @include below($bp-phone) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+// On a wide screen each entry hangs level with its star, on the side the
+// content gives it: its first line centred on the star's height, its near
+// edge a gap from the star.
+.entry {
+  position: absolute;
+  top: calc(var(--v) * 100%);
+  width: min(290px, calc(50% - #{$chart-w * 0.5} + #{$space-xl}));
+  transform: translateY(-15px);
+
+  &[data-side='left'] {
+    right: calc(50% + #{$chart-w * 0.5} - var(--u) * #{$chart-w} + #{$entry-gap});
+    text-align: right;
+  }
+
+  &[data-side='right'] {
+    left: calc(50% - #{$chart-w * 0.5} + var(--u) * #{$chart-w} + #{$entry-gap});
+  }
+
+  @include below($bp-wide) {
+    position: static;
+    width: auto;
+    transform: none;
+
+    &[data-side='left'] {
+      text-align: left;
+    }
+  }
+}
+
+.name {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0;
+  color: var(--ink);
+  font-family: $font-editorial;
+  font-size: 25px;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+  line-height: 30px;
+}
+
+// The star's letter, in the atlas's italic — it is the entry's number.
+.sigil {
+  color: var(--ink-tertiary);
+  font-size: 21px;
+  font-style: italic;
+}
+
+.note {
+  margin: 4px 0 0;
+  color: var(--ink-secondary);
+  font-size: 15.5px;
+  line-height: 1.55;
+}
+
+// ── The figure's marks ─────────────────────────────────────────────────────
+
+// The outline an atlas prints before anyone traces it.
+.printed {
+  fill: none;
+  stroke: currentColor;
+  stroke-dasharray: 2 5;
+  stroke-opacity: 0.22;
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+// Drawn with `pathLength`, which works in the path's own units, so this one
+// scales with the figure — a non-scaling stroke would break it into dashes.
+.lit {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-opacity: 0.6;
+  stroke-width: 1;
+}
+
+.halo {
+  fill: url(#loop-halo);
+}
+
+.rays line {
+  stroke: currentColor;
+  stroke-opacity: 0.55;
+  stroke-width: 0.8;
+  vector-effect: non-scaling-stroke;
+}
+
+.core {
+  fill: currentColor;
+}
+
+.walkerGlow {
+  fill: url(#loop-halo);
+}
+
+// The figure is a circle: the line that says so sits under it.
+.again {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: $space-sm;
+  margin: $space-xxl 0 0;
+  color: var(--ink-tertiary);
+  font-family: $font-editorial;
+  font-size: 16px;
+  font-style: italic;
+
+  @include below($bp-wide) {
+    justify-content: flex-start;
+    margin-top: $space-xl;
+  }
+}

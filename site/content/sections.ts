@@ -18,323 +18,37 @@
  *     route through a generic LSP client for every language with a server.
  */
 
-/** Stable key for a tile — the icon map and any future translation key off it. */
-export type TileId =
-  | 'agents-window'
-  | 'changes'
-  | 'sessions'
-  | 'loop'
-  | 'apply'
-  | 'preview'
-  | 'undo';
-
-export interface Tile {
-  id: TileId;
-  title: string;
-  body: string;
-  /** Renders across two columns in the grid. */
-  wide?: boolean;
-  pills?: string[];
-}
-
 export interface SectionHead {
   eyebrow: string;
   title: string;
   lede: string;
 }
 
-export const FEATURES: SectionHead & { tiles: Tile[] } = {
-  eyebrow: 'What it does',
-  title: 'Everything visible.',
-  lede:
-    'A chat-first agent that reads your project, makes the change, verifies it, and reports back — with the whole operation on screen. No black boxes, no silent edits.',
-  // The order is also the layout. Three single cells, then a wide-and-single
-  // pair twice, fills a three-column grid exactly — which is what lets the grid
-  // drop `grid-auto-flow: dense`, and dense is what made the numbering read
-  // 01 02 03 / 04 06 / 05 07.
-  tiles: [
-    {
-      id: 'agents-window',
-      title: 'The Agents Window',
-      body:
-        'A collapsible sidebar, a centred chat column, and a tool rail that folds to a 40px strip. The branch and your remote runners sit at the composer.',
-      pills: ['Cursor-register shell'],
-    },
-    {
-      id: 'changes',
-      title: 'Changes panel',
-      body:
-        'The working tree as a reviewable surface: staged and unstaged groups, per-hunk stage, unstage and discard, and a deterministic branch-and-commit.',
-      pills: ['Hunk-or-file → chat'],
-    },
-    {
-      id: 'sessions',
-      title: 'Parallel sessions',
-      body:
-        'Switching chats never kills a running turn. It keeps streaming behind an amber dot, and returning catches you up mid-sentence.',
-      pills: ['/tell steers without switching'],
-    },
-    {
-      id: 'loop',
-      title: 'The agent loop, in the open',
-      wide: true,
-      body:
-        'Streaming tool calls, and a live-writing view where the file grows inside the card as the agent types. Auto-compact before you hit the wall, a files card with undo and review, stuck detection, a wall-clock watchdog, and provider failover.',
-      pills: ['Live-writing view', 'Files card', 'Failover'],
-    },
-    {
-      id: 'preview',
-      title: 'Live Preview',
-      body:
-        'A real browser pane in the rail. Dev-server URLs are sniffed from terminal output, and a runtime error becomes a one-click fix request.',
-      pills: ['Errors become fix requests'],
-    },
-    {
-      id: 'apply',
-      title: 'Trusted apply',
-      wide: true,
-      body:
-        'Edits that match through whitespace and line-ending drift and refuse when a pattern hits twice, edit-time diagnostics from a language server, and reject-with-instruction: say how it should have been done and the retry obeys.',
-      pills: ['Ambiguity refused', 'Reject with instruction'],
-    },
-    {
-      id: 'undo',
-      title: '/undo and /redo',
-      body:
-        "Snapshot rollback for the whole workspace. Restoring invalidates the agent's read-state, so it never works from a stale picture.",
-      pills: ['Whole-workspace snapshots'],
-    },
-  ],
-};
-
 /**
- * Marginalia — the feature with a name, and its own section.
- *
- * Every number in here is from `evals/BASELINE.md`, measured on this
- * repository with `npm run eval -- --repo . --tasks evals/repo-tasks.json`,
- * nine tasks three times over on each model. Three of the nine are controls
- * that Marginalia should NOT improve; a suite where everything gets better
- * cannot tell a real gain from a harness that got easier. If a claim below
- * stops matching a run, the claim is what changes.
+ * What Marginalia measured. Every number is from `evals/BASELINE.md`, on this
+ * repository, nine tasks three times over on each model. If a claim stops
+ * matching a run, the claim is what changes.
  */
-/** The files `.vellum/brain/` actually holds, in the order they ring. */
-export const BRAIN_FILES = [
-  'map.md',
-  'seams.md',
-  'decisions.md',
-  'pitfalls.md',
-  'symbols.md',
-  'commands.md',
-  'danger.md',
-] as const;
-
-export type BrainFile = (typeof BRAIN_FILES)[number];
-
-export const MARGINALIA: SectionHead & {
-  /** What it writes, one line each — the sections of `.vellum/brain/`. */
-  parts: ReadonlyArray<{ name: string; body: string; files: ReadonlyArray<BrainFile> }>;
-  /** A real line, as it is stored. The anchor is the point. */
-  sample: { line: string; caption: string };
-  /** Measured, with the run that produced each number. */
-  /** `bar` is the same measurement as a length. A number that moved should
-   *  be seen to move; the row draws from `from` to `to` against `max`. */
+export const MEASURED: {
   numbers: ReadonlyArray<{
-    value: string;
     label: string;
-    note: string;
-    bar: { from: number; to: number; max: number };
+    /** Before and after, the same run with and without Marginalia. */
+    from: number;
+    to: number;
+    /** How the figure is written: a count, thousands of tokens, or a pass
+     *  count out of `of`. */
+    unit: 'count' | 'k' | 'of';
+    of?: number;
+    /** The change, said the way a reader would say it. */
+    delta: string;
+    model: string;
   }>;
-  anchoring: { title: string; body: string };
 } = {
-  eyebrow: 'Marginalia',
-  title: 'It reads the repository once.',
-  lede:
-    'Notes in the margins of your project, written by your own model and anchored to the exact lines they came from. The agent is handed them every turn, so it goes to the file instead of searching for it.',
-
-  parts: [
-    {
-      name: 'The map',
-      files: ['map.md'],
-      body:
-        'One line per directory: how many files, which one the rest of them point at, and a sentence saying what it is for.',
-    },
-    {
-      name: 'Seams and decisions',
-      files: ['seams.md', 'decisions.md'],
-      body:
-        'The rules a maintainer wrote down and the ones only the code knows — distilled from your CLAUDE.md and the files that change most.',
-    },
-    {
-      name: 'The symbol index',
-      files: ['symbols.md', 'commands.md'],
-      body:
-        'Every declaration and the line it lives on. It never enters the prompt whole: name something in your question and only those entries are handed over.',
-    },
-    {
-      name: 'Pitfalls',
-      files: ['pitfalls.md', 'danger.md'],
-      body:
-        'What has already gone wrong in this workspace often enough to be a pattern, taken from the agent\u2019s own history rather than from the code.',
-    },
-  ],
-
-  sample: {
-    line:
-      '- A new IPC channel needs four edits and type-check catches none of them. `CLAUDE.md:214` @9f3e2e',
-    caption:
-      'Every note carries the file, the line, and a hash of that line. A note whose line moved is followed to where it went; one whose line is gone is marked stale and never quoted as fact.',
-  },
-
   numbers: [
-    {
-      value: '2 \u2192 0',
-      bar: { from: 2, to: 0, max: 2 },
-      label: 'median tool calls',
-      note: 'gpt-oss:120b, nine tasks \u00d7 three runs. Over half the tasks are answered without opening a file.',
-    },
-    {
-      value: '\u221269%',
-      bar: { from: 27.6, to: 8.6, max: 27.6 },
-      label: 'median input tokens',
-      note: '27.6k \u2192 8.6k on the same run. This harness sends 61 input tokens for every one it gets back.',
-    },
-    {
-      value: '21 \u2192 25',
-      bar: { from: 21, to: 25, max: 27 },
-      label: 'of 27 passed',
-      note: 'gpt-oss:20b. The weaker the model, the larger the gain \u2014 orientation is what it was short of.',
-    },
+    { label: 'median tool calls', from: 2, to: 0, unit: 'count', delta: '−2 calls', model: 'gpt-oss:120b' },
+    { label: 'median input tokens', from: 27.6, to: 8.6, unit: 'k', delta: '−69%', model: 'gpt-oss:120b' },
+    { label: 'tasks passed', from: 21, to: 25, unit: 'of', of: 27, delta: '+4 tasks', model: 'gpt-oss:20b' },
   ],
-
-  anchoring: {
-    title: 'A note that cannot be checked is not kept.',
-    body:
-      'When your model proposes a note it has to quote the line it came from, and the quote is verified against the file before the note is stored \u2014 a claim that does not match is dropped rather than believed. Afterwards the turn that edits a file re-checks the notes pointing into it, so decay is found by the edit that caused it instead of waiting to be suspected.',
-  },
-};
-
-export interface WindowCopy extends SectionHead {
-  /** The repository and chat the mock is sitting in. */
-  repo: string;
-  branch: string;
-  chat: string;
-  /** The sidebar's foot: the app names itself and the folder it is bound to. */
-  account: { name: string; folder: string };
-  projects: ReadonlyArray<{ name: string; branch: string; active?: boolean }>;
-  tasks: ReadonlyArray<{ title: string; state: string }>;
-  counts: { repositories: number; tasks: number; chats: number };
-  chats: ReadonlyArray<{ title: string; age: string; running?: boolean }>;
-  archivedCount: number;
-  /** The turn on screen, in the order the transcript lays it out. */
-  turn: {
-    header: string;
-    ask: string;
-    run: string;
-    steps: ReadonlyArray<{
-      label: string;
-      meta?: string;
-      /** A short thought rides as a chip on the step it led to. */
-      thought?: string;
-      /** Consecutive identical calls fold into one row with a count. */
-      repeat?: number;
-      failed?: boolean;
-    }>;
-    /** The model's prose between steps — a clamped line, not the answer. */
-    narration: string;
-    /** The live-writing view: the file growing inside the tool card. */
-    write: {
-      tool: string;
-      path: string;
-      stat: string;
-      lines: ReadonlyArray<{ n: number; text: string; added?: boolean }>;
-    };
-    answer: string;
-    files: { summary: string; added: string; removed: string };
-  };
-  plan: { progress: string; steps: ReadonlyArray<{ label: string; done?: boolean }> };
-  composer: { placeholder: string; mode: string; model: string };
-  /** The rotating hint under the composer, in the app's mono face. */
-  tip: string;
-  /** The quiet line under the composer. Each of these is a real badge. */
-  status: ReadonlyArray<{ label: string; tone?: 'warn' | 'danger' }>;
-  rail: { activeLabel: string; uncommitted: number };
-}
-
-/**
- * The Agents Window, as the app actually renders it.
- *
- * Every string here is the shape the product produces, not a dressed-up
- * invention: the run line is what `summarizeRun` writes, a short thought rides
- * as a chip on the step it led to, repeated failing calls fold into one row
- * with a counted `×3`, the files card is the real "Created 2 files · Undo ·
- * Review", and the plan dock counts to-dos the way `update_plan` reports them.
- * A mock that shows a UI the app does not have is a promise the download
- * breaks.
- */
-export const WINDOW: WindowCopy = {
-  eyebrow: 'The Agents Window',
-  title: 'The whole operation, on one screen.',
-  lede:
-    'Projects and chats on the left, the transcript in the middle, the tools on the right. Every step the agent takes is a line you can open — including the ones that failed.',
-  repo: 'vellum-tweaks',
-  branch: 'main',
-  chat: 'Ship the changelog page',
-  account: { name: 'Vellum Code', folder: 'vellum-tweaks' },
-  projects: [
-    { name: 'vellum-tweaks', branch: 'main', active: true },
-    { name: 'wooji-digital', branch: 'feat/pricing' },
-  ],
-  tasks: [{ title: 'Migrate the update feed', state: 'running' }],
-  /** Section headers carry a caret, a count, and — on Repositories — a plus. */
-  counts: { repositories: 2, tasks: 1, chats: 3 },
-  chats: [
-    { title: 'Ship the changelog page', age: '2m ago', running: true },
-    { title: 'Why does the feed 404', age: '1h ago' },
-    { title: 'Rail tabs, one door', age: '4h ago' },
-  ],
-  archivedCount: 12,
-  turn: {
-    header: 'Worked for 41s',
-    ask: 'Read CHANGELOG.md and build the changelog page off it.',
-    run: 'Ran 3 commands (1 failed), read 2 files, created 2 files',
-    steps: [
-      { label: 'Read CHANGELOG.md', meta: '62 releases', thought: '2s' },
-      { label: 'search_files  "^## v"', meta: 'no matches', repeat: 3, failed: true },
-      { label: 'npm run build', meta: 'exit 1', thought: '4s', failed: true },
-    ],
-    narration: 'The build trips on a stale type in the release feed — fixing that before the page.',
-    write: {
-      tool: 'write_to_file',
-      path: 'app/changelog/page.tsx',
-      stat: '+52 −0',
-      lines: [
-        { n: 18, text: 'export default function ChangelogPage() {' },
-        { n: 19, text: '  const releases = getReleases();' },
-        { n: 20, text: '  return <ReleaseFlow releases={releases} />;', added: true },
-      ],
-    },
-    answer:
-      'The page renders from CHANGELOG.md at build time, so the site and the release script cannot disagree. Eight entries show; a button opens the other fifty-four.',
-    files: { summary: 'Created 2 files · Undo · Review', added: '+94', removed: '−0' },
-  },
-  plan: {
-    progress: '3 of 4 to-dos done',
-    steps: [
-      { label: 'Parse the changelog', done: true },
-      { label: 'Render the flow', done: true },
-      { label: 'Fold the tail', done: true },
-      { label: 'Link it from the home page' },
-    ],
-  },
-  composer: { placeholder: 'Ask, plan, build…', mode: 'Agent', model: 'kimi-k2.6' },
-  tip: 'Use /review-pr to deep-review a pull request',
-  status: [
-    { label: '72% context', tone: 'warn' },
-    { label: '2 diagnostics', tone: 'danger' },
-    { label: '1 task' },
-    { label: 'MCP 3' },
-  ],
-  rail: { activeLabel: 'Changes', uncommitted: 5 },
 };
 
 export interface Faq {
@@ -437,3 +151,133 @@ export const TOOLKIT: SectionHead & {
     ],
   },
 };
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   The tool flow: one turn from the running app, call by call, and nothing else
+   of the window around it. Strings follow the app's own (i18n/en.ts): a call
+   that is running reads `Reading {target}`, a finished one `Read {target}`,
+   and the run's head `Working for {time}` until it is `Worked for {time}`.
+
+   The counts are this repository's, not invented: CHANGELOG.md carries 69
+   release headings in 1,193 lines, and a read without a range returns the
+   first 500 of them; lib/changelog.ts is 221 lines. */
+
+export interface FlowCall {
+  live: string;
+  done: string;
+  target: string;
+  /** What the call returned, in the transcript's own terms. */
+  meta?: string;
+  /** A write's line counts. */
+  add?: number;
+  del?: number;
+}
+
+export const FLOW: {
+  title: string;
+  ask: string;
+  workedSeconds: number;
+  calls: readonly FlowCall[];
+  answer: string;
+  result: { files: string; add: number; del: number };
+} = {
+  title: 'Ship the changelog page',
+  ask: 'Read CHANGELOG.md and build the changelog page off it.',
+  workedSeconds: 41,
+  calls: [
+    { live: 'Searching for', done: 'Searched for', target: '"^## v"', meta: '69 matches' },
+    { live: 'Reading', done: 'Read', target: 'CHANGELOG.md', meta: 'lines 1–500' },
+    { live: 'Reading', done: 'Read', target: 'lib/changelog.ts', meta: '221 lines' },
+    { live: 'Creating', done: 'Created', target: 'app/changelog/page.tsx', add: 6, del: 0 },
+    { live: 'Editing', done: 'Edited', target: 'lib/changelog.ts', add: 4, del: 2 },
+    { live: 'Running', done: 'Ran', target: 'npm run typecheck', meta: 'exit 0' },
+  ],
+  answer: 'The page reads CHANGELOG.md at build time, so the site and the release script cannot disagree.',
+  result: { files: '2 files changed', add: 10, del: 2 },
+};
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   The hero's chart: turns the sky draws, one call at a time. Each call falls as
+   a meteor and stays as a star, lettered in the order it landed the way an
+   atlas letters the stars of a figure. Rows use the app's own wording
+   (`Read {target}`, `Searched for "{q}"`, `Edited {target}`, `Ran {target}`),
+   and the summary is the run line the transcript prints under a finished run.
+
+   Places are fractions of the hero's chart box, set twice: `wide` for the
+   desktop layout, where the chart is the sky above the name, beside the
+   headline, and `narrow` for a phone, where the chart is the top of the
+   screen and the name and the copy are under it. On a phone there is no room for labels on
+   both sides, so the figure runs down the left edge with every label to its
+   right — read top to bottom, the way the transcript is. */
+
+export interface ChartedCall {
+  verb: 'Read' | 'Searched for' | 'Edited' | 'Created' | 'Ran';
+  target: string;
+  wide: readonly [number, number];
+  narrow: readonly [number, number];
+}
+
+export interface ChartedTurn {
+  ask: string;
+  summary: string;
+  calls: readonly ChartedCall[];
+}
+
+export const HERO_TURNS: readonly ChartedTurn[] = [
+  {
+    ask: FLOW.title,
+    summary: 'Searched once, read 2 files, created 1 file',
+    calls: [
+      { verb: 'Searched for', target: '"^## v"', wide: [0.06, 0.26], narrow: [0.05, 0.22] },
+      { verb: 'Read', target: 'CHANGELOG.md', wide: [0.3, 0.62], narrow: [0.2, 0.44] },
+      { verb: 'Read', target: 'lib/changelog.ts', wide: [0.52, 0.3], narrow: [0.09, 0.66] },
+      { verb: 'Created', target: 'app/changelog/page.tsx', wide: [0.44, 0.9], narrow: [0.24, 0.88] },
+    ],
+  },
+  {
+    ask: 'The changelog dates are a day off',
+    summary: 'Searched once, read 1 file, edited 1 file, ran 1 command',
+    calls: [
+      { verb: 'Searched for', target: '"formatReleaseDate"', wide: [0.08, 0.66], narrow: [0.2, 0.22] },
+      { verb: 'Read', target: 'lib/changelog.ts', wide: [0.22, 0.3], narrow: [0.06, 0.44] },
+      { verb: 'Edited', target: 'lib/changelog.ts', wide: [0.5, 0.42], narrow: [0.19, 0.66] },
+      { verb: 'Ran', target: 'npm run typecheck', wide: [0.6, 0.86], narrow: [0.07, 0.88] },
+    ],
+  },
+  {
+    ask: 'Why does the page flash white on load?',
+    summary: 'Searched once, read 2 files',
+    calls: [
+      { verb: 'Searched for', target: '"data-theme"', wide: [0.1, 0.36], narrow: [0.06, 0.3] },
+      { verb: 'Read', target: 'lib/theme.ts', wide: [0.34, 0.8], narrow: [0.22, 0.58] },
+      { verb: 'Read', target: 'app/layout.tsx', wide: [0.56, 0.44], narrow: [0.1, 0.86] },
+    ],
+  },
+];
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   The loop: four steps in the order a turn runs them — the hero's own sentence
+   ("reads your project, makes the change, verifies it, and reports back"). The
+   Greek letters are the manuscript's sigla, the way an atlas letters the stars
+   of a figure; they carry the order, so the list reads as a sequence without
+   numbering it. */
+
+export const LOOP = {
+  title: 'The same four steps, every turn.',
+  line: 'Each turn reads the project, makes the change, checks it and reports back, and every step is a line in the transcript you can open.',
+  // `at` is the star's place in the figure, as fractions of its box, and
+  // `side` the column its entry is set in. The figure is a closed square, the
+  // way the Great Square of Pegasus is: four stars, walked round in order.
+  stars: [
+    { greek: 'α', name: 'Read', note: 'The files the task needs, not the whole tree.', at: [0.1, 0.16], side: 'left' },
+    {
+      greek: 'β',
+      name: 'Change',
+      note: 'Edits arrive as diffs, and every turn can be undone.',
+      at: [0.9, 0.1],
+      side: 'right',
+    },
+    { greek: 'γ', name: 'Verify', note: 'Your own checks, run as calls you can open.', at: [0.94, 0.86], side: 'right' },
+    { greek: 'δ', name: 'Report', note: 'What changed, and what it could not do.', at: [0.05, 0.82], side: 'left' },
+  ],
+} as const;

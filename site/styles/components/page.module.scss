@@ -1,0 +1,7 @@
+// The page opens on the hero's sky and is read under the night field below it.
+// `isolation` makes the page its own stacking context, so the field's
+// z-index -1 lands behind the leaves and not behind the document.
+.page {
+  position: relative;
+  isolation: isolate;
+}

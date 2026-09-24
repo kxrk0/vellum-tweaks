@@ -1,31 +1,27 @@
 @use '../tokens' as *;
 
-// `<details>`, not a JavaScript accordion. It is open-able before hydration, it
-// is findable by the browser's own in-page search, and it needs no state. The
-// marker rotates off `[open]`, so there is no icon to keep in sync with a
-// boolean either — a selector SCSS can write and StyleX could not.
-// The head and the questions are two columns, not one stacked on the other.
-// Stacked, the list inherited the prose measure and stopped at 720 of the
-// shell's 1120, so a third of the section was empty beside every row — which
-// reads as a page missing its last column rather than as space anybody chose.
-.layout {
-  display: grid;
-  grid-template-columns: minmax(0, 300px) minmax(0, 1fr);
-  gap: $space-xxl;
-  align-items: start;
-
-  @include below($bp-wide) {
-    grid-template-columns: 1fr;
-    gap: $space-xl;
-  }
-}
-
 .list {
+  margin-top: $space-xxl;
   border-top: 1px solid var(--border-faint);
+  interpolate-size: allow-keywords;
 }
 
 .item {
   border-bottom: 1px solid var(--border-faint);
+
+  // The answer opens instead of appearing, where the browser can animate to
+  // `height: auto`; elsewhere it opens in one frame.
+  &::details-content {
+    height: 0;
+    overflow: hidden;
+    transition:
+      height $motion-slow $ease,
+      content-visibility $motion-slow allow-discrete;
+  }
+
+  &[open]::details-content {
+    height: auto;
+  }
 
   &[open] .marker {
     color: var(--ink);
@@ -38,10 +34,10 @@
   align-items: center;
   justify-content: space-between;
   gap: $space-md;
-  padding-block: $space-md;
+  padding-block: 20px;
   color: var(--ink);
   font-family: $font-sans;
-  font-size: 15.5px;
+  font-size: 17px;
   font-weight: 450;
   list-style: none;
   cursor: pointer;

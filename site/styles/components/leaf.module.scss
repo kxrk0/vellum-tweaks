@@ -1,0 +1,146 @@
+@use '../tokens' as *;
+
+// The manuscript's page. Everything below the hero is one of these, and the
+// vocabulary here — margin, ruling, folio, gloss — is the whole of the page's
+// ornament. There are no cards and no panels: a leaf is ruled, not boxed.
+
+// The rule above a leaf runs edge to edge, the way a printed rule does, so it
+// is on the section and not inside the measure.
+.leaf {
+  padding-block: $space-section;
+  border-top: 1px solid var(--border-faint);
+  scroll-margin-top: calc(#{$nav-height} + #{$space-lg});
+
+  @include below($bp-mid) {
+    padding-block: $space-xxl;
+  }
+}
+
+// The first leaf after the hero: the sky above it is rule enough.
+.flush {
+  border-top: 0;
+}
+
+.grid {
+  display: grid;
+  // The margin is wide enough to hold a gloss at a readable size and no wider;
+  // the text column keeps the reading measure and the rest is air.
+  grid-template-columns: [margin] 190px [text] minmax(0, 1fr) [end];
+  column-gap: $space-xl;
+  width: 100%;
+  max-width: $shell;
+  margin-inline: auto;
+
+  @include gutter;
+
+  @include below($bp-wide) {
+    display: block;
+  }
+}
+
+// ── The margin ─────────────────────────────────────────────────────────────
+
+.margin {
+  grid-column: margin;
+  text-align: right;
+}
+
+// The folio rides down the leaf as it is read, the way a running head does.
+.folio {
+  position: sticky;
+  top: calc(#{$nav-height} + #{$space-md});
+  display: block;
+  color: var(--ink-muted);
+  // A folio is lowercase roman, so this is the mono label WITHOUT the caps
+  // the rest of the site uses — `f. i` set as `F. I` is not a folio.
+  font-family: $font-mono;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+
+  @include below($bp-wide) {
+    position: static;
+    margin-bottom: $space-sm;
+    text-align: left;
+  }
+}
+
+// A gloss is a hand in the margin: the editorial italic, quieter than the
+// text it sits beside, never the same size as it.
+.gloss {
+  margin: $space-lg 0 0;
+  color: var(--ink-tertiary);
+  font-family: $font-editorial;
+  font-size: 16px;
+  font-style: italic;
+  font-weight: 350;
+  line-height: 1.5;
+
+  @include below($bp-wide) {
+    margin: 0 0 $space-md;
+    max-width: 52ch;
+    text-align: left;
+  }
+}
+
+// ── The text ───────────────────────────────────────────────────────────────
+
+// The ruling: one hairline down the page, where a scribe would rule it. The
+// column runs to the edge of the measure so a table or a plate can fill it;
+// the prose inside keeps its own width and never does.
+.text {
+  // The containing block for the star that rides the ruling.
+  position: relative;
+  grid-column: text / end;
+  padding-left: $space-xl;
+  border-left: 1px solid var(--border-faint);
+
+  @include below($bp-wide) {
+    padding-left: 0;
+    border-left: 0;
+  }
+}
+
+// The manuscript's display face is the serif the app already wears on its
+// thinking blocks — roman here, italic in the margin.
+.title {
+  margin: 0;
+  max-width: 18ch;
+  color: var(--ink);
+  font-family: $font-editorial;
+  font-size: clamp(2.1rem, 1.3rem + 3vw, 3.4rem);
+  font-style: normal;
+  font-weight: 400;
+  letter-spacing: -0.015em;
+  line-height: 1.08;
+}
+
+.lede {
+  margin: $space-lg 0 0;
+  max-width: 58ch;
+  color: var(--ink-secondary);
+  font-size: 17px;
+  line-height: 1.7;
+}
+
+// A plate runs past the text block and across the margin, the way a figure
+// does in a book when it is the thing the page is about.
+.plate {
+  grid-column: margin / end;
+  margin-top: $space-xxl;
+
+  @include below($bp-wide) {
+    margin-top: $space-xl;
+  }
+}
+
+// The opening leaf only. A drop cap on every section is a pattern; on one it
+// is the page starting.
+.dropcap::first-letter {
+  float: left;
+  margin: 0.06em 0.09em 0 0;
+  color: var(--ink);
+  font-family: $font-editorial;
+  font-size: 3.5em;
+  font-weight: 350;
+  line-height: 0.82;
+}

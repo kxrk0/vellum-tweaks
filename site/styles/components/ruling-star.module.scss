@@ -1,0 +1,70 @@
+@use '../tokens' as *;
+
+// Laid exactly over the leaf's ruling (the text column's left border), so the
+// lit trail IS the ruling, brightened, and not a second line beside it.
+.ruling {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -1px;
+  width: 1px;
+  pointer-events: none;
+
+  // Below $bp-wide the leaf has no ruling, so there is nothing to ride.
+  @include below($bp-wide) {
+    display: none;
+  }
+}
+
+// Under reduced motion the ruling is a plain line: no star rides it.
+.trail,
+.star {
+  @media (prefers-reduced-motion: reduce) {
+    display: none;
+  }
+}
+
+// Brightest at the star and gone at the top: light that has passed, fading.
+.trail {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--ink) 55%, transparent));
+  transform-origin: 50% 0;
+}
+
+.star {
+  position: absolute;
+  left: 50%;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background-color: var(--ink);
+  box-shadow:
+    0 0 6px 1px color-mix(in srgb, var(--ink) 60%, transparent),
+    0 0 22px 6px color-mix(in srgb, var(--ink) 14%, transparent);
+  transform: translate(-50%, -50%);
+
+  // Two hairline rays, the way a bright star flares on a lens — the same
+  // mark the hero's brightest stars carry as a halo, drawn in CSS here.
+  &::before,
+  &::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    background: linear-gradient(var(--dir), transparent, color-mix(in srgb, var(--ink) 70%, transparent), transparent);
+    transform: translate(-50%, -50%);
+  }
+
+  &::before {
+    --dir: to right;
+    width: 26px;
+    height: 1px;
+  }
+
+  &::after {
+    --dir: to bottom;
+    width: 1px;
+    height: 26px;
+  }
+}

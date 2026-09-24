@@ -1,0 +1,14 @@
+// The field is fixed to the window and sits BEHIND the page's content: the
+// page is an isolated stacking context (page.module.scss), so -1 puts it above
+// the page's own background and below every leaf, without a z-index on each.
+.field {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.canvas {
+  width: 100%;
+  height: 100%;
+}

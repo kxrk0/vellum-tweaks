@@ -1,245 +1,165 @@
 @use '../tokens' as *;
 
 // The hero owns the first screen. `100svh` and not `100vh`: on a phone `vh` is
-// measured against the viewport with the browser chrome RETRACTED, so a 100vh
-// hero is taller than the screen the moment the page loads and the scroll cue
-// sits below the fold — the one element whose whole job is to be visible there.
+// measured with the browser chrome retracted, so a 100vh hero is taller than
+// the screen it loads on.
 .hero {
   position: relative;
-  display: grid;
-  align-content: center;
-  min-height: 100svh;
   overflow: hidden;
-  // The nav is fixed and takes no space of its own, so the top reserve carries
-  // its height as well; it is also the floor that keeps the word out of the
-  // pills pinned under the nav when the box runs out before the stack does.
-  //
-  // The two reserves are now the same size. They were 184 and 224, and the
-  // asymmetry was lifting the stack 20px — which on a 720-tall window made the
-  // hero 885px, so the scroll cue lived below the fold and the composition
-  // never sat on the screen. Equal reserves put it back on the screen and drop
-  // it the 20px that were borrowed.
-  padding-block: calc(#{$nav-height} + #{$space-xxl}) calc(#{$space-section} + #{$space-lg});
-
-  // Still the whole screen on a phone, with the padding brought in. The cue is
-  // hidden at this width, so the bottom reserve goes with it.
-  @include below($bp-mid) {
-    padding-block: $space-xl $space-xxl;
-  }
 }
 
-.backdrop {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
+// The plate's frame, edge to edge rather than inside the reading shell — a
+// sky is not a column of text. The copy holds the left, down on the floor; the
+// side column holds everything the sky draws: the chart on top, the name under
+// it, the caption last.
+$hero-gutter: clamp(20px, 4.5vw, 88px);
 
-// Every layer fills the backdrop. Listing the shared rules once keeps them
-// honest about being versions of the same thing.
-.spot,
-.grain,
-.vignette {
-  position: absolute;
-  inset: 0;
-}
-
-// The light source. It breathes, slowly enough that you notice it only if you
-// stay — which is the difference between atmosphere and a distraction.
-//
-// Two things make it glide rather than lurch. `$ease` is the site's entrance
-// curve: fast out of the gate and a long settle, which is right for something
-// arriving and wrong for something that loops — over and over it reads as a
-// stutter. A breath is symmetric, so it gets `ease-in-out`. And `will-change`
-// promotes the layer, so the full-viewport gradient is painted once and the
-// animation is opacity and transform on the compositor instead of a repaint of
-// that gradient every frame.
-.spot {
-  background: radial-gradient(ellipse 70% 55% at 50% 0%, var(--spot), transparent 65%);
-  will-change: opacity, transform;
-  animation: breathe 18s ease-in-out infinite;
-}
-
-// Film grain, as one inline SVG turbulence — no request, no image file. It is
-// doing real work rather than decoration: large soft gradients on a dark ground
-// band into visible steps on an 8-bit display, and noise is the standard fix.
-.grain {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  opacity: 0.035;
-}
-
-// Closes the edges and hands the middle back to the type. The second stop is
-// the seam: the hero ends in the page's own background rather than on a line,
-// so the next section begins without an edge.
-.vignette {
-  background:
-    radial-gradient(ellipse 75% 75% at 50% 45%, transparent 55%, var(--vignette)),
-    linear-gradient(to bottom, transparent 80%, var(--base));
-}
-
-@keyframes breathe {
-  0%,
-  100% {
-    opacity: 0.8;
-    transform: scale(1);
-  }
-
-  50% {
-    opacity: 1;
-    transform: scale(1.05);
-  }
-}
-
-.inner {
+.frame {
   position: relative;
-  // Everything hangs off the middle now that the word is the headline.
-  text-align: center;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: clamp(32px, 4vw, 80px);
+  width: 100%;
+  min-height: 100svh;
+  // The nav is fixed and takes no space, so the top reserve carries it.
+  padding: calc(#{$nav-height} + #{$space-lg}) $hero-gutter $space-xxl;
+
+  @include below($bp-mid) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(30svh, 1fr) auto auto auto;
+    grid-template-areas:
+      'chart'
+      'word'
+      'copy'
+      'caption';
+    padding: calc(#{$nav-height} + #{$space-sm}) $space-md $space-xl;
+  }
 }
 
-// The headline is a canvas, so the document's own h1 is here and unseen. Not
-// `display: none` — that removes it from the accessibility tree as well, which
-// is the opposite of the point.
-.srOnly {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  padding: 0;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-// The word's place in the flow. The field paints into this box's rect, so the
-// two cannot disagree about where the headline is. The height is CSS rather
-// than measured and written back by the script: a script that sets a layout
-// height runs after first paint, and the whole page below would jump.
-//
-// 18.5vw is not a guess. Newsreader italic sets VELLUM 433 units wide and 78
-// tall per 100 of font size; at WORD_FILL 0.97 that puts the ink at 17.5% of
-// the viewport width, and the extra 1vw is the air around it. The ceiling
-// matches the field's own MAX_FONT_SIZE — change one and the other has to move.
-.wordSlot {
-  height: clamp(112px, 18.5vw, 330px);
-}
-
-.badges {
-  // Pinned under the nav rather than carried by the centred stack. In the stack
-  // they pushed the word down by their own height plus their margin; out of it,
-  // they sit where they read best and cost the word nothing.
-  position: absolute;
-  // Below the fixed nav, not below the top of the page.
-  top: calc(#{$nav-height} + #{$space-md});
-  left: 50%;
+.side {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: $space-sm;
-  max-width: calc(100% - #{$space-xl});
-  transform: translateX(-50%);
+  flex-direction: column;
+  min-width: 0;
+
+  // Stacked, the side column dissolves so the copy can sit between the name
+  // and the caption.
+  @include below($bp-mid) {
+    display: contents;
+  }
 }
 
-.pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 24px;
-  padding-inline: 10px;
-  border: 1px solid var(--border-faint);
-  border-radius: $radius-pill;
-  background-color: var(--surface);
-  color: var(--ink-tertiary);
-  font-family: $font-mono;
-  font-size: 11px;
-  letter-spacing: 0.02em;
+// Where the sky may place a figure: the side column above the name. Stacked
+// (a phone, a tablet held upright) it is the top of the screen. The breakpoint
+// is TurnSky's NARROW_QUERY; move one, move both.
+.chart {
+  flex: 1 1 auto;
+  min-height: 220px;
+  pointer-events: none;
+
+  @include below($bp-mid) {
+    grid-area: chart;
+    min-height: 0;
+  }
 }
 
-.pillStrong {
-  border-color: var(--border);
+// The name's place. The canvas traces VELLUM to fill it, so its proportions
+// are the word's: Newsreader italic sets it about 5.5 times as wide as it is
+// tall, and the rest is air.
+.word {
+  width: 100%;
+  aspect-ratio: 5 / 1;
+  margin-top: $space-lg;
+  pointer-events: none;
+
+  @include below($bp-mid) {
+    grid-area: word;
+    margin: 0 0 $space-lg;
+  }
+}
+
+.copy {
+  position: relative;
+  align-self: end;
+  // Its own stacking context, so the patch below paints over the sky and
+  // under the words.
+  isolation: isolate;
+
+  // A darker patch of sky under the copy, so the stars behind the lede do not
+  // sit inside its letters. It is sky, not a panel: no edge, no fill you can
+  // point at.
+  &::before {
+    content: '';
+    position: absolute;
+    inset: -12% -22% -14% -18%;
+    z-index: -1;
+    background: radial-gradient(closest-side, color-mix(in srgb, var(--base) 78%, transparent), transparent);
+    pointer-events: none;
+  }
+
+  @include below($bp-mid) {
+    grid-area: copy;
+  }
+}
+
+// The claim, set large in the editorial serif and left to break where the
+// sentence does. `7.2em` holds it to two lines at every size the clamp allows:
+// "An agent that" over "shows its work."
+.title {
+  margin: 0;
+  max-width: 7.2em;
   color: var(--ink);
+  font-family: $font-editorial;
+  font-size: clamp(3rem, 1.4rem + 5.2vw, 7rem);
+  font-weight: 400;
+  letter-spacing: -0.028em;
+  line-height: 0.96;
+  text-wrap: balance;
 }
 
 .lede {
-  margin: $space-lg auto 0;
-  // Wider than a column of body text and narrower than the shell: it sits
-  // directly under a word the width of the screen, and a measure that matched
-  // the word would run to 140 characters.
-  max-width: 64ch;
+  margin: $space-lg 0 0;
+  max-width: 46ch;
   color: var(--ink-secondary);
-  font-size: clamp(15px, 14px + 0.4vw, 18px);
-  line-height: 1.7;
-  text-wrap: balance;
+  font-size: clamp(15.5px, 14.5px + 0.3vw, 18px);
+  line-height: 1.65;
 }
 
 .cta {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
-  gap: $space-md;
+  gap: 12px;
   margin-top: $space-xl;
-}
-
-.notes {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: $space-sm $space-lg;
-  margin-top: $space-lg;
-}
-
-.note {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--ink-tertiary);
-  font-size: 12.5px;
-}
-
-.noteIcon {
-  color: var(--success);
-}
-
-.cue {
-  position: absolute;
-  bottom: $space-xl;
-  left: 50%;
-  display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-  gap: $space-sm;
-  // --ink-muted is 2.8:1 and the tokens call it decorative-only. This is a
-  // link — it carries meaning, so it gets ink that can be read.
-  color: var(--ink-tertiary);
-  text-decoration: none;
-  transform: translateX(-50%);
-  transition: color $motion-base $ease;
-
-  &:hover {
-    color: var(--ink);
-  }
-
-  @include focus-ring(6px);
 
   @include below($bp-mid) {
-    display: none;
+    margin-top: $space-lg;
   }
 }
 
-.cueLabel {
-  @include mono-caps;
+.meta {
+  margin: $space-md 0 0;
+  color: var(--ink-tertiary);
+  font-size: 13px;
+  line-height: 1.5;
 }
 
-.cueIcon {
-  animation: nudge 2.6s $ease infinite;
-}
+// The plate's caption, in the hand the margin notes use. It says what the
+// figure is, so a reader does not have to guess why the sky is writing.
+.caption {
+  align-self: flex-end;
+  max-width: 25ch;
+  margin: $space-md 0 0;
+  color: var(--ink-tertiary);
+  font-family: $font-editorial;
+  font-size: 15px;
+  font-style: italic;
+  line-height: 1.45;
+  text-align: right;
 
-@keyframes nudge {
-  0%,
-  70%,
-  100% {
-    transform: translateY(0);
-  }
-
-  85% {
-    transform: translateY(4px);
+  @include below($bp-mid) {
+    grid-area: caption;
+    justify-self: start;
+    max-width: 40ch;
+    margin-top: $space-xl;
+    text-align: left;
   }
 }

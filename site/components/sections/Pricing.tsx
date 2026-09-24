@@ -1,39 +1,30 @@
-import { Section, Eyebrow, Heading, Lede } from '../ui/primitives';
+import { Leaf } from '../leaf/Leaf';
 import { ButtonLink } from '../ui/Button';
 import { PLANS } from '../../content/plans';
+import { cx } from '../../lib/cx';
 import s from '../../styles/components/pricing.module.scss';
 
 /**
- * Three plans, and the first one is the product.
+ * Three plans on one sheet, and the first one is the product.
  *
- * The section leads with what a pricing table usually buries: every tier
- * reaches every model, because the keys are the user's. What the paid tiers
- * sell is state held between machines and the controls a team needs — the
- * things that cost something to run. A tier that rationed model access would
- * be charging for what the user already pays their provider for.
- *
- * Neither paid plan is on sale, and neither card pretends otherwise: they
- * carry a "Soon" price and no button. A dead Buy button is worse than an
- * honest gap.
+ * One ruled surface split into columns rather than three floating cards: the
+ * plans are one decision read across, not three products. The free column is
+ * the lit one because it is the one you can have today — neither paid plan is
+ * on sale, and each says so instead of offering a dead button.
  */
 export function Pricing() {
   return (
-    <Section id="pricing">
-      <div className={s.head}>
-        <Eyebrow>Plans</Eyebrow>
-        <Heading>Your keys, every plan.</Heading>
-        <Lede>
-          No tier limits which models you reach or how much you use them — you bring your own
-          provider key and that is between you and them. What a paid plan buys is the part that
-          runs on our side: your setup following you between machines, and the controls a team has
-          to have.
-        </Lede>
-      </div>
-
-      <div className={s.grid}>
+    <Leaf
+      id="pricing"
+      folio="v"
+      title="Your keys, every plan."
+      lede="Every plan reaches every model on your own key. A paid plan buys what runs on our side: your setup across machines, and a team's controls."
+      gloss="The free column is the whole application. Nothing here is a trial."
+    >
+      <div className={s.sheet}>
         {PLANS.map((plan) => (
-          <article key={plan.tier} className={s.card} data-current={plan.available || undefined}>
-            <header className={s.cardHead}>
+          <article key={plan.tier} className={cx(s.column, plan.available && s.current)}>
+            <header className={s.columnHead}>
               <h3 className={s.name}>{plan.name}</h3>
               <span className={s.price}>{plan.price}</span>
             </header>
@@ -57,6 +48,6 @@ export function Pricing() {
           </article>
         ))}
       </div>
-    </Section>
+    </Leaf>
   );
 }

@@ -1,0 +1,285 @@
+@use '../tokens' as *;
+
+// One turn, as the transcript writes it: no window, no sidebar, no panels —
+// the ask, the calls, the answer, set on the night like the rest of the page.
+
+// The call's node column and the gap after it; the answer and the result hang
+// from the same line as the calls' words.
+$node: 20px;
+$node-gap: 16px;
+$indent: $node + $node-gap;
+$row: 46px;
+
+// Where the scene pins, the stage is a screen tall and the flow sits in its
+// middle, so a pinned frame shows the turn and nothing else. The query is
+// ToolFlow's PINNED_QUERY; elsewhere the stage is just the flow.
+.stage {
+  @media (min-width: 1001px) and (prefers-reduced-motion: no-preference) {
+    display: flex;
+    align-items: center;
+    min-height: 100svh;
+  }
+}
+
+.flow {
+  position: relative;
+  width: 100%;
+  max-width: 700px;
+  margin-inline: auto;
+}
+
+.ask {
+  margin: 0;
+  color: var(--ink);
+  font-family: $font-editorial;
+  font-size: clamp(20px, 18px + 0.5vw, 26px);
+  font-style: italic;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+}
+
+.head {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  margin: $space-lg 0 0;
+  color: var(--ink-tertiary);
+  font-size: 14px;
+}
+
+// A running label and a settled one share one slot; the state says which is
+// seen. Without the scene the settled one shows.
+.labels {
+  display: grid;
+  min-width: 0;
+
+  > * {
+    grid-area: 1 / 1;
+    transition: opacity $motion-base $ease;
+  }
+}
+
+.live {
+  opacity: 0;
+}
+
+[data-state='live'] .live {
+  opacity: 1;
+  // The app's live line: the light passes through the words while the call
+  // runs, and stops when it settles.
+  background: linear-gradient(90deg, var(--ink-tertiary) 0%, var(--ink) 50%, var(--ink-tertiary) 100%);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: shimmer 2.4s linear infinite;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+    -webkit-text-fill-color: currentColor;
+  }
+}
+
+[data-state='live'] .done {
+  opacity: 0;
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: 100% 0;
+  }
+
+  100% {
+    background-position: -100% 0;
+  }
+}
+
+// ── The calls ──────────────────────────────────────────────────────────────
+
+.calls {
+  position: relative;
+  margin-top: $space-md;
+}
+
+// The guide beside the run, from the first node to the last, lit only as far
+// as the turn has gone — a line waiting below the calls that have not come
+// yet would say there is more before it is true.
+.guide {
+  position: absolute;
+  top: $row * 0.5;
+  bottom: $row * 0.5;
+  left: $node * 0.5 - 0.5px;
+  width: 1px;
+}
+
+.lit {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--ink) 25%, transparent),
+    color-mix(in srgb, var(--ink) 70%, transparent)
+  );
+  transform-origin: 50% 0;
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: $node minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: $node-gap;
+  min-height: $row;
+  color: var(--ink-secondary);
+  font-size: 15px;
+  transition:
+    opacity $motion-slow $ease,
+    transform $motion-slow $ease;
+
+  &[data-state='idle'] {
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+
+  @include below($bp-phone) {
+    font-size: 14px;
+  }
+}
+
+.target {
+  color: var(--ink);
+  font-family: $font-mono;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+
+  @include below($bp-phone) {
+    font-size: 12px;
+  }
+}
+
+.meta {
+  color: var(--ink-tertiary);
+  font-family: $font-mono;
+  font-size: 12px;
+  white-space: nowrap;
+  transition: opacity $motion-base $ease;
+
+  [data-state='live'] > & {
+    opacity: 0;
+  }
+}
+
+.add {
+  color: var(--success);
+  font-family: $font-mono;
+  font-size: 12px;
+}
+
+.del {
+  color: var(--danger);
+  font-family: $font-mono;
+  font-size: 12px;
+}
+
+// Each call is a star on the guide: steady once it has settled, breathing
+// while it runs.
+.node {
+  position: relative;
+  width: $node;
+  height: $node;
+
+  &::before,
+  &::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+  }
+
+  // The star.
+  &::before {
+    width: 5px;
+    height: 5px;
+    background-color: var(--ink);
+    box-shadow: 0 0 6px 1px color-mix(in srgb, var(--ink) 55%, transparent);
+  }
+
+  // Its light.
+  &::after {
+    width: 18px;
+    height: 18px;
+    background: radial-gradient(closest-side, color-mix(in srgb, var(--ink) 22%, transparent), transparent);
+  }
+
+  [data-state='live'] > &::after {
+    animation: breathe 1.2s $ease infinite;
+  }
+}
+
+@keyframes breathe {
+  0%,
+  100% {
+    opacity: 0.6;
+    transform: translate(-50%, -50%) scale(0.8);
+  }
+
+  50% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.9);
+  }
+}
+
+// ── The answer, and what changed ───────────────────────────────────────────
+
+.answer {
+  max-width: 60ch;
+  margin: $space-lg 0 0;
+  padding-left: $indent;
+  color: var(--ink-secondary);
+  font-size: 16px;
+  line-height: 1.6;
+}
+
+.result {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: $space-sm $space-md;
+  margin: $space-md 0 0 $indent;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-faint);
+}
+
+.changed {
+  display: inline-flex;
+  align-items: baseline;
+  gap: $space-sm;
+  color: var(--ink);
+  font-size: 14px;
+}
+
+.actions {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding-inline: 10px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  color: var(--ink-secondary);
+  font-size: 12.5px;
+}

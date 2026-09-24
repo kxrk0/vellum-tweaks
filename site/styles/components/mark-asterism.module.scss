@@ -1,0 +1,37 @@
+@use '../tokens' as *;
+
+// The mark as a figure of stars: hairline sides, soft stars, one bright point.
+.mark {
+  display: block;
+  width: 150px;
+  height: auto;
+  margin-inline: auto;
+  overflow: visible;
+  color: var(--ink);
+}
+
+// Drawn with `pathLength`, which works in the path's own units: a
+// non-scaling stroke would measure the dashes on screen and break the side
+// into pieces. 0.2 of the mark's 30 units is a hairline at its 150px width.
+.side {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-opacity: 0.62;
+  stroke-width: 0.2;
+}
+
+.halo {
+  fill: url(#mark-halo);
+}
+
+.rays line {
+  stroke: currentColor;
+  stroke-opacity: 0.6;
+  stroke-width: 0.8;
+  vector-effect: non-scaling-stroke;
+}
+
+.core {
+  fill: currentColor;
+}
