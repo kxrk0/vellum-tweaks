@@ -15,7 +15,7 @@ import {
   loadPackageDoc,
   renderPackageDoc
 } from '../context/package-docs';
-import type { Provider } from '../providers/types';
+import type { ContentBlock, Provider } from '../providers/types';
 import { streamWithRetry } from '../providers/retry';
 import { toolsForMode } from '../tools/registry';
 import { SecretStore } from '../secrets';
@@ -1228,13 +1228,14 @@ export function registerChatHandlers(
     }
   }
 
-  // Shared send pipeline. Both the IPC SendMessage handler and the
-  // module-level dispatcher (used by the HTTP API server) route through
-  // this single function so the agent loop, hooks, codebase retrieval,
-  // and broadcast surface stay in lockstep.
+  // Shared send pipeline. SendMessage, SendRichMessage and the module-level
+  // dispatcher (used by the HTTP API server) all route through this single
+  // function, so the mention chain, hooks, retrieval, the post-turn check and
+  // the broadcast surface stay in lockstep. A message with pictures is the
+  // same message with `images` riding along after its words.
   async function dispatchUserText(
     text: string,
-    opts?: { auto?: boolean }
+    opts?: { auto?: boolean; images?: ContentBlock[] }
   ): Promise<void> {
     ensureChatSession();
     // A real user message is a new piece of work, so the automatic fix attempt
@@ -1295,9 +1296,19 @@ export function registerChatHandlers(
     const a = ready.agent;
     const turnStarted = Date.now();
     try {
-      await a.sendMessage(augmented);
+      if (opts?.images?.length) {
+        // Words first, then the pictures — the order the composer builds.
+        // An image-only message sends no text block: providers refuse an
+        // empty one.
+        await a.sendRichMessage([
+          ...(augmented ? [{ type: 'text' as const, text: augmented }] : []),
+          ...opts.images,
+        ]);
+      } else {
+        await a.sendMessage(augmented);
+      }
     } catch (err) {
-      logger.error('sendMessage threw:', err);
+      logger.error('send threw:', err);
     }
     // Long turn finished while the user was elsewhere — worth a ping.
     // Short turns skip it: the user hasn't had time to tab away and mean it.
@@ -1355,89 +1366,16 @@ export function registerChatHandlers(
       broadcast({ type: 'error', message: refusal });
       return;
     }
-    ensureChatSession();
-    // @codebase eager retrieval — rewrite text blocks that contain @codebase tokens.
-    // Non-text blocks (images) are passed through unchanged.
-    const rewrittenBlocks: RichContentBlock[] = [];
-    const contextSegments: string[] = [];
-
-    for (const block of blocks) {
-      if (block.type === 'text') {
-        const term = applyTerminalMention(block.text, terminal);
-        if (term.context) contextSegments.push(term.context);
-        const gitCtx = await applyGitMention(term.visible, git, workspace.getRoot());
-        if (gitCtx.context) contextSegments.push(gitCtx.context);
-        const problems = await applyProblemsMention(gitCtx.visible, diagnosticsBridge);
-        if (problems.context) contextSegments.push(problems.context);
-        const { augmented, visible } = await applyCodebaseMentions(
-          problems.visible,
-          vectorStore,
-          indexPipeline?.getEmbedder()
-        );
-        if (augmented !== block.text) {
-          // Retrieval ran — split into context prepend + clean user text.
-          // We'll inject the context as a leading text block after the loop.
-          const separatorIdx = augmented.indexOf('\n\n---\n\n');
-          if (separatorIdx !== -1) {
-            contextSegments.push(augmented.slice(0, separatorIdx));
-            rewrittenBlocks.push({ type: 'text', text: visible });
-          } else {
-            rewrittenBlocks.push({ type: 'text', text: augmented });
-          }
-        } else {
-          rewrittenBlocks.push(block);
-        }
-      } else {
-        rewrittenBlocks.push(block);
-      }
-    }
-
-    // Implicit retrieval on the rich path too — same no-explicit-context gate.
-    if (contextSegments.length === 0 && loadAppSettingsSync().autoContext === true) {
-      const joined = rewrittenBlocks
-        .filter((b): b is { type: 'text'; text: string } => b.type === 'text')
-        .map((b) => b.text)
-        .join('\n');
-      const autoBlock = await applyAutoContext(joined, vectorStore, indexPipeline?.getEmbedder());
-      if (autoBlock) contextSegments.push(autoBlock);
-    }
-
-    // Prepend all retrieved context as the first text block — in the envelope
-    // the renderer strips, so the bubble keeps only what the user typed.
-    const finalBlocks: RichContentBlock[] = contextSegments.length > 0
-      ? [{ type: 'text', text: wrapContext(contextSegments) }, ...rewrittenBlocks]
-      : rewrittenBlocks;
-
-    const textParts = finalBlocks
+    // One pipeline. The words take the path a typed message takes — every
+    // mention, retrieval, the correction hook, UserPromptSubmit on what the
+    // user actually wrote, the post-turn check — and the pictures ride along.
+    // This handler once kept its own copy of half of that and lacked the rest.
+    const text = blocks
       .filter((b): b is { type: 'text'; text: string } => b.type === 'text')
       .map((b) => b.text)
-      .join(' ');
-    const blockResult = await hooks.fire('UserPromptSubmit', { text: textParts });
-    if (blockResult?.outcome === 'block') {
-      broadcast({ type: 'error', message: blockResult.reason ?? 'Message blocked by hook' });
-      return;
-    }
-
-    await invalidateStaleAgent();
-    const ready = await ensureAgent();
-    if (!ready.ok) {
-      broadcast({ type: 'error', message: agentBlockMessage(ready.block) });
-      return;
-    }
-    const a = ready.agent;
-
-    // RichContentBlock maps 1:1 to providers/types ContentBlock for text + image.
-    // Image blocks use the same base64 source shape Anthropic expects, so we can
-    // pass them through without conversion. TypeScript treats them as compatible
-    // because both have { type: 'text'; text: string } and the image shape is
-    // structurally identical to what the Anthropic provider adapter expects.
-    try {
-      await a.sendRichMessage(
-        finalBlocks as import('../providers/types').ContentBlock[]
-      );
-    } catch (err) {
-      logger.error('sendRichMessage threw:', err);
-    }
+      .join('\n\n');
+    const images = blocks.filter((b) => b.type === 'image') as ContentBlock[];
+    await dispatchUserText(text, { images });
   });
 
   ipcMain.handle(IPC.Chat.Abort, () => {
