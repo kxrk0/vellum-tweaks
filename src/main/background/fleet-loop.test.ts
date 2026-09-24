@@ -1,0 +1,186 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { execFileSync } from 'node:child_process';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+
+vi.mock('electron', () => ({
+  app: { getPath: () => os.tmpdir(), getVersion: () => '0.0.0' },
+  dialog: { showMessageBox: vi.fn() },
+  BrowserWindow: class {},
+  Notification: class {
+    static isSupported(): boolean {
+      return false;
+    }
+  },
+}));
+vi.mock('../persistence/db', () => ({
+  getDb: () => {
+    throw new Error('no database in this test');
+  },
+}));
+
+const { BackgroundManager } = await import('./manager');
+const { GitService } = await import('../git/service');
+const { WorkspaceService } = await import('../workspace/service');
+const { MODES } = await import('../agent/modes');
+import type { Provider, StreamChunk } from '../providers/types';
+import type { TaskCheck } from '@shared/types';
+
+/**
+ * The fleet's whole loop, for real: a git repository, the real GitService and
+ * workspace, the real write tool, and a scripted model. Dispatch → the task
+ * writes a file in its worktree → it is committed onto the task's branch →
+ * checked → merged into the user's tree → the worktree is gone.
+ *
+ * Every step had a unit test and the loop still deleted the task's work:
+ * nothing committed it, Merge merged an empty branch and removed the
+ * worktree with `--force`. Only a test that walks the loop sees that.
+ */
+
+let parent: string;
+let repo: string;
+const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
+
+beforeEach(() => {
+  // The worktree lands BESIDE the repository, so both live under one temp parent.
+  parent = fs.mkdtempSync(path.join(os.tmpdir(), 'vlm-fleet-'));
+  repo = path.join(parent, 'repo');
+  fs.mkdirSync(repo);
+  git(repo, 'init', '-q', '-b', 'main');
+  git(repo, 'config', 'user.name', 'Vellum Test');
+  git(repo, 'config', 'user.email', 'test@vellum.invalid');
+  git(repo, 'config', 'commit.gpgsign', 'false');
+  fs.writeFileSync(path.join(repo, 'README.md'), '# app\n');
+  git(repo, 'add', '-A');
+  git(repo, 'commit', '-q', '-m', 'base');
+});
+afterEach(() => {
+  try {
+    git(repo, 'worktree', 'prune');
+  } catch {
+    /* the repository may already be gone */
+  }
+  fs.rmSync(parent, { recursive: true, force: true });
+});
+
+/** A model that writes `file` on its first turn and then says it is done. */
+function writingModel(file: string, content: string): Provider {
+  const turns: StreamChunk[][] = [
+    [
+      { type: 'message-start' },
+      { type: 'tool-use-start', id: 'w1', name: 'write_to_file' },
+      { type: 'tool-use-stop', id: 'w1', finalInput: { path: file, content } },
+      { type: 'message-stop', stopReason: 'tool_use', usage: { inputTokens: 1, outputTokens: 1 } },
+    ],
+    [
+      { type: 'message-start' },
+      { type: 'text-delta', text: `Added ${file}.` },
+      { type: 'message-stop', stopReason: 'end_turn', usage: { inputTokens: 1, outputTokens: 1 } },
+    ],
+  ] as unknown as StreamChunk[][];
+  let i = 0;
+  return {
+    id: 'anthropic',
+    displayName: 'Scripted',
+    models: [],
+    stream() {
+      const chunks = turns[i++] ?? turns[1]!;
+      return {
+        async *[Symbol.asyncIterator](): AsyncIterator<StreamChunk> {
+          for (const c of chunks) yield c;
+        },
+      };
+    },
+  } as unknown as Provider;
+}
+
+function fleet(provider: Provider, checked: Array<[string, string[]]>) {
+  const workspace = new WorkspaceService();
+  workspace.setRoot(repo);
+  const mgr = new BackgroundManager(
+    { isDestroyed: () => true, webContents: { send: vi.fn() } } as never,
+    new GitService(),
+    () =>
+      ({
+        provider,
+        apiKey: 'test',
+        model: 'scripted',
+        mode: MODES.agent,
+        tools: [],
+        workspace,
+        mainWindow: null,
+        // The user accepts the write, as the default bypass mode does.
+        diffQueue: { request: async () => ({ decision: 'apply' }) },
+        terminal: { run: async () => ({ id: 't', code: 0, output: '' }) },
+      }) as never,
+    async (worktree, touched): Promise<TaskCheck> => {
+      checked.push([worktree, touched]);
+      return { status: 'pass', stages: ['typecheck'] };
+    }
+  );
+  const settled = (id: string) =>
+    new Promise<void>((resolve) => {
+      const done = (): boolean => {
+        const t = mgr.list().find((x) => x.id === id);
+        return !!t && t.status !== 'running' && t.status !== 'pending' && t.check?.status !== 'running';
+      };
+      if (done()) return resolve();
+      const off = mgr.onChange(() => {
+        if (done()) {
+          off();
+          resolve();
+        }
+      });
+    });
+  return { mgr, settled };
+}
+
+describe('the fleet loop, end to end', () => {
+  it("lands the task's work in your tree: written, committed, checked, merged, cleaned up", async () => {
+    const checked: Array<[string, string[]]> = [];
+    const { mgr, settled } = fleet(writingModel('src/hello.ts', 'export const hello = 1;\n'), checked);
+
+    const task = await mgr.dispatch({ prompt: 'Add a hello module\nKeep it tiny.', isolateInWorktree: true });
+    expect(task.worktreePath).toBeTruthy();
+    await settled(task.id);
+    const done = mgr.list().find((t) => t.id === task.id)!;
+    expect(done.status, done.error).toBe('completed');
+
+    // Committed onto the task's own branch, titled by the brief.
+    expect(git(repo, 'log', '-1', '--format=%s', done.branch!)).toBe('Add a hello module');
+    expect(git(repo, 'rev-list', '--count', `main..${done.branch!}`)).toBe('1');
+    expect(git(done.worktreePath!, 'status', '--porcelain')).toBe('');
+
+    // Checked in the worktree, over exactly what it changed.
+    expect(checked).toEqual([[done.worktreePath, ['src/hello.ts']]]);
+    expect(done.check).toEqual({ status: 'pass', stages: ['typecheck'] });
+
+    // The user's tree did not move until Merge.
+    expect(fs.existsSync(path.join(repo, 'src/hello.ts'))).toBe(false);
+    const worktree = done.worktreePath!;
+    await mgr.mergeTask(task.id);
+    // This machine's core.autocrlf decides the line endings git checks out.
+    expect(fs.readFileSync(path.join(repo, 'src/hello.ts'), 'utf8').replace(/\r\n/g, '\n')).toBe('export const hello = 1;\n');
+    expect(fs.existsSync(worktree)).toBe(false);
+  }, 60_000);
+
+  it('keeps the work, and merges nothing, when the project refuses the commit', async () => {
+    const hook = path.join(repo, '.git', 'hooks', 'pre-commit');
+    fs.writeFileSync(hook, '#!/bin/sh\necho "lint failed: src/hello.ts" >&2\nexit 1\n');
+    fs.chmodSync(hook, 0o755);
+    const checked: Array<[string, string[]]> = [];
+    const { mgr, settled } = fleet(writingModel('src/hello.ts', 'export const hello = 1;\n'), checked);
+
+    const task = await mgr.dispatch({ prompt: 'Add a hello module', isolateInWorktree: true });
+    await settled(task.id);
+    const done = mgr.list().find((t) => t.id === task.id)!;
+    expect(done.recentOutput.join('\n')).toContain('could not commit');
+    expect(checked).toEqual([]);
+    expect(done.check).toEqual({ status: 'skipped', reason: 'its changes could not be committed' });
+
+    await expect(mgr.mergeTask(task.id)).rejects.toThrow(/Nothing was merged.*lint failed/);
+    expect(fs.existsSync(path.join(repo, 'src/hello.ts'))).toBe(false);
+    expect(fs.readFileSync(path.join(done.worktreePath!, 'src/hello.ts'), 'utf8')).toBe('export const hello = 1;\n');
+  }, 60_000);
+});

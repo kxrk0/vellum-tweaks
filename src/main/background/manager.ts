@@ -640,10 +640,18 @@ export class BackgroundManager {
       task.status = 'completed';
       task.result = completionResult;
       task.endedAt = Date.now();
+      // Marked before the commit, not after it: the commit broadcasts, and a
+      // row reading "completed, no check" in that gap let Merge through
+      // without the question a failing check asks (fleet-loop.test.ts).
+      if (this.checker && task.worktreePath) task.check = { status: 'running' };
       // Onto the task's own branch, so Merge and Create PR have something to
       // carry. A failure keeps the work in the worktree; both buttons retry.
       const commitFailure = await this.commitWork(task);
-      if (!commitFailure) await this.checkTask(task);
+      if (commitFailure) {
+        if (task.check) task.check = { status: 'skipped', reason: 'its changes could not be committed' };
+      } else {
+        await this.checkTask(task);
+      }
 
       if (autoOpenPR && task.branch && !commitFailure) {
         // The same path as the row's Create PR — it pushes first, which
