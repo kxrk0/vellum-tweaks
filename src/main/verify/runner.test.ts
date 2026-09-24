@@ -1,4 +1,7 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import * as fsMod from 'node:fs';
+import * as os from 'node:os';
+import * as pathMod from 'node:path';
 
 vi.mock('electron', () => ({ app: { getPath: () => '/tmp/vellum-verify-test' } }));
 vi.mock('../core/logger', () => ({ logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn() } }));
@@ -93,5 +96,63 @@ describe('getAutoStages', () => {
       })
     );
     expect(r.getAutoStages()).toEqual([]);
+  });
+});
+
+describe('checkIn — a finished task, in its own worktree', () => {
+  const made: string[] = [];
+  afterEach(() => {
+    for (const d of made.splice(0)) fsMod.rmSync(d, { recursive: true, force: true });
+  });
+
+  function worktree(files: Record<string, string>, dirs: string[] = []): string {
+    const dir = fsMod.mkdtempSync(pathMod.join(os.tmpdir(), 'vlm-checkin-'));
+    made.push(dir);
+    for (const [name, body] of Object.entries(files)) fsMod.writeFileSync(pathMod.join(dir, name), body);
+    for (const d of dirs) fsMod.mkdirSync(pathMod.join(dir, d));
+    return dir;
+  }
+
+  function runnerAnswering(code: number, output: string) {
+    const runs: Array<{ command: string; cwd: string | undefined }> = [];
+    const terminal = {
+      run: async (command: string, cwd: string | undefined) => {
+        runs.push({ command, cwd });
+        return { id: 'x', code, output };
+      },
+    };
+    const runner = new VerificationRunner({} as never, {} as never, terminal as never);
+    return { runner, runs };
+  }
+
+  const tsProject = { 'tsconfig.json': '{}', 'package.json': '{"scripts":{"test":"vitest"}}' };
+
+  it('runs the typecheck in the worktree, not the open folder, and reports a pass', async () => {
+    const dir = worktree(tsProject, ['node_modules']);
+    const { runner, runs } = runnerAnswering(0, '');
+    expect(await runner.checkIn(dir, ['src/a.ts'], [])).toEqual({ status: 'pass', stages: ['typecheck'] });
+    expect(runs).toEqual([{ command: 'npx tsc --noEmit --pretty false', cwd: dir }]);
+  });
+
+  it('names the failing stage and its error count', async () => {
+    const dir = worktree(tsProject, ['node_modules']);
+    const { runner } = runnerAnswering(2, 'src/a.ts(1,1): error TS2304: x\nsrc/b.ts(2,2): error TS2304: y\n');
+    expect(await runner.checkIn(dir, ['src/a.ts'], [])).toEqual({ status: 'fail', stage: 'typecheck', errorCount: 2 });
+  });
+
+  it('does not call a worktree without dependencies a failure', async () => {
+    const dir = worktree(tsProject);
+    const { runner, runs } = runnerAnswering(1, 'npm ERR!');
+    const check = await runner.checkIn(dir, ['src/a.ts'], []);
+    expect(check).toMatchObject({ status: 'skipped' });
+    expect(check.status === 'skipped' && check.reason).toMatch(/node_modules/);
+    expect(runs).toEqual([]);
+  });
+
+  it('says no check applies when the task only touched files no stage reads', async () => {
+    const dir = worktree(tsProject, ['node_modules']);
+    const { runner, runs } = runnerAnswering(0, '');
+    expect(await runner.checkIn(dir, ['README.md'], [])).toMatchObject({ status: 'skipped' });
+    expect(runs).toEqual([]);
   });
 });

@@ -112,6 +112,16 @@ export async function readApplicabilityFacts(
   };
 }
 
+/**
+ * A Node project whose dependencies are not installed: `npx tsc` there fails
+ * on the missing package (or stops to offer an install), not on the code, so
+ * no stage is run and no verdict is claimed. A fleet worktree is the usual
+ * case — it has no node_modules unless env.yaml setup installs them.
+ */
+export async function missingDependencies(root: string): Promise<boolean> {
+  return (await exists(path.join(root, 'package.json'))) && !(await exists(path.join(root, 'node_modules')));
+}
+
 /** Filter a stage list down to the ones worth running here. */
 export function applicableStages(
   stages: readonly VerifyStage[],

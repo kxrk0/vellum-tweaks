@@ -13,7 +13,8 @@ import * as path from 'node:path';
 import { app } from 'electron';
 import type { BrowserWindow } from 'electron';
 import { IPC } from '@shared/ipc-channels';
-import type { VerifyConfig, VerifyResult, VerifyStage, VerifyStageConfig } from '@shared/types';
+import type { TaskCheck, VerifyConfig, VerifyResult, VerifyStage, VerifyStageConfig } from '@shared/types';
+import { applicableStages, missingDependencies, readApplicabilityFacts } from './applicability';
 import type { WorkspaceService } from '../workspace/service';
 import type { TerminalManager } from '../terminal/manager';
 import { logger } from '../core/logger';
@@ -24,9 +25,9 @@ const CONFIG_FILENAME = 'verify-config.json';
 /** Hard ceiling per verify stage. Without it a hung `tsc`/test command runs
  *  forever (the stage never resolves); generous so a real full test suite
  *  isn't false-failed. */
-const VERIFY_STAGE_TIMEOUT_MS = 10 * 60 * 1000;
+export const VERIFY_STAGE_TIMEOUT_MS = 10 * 60 * 1000;
 
-const DEFAULT_COMMANDS: Record<VerifyStage, string> = {
+export const DEFAULT_COMMANDS: Record<VerifyStage, string> = {
   typecheck: 'npx tsc --noEmit --pretty false',
   lint: 'npx eslint --format json .',
   tests: 'npm test',
@@ -229,7 +230,68 @@ export class VerificationRunner {
     return results;
   }
 
+  /**
+   * The auto stages, run in ANOTHER folder (a fleet task's worktree), quietly.
+   *
+   * Its own abort controller and no broadcast: a task finishing must neither
+   * cancel the user's own verify run nor paint the diff overlay's stage chips.
+   * Same commands and the same applicability rule as the end-of-turn check,
+   * so a task is judged exactly as a chat turn is. `touched` is what the task
+   * changed; `testFiles` the targeted tests for it, when the tests stage is on.
+   */
+  async checkIn(cwd: string, touched: readonly string[], testFiles: readonly string[]): Promise<TaskCheck> {
+    if (!this.config.enabled) return { status: 'skipped', reason: 'verification is turned off in settings' };
+    const facts = await readApplicabilityFacts(cwd, touched);
+    const stages = applicableStages(this.getAutoStages(), facts);
+    if (stages.length === 0) return { status: 'skipped', reason: 'no check applies to what it changed' };
+    // A fresh worktree has no dependencies unless env.yaml installs them, and
+    // `npx tsc` there fails on the missing package, not on the task's code.
+    if (await missingDependencies(cwd)) {
+      return { status: 'skipped', reason: 'its worktree has no node_modules — add an install step to .vellum/env.yaml setup' };
+    }
+    const signal = new AbortController().signal;
+    const ran: VerifyStage[] = [];
+    for (const stage of stages) {
+      let command: string | null;
+      if (stage === 'tests') {
+        command = testFiles.length > 0 ? await this.targetedTestCommand(cwd, testFiles) : null;
+      } else {
+        const cfg = this.config.stages.find((s) => s.stage === stage);
+        command = cfg ? this.resolveCommand(cfg) || null : null;
+      }
+      if (!command) continue;
+      try {
+        const { code, output } = await this.execWithAbort(command, cwd, signal);
+        if (code !== 0) {
+          return { status: 'fail', stage, errorCount: parseErrorCount(stage, stripAnsi(output)) ?? null };
+        }
+        ran.push(stage);
+      } catch (err) {
+        return { status: 'skipped', reason: `${stage} could not run: ${err instanceof Error ? err.message : String(err)}` };
+      }
+    }
+    return ran.length > 0 ? { status: 'pass', stages: ran } : { status: 'skipped', reason: 'no check applies to what it changed' };
+  }
+
   // ─── Private helpers ──────────────────────────────────────────────────────
+
+  /** vitest or jest over exactly these files, or null when neither is the
+   *  project's runner. */
+  private async targetedTestCommand(cwd: string, testFiles: readonly string[]): Promise<string | null> {
+    try {
+      const pkg = JSON.parse(await fs.readFile(path.join(cwd, 'package.json'), 'utf-8')) as {
+        dependencies?: Record<string, string>;
+        devDependencies?: Record<string, string>;
+      };
+      const deps = { ...pkg.dependencies, ...pkg.devDependencies };
+      const quoted = testFiles.map((t) => JSON.stringify(t)).join(' ');
+      if (deps['vitest']) return `npx vitest run ${quoted}`;
+      if (deps['jest']) return `npx jest ${quoted}`;
+      return null;
+    } catch {
+      return null;
+    }
+  }
 
   private resolveCommand(stageCfg: VerifyStageConfig): string {
     if (stageCfg.command?.trim()) return stageCfg.command.trim();
@@ -249,19 +311,7 @@ export class VerificationRunner {
     const cwd = this.workspace.getRoot();
     if (!cwd) return null;
 
-    let runnerCmd: string | null = null;
-    try {
-      const pkg = JSON.parse(await fs.readFile(path.join(cwd, 'package.json'), 'utf-8')) as {
-        dependencies?: Record<string, string>;
-        devDependencies?: Record<string, string>;
-      };
-      const deps = { ...pkg.dependencies, ...pkg.devDependencies };
-      const quoted = testFiles.map((t) => JSON.stringify(t)).join(' ');
-      if (deps['vitest']) runnerCmd = `npx vitest run ${quoted}`;
-      else if (deps['jest']) runnerCmd = `npx jest ${quoted}`;
-    } catch {
-      return null;
-    }
+    const runnerCmd = await this.targetedTestCommand(cwd, testFiles);
     if (!runnerCmd) return null;
 
     this.abortController?.abort();

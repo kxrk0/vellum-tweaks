@@ -376,7 +376,20 @@ export interface BackgroundTaskSummary {
   recentOutput?: string[];
   /** Error message if status is 'failed'. */
   error?: string;
+  /** The project's own checks, run in the task's worktree once it finished. */
+  check?: TaskCheck;
 }
+
+/**
+ * A finished task's verification, run in its worktree — the evidence the
+ * Merge button is pressed on. `skipped` always says why ("no node_modules"),
+ * because an unchecked task must not read as a passing one.
+ */
+export type TaskCheck =
+  | { status: 'running' }
+  | { status: 'pass'; stages: VerifyStage[] }
+  | { status: 'fail'; stage: VerifyStage; errorCount: number | null }
+  | { status: 'skipped'; reason: string };
 
 /** What the Browser tab's "open in your browser" got back. A refusal always
  *  says why, so the button never fails without a word. */

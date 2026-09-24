@@ -10,6 +10,8 @@ import { pushTaskToPullRequest } from '@/lib/pr-fix';
 import { useT } from '@/i18n';
 import { TaskDiffOverlay, type TaskDiffData } from './TaskDiffOverlay';
 import { TaskLogOverlay } from './TaskLogOverlay';
+import { TaskCheckMark } from './TaskCheckMark';
+import { confirmMergeAgainstCheck } from '@/lib/task-check';
 import type { BackgroundTaskSummary } from '@shared/types';
 
 /**
@@ -58,6 +60,7 @@ export function TasksSection() {
   }, []);
 
   const merge = useCallback(async (t: BackgroundTaskSummary) => {
+    if (!(await confirmMergeAgainstCheck(t.check))) return;
     setBusyId(t.id);
     try {
       await window.api.background.merge(t.id);
@@ -82,6 +85,7 @@ export function TasksSection() {
         diff: d.diff,
         mergeable: t.status === 'completed' && !t.pullRequest,
         ...(t.pullRequest ? { pullRequest: t.pullRequest } : {}),
+        ...(t.check ? { check: t.check } : {}),
       });
     } catch (err) {
       toast.error(unwrapIpcError(err));
@@ -164,6 +168,7 @@ export function TasksSection() {
                 <span className="vlm-hub-chat-title" title={rowTitle}>
                   {t.prompt}
                 </span>
+                {t.check && <TaskCheckMark check={t.check} />}
                 <span className="vlm-hub-chat-time">{elapsed(t)}</span>
                 {!live && t.branch && (
                   <button

@@ -4,6 +4,9 @@ import { toast } from '@/lib/toast';
 import { pushTaskToPullRequest } from '@/lib/pr-fix';
 import { unwrapIpcError } from '@/lib/ipc-error';
 import { useT } from '@/i18n';
+import { confirmMergeAgainstCheck, taskCheckSentence } from '@/lib/task-check';
+import { TaskCheckMark } from './TaskCheckMark';
+import type { TaskCheck } from '@shared/types';
 
 /** Line-class colouring for unified diffs — shiki would choke on a 200 KB
  *  payload; four colours carry all the signal a review needs. */
@@ -25,6 +28,8 @@ export interface TaskDiffData {
   mergeable: boolean;
   /** Set for a `/fix-pr` task: it is pushed to this PR, never merged here. */
   pullRequest?: number;
+  /** What the project's checks said in the task's worktree. */
+  check?: TaskCheck;
 }
 
 /**
@@ -63,6 +68,7 @@ export function TaskDiffOverlay({
   }, [data.diff]);
 
   const merge = async (): Promise<void> => {
+    if (!(await confirmMergeAgainstCheck(data.check))) return;
     try {
       await window.api.background.merge(data.taskId);
       toast.success(`Merged ${data.branch}.`);
@@ -103,6 +109,12 @@ export function TaskDiffOverlay({
             <div className="mt-0.5 font-mono text-[11px] text-text-muted">
               {data.branch} · {data.shortstat}
             </div>
+            {data.check && (
+              <div className={`vlm-task-check-line is-${data.check.status}`}>
+                <TaskCheckMark check={data.check} />
+                <span>{taskCheckSentence(data.check)}</span>
+              </div>
+            )}
           </div>
           {data.mergeable && (
             <button

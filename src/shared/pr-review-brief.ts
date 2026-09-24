@@ -62,7 +62,7 @@ export function buildPrFixPrompt(prNumber: number, findings: string | null): str
     ...source,
     '',
     `1. If \`${REVIEW_RULES_PATH}\` exists, read it with \`read_file\`: the project's review standards apply to your fixes too.`,
-    '2. Fix every blocker and major finding. Fix a minor one only when the fix is one obvious line. Read each file before you change it.',
+    "2. Fix every blocker and major finding — from the review above and from reviewers' unresolved threads on GitHub when a `<github-feedback>` block follows this brief. Fix a minor one only when the fix is one obvious line. A reviewer's comment you disagree with is not fixed; say why. Read each file before you change it.",
     "3. Run the project's own checks — its tests, its typecheck — and make them pass. A finding you cannot fix without breaking something stays unfixed; say why.",
     '4. Commit each fix on its own with `git commit`, the message naming the finding it fixes.',
     '5. Do not push, do not open a pull request, and do not touch any branch but this one. The user pushes the finished task to the pull request from its row.',

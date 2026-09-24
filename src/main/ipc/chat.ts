@@ -661,7 +661,22 @@ export function registerChatHandlers(
         secrets: store,
         privacy
       };
-    }
+    },
+    // A finished task is checked the way a chat turn is: the same auto
+    // stages, targeted tests for what it changed, in its own worktree.
+    verify
+      ? (worktree, touched) =>
+          verify.checkIn(
+            worktree,
+            touched,
+            dependencyGraph
+              ? findTargetedTests(touched, {
+                  dependents: (p) => dependencyGraph.dependents(p),
+                  fileExists: (p) => existsSync(path.join(worktree, p)),
+                })
+              : []
+          )
+      : undefined
   );
 
   // Sessions for which we've already kicked off auto-titling. Prevents the

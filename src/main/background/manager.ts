@@ -13,7 +13,7 @@ import { getMode } from '../agent/modes';
 import type { ModeId } from '../agent/modes';
 import { toolsForMode } from '../tools/registry';
 import { IPC } from '@shared/ipc-channels';
-import type { BackgroundTaskStatus, BackgroundTaskSummary } from '@shared/types';
+import type { BackgroundTaskStatus, BackgroundTaskSummary, TaskCheck } from '@shared/types';
 import type { GitService } from '../git/service';
 import { WorkspaceService } from '../workspace/service';
 import { logger } from '../core/logger';
@@ -26,12 +26,17 @@ import { sendIfAlive } from '../core/send-if-alive';
 import {
   GIT_NETWORK_TIMEOUT_MS,
   diffBaseFor,
+  formatPrFeedback,
   isPullRequestNumber,
+  prFeedbackArgs,
+  prFeedbackBlock,
   prFetchArgs,
   prHeadRef,
   prTaskMergeRefusal,
   pushPlanFor,
 } from './pr-task';
+import { commitTaskWork, taskCommitBody, taskCommitSubject } from './task-commit';
+import { taskPrBody, taskPrTitle } from './task-pr';
 
 const execFileAsync = promisify(execFile);
 const execAsync = promisify(exec);
@@ -126,6 +131,8 @@ export interface BackgroundTask {
   prUrl?: string;
   /** The pull request this task fixes (`/fix-pr`); see pr-task.ts. */
   pullRequest?: number;
+  /** What the project's own checks said in the worktree once it finished. */
+  check?: TaskCheck;
   recentOutput: string[];
   agent?: Agent;
 }
@@ -145,9 +152,29 @@ export function taskSummary(t: BackgroundTask): BackgroundTaskSummary {
     branch: t.branch,
     prUrl: t.prUrl,
     ...(t.pullRequest ? { pullRequest: t.pullRequest } : {}),
+    ...(t.check ? { check: t.check } : {}),
     recentOutput: t.recentOutput,
     error: t.error,
   };
+}
+
+/**
+ * Runs the project's checks in a finished task's worktree over the files it
+ * changed. Built by the host that owns the verify runner (ipc/chat.ts); the
+ * fleet only decides when.
+ */
+export type TaskChecker = (worktreePath: string, touched: string[]) => Promise<TaskCheck>;
+
+/** Stored as JSON; anything that is not one of the four shapes is no check. */
+function parseStoredCheck(raw: unknown): TaskCheck | undefined {
+  if (typeof raw !== 'string') return undefined;
+  try {
+    const v = JSON.parse(raw) as { status?: unknown };
+    // A check that was running when the app closed never finished.
+    return v && (v.status === 'pass' || v.status === 'fail' || v.status === 'skipped') ? (v as TaskCheck) : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 export interface DispatchOpts {
@@ -170,6 +197,9 @@ export class BackgroundManager {
   /** Follow-up context (previous prompt + outcome) keyed by NEW task id —
    *  prepended to the agent brief, never shown as the task's own prompt. */
   private followUpPreambles = new Map<string, string>();
+  /** Appended to the brief the agent receives, never to the row's prompt:
+   *  a `/fix-pr` task's GitHub feedback, keyed by task id. */
+  private briefAddenda = new Map<string, string>();
   private readonly timeoutMs = 10 * 60 * 1000;
   /** Internal subscribers (Pulse aggregator + future consumers). Renderer
    *  notifications still go through `broadcastUpdate` → IPC; these
@@ -183,7 +213,10 @@ export class BackgroundManager {
   constructor(
     private mainWindow: BrowserWindow,
     private gitService: GitService,
-    private agentDepsFactory: () => AgentDeps
+    private agentDepsFactory: () => AgentDeps,
+    /** Absent in tests and hosts without a verify runner: no check is run
+     *  and none is claimed. */
+    private checker?: TaskChecker
   ) {
     this.loadPersisted();
   }
@@ -225,6 +258,7 @@ export class BackgroundManager {
           prUrl: (r.pr_url as string | null) ?? undefined,
           chatId: (r.chat_id as string | null) ?? undefined,
           pullRequest: isPullRequestNumber(r.pull_request) ? r.pull_request : undefined,
+          check: parseStoredCheck(r.check_json),
           recentOutput: (() => {
             try {
               const parsed: unknown = JSON.parse(String(r.recent_output ?? '[]'));
@@ -251,8 +285,8 @@ export class BackgroundManager {
       getDb()
         .prepare(
           `INSERT OR REPLACE INTO background_tasks
-           (id, prompt, mode, status, worktree_path, branch, created_at, started_at, ended_at, result, error, pr_url, recent_output, chat_id, pull_request)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+           (id, prompt, mode, status, worktree_path, branch, created_at, started_at, ended_at, result, error, pr_url, recent_output, chat_id, pull_request, check_json)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .run(
           t.id,
@@ -269,7 +303,8 @@ export class BackgroundManager {
           t.prUrl ?? null,
           JSON.stringify(t.recentOutput.slice(-50)),
           t.chatId ?? null,
-          t.pullRequest ?? null
+          t.pullRequest ?? null,
+          t.check && t.check.status !== 'running' ? JSON.stringify(t.check) : null
         );
     } catch {
       // Best-effort — see class note.
@@ -382,6 +417,7 @@ export class BackgroundManager {
         this.broadcastUpdate();
         return task;
       }
+      await this.attachPullRequestFeedback(task, task.pullRequest);
     } else if (opts.isolateInWorktree) {
       // Attempt worktree creation if requested.
       await this.tryCreateWorktree(task, slug, opts.branch);
@@ -454,6 +490,14 @@ export class BackgroundManager {
     const deps = this.agentDepsFactory();
     const workspaceRoot = deps.workspace.getRoot();
     if (!workspaceRoot) throw new Error('No workspace open; cannot merge.');
+
+    // A task finished before its work was committed on completion, or one
+    // whose worktree changed since, still has it only on disk — and the
+    // worktree is removed below.
+    const committed = await this.commitWork(task);
+    if (committed) {
+      throw new Error(`Nothing was merged and the task's worktree is kept: its changes could not be committed — ${committed}`);
+    }
 
     const git = this.gitService.for(workspaceRoot);
     await git.fetch();
@@ -575,7 +619,9 @@ export class BackgroundManager {
     try {
       const preamble = this.followUpPreambles.get(task.id) ?? '';
       this.followUpPreambles.delete(task.id);
-      await agent.sendMessage(preamble + task.prompt);
+      const addendum = this.briefAddenda.get(task.id) ?? '';
+      this.briefAddenda.delete(task.id);
+      await agent.sendMessage(preamble + task.prompt + addendum);
 
       if (timeoutController.signal.aborted) {
         task.status = 'failed';
@@ -594,10 +640,17 @@ export class BackgroundManager {
       task.status = 'completed';
       task.result = completionResult;
       task.endedAt = Date.now();
+      // Onto the task's own branch, so Merge and Create PR have something to
+      // carry. A failure keeps the work in the worktree; both buttons retry.
+      const commitFailure = await this.commitWork(task);
+      if (!commitFailure) await this.checkTask(task);
 
-      if (autoOpenPR && task.branch) {
-        const opened = await this.tryOpenPR(task, completionResult);
-        if ('url' in opened) task.prUrl = opened.url;
+      if (autoOpenPR && task.branch && !commitFailure) {
+        // The same path as the row's Create PR — it pushes first, which
+        // `gh pr create` needs and this call used to skip.
+        await this.openPRFor(task.id).catch((err: unknown) =>
+          logger.warn('BackgroundManager: auto PR failed:', err instanceof Error ? err.message : String(err))
+        );
       }
 
       this.broadcastUpdate();
@@ -761,6 +814,32 @@ export class BackgroundManager {
   }
 
   /**
+   * What reviewers wrote on the pull request, onto the task's brief. The task
+   * runs without it when gh cannot answer — it still has the chat's review or
+   * reviews first — and the log says why it had to.
+   */
+  private async attachPullRequestFeedback(task: BackgroundTask, n: number): Promise<void> {
+    if (!task.worktreePath) return;
+    try {
+      const { stdout } = await execFileAsync('gh', prFeedbackArgs(n), {
+        cwd: task.worktreePath,
+        timeout: GIT_NETWORK_TIMEOUT_MS,
+        maxBuffer: 16 * 1024 * 1024,
+      });
+      const feedback = formatPrFeedback(JSON.parse(stdout));
+      if (feedback) this.briefAddenda.set(task.id, prFeedbackBlock(feedback));
+      task.recentOutput.push(feedback ? `[github] read the review feedback on #${n}` : `[github] no open review feedback on #${n}`);
+    } catch (err) {
+      const e = err as { killed?: boolean; stderr?: string; message?: string };
+      const why = e.killed
+        ? `gh took longer than ${GIT_NETWORK_TIMEOUT_MS / 1000}s`
+        : (e.stderr?.trim().split('\n').filter(Boolean).pop() || e.message || String(err)).trim();
+      task.recentOutput.push(`[github] could not read the review feedback on #${n}: ${why}`);
+      logger.warn(`[fleet] PR #${n} feedback unavailable:`, why);
+    }
+  }
+
+  /**
    * Put a PR-fix task's commits on the pull request's own branch. Only ever
    * from the user's click (the row confirms first): it is the one step here
    * that publishes anything. Never forced — pr-task.ts `pushPlanFor`.
@@ -797,6 +876,52 @@ export class BackgroundManager {
     return { branch: plan.target };
   }
 
+  /**
+   * Commit what the task left in its worktree onto its branch. Null when
+   * that worked or there was nothing to commit; otherwise git's reason, also
+   * left on the task's output so the log says it.
+   */
+  private async commitWork(task: BackgroundTask): Promise<string | null> {
+    if (!task.worktreePath || !task.branch || !existsSync(task.worktreePath)) return null;
+    const outcome = await commitTaskWork(task.worktreePath, taskCommitSubject(task.prompt), taskCommitBody(task.result, task.id));
+    if (outcome.kind === 'clean') return null;
+    task.recentOutput.push(
+      outcome.kind === 'committed'
+        ? `[commit] ${outcome.files} file${outcome.files === 1 ? '' : 's'} committed on ${task.branch}`
+        : `[commit] could not commit on ${task.branch}: ${outcome.reason}`
+    );
+    if (task.recentOutput.length > 50) task.recentOutput.shift();
+    this.broadcastUpdate();
+    return outcome.kind === 'failed' ? outcome.reason : null;
+  }
+
+  /**
+   * Run the project's checks in the worktree over what the task changed, and
+   * keep the answer on the task. Never throws: a check that cannot run is a
+   * `skipped` with its reason, not a failed task.
+   */
+  private async checkTask(task: BackgroundTask): Promise<void> {
+    if (!this.checker || !task.worktreePath || !task.branch) return;
+    const root = this.agentDepsFactory().workspace.getRoot();
+    if (!root) return;
+    task.check = { status: 'running' };
+    this.broadcastUpdate();
+    try {
+      const touched = await this.changedFiles(task, root);
+      task.check = touched.length === 0 ? { status: 'skipped', reason: 'it changed nothing' } : await this.checker(task.worktreePath, touched);
+    } catch (err) {
+      task.check = { status: 'skipped', reason: `the check could not run: ${err instanceof Error ? err.message : String(err)}` };
+    }
+    this.broadcastUpdate();
+  }
+
+  /** Repo-relative paths the task's branch changed against its base. */
+  private async changedFiles(task: BackgroundTask, root: string): Promise<string[]> {
+    if (!task.branch) return [];
+    const names = await this.gitService.for(root).raw(['diff', '--name-only', `${diffBaseFor(task)}...${task.branch}`]);
+    return names.split('\n').map((l) => l.trim()).filter(Boolean);
+  }
+
   /** Manual PR creation from the task row (autoOpenPR was off, or it
    *  failed). Throws with a readable message so the renderer can toast. */
   async openPRFor(taskId: string): Promise<string> {
@@ -806,20 +931,13 @@ export class BackgroundManager {
     if (task.pullRequest) throw new Error(prTaskMergeRefusal(task.pullRequest));
     if (task.prUrl) return task.prUrl;
     const root = this.agentDepsFactory().workspace.getRoot();
+    const committed = await this.commitWork(task);
+    if (committed) throw new Error(`The task's changes could not be committed, so there is no pull request to open — ${committed}`);
     // A branch with no commits of its own cannot be a pull request; gh says
     // so in a line nobody saw, and the row used to guess "not signed in".
     if (root) {
       const ahead = Number((await this.gitService.for(root).raw(['rev-list', '--count', `HEAD..${task.branch}`])).trim());
-      if (ahead === 0) {
-        const dirty = task.worktreePath
-          ? (await this.gitService.for(task.worktreePath).raw(['status', '--porcelain']).catch(() => '')).trim() !== ''
-          : false;
-        throw new Error(
-          dirty
-            ? `${task.branch} has no commits yet — the task left its changes uncommitted in the worktree. Follow up on the task and ask it to commit them, then open the PR.`
-            : `${task.branch} has no commits yet, so there is nothing to open a pull request from.`
-        );
-      }
+      if (ahead === 0) throw new Error(`The task changed nothing on ${task.branch}, so there is nothing to open a pull request from.`);
     }
     // gh pr create needs the branch on the remote — push first (idempotent).
     const cwd = task.worktreePath ?? root ?? process.cwd();
@@ -830,7 +948,7 @@ export class BackgroundManager {
         `Pushing ${task.branch} failed: ${err instanceof Error ? err.message : String(err)}`
       );
     }
-    const opened = await this.tryOpenPR(task, undefined);
+    const opened = await this.tryOpenPR(task);
     if ('error' in opened) throw new Error(opened.error);
     task.prUrl = opened.url;
     this.broadcastUpdate();
@@ -838,10 +956,7 @@ export class BackgroundManager {
   }
 
   /** gh's own reason on failure, never a guess at one. */
-  private async tryOpenPR(
-    task: BackgroundTask,
-    result: string | undefined
-  ): Promise<{ url: string } | { error: string }> {
+  private async tryOpenPR(task: BackgroundTask): Promise<{ url: string } | { error: string }> {
     try {
       await execFileAsync('gh', ['--version'], { timeout: GIT_NETWORK_TIMEOUT_MS });
     } catch {
@@ -849,8 +964,11 @@ export class BackgroundManager {
       return { error: 'The GitHub CLI (gh) is not installed, so the pull request could not be opened.' };
     }
 
-    const title = `vellum/bg-${task.id.slice(0, 8)}: background task`;
-    const body = result ?? task.prompt.slice(0, 200);
+    const root = this.agentDepsFactory().workspace.getRoot();
+    // Unlisted files are said to be unlisted, not reported as none.
+    const files = root ? await this.changedFiles(task, root).catch(() => null) : null;
+    const title = taskPrTitle(task.prompt);
+    const body = taskPrBody({ taskId: task.id, prompt: task.prompt, result: task.result, files, check: task.check });
 
     try {
       const deps = this.agentDepsFactory();
