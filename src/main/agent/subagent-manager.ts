@@ -85,6 +85,9 @@ export function childDeps(
     mode: ModeConfig;
     tools: AgentDeps['tools'];
     id: string;
+    /** The child's own dispatcher, when it may nest (see NestedDispatch).
+     *  Absent: the child cannot dispatch at all. */
+    subagentManager?: SubagentManager;
   }
 ): AgentDeps {
   return {
@@ -98,10 +101,11 @@ export function childDeps(
     fileStateTracker: new FileStateTracker(),
     // Bound to the parent; `dispatch` builds the child its own.
     compactor: undefined,
-    // Fresh, isolated history — no persistence, no nested dispatch.
+    // Fresh, isolated history — no persistence; a dispatcher only when the
+    // caller built it one for this depth.
     chatPersistence: undefined,
     currentChatId: `subagent-${over.id}`,
-    subagentManager: undefined,
+    subagentManager: over.subagentManager,
   };
 }
 
@@ -140,15 +144,67 @@ export function narrowToolsForAgent<T extends { capability: string; definition: 
 export function toolsForChild<T extends { capability: string; definition: { name: string } }>(
   modeTools: readonly T[],
   parentTools: readonly T[],
-  allowlist: readonly string[]
+  allowlist: readonly string[],
+  allowDispatch = false
 ): T[] {
   const host = new Set(parentTools.map((t) => t.definition.name));
   const available = modeTools.filter(
     (t) =>
-      t.capability !== 'subagent' &&
+      (allowDispatch || t.capability !== 'subagent') &&
       (host.has(t.definition.name) || isMcpToolName(t.definition.name))
   );
   return narrowToolsForAgent(available, allowlist);
+}
+
+/**
+ * How deep dispatch goes, and what a nested dispatch may be.
+ *
+ * The top agent dispatches children; a child may dispatch grandchildren; a
+ * grandchild may not. Two levels is what a real split needs — a worker that
+ * sends a scout ahead of itself — and a third only multiplies spend and
+ * transcripts nobody reads.
+ *
+ * A nested dispatch is read-only (every tool it would hold reads, or ends the
+ * turn): two agents writing the same tree from inside one parent's turn is a
+ * merge nobody reviews. And it is budgeted per child, so a child that
+ * delegates everything runs out rather than fanning out.
+ */
+export const MAX_SUBAGENT_DEPTH = 2;
+export const NESTED_DISPATCH_BUDGET = 4;
+const READ_ONLY_CAPABILITIES = new Set(['read', 'mcp-read', 'interact']);
+
+/** Whether a tool list only reads — what a nested dispatch is allowed to be. */
+export function isReadOnlyToolSet(tools: readonly { capability: string }[]): boolean {
+  return tools.every((t) => READ_ONLY_CAPABILITIES.has(t.capability));
+}
+
+/** What a child that may nest is told about it, beside its own instructions. */
+export function nestedDispatchNote(budget: number): string {
+  return (
+    `You may dispatch up to ${budget} read-only subagents of your own with new_task (explore) ` +
+    'for a survey you would otherwise do inline. They cannot write or run commands, and ' +
+    'they cannot dispatch further. Do any writing yourself.'
+  );
+}
+
+/** The one list of sessions a whole dispatch tree shares, so the renderer is
+ *  told about every level at once rather than each manager overwriting it. */
+class SubagentRegistry {
+  readonly sessions = new Map<string, SubagentSession>();
+  constructor(private readonly mainWindow: BrowserWindow) {}
+
+  broadcast(toSummary: (s: SubagentSession) => SubagentSummary): void {
+    if (this.mainWindow.isDestroyed()) return;
+    this.mainWindow.webContents.send(IPC.Subagents.Update, Array.from(this.sessions.values()).map(toSummary));
+  }
+}
+
+/** Where a manager sits in the tree. The top one is depth 0. */
+interface DispatchScope {
+  depth: number;
+  registry: SubagentRegistry;
+  /** Dispatches left, for a nested manager; null means unlimited (the top). */
+  budget: { left: number } | null;
 }
 
 /**
@@ -313,13 +369,20 @@ export function sanitizeModelOverride(
  * concurrently when the parent emits multiple `new_task` calls in one turn.
  */
 export class SubagentManager {
-  private sessions = new Map<string, SubagentSession>();
   private readonly timeoutMs = 5 * 60 * 1000;
+  private readonly scope: DispatchScope;
 
   constructor(
     private parentAgentDepsFactory: () => AgentDeps,
-    private mainWindow: BrowserWindow
-  ) {}
+    private mainWindow: BrowserWindow,
+    scope?: DispatchScope
+  ) {
+    this.scope = scope ?? { depth: 0, registry: new SubagentRegistry(mainWindow), budget: null };
+  }
+
+  private get sessions(): Map<string, SubagentSession> {
+    return this.scope.registry.sessions;
+  }
 
   /**
    * @param parentSignal the dispatching TURN's abort signal. A child is
@@ -406,11 +469,35 @@ export class SubagentManager {
     // allowlist. The capabilities are the base mode's — the synthetic mode
     // below only changes the label and the addon — so it is built first, and
     // the addon can then say what the host could not give.
+    // A child one level short of the floor keeps `new_task` (when its mode
+    // has it) and gets a dispatcher of its own; the floor gets neither.
+    const mayNest = this.scope.depth + 1 < MAX_SUBAGENT_DEPTH;
     const tools = toolsForChild(
       toolsForMode(baseMode, parentDeps.mcp),
       parentDeps.tools,
-      def.tools
+      def.tools,
+      mayNest
     );
+    if (this.scope.depth > 0) {
+      if (!isReadOnlyToolSet(tools)) {
+        return {
+          ok: false,
+          reason: 'unavailable',
+          message:
+            `A subagent can only dispatch read-only work, and "${def.name}" can write or run commands. ` +
+            'Do that part yourself, or dispatch explore for the survey.',
+        };
+      }
+      if (this.scope.budget && this.scope.budget.left <= 0) {
+        return {
+          ok: false,
+          reason: 'unavailable',
+          message: `You have used all ${NESTED_DISPATCH_BUDGET} of your subagent dispatches. Do the rest yourself.`,
+        };
+      }
+      if (this.scope.budget) this.scope.budget.left--;
+    }
+    const nests = mayNest && tools.some((t) => t.capability === 'subagent');
 
     // Synthetic mode: same tool capabilities as the base mode, but the agent's
     // own instructions are appended to the mode addon and the label shows the
@@ -424,6 +511,7 @@ export class SubagentManager {
           def,
           tools.map((t) => t.definition.name)
         ),
+        nests ? nestedDispatchNote(NESTED_DISPATCH_BUDGET) : '',
       ]
         .map((s) => s.trim())
         .filter(Boolean)
@@ -457,7 +545,21 @@ export class SubagentManager {
       model,
     });
 
-    const deps = childDeps(parentDeps, { provider, apiKey, model, mode, tools, id });
+    // The child's own dispatcher reads the CHILD's deps, which exist only
+    // once childDeps has built them — hence the late-bound reference.
+    const late: { deps?: AgentDeps } = {};
+    const nested = nests
+      ? new SubagentManager(
+          () => {
+            if (!late.deps) throw new Error('the dispatching subagent has not started yet');
+            return late.deps;
+          },
+          this.mainWindow,
+          { depth: this.scope.depth + 1, registry: this.scope.registry, budget: { left: NESTED_DISPATCH_BUDGET } }
+        )
+      : undefined;
+    const deps = childDeps(parentDeps, { provider, apiKey, model, mode, tools, id, subagentManager: nested });
+    late.deps = deps;
     const agent = new Agent(deps);
     seen.agent = agent;
     // Its own compactor, bound to ITSELF. A child is dispatched because the
@@ -652,8 +754,6 @@ export class SubagentManager {
   }
 
   private broadcast(): void {
-    if (this.mainWindow.isDestroyed()) return;
-    const summaries = Array.from(this.sessions.values()).map((s) => this.toSummary(s));
-    this.mainWindow.webContents.send(IPC.Subagents.Update, summaries);
+    this.scope.registry.broadcast((s) => this.toSummary(s));
   }
 }

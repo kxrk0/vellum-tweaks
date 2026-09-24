@@ -161,6 +161,10 @@ function SubagentRowInner({ subagent }: { subagent: SubagentSummary }) {
                     </span>
                     {failed && <AlertCircle className="vlm-explore-row-fail" strokeWidth={2} aria-hidden />}
                   </div>
+                  {/* A child's own dispatch (one level; see MAX_SUBAGENT_DEPTH):
+                      its subagents sit under the step that sent them, the same
+                      rule the top-level transcript follows. */}
+                  {call.name === 'new_task' && <SubagentsFor toolId={call.id} />}
                 </div>
               );
             })}
