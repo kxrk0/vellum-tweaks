@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import yaml from 'js-yaml';
 
@@ -130,5 +131,55 @@ describe('vellum-design — the tools themselves', () => {
     );
     expect(probe.status).toBe(1);
     expect(probe.stdout).toContain('FAILS');
+  });
+});
+
+describe('vellum-design — the turn-end audit on the files a turn wrote', () => {
+  // The harness runs `audit.py --diff` on what a turn touched. `git diff`
+  // shows nothing for a file git does not track, so every page a turn
+  // CREATED was reported "no change" and audited not at all; outside a
+  // repository the check was a MUST FIX about git rather than the design.
+  const PAGE = '<style>body{min-width:900px}</style>\n';
+  const inDir = (setup: (dir: string) => void) => {
+    const dir = mkdtempSync(join(tmpdir(), 'vlm-audit-'));
+    try {
+      setup(dir);
+      return spawnSync(python!, [join(SKILL, 'scripts', 'audit.py'), '--diff', 'index.html'], { cwd: dir, encoding: 'utf8' });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+  const git = (dir: string, ...args: string[]) => execFileSync('git', args, { cwd: dir, stdio: 'ignore' });
+
+  withPython('audits all of a file the turn created, not none of it', () => {
+    const probe = inDir((dir) => {
+      git(dir, 'init', '-q');
+      writeFileSync(join(dir, 'index.html'), PAGE);
+    });
+    expect(probe.stdout).toContain('min-width wider than a phone');
+    expect(probe.stdout).not.toContain('no change to this file');
+    expect(probe.status).toBe(1);
+  });
+
+  withPython('audits the whole file outside a repository, and does not blame git', () => {
+    const probe = inDir((dir) => writeFileSync(join(dir, 'index.html'), PAGE));
+    expect(probe.stdout).toContain('no git repository — audited the whole file');
+    expect(probe.stdout).not.toContain('--diff needs a git repository');
+    expect(probe.stdout).toContain('min-width wider than a phone');
+  });
+
+  withPython('still measures only the change on a file git tracks', () => {
+    const probe = inDir((dir) => {
+      git(dir, 'init', '-q');
+      git(dir, 'config', 'user.email', 't@vellum.invalid');
+      git(dir, 'config', 'user.name', 't');
+      git(dir, 'config', 'commit.gpgsign', 'false');
+      writeFileSync(join(dir, 'index.html'), PAGE);
+      git(dir, 'add', '-A');
+      git(dir, 'commit', '-qm', 'base');
+      writeFileSync(join(dir, 'index.html'), `${PAGE}<p>added</p>\n`);
+    });
+    expect(probe.stdout).not.toContain('min-width wider than a phone');
+    expect(probe.status).toBe(0);
   });
 });

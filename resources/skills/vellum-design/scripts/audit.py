@@ -277,6 +277,13 @@ def audit_source(file: str, src: str, findings: List[Finding]) -> None:
             pass
 
 
+def git_answers(args: List[str]) -> bool:
+    try:
+        return subprocess.run(["git"] + args, capture_output=True, text=True).returncode == 0
+    except Exception:
+        return False
+
+
 def added_lines(path: str) -> Optional[str]:
     """The lines this working tree adds to a file, as a source fragment."""
     added: List[str] = []
@@ -307,12 +314,26 @@ def main() -> int:
         if not os.path.exists(path):
             findings.append({"level": "hard", "file": path, "what": "file not found", "detail": ""})
             continue
-        if args.diff:
+        # --diff measures what a change ADDED. A file git does not track is
+        # new, so all of it is the change — `git diff` shows it nothing, and
+        # this used to report "no change" on every page a turn created. With
+        # no repository there is no diff to take; the file is the change then
+        # too. Neither is a finding about the design.
+        whole = args.diff and (not git_answers(["rev-parse", "--is-inside-work-tree"])
+                               or not git_answers(["ls-files", "--error-unmatch", "--", path]))
+        if whole:
+            findings.append({"level": "ok", "file": path,
+                             "what": "new file — audited all of it" if git_answers(["rev-parse", "--is-inside-work-tree"])
+                             else "no git repository — audited the whole file",
+                             "detail": ""})
+        if args.diff and not whole:
             added = added_lines(path)
             if added is None:
-                findings.append({"level": "hard", "file": path,
-                                 "what": "--diff needs a git repository",
-                                 "detail": "run without --diff to audit the whole file"})
+                findings.append({"level": "ok", "file": path,
+                                 "what": "git could not diff this file — audited the whole file",
+                                 "detail": ""})
+                with io.open(path, encoding="utf-8", errors="replace") as handle:
+                    audit_source(path, handle.read(), findings)
                 continue
             if not added.strip():
                 findings.append({"level": "ok", "file": path, "what": "no change to this file", "detail": ""})
