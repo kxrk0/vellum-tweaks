@@ -262,8 +262,9 @@ describe('LspHost.outline', () => {
     text: string,
     kind: string,
     line: number,
-    childItems?: unknown[]
-  ) => ({ text, kind, kindModifiers: '', spans: [{ start: { line, offset: 1 }, end: { line, offset: 1 } }], childItems });
+    childItems?: unknown[],
+    endLine = line
+  ) => ({ text, kind, kindModifiers: '', spans: [{ start: { line, offset: 1 }, end: { line: endLine, offset: 1 } }], childItems });
 
   function hostWithTs(tree: unknown, running = true): LspHost {
     const host = new LspHost();
@@ -285,12 +286,13 @@ describe('LspHost.outline', () => {
 
   it('flattens a tsserver nav tree, dropping the file root node', async () => {
     const tree = navNode('a.ts', 'module', 1, [
-      navNode('Agent', 'class', 195, [navNode('runLoop', 'method', 536)]),
+      navNode('Agent', 'class', 195, [navNode('runLoop', 'method', 536, undefined, 700)], 900),
     ]);
     const out = await hostWithTs(tree).outline(TS);
+    // The span's END is kept: it is what `read_file`'s `symbol` reads to.
     expect(out).toEqual([
-      { line: 195, name: 'Agent', kind: 'class', depth: 0 },
-      { line: 536, name: 'runLoop', kind: 'method', depth: 1 },
+      { line: 195, name: 'Agent', kind: 'class', depth: 0, endLine: 900 },
+      { line: 536, name: 'runLoop', kind: 'method', depth: 1, endLine: 700 },
     ]);
   });
 
@@ -325,7 +327,8 @@ describe('LspHost.outline', () => {
           {
             name: 'Handler',
             kind: 5, // class
-            range: { start: { line: 9 } },
+            range: { start: { line: 9 }, end: { line: 40 } },
+            // A server that sends no end leaves `endLine` absent, never 0.
             children: [{ name: 'run', kind: 6, range: { start: { line: 14 } } }],
           },
         ],
@@ -335,7 +338,7 @@ describe('LspHost.outline', () => {
     // from disk only when a caller has nothing in hand, and this path has no
     // file on disk to read.
     expect(await host.outline(PY, 2, PY_SOURCE)).toEqual([
-      { line: 10, name: 'Handler', kind: 'class', depth: 0 },
+      { line: 10, name: 'Handler', kind: 'class', depth: 0, endLine: 41 },
       { line: 15, name: 'run', kind: 'method', depth: 1 },
     ]);
   });

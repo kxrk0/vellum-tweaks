@@ -157,7 +157,7 @@ an invented name). opencode ships 12, Cursor ~15. Shell wrappers are gone —
 a new tool: why can't the shell do it?** `registry.test.ts` enforces the
 ceiling. …→ log
 
-Measured cost of the seventeen: **13.95 KB of definitions ≈ 3,583 tokens on
+Measured cost of the seventeen: **14.12 KB of definitions ≈ 3,616 tokens on
 every request**, the single largest block of the per-turn floor.
 `size.test.ts` prints it on every run, fails past 20 KB, and holds this number
 to within 0.15 KB. …→ log
@@ -171,7 +171,10 @@ to within 0.15 KB. …→ log
   outline (`LspHost.outline`, selected by `tools/outline-view.ts`: landmarks of
   the part the window LEFT OUT, in file order, both ends pinned). An explicit
   range lifts the ceiling to `MAX_WINDOW_LINES` (2000). Line numbers are
-  padded only to the widest number shown (`tools/line-gutter.ts`). A failed
+  padded only to the widest number shown (`tools/line-gutter.ts`). `symbol`
+  reads one function/class/method by name instead of a range
+  (`tools/symbol-range.ts`, over the outline's `endLine`); a bare name shared
+  by two symbols is a question, answered with the qualified names. A failed
   SEARCH names the one line that drifted (`firstDivergence`), aligned on the
   same first non-blank line `nearestRegion` uses. An applied edit echoes the
   changed lines as the file now numbers them (`tools/edit-echo.ts`), so the

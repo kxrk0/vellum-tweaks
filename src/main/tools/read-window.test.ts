@@ -396,3 +396,88 @@ describe('list_files truncation is reported', () => {
     expect(r.content).not.toContain('PARTIAL');
   });
 });
+
+/**
+ * `symbol` is a range the model names instead of counting. The lookup itself
+ * is `symbol-range.test.ts`; this holds the tool: that the named block is
+ * what comes back, that it counts as a read of those lines, and that each way
+ * of not finding it says what to do next.
+ */
+describe('read_file reads one symbol by name', () => {
+  let dir: string;
+  let ws: WorkspaceService;
+
+  beforeEach(async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), 'vlm-symbol-'));
+    ws = new WorkspaceService();
+    ws.setRoot(dir);
+  });
+
+  afterEach(async () => {
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+
+  const lsp = {
+    outline: vi.fn(async () => [
+      { line: 10, name: 'Store', kind: 'class', depth: 0, endLine: 900 },
+      { line: 20, name: 'load', kind: 'method', depth: 1, endLine: 34 },
+      { line: 1200, name: 'load', kind: 'function', depth: 0, endLine: 1210 },
+    ]),
+  };
+
+  it('returns exactly the lines of the symbol, under its name', async () => {
+    await fs.writeFile(path.join(dir, 'big.ts'), numbered(2000));
+    const r = await readFileTool.execute({ path: 'big.ts', symbol: 'Store.load' }, ctxFor(ws, lsp));
+    expect(r.isError).toBeFalsy();
+    expect(r.content).toContain('Store.load (method), lines 20-34:');
+    expect(r.content).toContain('20\tline 20');
+    expect(r.content).toContain('34\tline 34');
+    expect(r.content).not.toContain('line 35\n');
+    expect(r.content).not.toContain('\tline 19\n');
+    expect(r.content).toContain('showing lines 20-34 of 2000');
+  });
+
+  it('records the read, so the lines it showed can be edited', async () => {
+    await fs.writeFile(path.join(dir, 'big.ts'), numbered(2000));
+    const recordPartialRead = vi.fn();
+    const ctx = {
+      ...ctxFor(ws, lsp),
+      fileStateTracker: {
+        hasChangedSince: () => false,
+        hasBeenRead: () => false,
+        isStale: () => false,
+        seenExtent: () => null,
+        echoCount: () => 0,
+        noteEcho: () => undefined,
+        recordPartialRead,
+      },
+    } as unknown as ToolContext;
+    await readFileTool.execute({ path: 'big.ts', symbol: 'Store.load' }, ctx);
+    expect(recordPartialRead).toHaveBeenCalledWith(expect.any(String), expect.any(String), 20, 34, 2000);
+  });
+
+  it('asks which one when the bare name is shared', async () => {
+    await fs.writeFile(path.join(dir, 'big.ts'), numbered(2000));
+    const r = await readFileTool.execute({ path: 'big.ts', symbol: 'load' }, ctxFor(ws, lsp));
+    expect(r.isError).toBe(true);
+    expect(r.content).toContain('Store.load (line 20), load (line 1200)');
+  });
+
+  it('lists what the file has when the name is not there', async () => {
+    await fs.writeFile(path.join(dir, 'big.ts'), numbered(2000));
+    const r = await readFileTool.execute({ path: 'big.ts', symbol: 'save' }, ctxFor(ws, lsp));
+    expect(r.isError).toBe(true);
+    expect(r.content).toContain('No symbol "save"');
+    expect(r.content).toContain('Store (class, line 10)');
+  });
+
+  it('points at search_files when no server can outline the file', async () => {
+    await fs.writeFile(path.join(dir, 'big.py'), numbered(200));
+    const r = await readFileTool.execute(
+      { path: 'big.py', symbol: 'parse' },
+      ctxFor(ws, { outline: vi.fn(async () => null) })
+    );
+    expect(r.isError).toBe(true);
+    expect(r.content).toContain('search_files');
+  });
+});

@@ -98,6 +98,30 @@ describe('outline over TypeScript', () => {
     const symbols = await host.outline(file, 2, 'export function inMemoryOnly(): void {}\n');
     expect((symbols ?? []).map((s) => s.name)).toContain('inMemoryOnly');
   }, 60_000);
+
+  it('gives each symbol the line it ENDS on', async () => {
+    // `read_file`'s `symbol` reads start..end, so an end that is off by one
+    // cuts a closing brace and one that is missing reads to the next symbol.
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), 'vlm-outline-'));
+    const file = path.join(dir, 'shapes.ts');
+    await fs.writeFile(file, SOURCE, 'utf8');
+    await fs.writeFile(
+      path.join(dir, 'tsconfig.json'),
+      JSON.stringify({ compilerOptions: { strict: true }, include: ['*.ts'] }),
+      'utf8'
+    );
+
+    host = new LspHost();
+    await host.start(dir);
+    const symbols = await host.outline(file, 2, SOURCE);
+    const span = (name: string) => {
+      const s = (symbols ?? []).find((o) => o.name === name);
+      return s ? [s.line, s.endLine] : null;
+    };
+    expect(span('Shape')).toEqual([1, 3]);
+    expect(span('area')).toEqual([5, 7]);
+    expect(span('Box')).toEqual([9, 11]);
+  }, 60_000);
 });
 
 describe('restarting on the SAME root', () => {

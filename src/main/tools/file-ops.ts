@@ -33,6 +33,7 @@ import type { ArchRuleViolation, ToolDisplay, VerifyStage } from '@shared/types'
 import { reanchorSearch, MAX_REANCHOR_BLOCKS_PER_CALL } from './reanchor';
 import { sendIfAlive } from '../core/send-if-alive';
 import { unchangedReadNotice } from './unchanged-read';
+import { findSymbolRange } from './symbol-range';
 import { preflightDisplay } from './preflight-display';
 import { describeExtent, fullExtent } from '../agent/file-state-tracker';
 
@@ -678,6 +679,9 @@ async function lspPreflight(
  */
 const DEFAULT_WINDOW_LINES = 500;
 const MAX_WINDOW_LINES = 2000;
+/** One level deeper than the cut-read outline: a method of a class inside a
+ *  namespace is still something the model can name. */
+const SYMBOL_OUTLINE_DEPTH = 3;
 
 /**
  * read_file — read a file's content. Returns line-numbered content; without an
@@ -696,7 +700,8 @@ export const readFileTool: Tool = {
       properties: {
         path: { type: 'string', description: 'Path to the file, relative to workspace root or absolute.' },
         start_line: { type: 'number', description: 'Optional 1-based start line.' },
-        end_line: { type: 'number', description: 'Optional 1-based end line (inclusive). With a range you can read up to 2000 lines.' }
+        end_line: { type: 'number', description: 'Optional 1-based end line (inclusive). With a range you can read up to 2000 lines.' },
+        symbol: { type: 'string', description: 'Optional: read one function/class/method by name, e.g. "Store.load".' }
       },
       required: ['path']
     }
@@ -718,10 +723,45 @@ export const readFileTool: Tool = {
 
       const lines = text.split(/\r?\n/);
       const total = lines.length;
+
+      // A symbol is a range the model names instead of counting, so from here
+      // on it IS an explicit range: same budget, same echo rule, same record.
+      const symbolName = typeof input['symbol'] === 'string' ? input['symbol'].trim() : '';
+      let symbolRange: { start: number; end: number; label: string } | null = null;
+      if (symbolName) {
+        const symbols = await ctx.lsp?.outline(filePath, SYMBOL_OUTLINE_DEPTH, text);
+        if (!symbols?.length) {
+          return {
+            content:
+              `No outline is available for ${relLabel}, so symbol "${symbolName}" cannot be located by name. ` +
+              `Find its line with search_files, then read_file with start_line/end_line.`,
+            isError: true,
+          };
+        }
+        const found = findSymbolRange(symbols, symbolName, total);
+        if (found.kind === 'ambiguous') {
+          return {
+            content:
+              `"${symbolName}" names ${found.matches.length} symbols in ${relLabel}: ` +
+              `${found.matches.map((m) => `${m.qualified} (line ${m.line})`).join(', ')}. ` +
+              `Pass the qualified name you mean.`,
+            isError: true,
+          };
+        }
+        if (found.kind === 'missing') {
+          return {
+            content:
+              `No symbol "${symbolName}" in ${relLabel}. It has:\n${found.available.join('\n')}`,
+            isError: true,
+          };
+        }
+        symbolRange = { start: found.start, end: found.end, label: `${found.qualified} (${found.symbolKind})` };
+      }
+
       const explicitRange =
-        Number(input['start_line']) > 0 || Number(input['end_line']) > 0;
-      const start = Math.max(1, Number(input['start_line']) || 1);
-      const end = Math.min(total, Number(input['end_line']) || total);
+        symbolRange !== null || Number(input['start_line']) > 0 || Number(input['end_line']) > 0;
+      const start = symbolRange?.start ?? Math.max(1, Number(input['start_line']) || 1);
+      const end = Math.min(total, symbolRange?.end ?? (Number(input['end_line']) || total));
 
       /**
        * A window that lands outside the file is an error, not an empty read.
@@ -822,7 +862,8 @@ export const readFileTool: Tool = {
         if (symbols?.length) trailer += renderOutline(symbols, total, start, lastShown);
       }
 
-      return { content: staleWarning + display + trailer };
+      const symbolHeader = symbolRange ? `${symbolRange.label}, lines ${start}-${lastShown}:\n` : '';
+      return { content: staleWarning + symbolHeader + display + trailer };
     } catch (err) {
       return {
         content: `Failed to read ${filePath}: ${err instanceof Error ? err.message : String(err)}`,

@@ -424,6 +424,9 @@ export interface OutlineSymbol {
   kind: string;
   /** 0 for a top-level symbol, 1 for its children, and so on. */
   depth: number;
+  /** 1-based last line, when the server said — `read_file`'s `symbol` reads
+   *  exactly this span. */
+  endLine?: number;
 }
 
 /** LSP SymbolKind is a number; these are the ones worth naming in an outline. */
@@ -442,7 +445,8 @@ function flattenNavTree(
 ): void {
   const line = node.spans?.[0]?.start?.line;
   if (typeof line === 'number' && node.text) {
-    out.push({ line, name: node.text, kind: node.kind, depth });
+    const endLine = node.spans?.[node.spans.length - 1]?.end?.line;
+    out.push({ line, name: node.text, kind: node.kind, depth, ...(typeof endLine === 'number' ? { endLine } : {}) });
   }
   if (depth >= maxDepth) return;
   for (const child of node.childItems ?? []) {
@@ -451,18 +455,20 @@ function flattenNavTree(
 }
 
 function flattenDocumentSymbol(
-  node: { name: string; kind: number; range: { start: { line: number } }; children?: unknown[] },
+  node: { name: string; kind: number; range: { start: { line: number }; end?: { line: number } }; children?: unknown[] },
   depth: number,
   maxDepth: number,
   out: OutlineSymbol[]
 ): void {
   const line = node.range?.start?.line;
   if (typeof line === 'number' && node.name) {
+    const end = node.range?.end?.line;
     out.push({
       line: line + 1,
       name: node.name,
       kind: LSP_SYMBOL_KINDS[node.kind] ?? 'symbol',
       depth,
+      ...(typeof end === 'number' ? { endLine: end + 1 } : {}),
     });
   }
   if (depth >= maxDepth) return;
