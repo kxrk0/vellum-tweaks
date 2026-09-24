@@ -12,6 +12,7 @@ import { useLayout } from '@/stores/layout';
 import { bootstrapBackground } from '@/stores/background';
 import { bootstrapSubagents } from '@/stores/subagents';
 import { useChatSessions } from '@/stores/chat-sessions';
+import { isBackgroundEvent } from '@/lib/event-route';
 import { useContextStore } from '@/stores/context';
 import { useProjects } from '@/stores/projects';
 import { DiffPreviewOverlay } from './components/diff/DiffPreviewOverlay';
@@ -496,13 +497,13 @@ export function App() {
         case 'agent-event': {
           const e = msg.event;
           // Cross-session guard: an event stamped with a chatId that is NOT
-          // the active session must never mutate the visible timeline. Track
-          // its running state for the sidebar dot instead; the full transcript
-          // is persisted and replays on switch. (Unstamped events — legacy
-          // paths — flow through as before.)
+          // the active session must never mutate the visible timeline — and
+          // with no active session, none is (lib/event-route.ts). Track its
+          // running state for the sidebar dot instead; the full transcript is
+          // persisted and replays on switch.
           if (msg.chatId) {
             const activeId = useChatSessions.getState().activeChatId;
-            if (activeId && msg.chatId !== activeId) {
+            if (isBackgroundEvent(msg.chatId, activeId)) {
               const sessions = useChatSessions.getState();
               if (e.type === 'turn-started') {
                 sessions.setRunning(msg.chatId, true);
