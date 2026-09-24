@@ -4,6 +4,7 @@ import { IPC } from '@shared/ipc-channels';
 import { AutoFixBudget } from './auto-fix-budget';
 import { applicableStages, readApplicabilityFacts } from '../verify/applicability';
 import { findTargetedTests } from '../verify/targeted';
+import { turnCheckFixPrompt } from '../verify/fix-prompt';
 import { Agent } from '../agent/agent';
 import { getMode } from '../agent/modes';
 import { getProvider } from '../providers/registry';
@@ -1219,10 +1220,6 @@ export function registerChatHandlers(
       // Hand it to the model. The chip above stays — it is what the user reads
       // when this attempt is spent, and what they click for a second one.
       if (!autoFix.claim()) return;
-      const count =
-        failed.errorCount === null || failed.errorCount === undefined
-          ? ''
-          : ` (${failed.errorCount} error${failed.errorCount === 1 ? '' : 's'})`;
       // Inside the context envelope: the model reads it, and the transcript
       // does not show it. It went in as plain text, so a reopened chat replayed
       // it as a user bubble full of harness prose the person never typed — the
@@ -1231,12 +1228,7 @@ export function registerChatHandlers(
       // renderer draws the user's bubble when the user sends; only a reload
       // brought it back. Invisible-then-appearing is worse than either.
       void dispatchUserText(
-        wrapContext([
-          `The project's ${failed.stage} does not pass after your last turn${count}. ` +
-            `Run it, read the failures, and fix them. ` +
-            `Open with one short sentence saying you are continuing because ${failed.stage} failed, ` +
-            `so the person reading the transcript knows why the session picked back up.`,
-        ]),
+        wrapContext([turnCheckFixPrompt(failed.stage, failed.errorCount)]),
         { auto: true }
       );
     } catch {

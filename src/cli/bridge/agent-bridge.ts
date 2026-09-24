@@ -25,6 +25,9 @@ import {
 import { createDiffHandler, type DiffHandler } from './diff-handler';
 import { createApprovalHandler, type ApprovalHandler } from './approval-handler';
 import { createShellRunner } from './shell-runner';
+import { checkCliTurn, followTurnWithCheck } from './turn-check';
+import { AutoFixBudget } from '../../main/ipc/auto-fix-budget';
+import { wrapContext } from '@shared/context-envelope';
 import { gateUserPrompt, BLOCKED_BY_HOOK } from './prompt-gate';
 import { fireSessionStart, fireSessionEnd } from './session-hooks';
 import { loadOrgGate, policyDocument } from './org-policy';
@@ -1020,6 +1023,7 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     getHistory: () => readonly Message[];
     updateDeps: (patch: Record<string, unknown>) => void;
     getContextWindow: () => number;
+    filesTouchedThisTurn: () => string[];
   };
   const agent = new Agent(agentDeps) as unknown as AgentLike & {
     replaceHistory?: (m: Message[]) => void;
@@ -1147,6 +1151,20 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     },
   };
 
+  /**
+   * The end-of-turn check (turn-check.ts). Its notices reach the REPL as
+   * `user-injected` events — the harness speaking, rendered `(auto)` — through
+   * the bridge's own listener set, since the agent did not emit them.
+   */
+  const noticeListeners = new Set<(e: AgentEvent) => void>();
+  const notice = (text: string): void => {
+    for (const fn of noticeListeners) fn({ type: 'user-injected', text });
+  };
+  const autoFix = new AutoFixBudget();
+  let turnAborted = false;
+  agent.on((e) => {
+    if (e.type === 'aborted') turnAborted = true;
+  });
   const bridge: AgentBridge = {
     workspace: opts.workspace,
     provider: providerId,
@@ -1184,10 +1202,20 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
           /* title-gen failure is harmless */
         }
       }
+      turnAborted = false;
+      autoFix.noteDispatch('user');
       await agent.sendMessage(text);
+      await checkAfterTurn();
     },
     abort: () => agent.abort(),
-    on: (fn) => agent.on(fn),
+    on: (fn) => {
+      const off = agent.on(fn);
+      noticeListeners.add(fn);
+      return () => {
+        off();
+        noticeListeners.delete(fn);
+      };
+    },
     getHistory: () => agent.getHistory(),
 
     compact: async () => {
@@ -1715,6 +1743,21 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
       };
     },
   };
+
+  // Below the bridge on purpose: the fix prompt is the harness speaking, not
+  // the user, so it is sent after — and never instead of — the prompt gate
+  // in \`submit\` (prompt-gate.test.ts reads the order).
+  const checkAfterTurn = (): Promise<void> =>
+    followTurnWithCheck({
+      check: async () => {
+        const root = workspace.getRoot();
+        if (turnAborted || !root) return null;
+        return checkCliTurn(root, agent.filesTouchedThisTurn(), (command, cwd, runOpts) => terminal.run(command, cwd, runOpts));
+      },
+      claim: () => autoFix.claim(),
+      notice,
+      sendFix: (prompt) => agent.sendMessage(wrapContext([prompt])),
+    });
 
   return bridge;
 }

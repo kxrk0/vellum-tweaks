@@ -791,7 +791,8 @@ loader hook (`src/cli/stubs/electron-stub.mjs`, whose `app.getVersion()` reads
   the failure FIRST: "(no recipes)" and "I could not look" are different
   answers. …→ log
 - The REPL captures a snapshot per turn, so `/snapshots` and `/rewind` have
-  something to rewind to. …→ log
+  something to rewind to.
+- After a turn that wrote files the REPL typechecks (`bridge/turn-check.ts`: the desktop's applicability rule, its `AutoFixBudget`, its fix prompt from `verify/fix-prompt.ts`), prints a failure as an `(auto)` notice and sends it back to the model once. `vellum task` does not check. …→ log
 - CLI home is `~/.vellum/cli/` (db, secrets, prefs, global mcp.json, hooks.json).
 - Tests: `npx vitest run src/cli` (node env).
 
