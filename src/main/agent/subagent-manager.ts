@@ -1,3 +1,4 @@
+import { logger } from '../core/logger';
 import { randomUUID } from 'node:crypto';
 import { isMcpToolName } from '../tools/mcp-bridge';
 import type { BrowserWindow } from 'electron';
@@ -354,7 +355,29 @@ export function sanitizeModelOverride(
   if (!wanted) return undefined;
   if (wanted === 'inherit' || wanted === 'fast') return wanted;
   const lower = wanted.toLowerCase();
+  // `default` is the schema's own word for inherit ("`inherit` (default)"),
+  // and gpt-oss:120b sent it as a model id: Ollama answered 404 for a model
+  // called "default" (eval, 2026-09-25).
+  if (lower === 'default') return undefined;
   return defs.some((d) => d.name.toLowerCase() === lower) ? undefined : wanted;
+}
+
+/**
+ * A literal model id the ACTIVE provider does not know is dropped for the
+ * parent's model — the rule above, for a value that is not an agent name but
+ * is not this provider's model either. The same eval run sent `gpt-4` to a
+ * subagent on Ollama Cloud, and the child died before it produced anything.
+ * The parent's own model always stands; a model the provider has not listed
+ * (a live catalogue not yet fetched) inherits, which is a turn that works.
+ */
+export function modelKnownTo(
+  provider: { models: readonly { id: string }[]; metaFor?: (id: string) => unknown },
+  model: string,
+  parentModel: string
+): boolean {
+  if (model === parentModel) return true;
+  if (provider.metaFor) return provider.metaFor(model) !== undefined;
+  return provider.models.some((m) => m.id === model);
 }
 
 /**
@@ -461,7 +484,8 @@ export class SubagentManager {
         model = fast.fastModel;
       }
     } else if (wanted !== 'inherit') {
-      model = wanted;
+      if (modelKnownTo(provider, wanted, parentDeps.model)) model = wanted;
+      else logger.warn(`[subagent] ${provider.id} has no model "${wanted}"; the child inherits ${parentDeps.model}`);
     }
 
     // Tools: the mode-permitted set (incl. MCP), minus anything this HOST

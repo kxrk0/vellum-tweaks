@@ -152,3 +152,27 @@ describe('a child whose mode cannot dispatch', () => {
     expect((child.deps.mode as { systemPromptAddon: string }).systemPromptAddon).not.toContain('read-only subagents');
   });
 });
+
+describe('the model a child is given', () => {
+  function withProvider(): SubagentManager {
+    const deps = {
+      provider: { id: 'ollama', models: [], metaFor: (id: string) => (id === 'gemma4:31b' ? { id } : undefined) },
+      apiKey: 'k',
+      model: 'gpt-oss:120b',
+      workspace: { getRoot: () => null },
+      hooks: { fire: async () => null },
+      tools: toolsForMode(getMode('agent')),
+    } as unknown as AgentDeps;
+    return new SubagentManager(() => deps, { isDestroyed: () => true } as unknown as BrowserWindow);
+  }
+
+  it("inherits the parent's model when asked for one this provider does not have", async () => {
+    void withProvider().dispatch('explore', 'survey', 'gpt-4', 'c1');
+    expect((await started(1)).deps.model).toBe('gpt-oss:120b');
+  });
+
+  it('runs on a model the provider does have', async () => {
+    void withProvider().dispatch('explore', 'survey', 'gemma4:31b', 'c2');
+    expect((await started(1)).deps.model).toBe('gemma4:31b');
+  });
+});

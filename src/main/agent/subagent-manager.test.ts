@@ -12,6 +12,7 @@ import {
   joinReport,
   childDeps,
   sanitizeModelOverride,
+  modelKnownTo,
 } from './subagent-manager';
 import { loadAgentDefs } from './agent-defs';
 import * as fs from 'node:fs';
@@ -468,5 +469,30 @@ describe('sanitizeModelOverride', () => {
     const line = src.split(String.fromCharCode(10)).find((l) => /def\.model/.test(l)) ?? '';
     expect(line, 'dispatch resolves no model at all').not.toBe('');
     expect(line, 'dispatch takes the override verbatim again').toMatch(/sanitizeModelOverride\(/);
+  });
+});
+
+describe('a model override the provider cannot serve', () => {
+  // gpt-oss:120b on Ollama Cloud sent `default` and `gpt-4` as subagent
+  // models in one eval run (2026-09-25); both children died on a 404 before
+  // producing anything, and the parent had nothing to act on.
+  const ollama = {
+    models: [{ id: 'gpt-oss:120b-cloud' }],
+    metaFor: (id: string) => (['gpt-oss:120b-cloud', 'gemma4:31b'].includes(id) ? { id } : undefined),
+  };
+
+  it('reads `default` as the schema word it is — inherit', () => {
+    expect(sanitizeModelOverride('default', [])).toBeUndefined();
+    expect(sanitizeModelOverride('Default', [])).toBeUndefined();
+  });
+
+  it("keeps a model the provider lists, and the parent's own", () => {
+    expect(modelKnownTo(ollama, 'gemma4:31b', 'gpt-oss:120b')).toBe(true);
+    expect(modelKnownTo(ollama, 'gpt-oss:120b', 'gpt-oss:120b')).toBe(true);
+  });
+
+  it("drops another provider's model rather than dispatch a child that cannot start", () => {
+    expect(modelKnownTo(ollama, 'gpt-4', 'gpt-oss:120b')).toBe(false);
+    expect(modelKnownTo({ models: [{ id: 'a' }] }, 'b', 'a')).toBe(false);
   });
 });
