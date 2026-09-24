@@ -131,7 +131,7 @@ export function CommandPaletteOverlay({ open, onClose }: Props) {
       role="dialog"
       aria-label={t('kbd.palette')}
     >
-      <div className="vlm-cmdk-card vlm-surface-card">
+      <div className="vlm-cmdk-card">
         {/* Input */}
         <div className="vlm-cmdk-input-wrap">
           <svg
@@ -206,12 +206,6 @@ export function CommandPaletteOverlay({ open, onClose }: Props) {
                       onClick={() => runCommand(cmd)}
                       className={`vlm-cmdk-row${isActive ? ' is-active' : ''}`}
                     >
-                      {isActive && (
-                        <span
-                          aria-hidden
-                          className="vlm-cmdk-row-edge"
-                        />
-                      )}
                       <div className="vlm-cmdk-row-main">
                         <span className="vlm-cmdk-row-label">{cmd.label}</span>
                         {cmd.keybinding && (
@@ -237,14 +231,12 @@ export function CommandPaletteOverlay({ open, onClose }: Props) {
             <span className="vlm-cmdk-kb">↑↓</span>
             <span>{t('quickfile.navigate')}</span>
           </span>
-          <span className="vlm-cmdk-footer-sep" aria-hidden>·</span>
           <span className="vlm-cmdk-footer-hint">
             <span className="vlm-cmdk-kb">↩</span>
             <span>{t('palette.run')}</span>
           </span>
-          <span className="vlm-cmdk-footer-sep" aria-hidden>·</span>
           <span className="vlm-cmdk-footer-hint">
-            <span className="vlm-cmdk-kb">esc</span>
+            <span className="vlm-cmdk-kb">Esc</span>
             <span>{t('quickfile.close')}</span>
           </span>
         </div>

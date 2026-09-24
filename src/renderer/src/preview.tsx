@@ -7,6 +7,10 @@ import { ModelPicker } from './components/ModelPicker';
 import { AssistantMessage, UserMessage } from './components/MessageBubble';
 import { demoUserTurn, demoAssistantTurn, demoToolCalls } from './preview-scenes';
 import { useChat } from './stores/chat';
+import { GitHubRepoOverlay } from './components/hub/GitHubRepoOverlay';
+import { QuickFileOverlay } from './components/overlays/QuickFileOverlay';
+import { CommandPaletteOverlay } from './components/CommandPaletteOverlay';
+import { registerBuiltInCommands } from './lib/command-bootstrap';
 import type { UpdateState } from '@shared/types';
 
 /**
@@ -99,6 +103,23 @@ function Bench() {
     );
   }
 
+  if (component === 'github') {
+    return <GitHubBench />;
+  }
+
+  if (component === 'quickfile') {
+    return <QuickFileBench />;
+  }
+
+  if (component === 'palette') {
+    // Registered once: the query string never changes, so neither does this.
+    if (!commandsRegistered) {
+      registerBuiltInCommands({ openSettings: () => undefined });
+      commandsRegistered = true;
+    }
+    return <CommandPaletteOverlay open onClose={() => undefined} />;
+  }
+
   if (component !== 'update') {
     return <p style={{ color: '#ABABA8', padding: 24 }}>Unknown component: {component}</p>;
   }
@@ -129,6 +150,72 @@ function UpdateBench() {
   }, []);
 
   return <UpdateCard />;
+}
+
+/**
+ * The clone picker (`?c=github`) and the publish form (`?c=github&s=publish`).
+ *
+ * The repositories are made up — a real account's list is somebody's private
+ * work. What is real is the shape the list has to survive: long descriptions,
+ * private and public mixed, owners of different lengths, one with no
+ * description at all. A description long enough to push the name out of its
+ * row is the case this bench was written for.
+ */
+const DEMO_REPOS = [
+  { nameWithOwner: 'kenar-studio/bindery', isPrivate: true, description: 'The bindery site — a single index.html, inline CSS, no build step, deployed by hand every Friday.' },
+  { nameWithOwner: 'kenar-studio/ledger', isPrivate: false, description: 'A local-first ledger for a two-person workshop: SQLite, one window, no account.' },
+  { nameWithOwner: 'harbor-labs/harbor-api', isPrivate: true, description: 'HTTP API for harbour berth bookings. Fastify, Postgres, cursor pagination on every list, idempotency keys on every write.' },
+  { nameWithOwner: 'harbor-labs/tide-tables', isPrivate: false, description: null },
+  { nameWithOwner: 'mira/dotfiles', isPrivate: false, description: 'Shell, editor and terminal settings.' },
+  { nameWithOwner: 'mira/field-notes', isPrivate: true, description: 'Notes from site visits, one Markdown file per day, rendered to a static site on push.' },
+  { nameWithOwner: 'northwind-cooperative/member-portal', isPrivate: true, description: 'Where members see their shares, their votes and the minutes of every meeting since 2019.' },
+  { nameWithOwner: 'mira/sketches', isPrivate: false, description: 'Canvas experiments.' },
+];
+
+function GitHubBench() {
+  // Installed while rendering, not in an effect: the overlay asks for the
+  // clone folder in its own mount effect, and a child's effects run first.
+  (window as unknown as { api: unknown }).api = {
+    github: {
+      listRepos: async () => DEMO_REPOS,
+      defaultCloneDir: async () => 'C:\\Users\\mira\\VellumCode\\repos',
+      clone: async () => new Promise(() => {}),
+      publish: async () => new Promise(() => {}),
+    },
+  };
+  useEffect(() => {
+    useChat.setState({ workspaceRoot: 'C:/Users/mira/code/field-notes' } as never);
+    window.dispatchEvent(new CustomEvent(stateName === 'publish' ? 'vlm:publish-repo' : 'vlm:clone-repo'));
+  }, []);
+  return <GitHubRepoOverlay />;
+}
+
+/** The Ctrl+P picker (`?c=quickfile`) over a made-up project: deep paths and
+ *  short ones, so the name/folder split has something to do. */
+const DEMO_FILES = [
+  'src/app/page.tsx',
+  'src/app/layout.tsx',
+  'src/components/ledger/EntryRow.tsx',
+  'src/components/ledger/EntryForm.tsx',
+  'src/lib/money.ts',
+  'src/lib/money.test.ts',
+  'src/server/routes/entries.ts',
+  'docs/decisions/0004-store-money-as-minor-units.md',
+  'package.json',
+  'README.md',
+];
+
+let commandsRegistered = false;
+
+function QuickFileBench() {
+  (window as unknown as { api: unknown }).api = {
+    workspace: { getAllFiles: async () => DEMO_FILES.map((path) => ({ path })) },
+  };
+  useEffect(() => {
+    useChat.setState({ workspaceRoot: 'C:/Users/mira/code/ledger' } as never);
+    window.dispatchEvent(new CustomEvent('vellum:open-file-picker'));
+  }, []);
+  return <QuickFileOverlay />;
 }
 
 // A backdrop so a corner-anchored component reads as being in a corner.

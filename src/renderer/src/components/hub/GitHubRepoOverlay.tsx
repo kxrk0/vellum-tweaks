@@ -11,6 +11,16 @@ import { useT } from '@/i18n';
 
 type Mode = 'clone' | 'publish' | null;
 
+/** The list is for picking, not browsing: past this many, the filter is the
+ *  way in. */
+const MAX_SHOWN = 60;
+
+/** `owner/name` → `['owner', 'name']`; a bare name has no owner. */
+function splitRepo(nameWithOwner: string): [string, string] {
+  const slash = nameWithOwner.indexOf('/');
+  return slash < 0 ? ['', nameWithOwner] : [nameWithOwner.slice(0, slash), nameWithOwner.slice(slash + 1)];
+}
+
 /**
  * GitHubRepoOverlay — the two ways a repository and a GitHub account meet:
  * cloning one down, and publishing the open folder up.
@@ -75,9 +85,16 @@ export function GitHubRepoOverlay() {
     if (mode) inputRef.current?.focus();
   }, [mode]);
 
-  const filtered = repos.filter((r) =>
-    query.trim() ? r.nameWithOwner.toLowerCase().includes(query.trim().toLowerCase()) : true
-  );
+  const needle = query.trim().toLowerCase();
+  // The filter reads the description too: "the netflix one" is how people
+  // remember a repository they have not opened in months.
+  const shown = repos
+    .filter((r) =>
+      needle
+        ? r.nameWithOwner.toLowerCase().includes(needle) || (r.description ?? '').toLowerCase().includes(needle)
+        : true
+    )
+    .slice(0, MAX_SHOWN);
 
   // Where a clone lands. `github:default-clone-dir` has answered this since
   // it was written and nothing asked: `clone()` takes a name and main picks
@@ -152,19 +169,19 @@ export function GitHubRepoOverlay() {
           if (mode !== 'clone') return;
           if (e.key === 'ArrowDown') {
             e.preventDefault();
-            setActiveIndex((i) => Math.min(i + 1, filtered.length - 1));
+            setActiveIndex((i) => Math.min(i + 1, shown.length - 1));
           } else if (e.key === 'ArrowUp') {
             e.preventDefault();
             setActiveIndex((i) => Math.max(i - 1, 0));
           } else if (e.key === 'Enter') {
             e.preventDefault();
-            const repo = filtered[activeIndex];
+            const repo = shown[activeIndex];
             if (repo && !busy) void clone(repo);
           }
         }}
       >
-        <div className="flex items-center gap-2 px-3 pt-3 text-[12px] text-text-tertiary">
-          <Github className="h-3.5 w-3.5" aria-hidden />
+        <div className="vlm-quickfile-head">
+          <Github aria-hidden />
           {mode === 'clone' ? tt('git.clone.title') : tt('git.publish')}
         </div>
 
@@ -182,67 +199,89 @@ export function GitHubRepoOverlay() {
               }}
               spellCheck={false}
               autoComplete="off"
+              aria-label={tt('git.clone.search')}
             />
-            {cloneDir ? (
-              <div className="px-3 pb-1 text-[11px] text-text-muted">
-                {tt('git.clone.into', { dir: cloneDir })}
-              </div>
-            ) : null}
             {loading ? (
-              <div className="flex items-center gap-2 px-3 py-6 text-[12px] text-text-tertiary">
-                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
+              <div className="vlm-quickfile-status">
+                <Loader2 className="animate-spin" aria-hidden />
                 {tt('git.clone.loading')}
               </div>
             ) : error ? (
-              <div className="px-3 py-5 text-[12px] leading-relaxed text-warning">{error}</div>
-            ) : filtered.length === 0 ? (
-              <div className="px-3 py-6 text-[12px] text-text-tertiary">{tt('git.clone.empty')}</div>
+              <div className="vlm-quickfile-error" role="alert">
+                {error}
+              </div>
+            ) : shown.length === 0 ? (
+              <div className="vlm-quickfile-empty">{tt('git.clone.empty')}</div>
             ) : (
-              <ul className="max-h-[46vh] overflow-y-auto py-1">
-                {filtered.slice(0, 60).map((repo, i) => (
-                  <li key={repo.nameWithOwner}>
-                    <button
-                      type="button"
-                      data-active={i === activeIndex}
-                      disabled={busy}
-                      onMouseEnter={() => setActiveIndex(i)}
-                      onClick={() => void clone(repo)}
-                      className={`flex w-full items-center gap-2 px-3 py-1.5 text-left transition-colors ${
-                        i === activeIndex ? 'bg-bg-elevated' : ''
-                      }`}
-                    >
-                      <span className="truncate text-[12.5px] text-text-primary">
-                        {repo.nameWithOwner}
-                      </span>
-                      {repo.isPrivate && (
-                        <Lock className="h-3 w-3 shrink-0 text-text-muted" aria-hidden />
-                      )}
-                      <span className="ml-auto shrink-0 truncate pl-3 text-[11px] text-text-muted">
-                        {repo.description ?? ''}
-                      </span>
-                    </button>
-                  </li>
-                ))}
+              <ul className="vlm-quickfile-results" role="listbox" aria-label={tt('git.clone.title')}>
+                {shown.map((repo, i) => {
+                  const [owner, name] = splitRepo(repo.nameWithOwner);
+                  return (
+                    <li key={repo.nameWithOwner} role="presentation">
+                      <button
+                        type="button"
+                        role="option"
+                        aria-selected={i === activeIndex}
+                        data-active={i === activeIndex ? 'true' : undefined}
+                        disabled={busy}
+                        onMouseEnter={() => setActiveIndex(i)}
+                        onClick={() => void clone(repo)}
+                        className="vlm-quickfile-row vlm-quickfile-row--stack"
+                      >
+                        {/* The name holds the first line and never yields to
+                            the description: a long description used to take
+                            the whole row and leave the repository nameless. */}
+                        <span className="vlm-quickfile-line">
+                          <span className="vlm-quickfile-name">
+                            {owner && <span className="vlm-quickfile-owner">{owner}/</span>}
+                            {name}
+                          </span>
+                          {repo.isPrivate && (
+                            <>
+                              <Lock className="vlm-quickfile-mark" aria-hidden />
+                              <span className="sr-only">{tt('git.private')}</span>
+                            </>
+                          )}
+                        </span>
+                        {repo.description && (
+                          <span className="vlm-quickfile-path">{repo.description}</span>
+                        )}
+                      </button>
+                    </li>
+                  );
+                })}
               </ul>
             )}
-            {busy && (
-              <div className="flex items-center gap-2 border-t border-border-faint px-3 py-2 text-[11.5px] text-text-tertiary">
-                <Loader2 className="h-3 w-3 animate-spin" aria-hidden />
-                {tt('git.clone.cloning')}
-              </div>
-            )}
+            <div className="vlm-quickfile-footer">
+              <span className="vlm-quickfile-footer-note">
+                {busy ? (
+                  <span className="inline-flex items-center gap-1.5">
+                    <Loader2 className="h-3 w-3 animate-spin" aria-hidden />
+                    {tt('git.clone.cloning')}
+                  </span>
+                ) : cloneDir ? (
+                  tt('git.clone.into', { dir: cloneDir })
+                ) : null}
+              </span>
+              <span className="vlm-quickfile-footer-keys" aria-hidden>
+                <kbd>↑↓</kbd>
+                <kbd>Enter</kbd>
+                <kbd>Esc</kbd>
+              </span>
+            </div>
           </>
         ) : (
-          <div className="flex flex-col gap-3 p-3">
+          <div className="vlm-quickfile-form">
             <input
               ref={inputRef}
-              className="h-8 rounded-md border border-border-faint bg-bg-elevated px-2.5 text-[12.5px] text-text-primary outline-none placeholder:text-text-muted focus:border-border-strong"
+              className="vlm-quickfile-field"
               placeholder={tt('git.repoName')}
+              aria-label={tt('git.repoName')}
               value={publishName}
               onChange={(e) => setPublishName(e.target.value)}
               spellCheck={false}
             />
-            <label className="flex items-center gap-2 text-[12px] text-text-secondary">
+            <label className="vlm-quickfile-check">
               <input
                 type="checkbox"
                 checked={isPrivate}
@@ -250,19 +289,18 @@ export function GitHubRepoOverlay() {
               />
               {tt('git.private')}
             </label>
-            {error && <p className="text-[11.5px] leading-relaxed text-warning">{error}</p>}
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                className="inline-flex h-7 items-center rounded-md border border-border-faint px-3 text-[11.5px] text-text-tertiary hover:text-text-secondary"
-                onClick={close}
-                disabled={busy}
-              >
+            {error && (
+              <p className="vlm-quickfile-error p-0" role="alert">
+                {error}
+              </p>
+            )}
+            <div className="vlm-quickfile-actions">
+              <button type="button" className="vlm-quickfile-btn" onClick={close} disabled={busy}>
                 {tt('git.cancel')}
               </button>
               <button
                 type="button"
-                className="vlm-cta h-7 px-3 text-[11.5px] disabled:opacity-40"
+                className="vlm-quickfile-btn vlm-quickfile-btn--primary"
                 onClick={() => void publish()}
                 disabled={busy || publishName.trim().length === 0}
               >

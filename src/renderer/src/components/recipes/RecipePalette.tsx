@@ -254,7 +254,7 @@ export function RecipePalette({ open, onClose }: Props) {
       role="dialog"
       aria-label={t('recipepal.title')}
     >
-      <div className="vlm-cmdk-card vlm-surface-card">
+      <div className="vlm-cmdk-card">
         {/* Input */}
         <div className="vlm-cmdk-input-wrap">
           <svg
@@ -311,7 +311,6 @@ export function RecipePalette({ open, onClose }: Props) {
                   onClick={() => selectRecipe(recipe)}
                   className={`vlm-cmdk-row vlm-recipe-row${isActive ? ' is-active' : ''}`}
                 >
-                  {isActive && <span aria-hidden className="vlm-cmdk-row-edge" />}
                   <div className="vlm-cmdk-row-main">
                     <span className="vlm-cmdk-row-label">{recipe.name}</span>
                     {recipe.steps.length > 0 && (
@@ -349,14 +348,12 @@ export function RecipePalette({ open, onClose }: Props) {
             <span className="vlm-cmdk-kb">↑↓</span>
             <span>{t('recipepal.navigate')}</span>
           </span>
-          <span className="vlm-cmdk-footer-sep" aria-hidden>·</span>
           <span className="vlm-cmdk-footer-hint">
             <span className="vlm-cmdk-kb">↩</span>
             <span>{t('recipepal.run')}</span>
           </span>
-          <span className="vlm-cmdk-footer-sep" aria-hidden>·</span>
           <span className="vlm-cmdk-footer-hint">
-            <span className="vlm-cmdk-kb">esc</span>
+            <span className="vlm-cmdk-kb">Esc</span>
             <span>{t('recipepal.close')}</span>
           </span>
         </div>
