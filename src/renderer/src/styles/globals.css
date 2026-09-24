@@ -1540,6 +1540,145 @@ select:focus-visible,
   color: var(--text-secondary);
 }
 
+/* === Automations panel ===========================================
+   /automations, in the /mcp register. A row leads with WHEN, as a sentence
+   in the secondary ink — the one thing a schedule is trusted on — and the
+   next and last run sit under it in plain words, not a mono data strip. The
+   form replaces the list inside the same frame. */
+.vlm-auto-panel { width: min(600px, calc(100vw - 48px)); max-height: min(72vh, 640px); }
+.vlm-mcp-row.is-off .vlm-auto-name,
+.vlm-mcp-row.is-off .vlm-auto-when { color: var(--text-tertiary); }
+.vlm-auto-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
+  color: var(--text-primary);
+}
+.vlm-auto-when {
+  margin: 2px 0 0 15px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.vlm-auto-times {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  margin: 2px 0 0 15px;
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+.vlm-auto-note {
+  margin: 6px 8px 2px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-faint);
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+.vlm-auto-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 8px 12px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-tertiary);
+}
+.vlm-auto-form {
+  display: flex;
+  flex-direction: column;
+  padding: 2px 8px 6px;
+}
+.vlm-auto-field {
+  margin: 12px 0 5px;
+  font-size: 11.5px;
+  color: var(--text-tertiary);
+}
+.vlm-auto-field:first-child { margin-top: 2px; }
+.vlm-auto-input {
+  width: 100%;
+  padding: 6px 9px;
+  border: 1px solid var(--vlm-soft-border);
+  border-radius: 7px;
+  background: var(--bg-base);
+  font-family: inherit;
+  font-size: 12.5px;
+  color: var(--text-primary);
+  transition: border-color 90ms ease;
+}
+.vlm-auto-input::placeholder { color: var(--text-muted); }
+.vlm-auto-input:hover { border-color: var(--vlm-soft-border-hover); }
+.vlm-auto-input:focus { border-color: var(--border-strong); outline: none; }
+.vlm-auto-prompt { min-height: 84px; resize: vertical; line-height: 1.5; }
+.vlm-auto-short { width: 96px; }
+/* The native time field draws its own clock glyph, in the ink of whatever
+   scheme it is told — and it is told none, so it drew black on graphite. */
+.vlm-auto-short[type='time'] { color-scheme: dark; }
+[data-theme='light'] .vlm-auto-short[type='time'] { color-scheme: light; }
+.vlm-auto-choices { display: flex; flex-wrap: wrap; gap: 4px; }
+.vlm-auto-choice {
+  height: 26px;
+  padding: 0 11px;
+  border: 1px solid var(--vlm-soft-border);
+  border-radius: 7px;
+  background: transparent;
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background 90ms ease, border-color 90ms ease, color 90ms ease;
+}
+.vlm-auto-choice:hover { background: var(--vlm-soft-bg-hover); color: var(--text-primary); }
+.vlm-auto-choice.is-on {
+  border-color: var(--border-strong);
+  background: var(--vlm-soft-bg-hover);
+  color: var(--text-primary);
+}
+.vlm-auto-inline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.vlm-auto-hint {
+  margin: 6px 0 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--text-tertiary);
+}
+.vlm-auto-form-error { margin-left: 0; margin-top: 10px; }
+.vlm-auto-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 14px;
+}
+.vlm-auto-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--vlm-soft-border);
+  border-radius: 7px;
+  background: transparent;
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background 90ms ease, border-color 90ms ease, color 90ms ease;
+}
+.vlm-auto-btn:hover:not(:disabled) { border-color: var(--vlm-soft-border-hover); background: var(--vlm-soft-bg-hover); color: var(--text-primary); }
+.vlm-auto-btn.is-primary { border-color: var(--accent); background: var(--accent); color: var(--bg-base); }
+.vlm-auto-btn.is-primary:hover:not(:disabled) { border-color: var(--accent-strong); background: var(--accent-strong); color: var(--bg-base); }
+.vlm-auto-btn:disabled { opacity: 0.5; cursor: default; }
+
 /* === Slash dropdown ==============================================
    One surface, one hairline (the popover's own), soft hover, and the row you
    are on MARKED rather than boxed — the same register as every other menu in

@@ -16,6 +16,7 @@ import { useSideQuestion } from './stores/side-question';
 import { GitHubRepoOverlay } from './components/hub/GitHubRepoOverlay';
 import { QuickFileOverlay } from './components/overlays/QuickFileOverlay';
 import { CommandPaletteOverlay } from './components/CommandPaletteOverlay';
+import { AutomationsOverlay } from './components/overlays/AutomationsOverlay';
 import { registerBuiltInCommands } from './lib/command-bootstrap';
 import type { UpdateState } from '@shared/types';
 
@@ -201,6 +202,9 @@ function Bench() {
     return <GitHubBench />;
   }
 
+  if (component === 'automations') {
+    return <AutomationsBench />;
+  }
   if (component === 'quickfile') {
     return <QuickFileBench />;
   }
@@ -415,6 +419,38 @@ function QuickFileBench() {
     window.dispatchEvent(new CustomEvent('vellum:open-file-picker'));
   }, []);
   return <QuickFileOverlay />;
+}
+
+/** `s=list` (default), `s=empty`, `s=form`. */
+function AutomationsBench() {
+  const now = Date.now();
+  const HOUR = 3_600_000;
+  const base = { prompt: 'Run the tests.', createdAt: now, armedAt: now, running: false };
+  const items = stateName === 'empty' ? [] : [
+    { ...base, id: 'a1', name: 'Nightly test triage', trigger: { kind: 'daily', at: '09:00' }, mode: 'ask', enabled: true, nextRunAt: now + 17 * HOUR, lastRunAt: now - 7 * HOUR, lastTaskId: 't1' },
+    { ...base, id: 'a2', name: 'Review each commit on main', trigger: { kind: 'on-commit' }, mode: 'agent', enabled: true, nextRunAt: null, lastRunAt: now - 12 * 60_000, lastTaskId: 't2', running: true },
+    { ...base, id: 'a3', name: 'Dependency audit', trigger: { kind: 'every', minutes: 360 }, mode: 'agent', enabled: true, nextRunAt: now + 2 * HOUR, lastRunAt: now - 4 * HOUR, lastError: 'Open a workspace before dispatching background tasks.' },
+    { ...base, id: 'a4', name: 'Weekly changelog draft', trigger: { kind: 'daily', at: '17:30' }, mode: 'ask', enabled: false, nextRunAt: null },
+  ];
+  (window as unknown as { api: unknown }).api = {
+    automations: {
+      list: async () => items,
+      save: async () => ({ ok: false, reason: 'An automation runs at most every 15 minutes.' }),
+      remove: async () => true,
+      setEnabled: async () => null,
+      runNow: async () => null,
+      onChanged: () => () => {},
+    },
+    background: { onUpdate: () => () => {} },
+  };
+  useEffect(() => {
+    useChat.setState({ workspaceRoot: 'C:/Users/mira/code/ledger' } as never);
+    window.dispatchEvent(new CustomEvent('vlm:open-automations'));
+    if (stateName === 'form') {
+      setTimeout(() => (document.querySelector('.vlm-mcp-actions button:nth-child(3)') as HTMLButtonElement | null)?.click(), 200);
+    }
+  }, []);
+  return <AutomationsOverlay />;
 }
 
 // A backdrop so a corner-anchored component reads as being in a corner.

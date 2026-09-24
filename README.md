@@ -45,6 +45,10 @@ and reports back — with the whole operation visible:
   worktree, mode-aware dispatch, remote runners,
   and PRs end-to-end: review the diff, then merge or Create PR (push-first,
   `gh`-backed) from the task row or the diff overlay.
+- **Automations** — `/automations`: a fleet task on a timer, at a time of
+  day, or after each commit on the current branch. Each run is an ordinary
+  task (worktree, transcript, review before merge). Runs while the app is
+  open; a run missed while it was closed happens once when it opens.
 - **Cockpit extras** — deep PR review
   (`/review-pr` with a confirmed-post gate), `/fix-tests` greening loop,
   welcome-screen suggested tasks from churn + git status, OS notifications

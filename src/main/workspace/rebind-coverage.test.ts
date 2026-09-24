@@ -23,10 +23,10 @@ import { stripComments } from '../../shared/strip-comments';
  *   CHAIN      each `onWorkspaceChanged` link calls the one it captured.
  *              Forgetting that in ONE link stops the rebinding of everything
  *              registered before it, which is the same failure multiplied by
- *              seven, and the decorators are hand-written eight times over.
+ *              eight, and the decorators are hand-written nine times over.
  *
  * Both pass today. That is exactly when to lock them: this file exists so the
- * ninth decorator, and the next subsystem with a `setWorkspace`, cannot be
+ * tenth decorator, and the next subsystem with a `setWorkspace`, cannot be
  * the one that quietly is not wired.
  */
 
@@ -150,7 +150,7 @@ describe('a folder switch reaches every subsystem that holds a folder', () => {
 
 describe('the onWorkspaceChanged chain', () => {
   it('every link calls the one it captured', () => {
-    // Eight hand-written decorators, each `const _prevX = onWorkspaceChanged`
+    // Nine hand-written decorators, each `const _prevX = onWorkspaceChanged`
     // followed by a reassignment. A link that forgets its `_prevX(root)` call
     // silently stops the rebinding of EVERYTHING registered before it.
     const links = [...index.matchAll(/const (_prev\w*)\s*=\s*onWorkspaceChanged;/g)].map(

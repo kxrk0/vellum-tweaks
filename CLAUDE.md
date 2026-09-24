@@ -62,7 +62,7 @@ Standard Electron split:
   `nodeIntegration: false`, `contextIsolation: true`, `sandbox: true`,
   `webSecurity: true`. The renderer reaches main **exclusively** through
   `window.api.*`. 1.7 K lines, mirrors the IPC namespaces.
-- **`src/shared/`** — `ipc-channels.ts` (the `IPC` constant: 70
+- **`src/shared/`** — `ipc-channels.ts` (the `IPC` constant: 71
   top-level namespaces × N channels each) and `types.ts` (~3.0 K lines
   of DTOs shared across the boundary). Path alias `@shared/*`.
 - **`src/renderer/src/`** — React 19 + Tailwind + Zustand. Aliases
@@ -424,7 +424,7 @@ Monaco IDE surfaces; neither directory exists.
   against the stub. …→ log
 
 ### IPC
-- `ipc/*.ts` — one file per top-level namespace. 61 files mirror the 70 namespaces in `shared/ipc-channels.ts` — the count is every non-test file in the directory, so it includes the helpers that live beside their handlers (`remote-events.ts`, `remote-url.ts`) rather than registrars alone. Each exports `registerXHandlers(deps...)`; `main/index.ts` calls them in order.
+- `ipc/*.ts` — one file per top-level namespace. 62 files mirror the 71 namespaces in `shared/ipc-channels.ts` — the count is every non-test file in the directory, so it includes the helpers that live beside their handlers (`remote-events.ts`, `remote-url.ts`) rather than registrars alone. Each exports `registerXHandlers(deps...)`; `main/index.ts` calls them in order.
 - `ipc/chat.ts` — biggest one (~2.5 K lines). Single source of truth for the chat lifecycle: `SendMessage`, `SendRichMessage`, `Abort`, `Reset`, `ChangeMode`, `ChangeModel`, `EditAndResubmit`, `Fork`, `GetAIAuthorshipForFile`, all of `IPC.ChatSessions.*` including `SendTo`, the auto-titler, memory-suggestion extraction, the @terminal / @codebase / auto-context expanders, and the `getChatDispatcher()` module-level singleton the HTTP API uses to route POST `/v1/chat/send` through the same pipeline as IPC. …→ log
 
 ### Parallel sessions (in ipc/chat.ts)
@@ -433,6 +433,9 @@ Monaco IDE surfaces; neither directory exists.
 - Every `chat:agent-event` broadcast carries **chatId as a second IPC argument** (an envelope — NOT a field on AgentEvent, which is hand-mirrored in three places). The renderer's App coalescer routes non-active-session events to `chat-sessions` store (`runningIds` → sidebar amber dot, `liveTails` → hover preview) and never lets them touch the visible timeline.
 - `/tell <id> <msg>` (+ hover MessageSquarePlus on running rows) messages a live background session: running → steering queue, idle-parked → new turn. Plain text only by design.
 - **`ensureAgent()` is the one place an agent is born, and it replays the chat's persisted history at construction.** `ChangeModel` and `invalidateStaleAgent` drop the agent and rely on that replay. …→ log
+
+### Automations (automations/)
+- `automations/scheduler.ts` — `AutomationScheduler`: the bound project's scheduled fleet tasks (`every` N minutes, `daily` at HH:MM, `on-commit`). One `TICK_MS` tick decides what is due; a run is anchored on the last one or on `armedAt`, never earlier, so a run missed while the app was closed happens ONCE. No overlap: a run whose last task is pending/running is skipped. `on-commit` fires on a HEAD move on the same branch, never on the first look or a checkout. Only the bound folder's automations run, and `setWorkspaceRoot` follows it. `schedule.ts` is the pure half (`nextRunFor`, `validateAutomationDraft`, `automationBrief`); `store.ts` keeps definitions and last runs in `userData/automations.json` — never in the repository, where opening a folder would start agent runs. Reached with `/automations` (`AutomationsOverlay`).
 
 ### Fleet (background/manager.ts) — beyond the basics
 - A task's deps are `taskDeps(parent, task)`, the same rule `childDeps` states: the task gets its OWN `fileStateTracker` and `compactor`, never the dispatcher's. `subagentManager` is cleared (recursion guard). …→ log
@@ -458,7 +461,7 @@ Monaco IDE surfaces; neither directory exists.
 - Overlays mounted at root: `ShortcutOverlay`, `ConversationSearchOverlay`, `QuickFileOverlay`, `WorkspaceSwitcherOverlay`, `HooksFiredListener`, `SpendBlockedModal`, settings modal, conversation graph, recipe palette, command palette
 - Each overlay wrapped in its own `ErrorBoundary` so a single crash doesn't unmount the app
 - `DialogFocusGuard` (mounted beside them) is ONE focus trap for every dialog
-  in the window. 24 panels carry `role="dialog"`. It watches the document: the
+  in the window. 25 panels carry `role="dialog"`. It watches the document: the
   last `[role="dialog"]` is the top one, focus moves into it, Tab cycles inside,
   closing restores focus; a panel that focuses its own field keeps that focus.
   Do not add per-panel traps (~~`hooks/useDialogFocus.ts`~~ is gone). …→ log
@@ -477,7 +480,7 @@ read them; those surfaces call the IPC directly. …→ log
 ### Renderer lib (`lib/`)
 
 - `host.ts` — `class Host` + `window.api` typing via hand-written `VellumCodeApi` interface (drift-prone; keep synced with `preload/index.ts`).
-- `slash-commands.ts` — registry of 116 slash commands + alias-aware fuzzy filter. …→ log
+- `slash-commands.ts` — registry of 117 slash commands + alias-aware fuzzy filter. …→ log
 - `undo-redo.ts` — behavioural tests over a simulated snapshot backend.
 - Code-block Apply: `MarkdownCodeBlock` shows an Apply action on path-tagged fences (```ts title=src/foo.ts) → `IPC.Snippet.Apply` (`ipc/snippet-apply.ts`) → the SAME DiffApprovalQueue as agent writes → written on accept/edit. ASK mode instructs the model to title-tag ONLY complete-file blocks (a tagged partial would truncate the file).
 - `auto-mode.ts` — `classifyPromptForMode(text)` rule-based permission mode classifier (destructive verbs → `ask`, edit verbs → `accept-edits`, read verbs → `bypass-permissions`); handles English + Turkish.
@@ -578,7 +581,7 @@ it may be reached by a string path. Already gone: ~~`components/TokenMeter.tsx`~
   - `vec_index(chunk_id, workspace_id, path, start_line, end_line, kind, name,
     content, language, embedding, model_id, updated, content_hash)` — the
     indexing pipeline. There has never been a `vector_chunks` table.
-- **JSON files** in `userData/`: `app-settings.json`, `spend-limits.json`, `plugins-state.json`, `hooks.json`, `permissions.json` (global), `marketplace-cache.json`, `crashes.jsonl`, `llm-audit.jsonl`, `projects.json`, `bootstrap-error.log`
+- **JSON files** in `userData/`: `app-settings.json`, `spend-limits.json`, `plugins-state.json`, `hooks.json`, `permissions.json` (global), `marketplace-cache.json`, `crashes.jsonl`, `llm-audit.jsonl`, `projects.json`, `automations.json`, `bootstrap-error.log`
 - **JSON in workspace**: `.vellum/settings.json` (workspace-scoped overrides — `defaultModel` / `defaultProvider` / `defaultMode` / `disableIndexing` / `env`, and `KNOWN_KEYS` is the whole list). …→ log
 - **Logs**: `userData/logs/main.log` (rolling 5 MB × 5 archives) via electron-log
 - **Plugins**: `userData/plugins/<id>/vellum-plugin.json` + `skills/`, `tools.json`, `commands.json`, `themes/`, `scripts/*.mjs`
@@ -654,7 +657,7 @@ Decision flows through `PermissionEngine.decide(tool, input)` → result drives 
 ### The boot race, and why an early invoke waits
 
 `main/index.ts` calls `createWindow()` and then keeps registering, with awaits
-in between: **57 of the 57 `register*Handlers` groups run AFTER the window
+in between: **58 of the 58 `register*Handlers` groups run AFTER the window
 opens.** First paint comes first on purpose, so the renderer can ask before a
 handler exists.
 
@@ -675,7 +678,7 @@ Dev shell is PowerShell. Bash tool uses `/usr/bin/bash` from Git Bash; many of i
 
 `workspace.setRoot` is overridden in `main/index.ts`: it rebinds ten
 subsystems inline (each taking the NEW path — the LSP through `rebind`, not
-`restart`) and then calls `onWorkspaceChanged(absolutePath)`, a chain of EIGHT
+`restart`) and then calls `onWorkspaceChanged(absolutePath)`, a chain of NINE
 hand-written decorators each capturing the previous one.
 `workspace/rebind-coverage.test.ts` holds both halves: every class with a
 workspace binder (`setWorkspace`/`setWorkspaceRoot`/`loadWorkspace`/`rebind`)

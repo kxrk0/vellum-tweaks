@@ -441,6 +441,19 @@ const mcpCommand: SlashCommand = {
   }
 };
 
+// /automations — the bound project's scheduled fleet tasks.
+const automationsCommand: SlashCommand = {
+  id: 'automations',
+  label: '/automations',
+  description: 'Tasks that run on a timer, daily, or after each commit',
+  visible: true,
+  aliases: ['schedule', 'cron'],
+  handler({ clearDraft }) {
+    clearDraft();
+    window.dispatchEvent(new CustomEvent('vlm:open-automations'));
+  }
+};
+
 // /copy — copies the last assistant message text to the clipboard.
 const copyCommand: SlashCommand = {
   id: 'copy',
@@ -4797,6 +4810,7 @@ export const slashCommands: SlashCommand[] = [
   planCommand,
   hooksCommand,
   mcpCommand,
+  automationsCommand,
   mcpRestartCommand,
   snapshotsCommand,
   verifyCommand,

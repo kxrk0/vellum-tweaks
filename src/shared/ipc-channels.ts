@@ -647,6 +647,21 @@ export const IPC = {
     /** Main → renderer broadcast: { id, line } — streamed output from a running task. */
     Output: 'background:output'
   },
+  /** The user's scheduled fleet tasks for the bound project (automations/). */
+  Automations: {
+    /** invoke(): AutomationView[] */
+    List: 'automations:list',
+    /** invoke(draft: AutomationDraft): AutomationSaveResult — create or update. */
+    Save: 'automations:save',
+    /** invoke(id): boolean */
+    Remove: 'automations:remove',
+    /** invoke(id, enabled): AutomationView | null */
+    SetEnabled: 'automations:set-enabled',
+    /** invoke(id): AutomationView | null — dispatch a run now. */
+    RunNow: 'automations:run-now',
+    /** Main → renderer broadcast: something changed; list again. */
+    Changed: 'automations:changed'
+  },
 
   /**
    * Workspace-derived suggested tasks — welcome-screen chips built from

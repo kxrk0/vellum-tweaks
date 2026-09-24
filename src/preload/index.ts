@@ -7,6 +7,9 @@ import type {
   AgentEvent,
   CheckpointRewindResult,
   SideAnswer,
+  AutomationDraft,
+  AutomationSaveResult,
+  AutomationView,
   ImportCandidate,
   CrashReport,
   DeepLink,
@@ -1086,6 +1089,19 @@ export const api = {
       ipcRenderer.on(IPC.Background.Output, handler);
       return () => ipcRenderer.off(IPC.Background.Output, handler);
     }
+  },
+  automations: {
+    list: (): Promise<AutomationView[]> => ipcRenderer.invoke(IPC.Automations.List),
+    save: (draft: AutomationDraft): Promise<AutomationSaveResult> => ipcRenderer.invoke(IPC.Automations.Save, draft),
+    remove: (id: string): Promise<boolean> => ipcRenderer.invoke(IPC.Automations.Remove, id),
+    setEnabled: (id: string, enabled: boolean): Promise<AutomationView | null> =>
+      ipcRenderer.invoke(IPC.Automations.SetEnabled, id, enabled),
+    runNow: (id: string): Promise<AutomationView | null> => ipcRenderer.invoke(IPC.Automations.RunNow, id),
+    onChanged: (cb: () => void): (() => void) => {
+      const handler = (): void => cb();
+      ipcRenderer.on(IPC.Automations.Changed, handler);
+      return () => ipcRenderer.off(IPC.Automations.Changed, handler);
+    },
   },
 
   /**

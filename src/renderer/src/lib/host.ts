@@ -513,6 +513,14 @@ export interface VellumCodeApi {
     onUpdate(cb: (tasks: BackgroundTaskSummary[]) => void): () => void;
     onOutput(cb: (payload: { id: string; line: string }) => void): () => void;
   };
+  automations: {
+    list(): Promise<import('@shared/types').AutomationView[]>;
+    save(draft: import('@shared/types').AutomationDraft): Promise<import('@shared/types').AutomationSaveResult>;
+    remove(id: string): Promise<boolean>;
+    setEnabled(id: string, enabled: boolean): Promise<import('@shared/types').AutomationView | null>;
+    runNow(id: string): Promise<import('@shared/types').AutomationView | null>;
+    onChanged(cb: () => void): () => void;
+  };
   /** Subagent dispatch — Phase 14D. */
   subagents: {
     list(): Promise<SubagentSummary[]>;

@@ -90,6 +90,11 @@ import { SubagentManager } from './agent/subagent-manager';
 import { registerSubagentHandlers } from './ipc/subagents';
 import type { BackgroundManager } from './background/manager';
 import { registerBackgroundHandlers } from './ipc/background';
+import { registerAutomationHandlers } from './ipc/automations';
+import { AutomationStore } from './automations/store';
+import { AutomationScheduler } from './automations/scheduler';
+import { automationBrief } from './automations/schedule';
+import { gitHeadOf } from './automations/git-head';
 import { registerRemoteHandlers } from './ipc/remote';
 import { registerSuggestionsHandlers } from './ipc/suggestions';
 import { loadEnvManifest } from './env-manifest/loader';
@@ -182,6 +187,7 @@ let terminalManager: TerminalManager | null = null;
 let gitStatusPoller: GitStatusPoller | null = null;
 let subagentManagerInstance: SubagentManager | null = null;
 let backgroundManagerInstance: BackgroundManager | null = null;
+let automationScheduler: AutomationScheduler | null = null;
 
 /**
  * Returns the live BrowserWindow, throwing if it is null or already destroyed.
@@ -1067,6 +1073,36 @@ if (!gotLock) {
     backgroundManagerInstance = chatResult.backgroundManager;
     registerSubagentHandlers(subagentManagerInstance);
     registerBackgroundHandlers(backgroundManagerInstance);
+
+    // Automations — the user's scheduled fleet tasks for the bound project.
+    // Each run is an ordinary fleet task (worktree, archived transcript), so
+    // it is reviewed and merged like any other; ask mode writes nothing and
+    // needs no worktree.
+    const automationStore = new AutomationStore(path.join(app.getPath('userData'), 'automations.json'));
+    if (automationStore.loadFailure) console.warn('[automations]', automationStore.loadFailure);
+    const fleet = backgroundManagerInstance;
+    const scheduler = new AutomationScheduler({
+      store: automationStore,
+      dispatch: (a, context) =>
+        fleet.dispatch({
+          prompt: automationBrief(a, context),
+          mode: a.mode,
+          isolateInWorktree: a.mode !== 'ask',
+          autoOpenPR: false,
+        }),
+      taskStatus: (id) => fleet.list().find((task) => task.id === id)?.status,
+      headOf: gitHeadOf,
+      onChange: () => sendToWindow(IPC.Automations.Changed),
+    });
+    automationScheduler = scheduler;
+    scheduler.setWorkspaceRoot(workspace.getRoot());
+    scheduler.start();
+    registerAutomationHandlers(scheduler);
+    const _prevOnWorkspaceChangedForAutomations = onWorkspaceChanged;
+    onWorkspaceChanged = (root: string): void => {
+      _prevOnWorkspaceChangedForAutomations(root);
+      scheduler.setWorkspaceRoot(root || null);
+    };
     registerRemoteHandlers(store);
     registerSuggestionsHandlers(gitService, workspace);
 
@@ -1320,6 +1356,7 @@ if (!gotLock) {
 
   app.on('window-all-closed', () => {
     subagentManagerInstance?.abortAll();
+    automationScheduler?.stop();
     backgroundManagerInstance?.abortAll();
     terminalManager?.disposeAll();
     gitStatusPoller?.stop();

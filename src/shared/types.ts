@@ -382,6 +382,62 @@ export interface BackgroundTaskSummary {
  *  says why, so the button never fails without a word. */
 export type ExternalOpenResult = { opened: true } | { opened: false; reason: string };
 
+/* ============================================================
+   Automations — the user's own scheduled fleet tasks           */
+/* ============================================================ */
+
+/**
+ * When an automation runs. `daily.at` is local wall-clock time, `HH:MM`;
+ * `on-commit` is the bound repository's HEAD moving on the same branch.
+ */
+export type AutomationTrigger =
+  | { kind: 'every'; minutes: number }
+  | { kind: 'daily'; at: string }
+  | { kind: 'on-commit' };
+
+/** The modes an automation may run in: the fleet runs it unattended, so
+ *  design (a screenshot loop someone watches) is not one of them. */
+export type AutomationMode = 'agent' | 'ask' | 'debug';
+
+export interface Automation {
+  id: string;
+  name: string;
+  prompt: string;
+  trigger: AutomationTrigger;
+  mode: AutomationMode;
+  enabled: boolean;
+  createdAt: number;
+  /** When it was created or last turned on. The schedule never reaches back
+   *  before it, so turning a daily report on at 15:00 does not run it at once
+   *  for the 09:00 it was off for. */
+  armedAt: number;
+}
+
+/** An automation as the list shows it: what it is, and what it last did. */
+export interface AutomationView extends Automation {
+  /** Next scheduled run; null for `on-commit` and for a disabled one. */
+  nextRunAt: number | null;
+  lastRunAt?: number;
+  /** The fleet task the last run dispatched. */
+  lastTaskId?: string;
+  /** Why the last run could not start, in words. */
+  lastError?: string;
+  /** A run's task is still going — the next one waits for it. */
+  running: boolean;
+}
+
+/** What the form sends: an automation without the fields the store owns. */
+export interface AutomationDraft {
+  id?: string;
+  name: string;
+  prompt: string;
+  trigger: AutomationTrigger;
+  mode: AutomationMode;
+  enabled: boolean;
+}
+
+export type AutomationSaveResult = { ok: true; automation: AutomationView } | { ok: false; reason: string };
+
 export interface BackgroundDispatchRequest {
   prompt: string;
   mode: ModeId;
