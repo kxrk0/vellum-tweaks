@@ -405,8 +405,9 @@ describe('a hung task must not take the run with it', () => {
 
     it('kills the tree, never the one process', () => {
       expect(SRC, 'a bare child.kill() is back in run-evals.mjs').not.toMatch(/child\.kill\(\)/);
-      // Two spawns with a wall clock: the brain build and the task itself.
-      expect([...SRC.matchAll(/killTree\(/g)]).toHaveLength(2);
+      // Two spawns with a wall clock (the brain build and the task itself),
+      // and the task's third stop: --max-usd reached mid-run.
+      expect([...SRC.matchAll(/killTree\(/g)]).toHaveLength(3);
     });
 
     it('does not remove a scratch directory by hand', () => {

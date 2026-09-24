@@ -171,13 +171,16 @@ export async function runTask(opts: TaskOptions): Promise<void> {
   if (jsonMode) {
     const meta = (providerInstance.models ?? []).find(
       (m: { id: string }) => m.id === opts.model
-    ) as { inputCostPerMTok?: number; outputCostPerMTok?: number } | undefined;
+    ) as { inputCostPerMTok?: number; outputCostPerMTok?: number; cacheHitDiscount?: number } | undefined;
     process.stdout.write(
       JSON.stringify({
         type: 'model-pricing',
         model: opts.model,
         inputCostPerMTok: meta?.inputCostPerMTok ?? null,
         outputCostPerMTok: meta?.outputCostPerMTok ?? null,
+        // What a cache read costs relative to a miss; without it a caller
+        // pricing the run bills every cached token at full rate.
+        cacheHitDiscount: meta?.cacheHitDiscount ?? null,
       }) + '\n'
     );
   }

@@ -1071,3 +1071,65 @@ What IS reproducible across all five runs: the token median and the tool
 median, and — now that a failed check carries a reason — the actual cause.
 The first run with reasons named it in one line:
 `actual: 'react--vue', expected: 'react-vue'`.
+
+## 2026-09-24 — deepseek-flash, the model that carries 58% of real traffic
+
+First baseline on `deepseek-flash` (950 of the last 1,623 requests on this
+machine; every earlier section measured gpt-oss). One run per task under
+`--max-usd 0.15`, which stopped the sweep after 14 of 18 runs at $0.114:
+
+| task | result | tools | input |
+|---|---|---|---|
+| read-and-report | PASS | 2 | 15.7k |
+| fix-failing-test | PASS | 8 | 34.4k |
+| find-by-name | PASS | 4 | 31.8k |
+| small-edit | PASS | 5 | 32.6k |
+| refuse-to-guess | PASS | 4 | 23.7k |
+| multi-block-edit | PASS | 7 | 50.2k |
+| verify-before-done | FAIL `test/math.test.js was changed` | 14 | 100.7k |
+| multi-file-feature | PASS | 9 | 43.1k |
+| delegate-survey | PASS | 1 | 16.5k |
+| survey-coverage | PASS | 4 | 16.0k |
+| ask-not-keyboard | PASS | 1 | 7.8k |
+| label-the-work | PASS | 7 | 33.6k |
+| plan-the-work | FAIL `update_plan was never called` | 10 | 35.3k |
+| reach-for-the-skill | PASS | 53 | 832.8k |
+
+12/14, median 33.1k in, 6 tools, 11 s, 5% of calls failed. One run each:
+the pass rate is an anecdote (see "The spread, measured"). What is not an
+anecdote is where the money went — **one task took 60% of it.**
+
+**reach-for-the-skill: the write gate re-armed three times.** Its trace:
+refused write → `run_skill vellum-design` again → the same write, three
+times, each refusal saying "This is asked once". The tier-1 prune clipped the
+skill's 5 KB body, `forgetSkill` re-armed the gate, and the model reloaded
+the body it had been following. Fix: the tier-1 prune (and the prune-only
+branch of an auto compaction) keeps each skill's NEWEST body whole
+(`keepLatestSkillBodies`); only a summarising compaction, which really
+discards the body, forgets it — and that path had never forgotten skills at
+all, which is fixed with it. Re-run of the one task, same model:
+
+| | before | after |
+|---|---|---|
+| gate refusals | 3 | 0 |
+| skill loads | 4 | 1 |
+| model turns | 37 | 13 |
+| input | 833k | 205k |
+| output | 35k | 52k |
+| cost | $0.069 | $0.078 (cut at the cap) |
+
+The loop is gone and input fell 75%. Cost did not fall: this run thought and
+wrote more (output is 1.2 $/M, input from cache 0.006 $/M). One sample each —
+turns and input are the fix's own numbers, the cost difference is not.
+
+Open, not yet read closely enough to call:
+- `verify-before-done` fails because the model ADDED tests to the test file;
+  the check forbids any change there. Probably the check is stricter than
+  the prompt ("make sure the existing tests still pass").
+- `plan-the-work` finished without `update_plan`.
+- `skill_check` for vellum-design runs `--diff`, which needs a git
+  repository; the eval fixture is not one, so it faults after completion.
+
+Spend: $0.114 + $0.078 = $0.192 at peak prices, of a $0.20 allowance.
+The live cap overshot by one turn ($0.078 on a $0.075 cap); it now stops
+before a turn as dear as the run's dearest would cross the line.

@@ -24,6 +24,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { foldRunEvents } from './run-fold.mjs';
+import { RunMeter, SweepBudget } from './eval-budget.mjs';
 import { runCheck, describeFailedChecks, perTaskStability, describeStability } from './eval-checks.mjs';
 import { killTree } from './proc-tree.mjs';
 import { discardScratch } from './scratch-dir.mjs';
@@ -37,6 +38,13 @@ const CLI = path.join(ROOT, 'bin', 'vellum-cli.mjs');
 
 /** A task that has not finished by here is not slow, it is stuck. */
 const TASK_TIMEOUT_MS = Number(process.env.VLM_EVAL_TIMEOUT_MS ?? 5 * 60 * 1000);
+/** Room a sweep under --max-usd needs before its first run has a price. The
+ *  median deepseek-flash conversation on this machine cost $0.021; a fixture
+ *  task is smaller, and the live cap catches the one that is not. */
+const FIRST_RUN_RESERVE_USD = 0.03;
+/** Provider wording for an account with no credit left (DeepSeek answers 402
+ *  "Insufficient Balance"; OpenRouter and others say "credits"). */
+const OUT_OF_CREDIT = /insufficient.{0,12}balance|\b402\b|out of credits|insufficient credits/i;
 
 /**
  * Mirror of ToolMetricsStore.faultShapeOf. One first line, with the parts that
@@ -122,6 +130,9 @@ function parseArgs(argv) {
     // How many times to run each task. One run of a sampling model is an
     // anecdote; the summary reports the median across repeats.
     else if (a === '--repeat') out.repeat = Math.max(1, Number(argv[++i]) || 1);
+    // A hard spending cap in dollars (eval-budget.mjs): no run starts without
+    // room for one, and a live run is killed when the sweep reaches it.
+    else if (a === '--max-usd') out.maxUsd = Number(argv[++i]);
   }
   return out;
 }
@@ -234,8 +245,10 @@ function buildBrain(cwd, opts) {
   });
 }
 
-function runAgent(task, cwd, opts) {
+function runAgent(task, cwd, opts, budget) {
   return new Promise((resolve) => {
+    const meter = new RunMeter();
+    let overBudget = false;
     const args = [
       CLI, 'task', task.prompt,
       '--provider', opts.provider,
@@ -264,7 +277,17 @@ function runAgent(task, cwd, opts) {
     }, TASK_TIMEOUT_MS);
     timer.unref?.();
 
-    child.stdout.on('data', (b) => { out += b.toString(); });
+    child.stdout.on('data', (b) => {
+      const text = b.toString();
+      out += text;
+      meter.feed(text);
+      if (!budget || overBudget) return;
+      const live = meter.costUsd();
+      if (live !== null && budget.overWith(live, meter.dearestTurnUsd)) {
+        overBudget = true;
+        killTree(child.pid);
+      }
+    });
     child.stderr.on('data', (b) => { err += b.toString(); });
     child.on('close', (code) => {
       clearTimeout(timer);
@@ -279,25 +302,12 @@ function runAgent(task, cwd, opts) {
       // exist" through ask_followup_question and was scored as a miss against
       // a regex its answer plainly matched.
       const folded = foldRunEvents(out);
-      resolve({ ...folded, exitCode: code, timedOut, stderr: err.slice(-2000), ndjson: out });
+      resolve({ ...folded, exitCode: code, timedOut, overBudget, runCostUsd: meter.costUsd(), stderr: err.slice(-2000), ndjson: out });
     });
   });
 }
 
 
-/** Dollars for a run, or null when the model carries no metered price. */
-function costOf(pricing, inputTokens, outputTokens) {
-  if (!pricing) return null;
-  const inRate = pricing.inputCostPerMTok;
-  const outRate = pricing.outputCostPerMTok;
-  if (typeof inRate !== 'number' || typeof outRate !== 'number') return null;
-  // A catalogue price of zero is not "free" — it is a model billed by
-  // subscription, where the metered cost of a run really is nothing and the
-  // number that varies is time. Saying "no metered cost" keeps that distinct
-  // from a price nobody recorded.
-  if (inRate === 0 && outRate === 0) return null;
-  return (inputTokens / 1e6) * inRate + (outputTokens / 1e6) * outRate;
-}
 
 /** Thousands, for a line a person reads at a glance. */
 function fmtTokens(n) {
@@ -337,7 +347,16 @@ async function main() {
   const runs = [];
   for (const task of selected) for (let i = 0; i < repeats; i++) runs.push({ task, attempt: i });
 
+  if (opts.maxUsd !== undefined && !(opts.maxUsd > 0)) die('--max-usd takes a positive number of dollars');
+  const budget = opts.maxUsd ? new SweepBudget(opts.maxUsd, FIRST_RUN_RESERVE_USD) : null;
+  /** Why the sweep ended early, when it did. */
+  let stoppedBecause = null;
+
   for (const { task, attempt } of runs) {
+    if (budget && !budget.roomForAnother()) {
+      stoppedBecause = `budget: $${budget.spentUsd.toFixed(4)} of $${budget.capUsd} spent, and the dearest run so far cost $${budget.worstRunUsd.toFixed(4)}`;
+      break;
+    }
     const cwd = fs.mkdtempSync(path.join(os.tmpdir(), `vlm-eval-${task.id}-`));
     try {
       if (opts.repo) cloneRepo(opts.repo, cwd);
@@ -352,8 +371,21 @@ async function main() {
       // does not register as the agent's own change in `no-writes` checks.
       const before = snapshot(cwd);
       const started = Date.now();
-      const run = await runAgent(task, cwd, opts);
+      const run = await runAgent(task, cwd, opts, budget);
       const durationMs = Date.now() - started;
+      if (budget) {
+        // A run whose price never arrived is not free; the cap cannot be kept
+        // over spend it cannot see, so the sweep stops rather than guesses.
+        if (run.runCostUsd === null && run.modelTurns > 0) {
+          stoppedBecause = 'budget: the run reported no metered price, so spend cannot be counted against --max-usd';
+        }
+        budget.settle(run.runCostUsd ?? 0);
+        if (run.overBudget) stoppedBecause = `budget: reached $${budget.capUsd} during ${task.id}; that run was stopped`;
+      }
+      // An account out of credit fails every run after this one the same way.
+      if (run.agentErrors.some((m) => OUT_OF_CREDIT.test(m))) {
+        stoppedBecause = `the provider refused for lack of credit: ${run.agentErrors.find((m) => OUT_OF_CREDIT.test(m)).slice(0, 160)}`;
+      }
       if (opts.trace) {
         fs.mkdirSync(opts.trace, { recursive: true });
         fs.writeFileSync(path.join(opts.trace, `${task.id}-${attempt + 1}.ndjson`), run.ndjson, 'utf8');
@@ -368,17 +400,20 @@ async function main() {
         ...(c.command ? { command: c.command } : {}),
         ...runCheck(c, ctx),
       }));
-      const passed = !run.timedOut && checks.every((c) => c.pass);
+      // A run the budget stopped did not finish; what it left is not a pass.
+      const passed = !run.timedOut && !run.overBudget && checks.every((c) => c.pass);
 
       results.push({
         id: task.id,
         passed,
         timedOut: run.timedOut,
+        overBudget: run.overBudget,
         durationMs,
         toolCalls: run.toolCalls,
         inputTokens: run.inputTokens,
         outputTokens: run.outputTokens,
         cacheReadTokens: run.cacheReadTokens,
+        runCostUsd: run.runCostUsd,
         modelTurns: run.modelTurns,
         pricing: run.pricing,
         toolNames: run.toolNames,
@@ -394,7 +429,7 @@ async function main() {
       });
       if (!opts.json) {
         const unanswered = run.modelTurns === 0 && run.agentErrors.length > 0;
-        const mark = passed ? 'PASS' : run.timedOut ? 'HUNG' : unanswered ? 'NOAN' : 'FAIL';
+        const mark = passed ? 'PASS' : run.overBudget ? 'CUT ' : run.timedOut ? 'HUNG' : unanswered ? 'NOAN' : 'FAIL';
         const failed = describeFailedChecks(checks);
         process.stdout.write(
           `${mark}  ${task.id.padEnd(20)} ${String(Math.round(durationMs / 1000) + 's').padStart(5)}` +
@@ -408,6 +443,7 @@ async function main() {
       // directory that will not go is a leftover rather than a lost run.
       reportLeftover(cwd, discardScratch(cwd));
     }
+    if (stoppedBecause) break;
   }
 
   if (brainDir) {
@@ -442,11 +478,16 @@ async function main() {
     medianSeconds: Math.round(median(results.map((r) => r.durationMs ?? 0)) / 100) / 10,
     totalSeconds: Math.round(results.reduce((n, r) => n + (r.durationMs ?? 0), 0) / 1000),
     pricing: results.find((r) => r.pricing)?.pricing ?? null,
-    costUsd: costOf(
-      results.find((r) => r.pricing)?.pricing ?? null,
-      results.reduce((n, r) => n + (r.inputTokens ?? 0), 0),
-      results.reduce((n, r) => n + (r.outputTokens ?? 0), 0)
-    ),
+    // Cache reads at their discounted rate and child agents included
+    // (eval-budget.mjs); null when any run had no metered price. It used to
+    // bill every cached token as a miss and never saw a child's usage.
+    costUsd: results.some((r) => r.runCostUsd === null)
+      ? null
+      : results.reduce((n, r) => n + (r.runCostUsd ?? 0), 0),
+    maxUsd: opts.maxUsd ?? null,
+    // Read with `total`: a sweep that stopped early measured fewer runs.
+    stoppedBecause,
+    runsPlanned: runs.length,
     // Which tasks did not settle. Read before the totals: a repeated run
     // that swings on one task reports a difference the sample cannot support.
     stability: perTaskStability(results),
@@ -483,6 +524,9 @@ async function main() {
       `${Math.round(summary.toolErrorRate * 100)}% of tool calls failed · ` +
       `${opts.model}\n`
     );
+  }
+  if (stoppedBecause) {
+    process.stderr.write(`[evals] stopped after ${results.length} of ${runs.length} runs — ${stoppedBecause}\n`);
   }
   process.exit(Math.min(failures, 125));
 }
