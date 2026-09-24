@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { X, GitMerge, GitPullRequest } from 'lucide-react';
 import { toast } from '@/lib/toast';
+import { pushTaskToPullRequest } from '@/lib/pr-fix';
 import { unwrapIpcError } from '@/lib/ipc-error';
 import { useT } from '@/i18n';
 
@@ -22,6 +23,8 @@ export interface TaskDiffData {
   shortstat: string;
   diff: string;
   mergeable: boolean;
+  /** Set for a `/fix-pr` task: it is pushed to this PR, never merged here. */
+  pullRequest?: number;
 }
 
 /**
@@ -110,6 +113,16 @@ export function TaskDiffOverlay({
             >
               <GitPullRequest size={13} aria-hidden />
               {tt('hub.taskPrCreate')}
+            </button>
+          )}
+          {data.pullRequest !== undefined && (
+            <button
+              type="button"
+              onClick={() => void pushTaskToPullRequest({ id: data.taskId, pullRequest: data.pullRequest }).then((ok) => ok && onClose())}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[var(--accent)] px-3 py-1.5 text-[12px] font-medium text-[var(--bg-base)]"
+            >
+              <GitPullRequest size={13} aria-hidden />
+              {tt('prfix.push', { n: data.pullRequest })}
             </button>
           )}
           {data.mergeable && (

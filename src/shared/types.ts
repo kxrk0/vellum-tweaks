@@ -369,6 +369,9 @@ export interface BackgroundTaskSummary {
   branch?: string;
   /** PR URL if one was opened automatically. */
   prUrl?: string;
+  /** The pull request a `/fix-pr` task fixes. Such a task is pushed to that
+   *  PR, never merged here and never opened as a PR of its own. */
+  pullRequest?: number;
   /** Last N lines of streamed output. */
   recentOutput?: string[];
   /** Error message if status is 'failed'. */
@@ -388,6 +391,8 @@ export interface BackgroundDispatchRequest {
   /** Follow-up: reuse the worktree + branch of this finished task instead of
    *  creating a new one — "continue where that task left off". */
   resumeTaskId?: string;
+  /** Fix this pull request: the worktree is cut from its head. */
+  pullRequest?: number;
 }
 
 /* ============================================================

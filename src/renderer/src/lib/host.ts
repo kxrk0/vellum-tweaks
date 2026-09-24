@@ -508,6 +508,8 @@ export interface VellumCodeApi {
     diff(id: string): Promise<{ branch: string; shortstat: string; diff: string }>;
     /** Open a PR from a finished task's branch; returns the URL. */
     openPR(id: string): Promise<string>;
+    /** Push a /fix-pr task's commits to its pull request's branch. */
+    pushToPr(id: string): Promise<{ branch: string }>;
     onUpdate(cb: (tasks: BackgroundTaskSummary[]) => void): () => void;
     onOutput(cb: (payload: { id: string; line: string }) => void): () => void;
   };

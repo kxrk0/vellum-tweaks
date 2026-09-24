@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildPrReviewPrompt } from '@shared/pr-review-brief';
+import { buildPrReviewPrompt, buildPrFixPrompt, REVIEW_RULES_PATH } from '@shared/pr-review-brief';
 import { getAllTools } from './registry';
 
 /**
@@ -44,5 +44,43 @@ describe('the pull-request review brief', () => {
     expect(brief).toContain('gh pr diff 1234');
     expect(brief).toContain('pull/1234/head');
     expect(brief).toContain('gh pr review 1234');
+  });
+});
+
+describe('the review brief and the project\'s own review rules', () => {
+  it('reads them first and offers to add a finding that will recur, with the user\'s yes', () => {
+    const brief = buildPrReviewPrompt(7);
+    expect(brief).toContain(REVIEW_RULES_PATH);
+    expect(brief).toMatch(/only if the user says yes/i);
+  });
+
+  it('points at the fix, by the pull request it reviewed', () => {
+    expect(buildPrReviewPrompt(7)).toContain('/fix-pr 7');
+  });
+});
+
+describe('the pull-request fix brief', () => {
+  const registered = new Set(getAllTools().map((t) => t.definition.name));
+  const findings = 'src/loader.ts:12 — [major] config read twice — cache it';
+
+  it('names only tools the registry has, with a review and without one', () => {
+    for (const brief of [buildPrFixPrompt(7, findings), buildPrFixPrompt(7, null)]) {
+      const named = namedTools(brief);
+      expect(named.length).toBeGreaterThan(0);
+      expect(named.filter((n) => !registered.has(n))).toEqual([]);
+    }
+  });
+
+  it('carries the review the user read, or reviews first when there is none', () => {
+    expect(buildPrFixPrompt(7, findings)).toContain(findings);
+    const blind = buildPrFixPrompt(7, null);
+    expect(blind).toContain('gh pr diff 7');
+    expect(blind).not.toContain('<review>');
+  });
+
+  it('commits, and leaves pushing to the user', () => {
+    const brief = buildPrFixPrompt(7, findings);
+    expect(brief).toContain('git commit');
+    expect(brief).toMatch(/Do not push/);
   });
 });

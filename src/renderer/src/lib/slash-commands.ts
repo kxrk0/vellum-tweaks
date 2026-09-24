@@ -24,6 +24,7 @@ import { toFileUrl, basename, looksLikeHtmlPath } from './preview-url';
 import type { RestoreOutcome } from '@shared/types';
 import { undoOnce, redoOnce } from './undo-redo';
 import { startPrReview } from './pr-review';
+import { startPrFix } from './pr-fix';
 import { useSideQuestion } from '../stores/side-question';
 
 /** The clause a partial rewind adds to an otherwise clean report. Empty
@@ -869,6 +870,26 @@ const reviewPrCommand: SlashCommand = {
     }
     clearDraft();
     startPrReview(num);
+  },
+};
+
+// /fix-pr — the review's findings fixed in a fleet task, in a worktree cut
+// from the PR's head (background/pr-task.ts). Pushing is the task row's.
+const fixPrCommand: SlashCommand = {
+  id: 'fix-pr',
+  label: '/fix-pr',
+  description: "Fix a PR's review findings in a worktree on its head, then push from the task row",
+  args: [{ name: 'number', description: 'PR number', required: true }],
+  visible: true,
+  aliases: ['bugbot-fix'],
+  async handler({ rawArgs, clearDraft }) {
+    const num = Number(rawArgs.trim());
+    if (!Number.isInteger(num) || num <= 0) {
+      toast('error', 'Usage: /fix-pr <number>');
+      return;
+    }
+    clearDraft();
+    await startPrFix(num);
   },
 };
 
@@ -4768,6 +4789,7 @@ export const slashCommands: SlashCommand[] = [
   workspaceCommand,
   restoreCommand,
   reviewPrCommand,
+  fixPrCommand,
   followUpCommand,
   fixTestsCommand,
   btwCommand,

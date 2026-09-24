@@ -6,6 +6,7 @@ import { useChatSessions } from '@/stores/chat-sessions';
 import { openSession } from './ProjectsSection';
 import { toast } from '@/lib/toast';
 import { unwrapIpcError } from '@/lib/ipc-error';
+import { pushTaskToPullRequest } from '@/lib/pr-fix';
 import { useT } from '@/i18n';
 import { TaskDiffOverlay, type TaskDiffData } from './TaskDiffOverlay';
 import { TaskLogOverlay } from './TaskLogOverlay';
@@ -79,7 +80,8 @@ export function TasksSection() {
         branch: d.branch,
         shortstat: d.shortstat,
         diff: d.diff,
-        mergeable: t.status === 'completed',
+        mergeable: t.status === 'completed' && !t.pullRequest,
+        ...(t.pullRequest ? { pullRequest: t.pullRequest } : {}),
       });
     } catch (err) {
       toast.error(unwrapIpcError(err));
@@ -139,7 +141,10 @@ export function TasksSection() {
         <div className="flex flex-col px-1">
           {ordered.slice(0, 12).map((t) => {
             const live = t.status === 'running' || t.status === 'pending';
-            const mergeable = t.status === 'completed' && !!t.branch;
+            // A `/fix-pr` task is pushed to its PR, never merged into your
+            // branch (that would merge the PR) or opened as a PR of its own.
+            const mergeable = t.status === 'completed' && !!t.branch && !t.pullRequest;
+            const pushable = t.status === 'completed' && !!t.branch && !!t.pullRequest;
             // Hover shows the tail of the live stream — a glance answers
             // "what is it doing right now" without opening anything.
             const tail = (t.recentOutput ?? []).slice(-3).join('\n');
@@ -229,6 +234,18 @@ export function TasksSection() {
                     <GitPullRequest size={11} />
                   </button>
                 ) : null}
+                {pushable && (
+                  <button
+                    type="button"
+                    disabled={busyId !== null}
+                    onClick={(e) => { e.stopPropagation(); void pushTaskToPullRequest(t); }}
+                    className="hidden shrink-0 rounded p-0.5 text-text-muted hover:bg-[var(--bg-elevated)] hover:text-text-secondary group-hover/task:inline-grid disabled:opacity-40"
+                    title={tt('prfix.push', { n: t.pullRequest ?? 0 })}
+                    aria-label={tt('prfix.push', { n: t.pullRequest ?? 0 })}
+                  >
+                    <GitPullRequest size={11} />
+                  </button>
+                )}
                 {mergeable && (
                   <button
                     type="button"

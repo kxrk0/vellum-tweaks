@@ -639,6 +639,9 @@ export const IPC = {
     /** invoke(id: string): string — open a PR from a finished task's branch
      *  (gh CLI); returns the PR URL. */
     OpenPR: 'background:open-pr',
+    /** invoke(id: string): { branch } — push a `/fix-pr` task's commits to its
+     *  pull request's branch, never forced (background/pr-task.ts). */
+    PushToPr: 'background:push-to-pr',
     /** Main → renderer broadcast: BackgroundTaskSummary[] after any state change. */
     Update: 'background:update',
     /** Main → renderer broadcast: { id, line } — streamed output from a running task. */

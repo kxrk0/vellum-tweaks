@@ -119,6 +119,7 @@ vellum doctor      # health snapshot
 | `rules/*.md` | Path-scoped prompt rules |
 | `skills/*.md` | Project-local skills |
 | `architecture.yaml` | Layer/import rules validated at diff time |
+| `review-rules.md` | This project's review standards, one per line — read by `/review-pr` and `/fix-pr` |
 
 ## Providers
 

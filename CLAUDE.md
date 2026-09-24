@@ -437,6 +437,7 @@ Monaco IDE surfaces; neither directory exists.
 ### Fleet (background/manager.ts) — beyond the basics
 - A task's deps are `taskDeps(parent, task)`, the same rule `childDeps` states: the task gets its OWN `fileStateTracker` and `compactor`, never the dispatcher's. `subagentManager` is cleared (recursion guard). …→ log
 - Tasks persist in the `background_tasks` table (upsert sweep inside `broadcastUpdate`; boot restores last 50, live-at-shutdown → honest `aborted`).
+- A `/fix-pr N` task (`background/pr-task.ts`) runs in a worktree cut from the PR head, fetched into `refs/vellum/pr/N` — and fails rather than fall back to the main tree. Its diff is against that ref; it is never merged or opened as a PR of its own, only pushed to the PR's branch from the row (confirmed, never forced, refused for a fork). The review brief reads `.vellum/review-rules.md` and, with a yes, adds a recurring finding to it. `taskSummary` is the one summary builder.
 - Every dispatch creates an ARCHIVED transcript chat (`task.chatId`) and wires the task agent's persistence to it — full history reviewable from the task row (FileText action); the sidebar Archived section filters these out. Opening one shows a TranscriptBanner (messages there run in the MAIN workspace — continuation belongs to `/follow-up`).
 - Follow-up (`resumeTaskId` on `BackgroundDispatchRequest`) adopts a finished task's worktree + branch; a preamble (prev brief + outcome) rides to the new agent via `followUpPreambles`.
 - The composer fleet button dispatches under the composer's ACTIVE mode (design drafts spawn design tasks) and splits all-list-line drafts into one task per item (`splitTaskList`).
@@ -476,7 +477,7 @@ read them; those surfaces call the IPC directly. …→ log
 ### Renderer lib (`lib/`)
 
 - `host.ts` — `class Host` + `window.api` typing via hand-written `VellumCodeApi` interface (drift-prone; keep synced with `preload/index.ts`).
-- `slash-commands.ts` — registry of 114 slash commands + alias-aware fuzzy filter. …→ log
+- `slash-commands.ts` — registry of 115 slash commands + alias-aware fuzzy filter. …→ log
 - `undo-redo.ts` — behavioural tests over a simulated snapshot backend.
 - Code-block Apply: `MarkdownCodeBlock` shows an Apply action on path-tagged fences (```ts title=src/foo.ts) → `IPC.Snippet.Apply` (`ipc/snippet-apply.ts`) → the SAME DiffApprovalQueue as agent writes → written on accept/edit. ASK mode instructs the model to title-tag ONLY complete-file blocks (a tagged partial would truncate the file).
 - `auto-mode.ts` — `classifyPromptForMode(text)` rule-based permission mode classifier (destructive verbs → `ask`, edit verbs → `accept-edits`, read verbs → `bypass-permissions`); handles English + Turkish.

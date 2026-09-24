@@ -23,6 +23,15 @@ import { getDb } from '../persistence/db';
 import { workspaceIdFromPath } from '../persistence/chat-store';
 import { notifyUser } from '../core/notify';
 import { sendIfAlive } from '../core/send-if-alive';
+import {
+  GIT_NETWORK_TIMEOUT_MS,
+  diffBaseFor,
+  isPullRequestNumber,
+  prFetchArgs,
+  prHeadRef,
+  prTaskMergeRefusal,
+  pushPlanFor,
+} from './pr-task';
 
 const execFileAsync = promisify(execFile);
 const execAsync = promisify(exec);
@@ -115,8 +124,30 @@ export interface BackgroundTask {
   result?: string;
   error?: string;
   prUrl?: string;
+  /** The pull request this task fixes (`/fix-pr`); see pr-task.ts. */
+  pullRequest?: number;
   recentOutput: string[];
   agent?: Agent;
+}
+
+/** The one summary of a task the renderer is sent — by the IPC list and by
+ *  the update broadcast alike, which used to build it twice. */
+export function taskSummary(t: BackgroundTask): BackgroundTaskSummary {
+  return {
+    id: t.id,
+    prompt: t.prompt,
+    mode: t.mode,
+    status: t.status,
+    chatId: t.chatId,
+    createdAt: t.createdAt,
+    startedAt: t.startedAt,
+    endedAt: t.endedAt,
+    branch: t.branch,
+    prUrl: t.prUrl,
+    ...(t.pullRequest ? { pullRequest: t.pullRequest } : {}),
+    recentOutput: t.recentOutput,
+    error: t.error,
+  };
 }
 
 export interface DispatchOpts {
@@ -129,6 +160,9 @@ export interface DispatchOpts {
   /** Follow-up: adopt the worktree + branch of this finished task instead of
    *  creating a new one. Overrides isolateInWorktree. */
   resumeTaskId?: string;
+  /** Fix this pull request: the worktree is cut from its head (pr-task.ts).
+   *  Implies isolation, and never falls back to the main tree. */
+  pullRequest?: number;
 }
 
 export class BackgroundManager {
@@ -190,6 +224,7 @@ export class BackgroundManager {
             : ((r.error as string | null) ?? undefined),
           prUrl: (r.pr_url as string | null) ?? undefined,
           chatId: (r.chat_id as string | null) ?? undefined,
+          pullRequest: isPullRequestNumber(r.pull_request) ? r.pull_request : undefined,
           recentOutput: (() => {
             try {
               const parsed: unknown = JSON.parse(String(r.recent_output ?? '[]'));
@@ -216,8 +251,8 @@ export class BackgroundManager {
       getDb()
         .prepare(
           `INSERT OR REPLACE INTO background_tasks
-           (id, prompt, mode, status, worktree_path, branch, created_at, started_at, ended_at, result, error, pr_url, recent_output, chat_id)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+           (id, prompt, mode, status, worktree_path, branch, created_at, started_at, ended_at, result, error, pr_url, recent_output, chat_id, pull_request)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .run(
           t.id,
@@ -233,7 +268,8 @@ export class BackgroundManager {
           t.error ?? null,
           t.prUrl ?? null,
           JSON.stringify(t.recentOutput.slice(-50)),
-          t.chatId ?? null
+          t.chatId ?? null,
+          t.pullRequest ?? null
         );
     } catch {
       // Best-effort — see class note.
@@ -250,8 +286,11 @@ export class BackgroundManager {
   async dispatch(opts: DispatchOpts): Promise<BackgroundTask> {
     // Isolation without a workspace would silently degrade to running in
     // no-man's-land — refuse up front; the composer surfaces the message.
-    if (opts.isolateInWorktree && !this.agentDepsFactory().workspace.getRoot()) {
+    if ((opts.isolateInWorktree || opts.pullRequest !== undefined) && !this.agentDepsFactory().workspace.getRoot()) {
       throw new Error('Open a workspace before dispatching background tasks.');
+    }
+    if (opts.pullRequest !== undefined && !isPullRequestNumber(opts.pullRequest)) {
+      throw new Error(`"${String(opts.pullRequest)}" is not a pull request number.`);
     }
     const id = randomUUID();
     const slug = id.slice(0, 8);
@@ -263,7 +302,8 @@ export class BackgroundManager {
       mode: resolvedMode,
       status: 'pending',
       createdAt: Date.now(),
-      recentOutput: []
+      recentOutput: [],
+      ...(opts.pullRequest ? { pullRequest: opts.pullRequest } : {}),
     };
     // Full transcript: give the task its own ARCHIVED chat so its agent
     // persists real history — reviewable from the task row, invisible in
@@ -325,6 +365,23 @@ export class BackgroundManager {
       }
       // Source without a worktree ran in the main workspace — so does the
       // follow-up; nothing to adopt.
+    } else if (task.pullRequest) {
+      // A PR fix runs on the PR's head or not at all: the fallback every
+      // other task has — the main working tree — is the user's own branch.
+      const failure = await this.fetchPullRequestHead(task.pullRequest);
+      if (!failure) await this.tryCreateWorktree(task, slug, prHeadRef(task.pullRequest));
+      const why = failure ?? (task.worktreePath ? null : 'the worktree for it could not be created (see the log).');
+      if (why) {
+        task.status = 'failed';
+        task.error = `Could not start on pull request #${task.pullRequest}: ${why}`;
+        task.endedAt = Date.now();
+        this.broadcastUpdate();
+        return task;
+      }
+      if (await this.runManifestSetup(task)) {
+        this.broadcastUpdate();
+        return task;
+      }
     } else if (opts.isolateInWorktree) {
       // Attempt worktree creation if requested.
       await this.tryCreateWorktree(task, slug, opts.branch);
@@ -392,6 +449,7 @@ export class BackgroundManager {
     if (!task.worktreePath || !task.branch) {
       throw new Error(`Task ${id} was not run in an isolated worktree.`);
     }
+    if (task.pullRequest) throw new Error(prTaskMergeRefusal(task.pullRequest));
 
     const deps = this.agentDepsFactory();
     const workspaceRoot = deps.workspace.getRoot();
@@ -432,8 +490,9 @@ export class BackgroundManager {
     if (!workspaceRoot) throw new Error('No workspace open.');
     const git = this.gitService.for(workspaceRoot);
 
-    const shortstat = (await git.raw(['diff', '--shortstat', `HEAD...${task.branch}`])).trim();
-    let diff = await git.raw(['diff', `HEAD...${task.branch}`]);
+    const base = diffBaseFor(task);
+    const shortstat = (await git.raw(['diff', '--shortstat', `${base}...${task.branch}`])).trim();
+    let diff = await git.raw(['diff', `${base}...${task.branch}`]);
 
     if (task.worktreePath) {
       try {
@@ -683,17 +742,72 @@ export class BackgroundManager {
     }
   }
 
+  /**
+   * Bring a PR head into `refs/vellum/pr/<n>`. Null on success, otherwise the
+   * reason in words — the task's error is what the row shows.
+   */
+  private async fetchPullRequestHead(n: number): Promise<string | null> {
+    const root = this.agentDepsFactory().workspace.getRoot();
+    if (!root) return 'no workspace is open.';
+    try {
+      await execFileAsync('git', prFetchArgs(n), { cwd: root, timeout: GIT_NETWORK_TIMEOUT_MS });
+      return null;
+    } catch (err) {
+      const e = err as { killed?: boolean; stderr?: string; message?: string };
+      if (e.killed) return `fetching it from origin took longer than ${GIT_NETWORK_TIMEOUT_MS / 1000}s.`;
+      return (e.stderr?.trim().split('\n').pop() || e.message || String(err)).trim();
+    }
+  }
+
+  /**
+   * Put a PR-fix task's commits on the pull request's own branch. Only ever
+   * from the user's click (the row confirms first): it is the one step here
+   * that publishes anything. Never forced — pr-task.ts `pushPlanFor`.
+   */
+  async pushToPullRequest(id: string): Promise<{ branch: string }> {
+    const task = this.tasks.get(id);
+    if (!task) throw new Error(`No background task with id "${id}".`);
+    if (!task.pullRequest) throw new Error('This task does not fix a pull request.');
+    if (task.status !== 'completed') throw new Error(`Task ${id.slice(0, 8)} has not finished (status: ${task.status}).`);
+    if (!task.branch || !task.worktreePath) throw new Error('This task has no worktree branch to push.');
+    const n = task.pullRequest;
+    let view: { headRefName?: unknown; isCrossRepository?: unknown };
+    try {
+      const { stdout } = await execFileAsync('gh', ['pr', 'view', String(n), '--json', 'headRefName,isCrossRepository'], {
+        cwd: task.worktreePath,
+        timeout: GIT_NETWORK_TIMEOUT_MS,
+      });
+      view = JSON.parse(stdout) as typeof view;
+    } catch (err) {
+      throw new Error(`Could not read pull request #${n} with gh: ${err instanceof Error ? err.message : String(err)}`);
+    }
+    const plan = pushPlanFor(n, task.branch, view);
+    if (!plan.ok) throw new Error(plan.reason);
+    try {
+      await execFileAsync('git', plan.args, { cwd: task.worktreePath, timeout: GIT_NETWORK_TIMEOUT_MS });
+    } catch (err) {
+      const msg = (err as { stderr?: string }).stderr?.trim() || (err instanceof Error ? err.message : String(err));
+      throw new Error(
+        /rejected|non-fast-forward|fetch first/i.test(msg)
+          ? `Pull request #${n} has new commits since this task started, so the push was refused rather than overwrite them. Follow up on the task to rebase it.`
+          : `Pushing to pull request #${n} failed: ${msg}`
+      );
+    }
+    return { branch: plan.target };
+  }
+
   /** Manual PR creation from the task row (autoOpenPR was off, or it
    *  failed). Throws with a readable message so the renderer can toast. */
   async openPRFor(taskId: string): Promise<string> {
     const task = this.tasks.get(taskId);
     if (!task) throw new Error('Task not found.');
     if (!task.branch) throw new Error('Task has no branch — nothing to open a PR from.');
+    if (task.pullRequest) throw new Error(prTaskMergeRefusal(task.pullRequest));
     if (task.prUrl) return task.prUrl;
     // gh pr create needs the branch on the remote — push first (idempotent).
     const cwd = task.worktreePath ?? this.agentDepsFactory().workspace.getRoot() ?? process.cwd();
     try {
-      await execFileAsync('git', ['push', '-u', 'origin', task.branch], { cwd });
+      await execFileAsync('git', ['push', '-u', 'origin', task.branch], { cwd, timeout: GIT_NETWORK_TIMEOUT_MS });
     } catch (err) {
       throw new Error(
         `Pushing ${task.branch} failed: ${err instanceof Error ? err.message : String(err)}`
@@ -726,7 +840,7 @@ export class BackgroundManager {
       const { stdout } = await execFileAsync(
         'gh',
         ['pr', 'create', '--title', title, '--body', body],
-        { cwd }
+        { cwd, timeout: GIT_NETWORK_TIMEOUT_MS }
       );
       return stdout.trim();
     } catch (err) {
@@ -774,20 +888,6 @@ export class BackgroundManager {
       try { cb(); } catch { /* ignore listener throws */ }
     }
     if (this.mainWindow.isDestroyed()) return;
-    const summaries: BackgroundTaskSummary[] = Array.from(this.tasks.values()).map((t) => ({
-      id: t.id,
-      prompt: t.prompt,
-      mode: t.mode,
-      status: t.status,
-      createdAt: t.createdAt,
-      startedAt: t.startedAt,
-      endedAt: t.endedAt,
-      branch: t.branch,
-      prUrl: t.prUrl,
-      recentOutput: t.recentOutput,
-      error: t.error,
-      chatId: t.chatId
-    }));
-    sendIfAlive(this.mainWindow, IPC.Background.Update, summaries);
+    sendIfAlive(this.mainWindow, IPC.Background.Update, Array.from(this.tasks.values()).map(taskSummary));
   }
 }

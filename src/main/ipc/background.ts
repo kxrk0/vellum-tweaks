@@ -1,24 +1,7 @@
 import { ipcMain } from 'electron';
 import { IPC } from '@shared/ipc-channels';
-import type { BackgroundManager } from '../background/manager';
+import { taskSummary as toSummary, type BackgroundManager } from '../background/manager';
 import type { BackgroundTaskSummary, BackgroundDispatchRequest } from '@shared/types';
-
-function toSummary(t: ReturnType<BackgroundManager['list']>[number]): BackgroundTaskSummary {
-  return {
-    id: t.id,
-    prompt: t.prompt,
-    mode: t.mode,
-    status: t.status,
-    chatId: t.chatId,
-    createdAt: t.createdAt,
-    startedAt: t.startedAt,
-    endedAt: t.endedAt,
-    branch: t.branch,
-    prUrl: t.prUrl,
-    recentOutput: t.recentOutput,
-    error: t.error
-  };
-}
 
 export function registerBackgroundHandlers(manager: BackgroundManager): void {
   ipcMain.handle(IPC.Background.List, (): BackgroundTaskSummary[] => {
@@ -34,7 +17,8 @@ export function registerBackgroundHandlers(manager: BackgroundManager): void {
         branch: req.branch,
         isolateInWorktree: req.isolate,
         autoOpenPR: req.autoPr,
-        resumeTaskId: req.resumeTaskId
+        resumeTaskId: req.resumeTaskId,
+        ...(req.pullRequest !== undefined ? { pullRequest: req.pullRequest } : {}),
       });
       return toSummary(task);
     }
@@ -47,6 +31,10 @@ export function registerBackgroundHandlers(manager: BackgroundManager): void {
   ipcMain.handle(IPC.Background.Merge, async (_e, id: string): Promise<void> => {
     await manager.mergeTask(id);
   });
+
+  ipcMain.handle(IPC.Background.PushToPr, (_e, id: string): Promise<{ branch: string }> =>
+    manager.pushToPullRequest(id)
+  );
 
   ipcMain.handle(
     IPC.Background.Diff,

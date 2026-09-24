@@ -153,6 +153,10 @@ export function migrate(db: Database.Database): void {
   if (bgCols.length > 0 && !bgCols.some((c) => c.name === 'chat_id')) {
     db.exec(`ALTER TABLE background_tasks ADD COLUMN chat_id TEXT`);
   }
+  // ...and the pull request a `/fix-pr` task works on (background/pr-task.ts).
+  if (bgCols.length > 0 && !bgCols.some((c) => c.name === 'pull_request')) {
+    db.exec(`ALTER TABLE background_tasks ADD COLUMN pull_request INTEGER`);
+  }
 
   // Migrate the old project-less sentinel to an empty workspace id. Early
   // builds stored standalone chats under 'no-workspace' — a truthy string that

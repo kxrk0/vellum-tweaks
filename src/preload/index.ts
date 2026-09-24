@@ -1065,6 +1065,9 @@ export const api = {
     /** invoke(id): open a PR from a finished task's branch; returns URL. */
     openPR: (id: string): Promise<string> =>
       ipcRenderer.invoke(IPC.Background.OpenPR, id),
+    /** invoke(id): push a /fix-pr task's commits to its pull request. */
+    pushToPr: (id: string): Promise<{ branch: string }> =>
+      ipcRenderer.invoke(IPC.Background.PushToPr, id),
     /** Subscribe to task-list snapshot broadcasts. Returns unsubscribe fn. */
     onUpdate: (cb: (tasks: BackgroundTaskSummary[]) => void): (() => void) => {
       const handler = (
