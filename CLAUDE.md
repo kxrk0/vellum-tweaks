@@ -173,7 +173,9 @@ to within 0.15 KB. …→ log
   range lifts the ceiling to `MAX_WINDOW_LINES` (2000). Line numbers are
   padded only to the widest number shown (`tools/line-gutter.ts`). A failed
   SEARCH names the one line that drifted (`firstDivergence`), aligned on the
-  same first non-blank line `nearestRegion` uses. …→ log
+  same first non-blank line `nearestRegion` uses. An applied edit echoes the
+  changed lines as the file now numbers them (`tools/edit-echo.ts`), so the
+  model does not re-read to check. …→ log
 - `tools/search.ts` — `list_files`, `search_files`. …→ log
 - `tools/semantic-search.ts` — `search_code`: embedding search over the workspace index, wired through `ToolContext.semanticSearch` (assembled in `agent.ts` from `vectorStore` + `indexEmbedder`). It exists because a weak model writes bad regex. An index that cannot be BUILT is a different answer from an empty one: `failure` carries the pipeline's reason to the model. …→ log
 - `tools/exec.ts` — `execute_command` (PTY via TerminalManager, 10-min

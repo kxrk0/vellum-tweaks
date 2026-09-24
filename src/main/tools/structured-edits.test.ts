@@ -202,3 +202,21 @@ describe('the two ways in', () => {
     expect(result.content).toContain('diff');
   });
 });
+
+describe('what a successful edit tells the model', () => {
+  // "Applied 1 block(s)" and nothing else sent the model back to read the
+  // file it had just edited — 34 times in 73 eval runs (2026-09-25).
+  it('shows the edited lines where they now sit, so there is nothing to go back and read', async () => {
+    const lines = Array.from({ length: 30 }, (_, i) => `const v${i + 1} = ${i + 1};`);
+    const ctx = await seed('nums.ts', lines.join('\n') + '\n');
+    const r = await replaceInFileTool.execute(
+      { path: 'nums.ts', edits: [{ search: 'const v15 = 15;', replace: 'const v15 = 150;' }] },
+      ctx
+    );
+    expect(r.isError).toBeFalsy();
+    expect(r.content).toContain('The file now reads, around your edit:');
+    expect(r.content).toContain('15\tconst v15 = 150;');
+    expect(r.content).toContain('13\tconst v13 = 13;');
+    expect(r.content).not.toContain('const v20 = 20;');
+  });
+});

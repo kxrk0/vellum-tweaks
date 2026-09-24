@@ -24,6 +24,7 @@ import { execFile, type ExecFileOptionsWithStringEncoding } from 'node:child_pro
 import { promisify } from 'node:util';
 import * as vm from 'node:vm';
 import { findSearchMatch, applySearchMatch } from './search-match';
+import { echoEditedRegions } from './edit-echo';
 import { numberLines } from './line-gutter';
 import { renderOutline } from './outline-view';
 import type { Tool, ToolContext, ToolResult } from './types';
@@ -1112,7 +1113,8 @@ export const replaceInFileTool: Tool = {
     name: 'replace_in_file',
     description:
       'Apply targeted edits to an existing file. Each edit replaces one exact occurrence; ' +
-      'they apply in order, each against the result of the last. An empty replacement deletes.',
+      'they apply in order, each against the result of the last. An empty replacement deletes. ' +
+      'The result shows the edited lines as the file now has them.',
     input_schema: {
       type: 'object',
       properties: {
@@ -1326,7 +1328,7 @@ export const replaceInFileTool: Tool = {
           const verifyMarker = await autoVerifyAfterWrite(relPath, ctx);
           const syntaxNote = syntaxCheckAfterWrite(relPath, proposed);
           return {
-            content: `Applied ${blocks.length} block(s) to ${filePath}.${recoveredNote}${reanchorNote}${archNote}${preflightNote}${syntaxNote}${verifyMarker}`,
+            content: `Applied ${blocks.length} block(s) to ${filePath}.${recoveredNote}${reanchorNote}${archNote}${preflightNote}${syntaxNote}${verifyMarker}${echoEditedRegions(current, proposed)}`,
             display: preflight.display,
           };
         }
@@ -1337,7 +1339,7 @@ export const replaceInFileTool: Tool = {
           const verifyMarker = await autoVerifyAfterWrite(relPath, ctx);
           const syntaxNote = syntaxCheckAfterWrite(relPath, written);
           return {
-            content: `Applied ${blocks.length} block(s) to ${filePath} with user edits.${reanchorNote}${archNote}${preflightNote}${syntaxNote}${verifyMarker}${editedApplyNote(response.instruction)}`,
+            content: `Applied ${blocks.length} block(s) to ${filePath} with user edits.${reanchorNote}${archNote}${preflightNote}${syntaxNote}${verifyMarker}${editedApplyNote(response.instruction)}${echoEditedRegions(current, normalizeEol(response.edited ?? proposed))}`,
             display: preflight.display,
           };
         }
