@@ -38,6 +38,30 @@ interface WebviewTag extends HTMLElement {
   goForward(): void;
 }
 
+/** The guest's URL, or null when it cannot say (torn down, not attached). */
+function currentGuestUrl(el: WebviewTag): string | null {
+  try {
+    return el.getURL() || null;
+  } catch {
+    return null;
+  }
+}
+
+/** Two spellings of one address: `http://a/` and `http://a`, an encoded space
+ *  and a literal one. Unknown on either side counts as the same page, so a
+ *  guest that cannot report its URL still shows its failure. */
+function sameUrl(a: string, b: string | null): boolean {
+  if (!b) return true;
+  const norm = (u: string): string => {
+    try {
+      return decodeURI(new URL(u).href).replace(/\/$/, '');
+    } catch {
+      return u;
+    }
+  };
+  return norm(a) === norm(b);
+}
+
 // ~6s of grace for a just-started dev server to bind before we call it failed.
 const MAX_DEV_RETRIES = 10;
 const DEV_RETRY_MS = 600;
@@ -147,13 +171,19 @@ export function PreviewPanel() {
     el.addEventListener('did-stop-loading', () => setLoading(false));
     // Only a clean finish clears the retry budget — did-stop-loading fires on
     // failures too, so it can't be the success signal.
-    el.addEventListener('did-finish-load', () => { retryRef.current = 0; });
+    // A page that finished loading is on screen, so no failure is.
+    el.addEventListener('did-finish-load', () => { retryRef.current = 0; setFailed(null); });
     el.addEventListener('did-fail-load', (e: Event) => {
       const ev = e as unknown as {
         errorCode?: number; errorDescription?: string; validatedURL?: string; isMainFrame?: boolean;
       };
       // -3 is ERR_ABORTED — fired on every normal navigation/redirect; benign.
       if (ev.errorCode === -3) return;
+      // A failure for a page the guest has already left: a load abandoned by
+      // a source switch reports late, and used to lay "Couldn't load" over
+      // the page that replaced it — a YouTube tab saying ERR_FILE_NOT_FOUND
+      // for the file it was no longer showing.
+      if (ev.validatedURL && !sameUrl(ev.validatedURL, currentGuestUrl(el))) return;
       // A broken asset (script/image) fails without the main frame failing —
       // log it as an issue but keep the page rendered.
       if (ev.isMainFrame === false) {

@@ -22,6 +22,11 @@ export interface PreviewSource {
 
 const MAX_SOURCES = 12;
 const MANUAL_LS = 'vlm-preview-manual';
+/** Each chat's own pages and the tab it had open, so a restart reopens a chat
+ *  where it was left. Capped by recency: an old chat's memory is not worth a
+ *  slot forever. */
+const BY_CHAT_LS = 'vlm-preview-by-chat';
+const MAX_REMEMBERED_CHATS = 40;
 
 /** Manual URLs are user intent (a deployed site, a specific route) — they
  *  survive a restart. Dev servers + file sources are session-specific and
@@ -93,10 +98,55 @@ interface PreviewState {
 }
 
 /** Which chat the visible sources belong to, and what every other chat had
- *  when it was last on screen. Session-only by design: a dev server and a
- *  sandbox file do not survive a restart, so neither should a memory of them. */
+ *  when it was last on screen. The in-memory map carries dev servers too; what
+ *  goes to disk is the part that outlives the process — a written file sits in
+ *  its sandbox after a restart, a dev server does not. */
 let boundChatId: string | null = null;
 const perChat = new Map<string, { sources: PreviewSource[]; activeId: string | null }>();
+
+interface RememberedChat {
+  files: Array<{ url: string; label: string }>;
+  activeId: string | null;
+  at: number;
+}
+
+function readRemembered(): Record<string, RememberedChat> {
+  try {
+    const raw = localStorage.getItem(BY_CHAT_LS);
+    const parsed = raw ? (JSON.parse(raw) as unknown) : null;
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, RememberedChat>) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Write what the bound chat has on screen: its files and the tab it chose. */
+function rememberChat(chatId: string, sources: PreviewSource[], activeId: string | null): void {
+  try {
+    const all = readRemembered();
+    all[chatId] = {
+      files: sources.filter((s) => s.kind === 'file').map((s) => ({ url: s.url, label: s.label })),
+      activeId,
+      at: Date.now(),
+    };
+    const kept = Object.entries(all)
+      .sort(([, a], [, b]) => (b.at ?? 0) - (a.at ?? 0))
+      .slice(0, MAX_REMEMBERED_CHATS);
+    localStorage.setItem(BY_CHAT_LS, JSON.stringify(Object.fromEntries(kept)));
+  } catch {
+    /* private mode / quota — the in-memory map still covers this session */
+  }
+}
+
+/** What a chat had before this process started, if anything. */
+function recallChat(chatId: string): { sources: PreviewSource[]; activeId: string | null } | undefined {
+  const saved = readRemembered()[chatId];
+  if (!saved || !Array.isArray(saved.files)) return undefined;
+  const sources = saved.files
+    .filter((f) => f && typeof f.url === 'string')
+    .map((f) => ({ id: f.url, kind: 'file' as const, url: f.url, label: f.label || f.url }));
+  return { sources, activeId: typeof saved.activeId === 'string' ? saved.activeId : null };
+}
 
 export const usePreview = create<PreviewState>((set, get) => {
   /** Insert a source if its url is unseen, make it active, and return whether
@@ -112,6 +162,14 @@ export const usePreview = create<PreviewState>((set, get) => {
     const next = [src, ...sources].slice(0, MAX_SOURCES);
     set({ sources: next, activeId: src.id, unseen: true });
     return true;
+  };
+
+  /** Keep the bound chat's memory current after anything that changes what
+   *  it shows. */
+  const rememberBound = (): void => {
+    if (!boundChatId) return;
+    const { sources, activeId } = get();
+    rememberChat(boundChatId, sources, activeId);
   };
 
   const restored = loadManualSources();
@@ -135,15 +193,23 @@ export const usePreview = create<PreviewState>((set, get) => {
       return addedAny;
     },
 
-    addFileSource: (url, label) => upsert({ id: url, kind: 'file', url, label }),
+    addFileSource: (url, label) => {
+      const added = upsert({ id: url, kind: 'file', url, label });
+      rememberBound();
+      return added;
+    },
 
     addManual: (url) => {
       const added = upsert({ id: url, kind: 'manual', url, label: labelForUrl(url) });
       saveManualSources(get().sources);
+      rememberBound();
       return added;
     },
 
-    setActive: (id) => set({ activeId: id }),
+    setActive: (id) => {
+      set({ activeId: id });
+      rememberBound();
+    },
 
     remove: (id) => {
       set((s) => {
@@ -152,6 +218,7 @@ export const usePreview = create<PreviewState>((set, get) => {
         return { sources, activeId };
       });
       saveManualSources(get().sources);
+      rememberBound();
     },
 
     requestReload: () => set((s) => ({ reloadNonce: s.reloadNonce + 1 })),
@@ -174,10 +241,15 @@ export const usePreview = create<PreviewState>((set, get) => {
     // produced in that window belongs to the chat that is now getting an id,
     // so it is adopted rather than dropped.
     if (boundChatId === null && chatId !== null) {
-      boundChatId = chatId;
       const own = sources.filter((src) => src.kind !== 'manual');
-      if (own.length > 0) perChat.set(chatId, { sources: own, activeId });
-      return;
+      if (own.length > 0) {
+        boundChatId = chatId;
+        perChat.set(chatId, { sources: own, activeId });
+        rememberChat(chatId, sources, activeId);
+        return;
+      }
+      // Nothing produced yet: this is a chat being opened, not one being
+      // born, so fall through and bring back what it had.
     }
     // Park what the outgoing chat produced. Manual URLs are not parked —
     // they are in every chat, which is what makes them manual.
@@ -189,9 +261,11 @@ export const usePreview = create<PreviewState>((set, get) => {
     boundChatId = chatId;
 
     const manual = sources.filter((src) => src.kind === 'manual');
-    const parked = chatId ? perChat.get(chatId) : undefined;
+    const parked = chatId ? (perChat.get(chatId) ?? recallChat(chatId)) : undefined;
     const next = [...(parked?.sources ?? []), ...manual];
-    const wanted = parked?.activeId ?? null;
+    // What the chat had open; failing that, the tab already on screen — a
+    // manual URL is in every chat, so it can stay where the user put it.
+    const wanted = parked?.activeId ?? activeId;
     set({
       sources: next,
       activeId: next.some((src) => src.id === wanted) ? wanted : (next[0]?.id ?? null),

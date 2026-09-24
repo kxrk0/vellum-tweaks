@@ -84,10 +84,22 @@ export function PreviewWatcher() {
     // The map is replaced wholesale when it changes, so its identity is the
     // whole question.
     let lastSeenCalls: unknown = null;
+    // `contextEpoch` moves when a conversation is loaded or reset. The calls
+    // that arrive with it are that conversation's history: replaying them as
+    // new writes reopened an old page against whatever root was bound at the
+    // time — after a restart, none, so `file:///index.html` and
+    // ERR_FILE_NOT_FOUND. The chat's own pages come back from the preview
+    // store, which remembers them.
+    let epoch = useChat.getState().contextEpoch;
 
     const unsub = useChat.subscribe((state) => {
       if (state.toolCalls === lastSeenCalls) return;
       lastSeenCalls = state.toolCalls;
+      if (state.contextEpoch !== epoch) {
+        epoch = state.contextEpoch;
+        for (const id of Object.keys(state.toolCalls)) seen.add(id);
+        return;
+      }
       const root = state.workspaceRoot;
       for (const tc of Object.values(state.toolCalls)) {
         if (seen.has(tc.id)) continue;
