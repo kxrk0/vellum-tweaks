@@ -26,6 +26,10 @@ export default defineConfig({
       '@main': path.resolve(__dirname, 'src/main'),
       '@renderer': path.resolve(__dirname, 'src/renderer/src'),
       '@': path.resolve(__dirname, 'src/renderer/src'),
+      // monaco-editor declares only `module`, which the test resolver does not
+      // read, so the bare name cannot even be resolved to be mocked. Tests
+      // mock it; nothing here loads the real editor.
+      'monaco-editor': path.resolve(__dirname, 'node_modules/monaco-editor/esm/vs/editor/editor.main.js'),
     },
   },
 });

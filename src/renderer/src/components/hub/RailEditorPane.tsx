@@ -70,6 +70,11 @@ async function loadMonaco(): Promise<Monaco> {
       });
       loadedMonaco = monaco;
       return monaco;
+    }).catch((err: unknown) => {
+      // A failed load must not be the answer for the rest of the session:
+      // the next open (or Retry) asks again.
+      monacoPromise = null;
+      throw err;
     });
   }
   return monacoPromise;
@@ -114,6 +119,8 @@ export function RailEditorPane() {
    * why it read as "sometimes".
    */
   const [ready, setReady] = useState(0);
+  /** Bumped by Retry, so the mount effect runs again after a failed load. */
+  const [attempt, setAttempt] = useState(0);
   /** Suppress the dirty flag while WE are the ones writing into the model. */
   const applyingRef = useRef(false);
 
@@ -158,7 +165,7 @@ export function RailEditorPane() {
     return () => {
       disposed = true;
     };
-  }, [active, setDirty]);
+  }, [active, setDirty, attempt]);
 
   // Dispose on unmount — Monaco holds DOM + model references.
   useEffect(() => {
@@ -266,9 +273,19 @@ export function RailEditorPane() {
         </button>
       </div>
       {error ? (
-        <div className="vlm-rail-editor-empty">
+        <div className="vlm-rail-editor-empty" role="alert">
           <p className="vlm-rail-editor-empty-title">{tt('editor.loadFailed')}</p>
-          <p className="vlm-rail-editor-empty-hint">{error}</p>
+          <p className="vlm-rail-editor-error-detail">{error}</p>
+          <button
+            type="button"
+            className="vlm-rail-open-btn"
+            onClick={() => {
+              setError(null);
+              setAttempt((n) => n + 1);
+            }}
+          >
+            {tt('common.retry')}
+          </button>
         </div>
       ) : (
         <div className="vlm-rail-editor-host" ref={hostRef} aria-busy={loading} />

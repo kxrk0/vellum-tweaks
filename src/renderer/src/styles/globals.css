@@ -6370,6 +6370,18 @@ textarea.vlm-settings-input {
   font-size: 12px;
   color: var(--text-muted);
 }
+/* A load error is a message to copy into a bug report, not a caption: the
+   mono face keeps a module URL readable, and it wraps instead of running off. */
+.vlm-rail-editor-error-detail {
+  max-width: 56ch;
+  margin-bottom: 6px;
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
 
 /* ── Hunk review — per-change include/skip, Cursor register ────────── */
 .vlm-diff-hunk-head {
