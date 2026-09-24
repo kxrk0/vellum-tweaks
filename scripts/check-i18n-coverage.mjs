@@ -49,7 +49,7 @@ function findings(source) {
 }
 
 const allowlist = new Set(
-  JSON.parse(fs.readFileSync(ALLOWLIST_PATH, 'utf8').replace(/^﻿/, '')).files
+  JSON.parse(fs.readFileSync(ALLOWLIST_PATH, 'utf8').replace(/^\uFEFF/, '')).files
 );
 
 // Scan EVERY component first (allowlist-independent), so --update always
