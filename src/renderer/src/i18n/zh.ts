@@ -631,6 +631,7 @@ export const zh: Record<TranslationKey, string> = {
   'msg.restoreFailed': '恢复失败。',
   'msg.showDetails': '显示详情',
   'msg.retryTitle': '重试上一条消息',
+  'msg.changeModel': '更换模型',
   'msg.stopped': '已被用户停止',
   'msg.failover': '在提供商反复出错后已切换到 {provider} · {model}',
   'msg.thought': '已思考',

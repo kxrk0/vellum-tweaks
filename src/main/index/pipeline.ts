@@ -9,6 +9,7 @@ import type { VectorStore } from './vector-store';
 import type { EmbeddingProvider } from './embedders/types';
 import type { WorkspaceService } from '../workspace/service';
 import { logger } from '../core/logger';
+import { isBillingProviderError } from '../providers/retry';
 
 // Re-export so callers have a single import path.
 export type { IndexState, IndexProgress };
@@ -146,6 +147,14 @@ export class IndexingPipeline {
   /** Why there is no embedder, when whoever cleared it knew. Kept apart
    *  from `lastError`, which every pass resets. */
   private embedderError: string | null = null;
+  /**
+   * The embedding account answered that it cannot pay. Every other file in
+   * the walk would get the same answer: measured 2026-09-25, one walk sent
+   * 105 requests to an OpenRouter account with no credit, and the log held
+   * 3,776 identical 402 lines in a day, because each write re-asked too.
+   * Set on the first such answer, cleared by the next full walk.
+   */
+  private accountExhausted: string | null = null;
 
   getLastError(): string | null {
     return this.lastError;
@@ -184,6 +193,7 @@ export class IndexingPipeline {
     // A new pass owns the answer: keeping the last one would report a
     // failure the user has already fixed.
     this.lastError = null;
+    this.accountExhausted = null;
     // A controller that has fired cannot be reused; this run gets its own.
     this.abort = new AbortController();
     if (!this.embedder) {
@@ -239,6 +249,17 @@ export class IndexingPipeline {
           }
         }
       } catch (err) {
+        if (this.accountExhausted) {
+          const why =
+            `The embedding provider has no credit or quota left: ${this.accountExhausted} ` +
+            'Indexing stopped; search_code answers by term search until the account is topped up or another embedder is chosen.';
+          this.lastError = why;
+          this.setState('error');
+          this.broadcast(IPC.Index.Error, why);
+          logger.error(`[index] stopped at ${relPath}: ${why}`);
+          this.broadcast(IPC.Index.Progress, this.getProgress());
+          return;
+        }
         // Non-fatal for the walk, but it has to leave a trace. The comment
         // here said "log and continue" and nothing logged: the only report was
         // a broadcast into the settings row, so a walk that failed on every
@@ -381,6 +402,8 @@ export class IndexingPipeline {
     if (paths.length === 0) return this.tail;
     const mine = this.tail.then(async () => {
       if (!this.embedder || this.walkedRoot === null || this.walkedRoot !== this.workspace.getRoot()) return;
+      // Asking an empty account again per write is the same 402 per write.
+      if (this.accountExhausted) return;
       // A cancelled walk leaves its controller fired, and a fired one fails
       // every request made with it.
       if (this.abort.signal.aborted) this.abort = new AbortController();
@@ -450,6 +473,7 @@ export class IndexingPipeline {
         // error would make every workspace switch look like a broken index.
         if (this.cancelled) return;
         const msg = err instanceof Error ? err.message : String(err);
+        if (isBillingProviderError(err)) this.accountExhausted = msg;
         throw new Error(`Embedding error in ${relPath}: ${msg}`);
       }
 

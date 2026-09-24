@@ -190,3 +190,66 @@ describe('a walk that indexed nothing', () => {
     expect(store.count()).toBeGreaterThan(0);
   });
 });
+
+/**
+ * An embedding account with no credit answers every file the same way.
+ * Measured 2026-09-25: one walk sent 105 requests to an OpenRouter account
+ * with none, and each agent write asked again — 3,776 identical 402 lines in
+ * a day. The first such answer is the answer for the whole walk.
+ */
+describe('an embedding account that cannot pay', () => {
+  const broke = () => {
+    let calls = 0;
+    const embedder = new LocalHashEmbedder();
+    embedder.embed = async () => {
+      calls++;
+      throw Object.assign(new Error('402 Insufficient credits. This account never purchased credits.'), { status: 402 });
+    };
+    return { embedder, calls: () => calls };
+  };
+
+  it('stops the walk at the first 402 and says why', async () => {
+    const files = Object.fromEntries(
+      Array.from({ length: 12 }, (_, i) => [`src/f${i}.ts`, `export const v${i} = ${i};\n`])
+    );
+    const { pipeline } = pipelineOver(files);
+    const e = broke();
+    pipeline.setEmbedder(e.embedder);
+    await pipeline.runFullReindex();
+    expect(e.calls()).toBe(1);
+    expect(pipeline.getProgress().state).toBe('error');
+    expect(pipeline.getLastError()).toContain('no credit or quota left');
+    expect(pipeline.getLastError()).toContain('term search');
+  });
+
+  it('does not ask again for every file the agent writes', async () => {
+    const { pipeline } = pipelineOver({ 'src/a.ts': 'export const a = 1;\n' });
+    await pipeline.runFullReindex();
+    const e = broke();
+    pipeline.setEmbedder(e.embedder);
+    fs.writeFileSync(path.join(dir, 'src/a.ts'), 'export const a = 2;\n');
+    await pipeline.runFullReindex();
+    const afterWalk = e.calls();
+    expect(afterWalk).toBe(1);
+    fs.writeFileSync(path.join(dir, 'src/a.ts'), 'export const a = 3;\n');
+    pipeline.noteWritten(path.join(dir, 'src/a.ts'));
+    await pipeline.flushWrites();
+    expect(e.calls()).toBe(afterWalk);
+  });
+
+  it('still walks past an ordinary failure', async () => {
+    const { pipeline } = pipelineOver({
+      'src/a.ts': 'export const a = 1;\n',
+      'src/b.ts': 'export const b = 2;\n',
+    });
+    let calls = 0;
+    const embedder = new LocalHashEmbedder();
+    embedder.embed = async () => {
+      calls++;
+      throw Object.assign(new Error('400 bad input'), { status: 400 });
+    };
+    pipeline.setEmbedder(embedder);
+    await pipeline.runFullReindex();
+    expect(calls).toBe(2);
+  });
+});

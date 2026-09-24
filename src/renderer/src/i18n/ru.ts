@@ -636,6 +636,7 @@ export const ru: Record<TranslationKey, string> = {
   'msg.restoreFailed': 'Восстановление не удалось.',
   'msg.showDetails': 'Показать подробности',
   'msg.retryTitle': 'Повторить последнее сообщение',
+  'msg.changeModel': 'Сменить модель',
   'msg.stopped': 'Остановлено пользователем',
   'msg.failover': 'После повторных ошибок провайдера переключено на {provider} · {model}',
   'msg.thought': 'Подумал',

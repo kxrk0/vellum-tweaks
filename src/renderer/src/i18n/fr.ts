@@ -636,6 +636,7 @@ export const fr: Record<TranslationKey, string> = {
   'msg.restoreFailed': 'Échec de la restauration.',
   'msg.showDetails': 'Afficher les détails',
   'msg.retryTitle': 'Réessayer le dernier message',
+  'msg.changeModel': 'Changer de modèle',
   'msg.stopped': 'Arrêté par l\'utilisateur',
   'msg.failover': 'Passé à {provider} · {model} après des erreurs répétées du fournisseur',
   'msg.thought': 'A réfléchi',

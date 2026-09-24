@@ -72,7 +72,11 @@ export class OllamaEmbedder implements EmbeddingProvider {
     });
     if (!response.ok) {
       const body = await response.text().catch(() => '(no body)');
-      throw new Error(`Ollama Cloud embeddings ${response.status}: ${body}`);
+      // The status rides as a field, not only in the text: it is what
+      // tells an empty account (402) from a bad request to the pipeline.
+      throw Object.assign(new Error(`Ollama Cloud embeddings ${response.status}: ${body}`), {
+        status: response.status,
+      });
     }
     const json = (await response.json()) as { embeddings?: number[][] };
     const rows = json.embeddings ?? [];
@@ -102,7 +106,9 @@ export class OllamaEmbedder implements EmbeddingProvider {
 
       if (!response.ok) {
         const body = await response.text().catch(() => '(no body)');
-        throw new Error(`Ollama API error ${response.status}: ${body}`);
+        throw Object.assign(new Error(`Ollama API error ${response.status}: ${body}`), {
+          status: response.status,
+        });
       }
       const json = (await response.json()) as OllamaEmbedResponse;
       results.push(Float32Array.from(json.embedding ?? []));

@@ -1,5 +1,5 @@
 import { LocalOnlyError } from '../privacy/egress-gate';
-import { MidStreamError } from '../providers/retry';
+import { MidStreamError, isBillingProviderError } from '../providers/retry';
 
 /**
  * What a failed provider request means — to the person reading the chat
@@ -67,6 +67,15 @@ export function formatProviderError(err: unknown, providerLabel: string, model: 
   const apiMsg = e.error?.message;
   const baseMsg = apiMsg ?? e.message;
 
+  // Before 429: an empty account also answers 429 on some providers, and
+  // "wait a moment" is the one thing that will not help.
+  if (isBillingProviderError(e)) {
+    return (
+      `${providerLabel} has no credit or quota left for ${model} (HTTP ${status}). ` +
+      `Top up the ${providerLabel} account, or switch to another model.
+${baseMsg}`
+    );
+  }
   // Common cases — translate to user-actionable copy.
   if (status === 401 || /unauthor|invalid.*key|incorrect.*key/i.test(baseMsg)) {
     return `${providerLabel} rejected the API key (HTTP 401). Open Settings and re-enter the key for ${providerLabel}.`;
@@ -99,6 +108,7 @@ export function classifyProviderError(err: unknown): string {
   if (!(err instanceof Error)) return 'unknown';
   const e = err as Error & { status?: number; response?: { status?: number } };
   const status = e.status ?? e.response?.status;
+  if (isBillingProviderError(e)) return 'billing';
   if (status === 401) return 'auth';
   if (status === 429) return 'rate-limit';
   if (status === 404) return 'model-not-found';

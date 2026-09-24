@@ -6,6 +6,7 @@ import {
   CircleSlash,
   RotateCcw,
   RefreshCw,
+  Repeat,
   Star
 } from 'lucide-react';
 import { cn } from '@/lib/cn';
@@ -353,7 +354,7 @@ function AssistantMessageInner({
       {!turn.streaming && !!turn.text && (
         <AssistantActionRow text={turn.text} turnIndex={turnIndex} />
       )}
-      {turn.error && <ErrorBlock message={turn.error} onRetry={handleRetry} />}
+      {turn.error && <ErrorBlock message={turn.error} onRetry={handleRetry} billing={turn.errorKind === 'billing'} />}
       {turn.aborted && !turn.error && <AbortedBlock />}
       {isPlanTurn && <PlanEditor text={planText} streaming={turn.streaming} />}
     </div>
@@ -428,7 +429,7 @@ export const AssistantMessage = memo(
 
 
 
-function ErrorBlock({ message, onRetry }: { message: string; onRetry?: () => void }) {
+function ErrorBlock({ message, onRetry, billing }: { message: string; onRetry?: () => void; billing?: boolean }) {
   const tt = useT();
   // One line. The eyebrow, the provider badge, the code box and the
   // "try a cheaper model" button were four things around one sentence
@@ -447,7 +448,18 @@ function ErrorBlock({ message, onRetry }: { message: string; onRetry?: () => voi
       >
         {shown}
       </span>
-      {onRetry && (
+      {/* An empty account answers every retry the same way; the way back is
+          another model, so that is the one action offered. */}
+      {billing ? (
+        <button
+          type="button"
+          className="vlm-chat-error-retry"
+          onClick={() => window.dispatchEvent(new CustomEvent('vlm:open-model-picker'))}
+        >
+          <Repeat className="h-3 w-3" strokeWidth={2} aria-hidden />
+          {tt('msg.changeModel')}
+        </button>
+      ) : onRetry && (
         <button type="button" className="vlm-chat-error-retry" onClick={onRetry} title={tt('msg.retryTitle')}>
           <RotateCcw className="h-3 w-3" strokeWidth={2} aria-hidden />
           {tt('common.retry')}

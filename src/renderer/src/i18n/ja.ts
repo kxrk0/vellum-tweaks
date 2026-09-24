@@ -634,6 +634,7 @@ export const ja: Record<TranslationKey, string> = {
   'msg.restoreFailed': '復元に失敗しました。',
   'msg.showDetails': '詳細を表示',
   'msg.retryTitle': '最後のメッセージを再試行',
+  'msg.changeModel': 'モデルを変更',
   'msg.stopped': 'ユーザーが停止',
   'msg.failover': 'プロバイダーエラーの反復後、{provider} · {model} に切替えました',
   'msg.thought': '思考済み',

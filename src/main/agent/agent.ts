@@ -77,7 +77,7 @@ import { truncateToolOutput } from '../tools/trim-output';
 import type { ToolOutputStore } from '../tools/output-store';
 import { validateToolInput, repairNearMissFields } from '../tools/validate-input';
 import { isTransientToolError } from '../tools/transient-error';
-import { streamWithRetry, MidStreamError, isRetryableProviderError } from '../providers/retry';
+import { streamWithRetry, MidStreamError, isRetryableProviderError, isBillingProviderError } from '../providers/retry';
 import { salvageCompletionLeak } from './completion-leak';
 import { stripToolArgLeak } from './tool-arg-leak';
 import { trailingTemplateTokens, stripTemplateTokens } from './template-token';
@@ -137,7 +137,7 @@ export type AgentEvent =
   | { type: 'tool-output-chunk'; id: string; chunk: string }
   | { type: 'turn-end'; stopReason: string; final?: boolean }
   | { type: 'token-usage'; inputTokens: number; outputTokens: number; cacheReadTokens?: number }
-  | { type: 'error'; message: string }
+  | { type: 'error'; message: string; errorKind?: 'billing' }
   | { type: 'aborted' }
   | { type: 'user-injected'; text: string }
   | { type: 'failover'; provider: string; providerName: string; model: string };
@@ -2388,14 +2388,15 @@ export class Agent {
         return 'mid-stream-drop';
       }
       // Provider failover — a transient error (429/5xx/network) survived every
-      // retry and the stream never started (MidStreamError means output already
-      // began; failing over there would duplicate it). Swap to the configured
-      // fallback handle once per run and re-stream this same turn.
+      // retry, or the account is out of credit (never retried: nothing will
+      // change), and the stream never started (MidStreamError means output
+      // already began; failing over there would duplicate it). Swap to the
+      // configured fallback handle once per run and re-stream this same turn.
       if (
         !this.failoverDone &&
         this.deps.failover &&
         !(err instanceof MidStreamError) &&
-        isRetryableProviderError(err)
+        (isRetryableProviderError(err) || isBillingProviderError(err))
       ) {
         if (await this.swapToFallback()) return 'failover-retry';
       }
@@ -2403,10 +2404,14 @@ export class Agent {
       // HTTP status and nothing else, so an error carrying none lands in
       // `unknown` — half the failures in this machine's audit log. The shape
       // says what it was without the log starting to hold content.
-      recordAudit({ kind: classifyProviderError(err), shape: providerErrorShape(err) });
+      const errorKind = classifyProviderError(err);
+      recordAudit({ kind: errorKind, shape: providerErrorShape(err) });
       this.emit({
         type: 'error',
-        message: formatProviderError(err, this.deps.provider.displayName, this.deps.model)
+        message: formatProviderError(err, this.deps.provider.displayName, this.deps.model),
+        // The one kind the chat acts on: retrying an empty account is the
+        // wrong way back, changing the model is the right one.
+        ...(errorKind === 'billing' ? { errorKind: 'billing' as const } : {}),
       });
       return 'error';
     } finally {

@@ -139,6 +139,9 @@ export interface AssistantTurn {
    *  error pill instead of the empty placeholder so the user knows
    *  something actually went wrong. */
   error?: string;
+  /** Set when the error was the account running out (credit or quota) —
+   *  the error row then offers a model change instead of a retry. */
+  errorKind?: 'billing';
   /** True if the user explicitly aborted this turn — distinguishes
    *  "I cancelled" from "it errored out". */
   aborted?: boolean;

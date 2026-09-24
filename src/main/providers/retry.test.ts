@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { isRetryableProviderError, withRetry, parseRetryAfterMs } from './retry';
+import { isRetryableProviderError, isBillingProviderError, withRetry, parseRetryAfterMs } from './retry';
 
 describe('isRetryableProviderError', () => {
   it('returns true for HTTP 429', () => {
@@ -67,6 +67,44 @@ describe('isRetryableProviderError', () => {
       response: { status: 429 }
     });
     expect(isRetryableProviderError(err)).toBe(true);
+  });
+});
+
+/**
+ * The account is out, not the minute. Messages are the providers' own words:
+ * the OpenRouter one is copied from this machine's log (2026-09-25), the
+ * DeepSeek and OpenAI ones from their documented error bodies.
+ */
+describe('isBillingProviderError', () => {
+  const err = (status: number, message: string, extra: Record<string, unknown> = {}) =>
+    Object.assign(new Error(`${status} ${message}`), { status, ...extra });
+
+  it('is any 402, whatever it says', () => {
+    expect(isBillingProviderError(err(402, 'Insufficient Balance'))).toBe(true);
+    expect(isBillingProviderError(err(402, 'Insufficient credits. This account never purchased credits.'))).toBe(true);
+  });
+
+  it('is a 429 that names the account: quota, plan limit, billing', () => {
+    expect(isBillingProviderError(err(429, 'You exceeded your current quota, please check your plan and billing details.', { error: { message: 'insufficient_quota' } }))).toBe(true);
+    expect(isBillingProviderError(err(429, "you've reached your weekly usage limit"))).toBe(true);
+  });
+
+  it('is NOT a 429 that says when to come back, even in billing words', () => {
+    // Gemini's free tier, per minute: billing wording, and a wait.
+    expect(isBillingProviderError(err(429, 'You exceeded your current quota, please check your plan and billing details. Please retry in 38.8s.'))).toBe(false);
+    expect(isBillingProviderError(err(429, 'check your plan and billing details', { headers: { 'retry-after': '20' } }))).toBe(false);
+  });
+
+  it('is NOT a plain rate limit or any other status', () => {
+    expect(isBillingProviderError(err(429, 'Rate limit reached for requests'))).toBe(false);
+    expect(isBillingProviderError(err(400, 'billing details'))).toBe(false);
+    expect(isBillingProviderError('402')).toBe(false);
+  });
+
+  it('is never retried — three backoffs against an empty account change nothing', () => {
+    expect(isRetryableProviderError(err(402, 'Insufficient Balance'))).toBe(false);
+    expect(isRetryableProviderError(err(429, "you've reached your weekly usage limit"))).toBe(false);
+    expect(isRetryableProviderError(err(429, 'Rate limit reached'))).toBe(true);
   });
 });
 

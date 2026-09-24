@@ -634,6 +634,7 @@ export const ko: Record<TranslationKey, string> = {
   'msg.restoreFailed': '복원 실패.',
   'msg.showDetails': '상세 표시',
   'msg.retryTitle': '마지막 메시지 다시 시도',
+  'msg.changeModel': '모델 변경',
   'msg.stopped': '사용자가 중지함',
   'msg.failover': '반복된 프로바이더 오류 후 {provider} · {model}(으)로 전환됨',
   'msg.thought': '생각함',

@@ -407,6 +407,7 @@ export function reduceChatEvent(state: ChatTimelineState, event: AgentEvent): Pa
         streaming: false,
         ...(a.endedAt ? {} : { endedAt: Date.now() }),
         error: event.message || 'The model returned an error.',
+        ...(event.errorKind ? { errorKind: event.errorKind } : {}),
         thinkingEndedAt:
           a.thinkingStartedAt && !a.thinkingEndedAt ? Date.now() : a.thinkingEndedAt,
         })),

@@ -78,8 +78,45 @@ export function parseRetryAfterMs(err: unknown, now = Date.now()): number | null
   return null;
 }
 
+/**
+ * Words a provider uses when the ACCOUNT is out, not the minute: DeepSeek's
+ * 402 "Insufficient Balance", OpenRouter's 402 "Insufficient credits",
+ * OpenAI's 429 `insufficient_quota` ("check your plan and billing details"),
+ * and a plan's periodic cap ("weekly usage limit").
+ */
+const ACCOUNT_EXHAUSTED =
+  /insufficient[_ ](quota|balance|credits?|funds)|usage limit|(weekly|monthly|daily) limit|billing|payment required|purchase credits/i;
+
+/**
+ * A retry hint in the body. Gemini's free tier answers a per-MINUTE cap with
+ * "…check your plan and billing details … Please retry in 38.8s", which is a
+ * rate limit dressed in billing words; a stated wait is what tells them apart.
+ */
+const RETRY_HINT = /retry (in|after) \d/i;
+
+/**
+ * The account cannot pay for the request, and waiting will not change that.
+ *
+ * Kept apart from `isRetryableProviderError` because the two want opposite
+ * things: a rate limit is retried and then failed over, an empty account is
+ * NOT retried (three backoffs against a zero balance are seven seconds of
+ * nothing) but IS failed over, and the person is told to top up or switch
+ * rather than to "wait a moment".
+ */
+export function isBillingProviderError(err: unknown): boolean {
+  if (!(err instanceof Error)) return false;
+  const e = err as Error & { status?: number; response?: { status?: number }; error?: { message?: string } };
+  const status = e.status ?? e.response?.status;
+  if (status === 402) return true;
+  if (status !== 429) return false;
+  const text = `${e.error?.message ?? ''} ${e.message ?? ''}`;
+  if (RETRY_HINT.test(text) || parseRetryAfterMs(err) !== null) return false;
+  return ACCOUNT_EXHAUSTED.test(text);
+}
+
 export function isRetryableProviderError(err: unknown): boolean {
   if (!(err instanceof Error)) return false;
+  if (isBillingProviderError(err)) return false;
 
   // AbortError — caller explicitly cancelled, never retry.
   if (err.name === 'AbortError') return false;

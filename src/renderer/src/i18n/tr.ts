@@ -636,6 +636,7 @@ export const tr: Record<TranslationKey, string> = {
   'msg.restoreFailed': 'Geri yükleme başarısız.',
   'msg.showDetails': 'Ayrıntıları göster',
   'msg.retryTitle': 'Son mesajı tekrar dene',
+  'msg.changeModel': 'Modeli değiştir',
   'msg.stopped': 'Kullanıcı durdurdu',
   'msg.failover': 'Tekrarlanan sağlayıcı hataları sonrası {provider} · {model} geçildi',
   'msg.thought': 'Düşündü',

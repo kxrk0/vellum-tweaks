@@ -147,6 +147,14 @@ function ModelPickerInner({ className, compact = false }: Props) {
     return () => { cancelled = true; };
   }, [workspaceRoot, provider]);
 
+  // The error row of a turn the account could not pay for asks for this: the
+  // way back is another model, and it is chosen here.
+  useEffect(() => {
+    const openPicker = (): void => setOpen(true);
+    window.addEventListener('vlm:open-model-picker', openPicker);
+    return () => window.removeEventListener('vlm:open-model-picker', openPicker);
+  }, []);
+
   // On open, snap the view back to the active provider and focus search.
   useEffect(() => {
     if (!open) return;

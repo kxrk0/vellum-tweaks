@@ -643,6 +643,7 @@ export const en = {
   'msg.restoreFailed': 'Restore failed.',
   'msg.showDetails': 'Show details',
   'msg.retryTitle': 'Retry last message',
+  'msg.changeModel': 'Change model',
   'msg.stopped': 'Stopped by user',
   'msg.failover': 'Switched to {provider} · {model} after repeated provider errors',
   'msg.thought': 'Thought',
