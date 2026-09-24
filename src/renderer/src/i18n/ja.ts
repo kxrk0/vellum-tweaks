@@ -137,6 +137,13 @@ export const ja: Record<TranslationKey, string> = {
   'review.ariaLabel': 'ワークスペースの変更をレビュー',
   'review.viewIntent': '意図別',
   'review.askAgent': 'エージェントに変更をレビューさせる',
+  'review.notes.one': 'エージェントへのメモ 1 件',
+  'review.notes.many': 'エージェントへのメモ {count} 件',
+  'review.notesSend': 'エージェントに送信',
+  'review.notesClear': 'クリア',
+  'review.noteRemove': 'メモを削除',
+  'review.notePlaceholder': 'エージェントへのメモ。Enter で保存、Esc で取り消し。',
+  'review.linesLabel': '{path} の差分行。行で Enter を押すとメモを残せます。',
   'review.grouping': '変更を意図別にグループ化中…',
   'review.groupingUnavailable': '意図グループ化を利用できません — 生の差分を表示します。',
 

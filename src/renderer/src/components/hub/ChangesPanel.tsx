@@ -6,11 +6,13 @@ import { useGit } from '@/stores/git';
 import { confirm as confirmDialog } from '@/components/ConfirmDialog';
 import { peekFile } from '@/lib/file-peek';
 import { FilePath } from '@/components/FilePath';
-import { splitHunks } from '@shared/hunk-split';
+import { numberHunkLines, splitHunks, type NumberedHunkLine } from '@shared/hunk-split';
+import { AnnotatedDiff } from './AnnotatedDiff';
 import { toast } from '@/lib/toast';
 import { unwrapIpcError } from '@/lib/ipc-error';
-import { useT } from '@/i18n';
-import { startLocalReview } from '@/lib/pr-review';
+import { pluralKey, useT } from '@/i18n';
+import { sendReviewNotes, startLocalReview } from '@/lib/pr-review';
+import { useReviewNotes } from '@/stores/review-notes';
 import type { IntentGroupResult, OutgoingCommits } from '@shared/types';
 
 type SectionKind = 'staged' | 'unstaged' | 'untracked';
@@ -140,6 +142,15 @@ function FileSection({ file, kind, onChanged, forceOpen }: { file: FileDiff; kin
       .catch(() => { if (!cancelled) setUntrackedLines([UNTRACKED_MARKER]); });
     return () => { cancelled = true; };
   }, [open, isUntracked, isUntrackedDir, untrackedLines, file.path]);
+
+  // A new file is all additions from line 1; numbered here so its lines take
+  // notes the same way a hunk's do. The capped tail marker is not a line.
+  const untrackedNumbered = useMemo<NumberedHunkLine[] | null>(() => {
+    if (!isUntracked || !untrackedLines || untrackedLines[0] === UNTRACKED_MARKER) return null;
+    return untrackedLines
+      .filter((l) => l.startsWith('+'))
+      .map((text, i) => ({ text, kind: 'add' as const, newLine: i + 1, oldLine: null }));
+  }, [isUntracked, untrackedLines]);
 
   const displayLines = isUntrackedDir
     ? ['@@ untracked folder @@']
@@ -304,25 +315,15 @@ function FileSection({ file, kind, onChanged, forceOpen }: { file: FileDiff; kin
                     : <Plus size={11} strokeWidth={2} aria-hidden />}
                 </button>
               </div>
-              <pre className="vlm-changes-diff">
-                {hunk.split('\n').slice(1).map((l, i) => (
-                  <span
-                    key={i}
-                    className={
-                      l.startsWith('+') ? 'vlm-changes-line-add'
-                      : l.startsWith('-') ? 'vlm-changes-line-del'
-                      : undefined
-                    }
-                  >
-                    {l + '\n'}
-                  </span>
-                ))}
-              </pre>
+              <AnnotatedDiff path={file.path} lines={numberHunkLines(hunk)} />
             </div>
           ))}
         </div>
       )}
-      {open && hunks.length === 0 && (
+      {open && hunks.length === 0 && untrackedNumbered && (
+        <AnnotatedDiff path={file.path} lines={untrackedNumbered} />
+      )}
+      {open && hunks.length === 0 && !untrackedNumbered && (
         <pre className="vlm-changes-diff">
           {displayLines.map((l, i) => (
             <span
@@ -339,6 +340,31 @@ function FileSection({ file, kind, onChanged, forceOpen }: { file: FileDiff; kin
           ))}
         </pre>
       )}
+    </div>
+  );
+}
+
+/**
+ * The notes left on diff lines, waiting to go to the agent as one review.
+ * Absent until there is one: a bar that reads "0 notes" is a label for an
+ * empty drawer. Sending waits for the agent to be free, like every other
+ * way into a turn from this panel.
+ */
+function ReviewNotesBar() {
+  const tt = useT();
+  const count = useReviewNotes((s) => Object.keys(s.notes).length);
+  const clear = useReviewNotes((s) => s.clear);
+  const agentBusy = useChat((s) => s.busy);
+  if (count === 0) return null;
+  return (
+    <div className="vlm-review-notes-bar" role="status">
+      <span className="min-w-0 flex-1 truncate">{tt(pluralKey('review.notes', count), { count })}</span>
+      <button type="button" className="vlm-review-notes-clear" onClick={clear}>
+        {tt('review.notesClear')}
+      </button>
+      <button type="button" className="vlm-rail-open-btn" onClick={sendReviewNotes} disabled={agentBusy}>
+        {tt('review.notesSend')}
+      </button>
     </div>
   );
 }
@@ -1075,6 +1101,7 @@ export function ChangesPanel() {
           <Undo2 size={11} strokeWidth={2} aria-hidden />
         </span>
       </div>
+      <ReviewNotesBar />
       {byIntent && (
         grouping ? (
           <div className="vlm-changes-group">{tt('review.grouping')}</div>

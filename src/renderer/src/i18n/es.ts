@@ -138,6 +138,13 @@ export const es: Record<TranslationKey, string> = {
   'review.ariaLabel': 'Revisar los cambios del espacio de trabajo',
   'review.viewIntent': 'Por intención',
   'review.askAgent': 'Que el agente revise estos cambios',
+  'review.notes.one': '1 nota para el agente',
+  'review.notes.many': '{count} notas para el agente',
+  'review.notesSend': 'Enviar al agente',
+  'review.notesClear': 'Borrar',
+  'review.noteRemove': 'Quitar nota',
+  'review.notePlaceholder': 'Nota para el agente. Enter guarda, Esc cancela.',
+  'review.linesLabel': 'Líneas del diff de {path}. Pulsa Enter en una línea para dejar una nota.',
   'review.grouping': 'Agrupando cambios por intención…',
   'review.groupingUnavailable': 'Agrupación no disponible — mostrando el diff crudo.',
 

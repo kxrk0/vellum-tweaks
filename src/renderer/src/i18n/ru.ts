@@ -138,6 +138,13 @@ export const ru: Record<TranslationKey, string> = {
   'review.ariaLabel': 'Просмотреть изменения рабочей области',
   'review.viewIntent': 'По намерению',
   'review.askAgent': 'Попросить агента проверить изменения',
+  'review.notes.one': '1 заметка для агента',
+  'review.notes.many': 'Заметок для агента: {count}',
+  'review.notesSend': 'Отправить агенту',
+  'review.notesClear': 'Очистить',
+  'review.noteRemove': 'Удалить заметку',
+  'review.notePlaceholder': 'Заметка для агента. Enter сохраняет, Esc отменяет.',
+  'review.linesLabel': 'Строки diff для {path}. Нажмите Enter на строке, чтобы оставить заметку.',
   'review.grouping': 'Группировка изменений по намерению…',
   'review.groupingUnavailable': 'Группировка недоступна — показан сырой diff.',
 

@@ -138,6 +138,13 @@ export const tr: Record<TranslationKey, string> = {
   'review.ariaLabel': 'Çalışma alanı değişikliklerini incele',
   'review.viewIntent': 'Niyete göre',
   'review.askAgent': 'Değişiklikleri ajana incelet',
+  'review.notes.one': 'Ajana 1 not',
+  'review.notes.many': 'Ajana {count} not',
+  'review.notesSend': 'Ajana gönder',
+  'review.notesClear': 'Temizle',
+  'review.noteRemove': 'Notu kaldır',
+  'review.notePlaceholder': 'Ajana not. Enter kaydeder, Esc vazgeçer.',
+  'review.linesLabel': '{path} diff satırları. Not bırakmak için satırda Enter’a bas.',
   'review.grouping': 'Değişiklikler niyete göre gruplanıyor…',
   'review.groupingUnavailable': 'Niyet gruplaması kullanılamıyor — ham diff gösteriliyor.',
 

@@ -137,6 +137,13 @@ export const zh: Record<TranslationKey, string> = {
   'review.ariaLabel': '审阅工作区更改',
   'review.viewIntent': '按意图',
   'review.askAgent': '让代理审查这些更改',
+  'review.notes.one': '给代理的 1 条备注',
+  'review.notes.many': '给代理的 {count} 条备注',
+  'review.notesSend': '发送给代理',
+  'review.notesClear': '清空',
+  'review.noteRemove': '删除备注',
+  'review.notePlaceholder': '给代理的备注。Enter 保存，Esc 取消。',
+  'review.linesLabel': '{path} 的差异行。在某行按 Enter 留下备注。',
   'review.grouping': '正在按意图归组更改…',
   'review.groupingUnavailable': '意图归组不可用 — 显示原始差异。',
 

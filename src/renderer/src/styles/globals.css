@@ -10524,6 +10524,116 @@ textarea.vlm-settings-input {
 .vlm-changes-line-del { color: var(--danger); background: rgb(var(--danger-rgb) / 0.06); display: inline-block; width: 100%; }
 .vlm-changes-line-hunk { color: var(--text-muted); }
 
+/* A diff the user can write on (AnnotatedDiff). The mark is the pencil's: a
+   2px rule down the left edge — faint where a note could go, full ink where
+   one is. It is the same rule the context menus use for "this one", so the
+   line and the note under it read as one thing without a box around either.
+   The container is the size reference for the notes, which stay put while
+   long lines scroll sideways under them. */
+.vlm-changes-diff.vlm-changes-diff--notes {
+  white-space: normal;
+  container-type: inline-size;
+}
+.vlm-changes-diff--notes:focus-visible {
+  outline: 1px solid var(--text-primary);
+  outline-offset: 1px;
+}
+.vlm-changes-diff--notes .vlm-changes-row {
+  display: block;
+  width: max-content;
+  min-width: 100%;
+  white-space: pre;
+  cursor: text;
+}
+.vlm-changes-diff--notes .vlm-changes-row:hover,
+.vlm-changes-diff--notes .vlm-changes-row.is-active {
+  box-shadow: inset 2px 0 0 var(--text-tertiary);
+}
+.vlm-changes-diff--notes .vlm-changes-row.has-note {
+  box-shadow: inset 2px 0 0 var(--text-primary);
+}
+.vlm-changes-note {
+  position: sticky;
+  left: 0;
+  box-sizing: border-box;
+  width: 100cqw;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 2px 0 6px;
+  padding: 5px 4px 5px 10px;
+  background: var(--bg-surface);
+  border: 1px solid transparent;
+  border-left: 2px solid var(--text-primary);
+  border-radius: 0 5px 5px 0;
+  font-family: var(--app-font-family, 'Geist Variable', ui-sans-serif, system-ui, sans-serif);
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-primary);
+  white-space: normal;
+}
+/* A saved note is ink on a surface; only the one being written gets a
+   boundary, because that is the one place the edge means "type here". */
+.vlm-changes-note.is-editing {
+  border-color: var(--border-default);
+  border-left-color: var(--text-primary);
+}
+.vlm-changes-note-text {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: text;
+}
+.vlm-changes-note-text:focus-visible { outline: 1px solid var(--text-primary); outline-offset: 2px; }
+.vlm-changes-note-input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  resize: none;
+  outline: none;
+}
+.vlm-changes-note-input::placeholder { color: var(--text-muted); }
+.vlm-review-notes-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 6px 4px 6px 10px;
+  border-left: 2px solid var(--text-primary);
+  font-size: 12px;
+  color: var(--text-primary);
+}
+.vlm-review-notes-clear {
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  font-size: 12px;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  transition: color 120ms ease, background 120ms ease;
+}
+.vlm-review-notes-clear:hover { color: var(--text-secondary); background: var(--bg-elevated); }
+.vlm-review-notes-clear:focus-visible,
+.vlm-review-notes-bar .vlm-rail-open-btn:focus-visible {
+  outline: 1px solid var(--text-primary);
+  outline-offset: 1px;
+}
+.vlm-review-notes-bar .vlm-rail-open-btn:disabled { opacity: 0.45; cursor: default; }
+@media (prefers-reduced-motion: reduce) {
+  .vlm-review-notes-clear { transition: none; }
+}
+
 /* Browser snapshot panel */
 /* A path: the directory gives way, the filename does not.
    This replaces a `direction: rtl` left-truncation trick that printed dotted

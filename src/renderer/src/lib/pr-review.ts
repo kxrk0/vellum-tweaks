@@ -1,5 +1,6 @@
 import { buildLocalReviewPrompt, buildPrReviewPrompt } from '@shared/pr-review-brief';
 import { host } from './host';
+import { buildReviewNotesMessage, useReviewNotes } from '../stores/review-notes';
 import { useChat } from '../stores/chat';
 
 /**
@@ -24,3 +25,15 @@ export function startLocalReview(base: string | null): void {
   host.send({ type: 'send-message', text: brief });
 }
 
+/**
+ * Hand the Changes panel's line notes to the agent as one review, and clear
+ * them: once sent they are the conversation's, not the panel's.
+ */
+export function sendReviewNotes(): void {
+  const notes = Object.values(useReviewNotes.getState().notes);
+  if (notes.length === 0) return;
+  const message = buildReviewNotesMessage(notes);
+  useChat.getState().appendUserTurn(message);
+  host.send({ type: 'send-message', text: message });
+  useReviewNotes.getState().clear();
+}

@@ -7,6 +7,7 @@ import { useChatSessions } from './chat-sessions';
 import { useGit } from './git';
 import { usePR } from './pr';
 import { usePreview } from './preview';
+import { useReviewNotes } from './review-notes';
 
 export { shouldStartThinkingTimer } from '../lib/chat-reducer';
 
@@ -337,15 +338,17 @@ export const useChat = create<ChatState>((set) => ({
       //
       // Every store that describes the BOUND FOLDER is cleared here, together,
       // because they all fail the same way and they all failed it: the git
-      // status, the pull requests of the repository, and the preview's dev
-      // servers and agent-written files. An audit of the rest found the others
+      // status, the pull requests of the repository, the preview's dev
+      // servers and agent-written files, and the review notes left on the
+      // Changes panel's diff lines. An audit of the rest found the others
       // safe — `snapshots` is keyed by chat id, `starred` by chat id and turn —
-      // so this list is the whole of it, and the right place to add to if a
-      // fourth folder-scoped store ever appears.
+      // so this list is the whole of it, and the right place to add to if
+      // another folder-scoped store ever appears.
       if (workspaceRoot !== s.workspaceRoot) {
         useGit.setState({ status: null, polled: false });
         usePR.getState().clearForWorkspaceChange();
         usePreview.getState().clearForWorkspaceChange();
+        useReviewNotes.getState().clearForWorkspaceChange();
       }
       return { workspaceRoot, workspaceIsScratch };
     }),

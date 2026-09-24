@@ -145,6 +145,13 @@ export const en = {
   'review.ariaLabel': 'Review workspace changes',
   'review.viewIntent': 'By intent',
   'review.askAgent': 'Have the agent review these changes',
+  'review.notes.one': '1 note for the agent',
+  'review.notes.many': '{count} notes for the agent',
+  'review.notesSend': 'Send to agent',
+  'review.notesClear': 'Clear',
+  'review.noteRemove': 'Remove note',
+  'review.notePlaceholder': 'Note for the agent. Enter saves, Esc cancels.',
+  'review.linesLabel': 'Diff lines of {path}. Press Enter on a line to leave a note.',
   'review.grouping': 'Grouping changes by intent…',
   'review.groupingUnavailable': 'Intent grouping unavailable — showing the raw diff.',
 

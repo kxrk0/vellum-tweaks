@@ -18,6 +18,9 @@ import { QuickFileOverlay } from './components/overlays/QuickFileOverlay';
 import { CommandPaletteOverlay } from './components/CommandPaletteOverlay';
 import { AutomationsOverlay } from './components/overlays/AutomationsOverlay';
 import { registerBuiltInCommands } from './lib/command-bootstrap';
+import { AnnotatedDiff } from './components/hub/AnnotatedDiff';
+import { useReviewNotes } from './stores/review-notes';
+import { numberHunkLines } from '@shared/hunk-split';
 import type { UpdateState } from '@shared/types';
 
 /**
@@ -128,6 +131,36 @@ function Bench() {
     return (
       <div style={{ width: Number(params.get('w') ?? '520'), height: '100vh', borderRight: '1px solid var(--border-faint)' }}>
         <RailEditorPane />
+      </div>
+    );
+  }
+
+  if (component === 'notes') {
+    // Review notes on a diff at the rail's default width: one saved, and the
+    // hovered/active mark on another line.
+    const hunk = [
+      '@@ -38,7 +38,9 @@ export function loadConfig(root: string): Config {',
+      '   const file = path.join(root, CONFIG_NAME);',
+      '-  const raw = fs.readFileSync(file, "utf8");',
+      '+  const raw = readConfigText(file);',
+      '+  if (raw === null) return DEFAULT_CONFIG;',
+      '   const parsed = parseConfig(raw);',
+      '   validate(parsed, { strict: options.strict ?? true, allowUnknownKeys: false });',
+      '+  cache.set(root, parsed);',
+      '   return parsed;',
+    ].join('\n');
+    useReviewNotes.setState({
+      notes: {
+        'src/config/load.ts:+40': {
+          path: 'src/config/load.ts', line: 40, removed: false,
+          code: '+  if (raw === null) return DEFAULT_CONFIG;',
+          text: 'A missing file is fine, but an unreadable one should not silently become the defaults.',
+        },
+      },
+    });
+    return (
+      <div className="vlm-rail-panel" style={{ width: Number(params.get('w') ?? '360'), padding: 12 }}>
+        <AnnotatedDiff path="src/config/load.ts" lines={numberHunkLines(hunk)} />
       </div>
     );
   }

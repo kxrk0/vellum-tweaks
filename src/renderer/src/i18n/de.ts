@@ -138,6 +138,13 @@ export const de: Record<TranslationKey, string> = {
   'review.ariaLabel': 'Arbeitsbereichs-Änderungen prüfen',
   'review.viewIntent': 'Nach Absicht',
   'review.askAgent': 'Änderungen vom Agenten prüfen lassen',
+  'review.notes.one': '1 Notiz für den Agenten',
+  'review.notes.many': '{count} Notizen für den Agenten',
+  'review.notesSend': 'An den Agenten senden',
+  'review.notesClear': 'Leeren',
+  'review.noteRemove': 'Notiz entfernen',
+  'review.notePlaceholder': 'Notiz für den Agenten. Enter speichert, Esc bricht ab.',
+  'review.linesLabel': 'Diff-Zeilen von {path}. Enter auf einer Zeile hinterlässt eine Notiz.',
   'review.grouping': 'Änderungen werden nach Absicht gruppiert…',
   'review.groupingUnavailable': 'Absichts-Gruppierung nicht verfügbar — Roh-Diff wird angezeigt.',
 
