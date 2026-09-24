@@ -10,6 +10,7 @@ import { useChat } from './stores/chat';
 import { ChatTimeline } from './components/ChatTimeline';
 import { RailEditorPane } from './components/hub/RailEditorPane';
 import { useEditorTabs } from './stores/editor-tabs';
+import { MarkdownCodeBlock } from './components/chat/MarkdownCodeBlock';
 import { GitHubRepoOverlay } from './components/hub/GitHubRepoOverlay';
 import { QuickFileOverlay } from './components/overlays/QuickFileOverlay';
 import { CommandPaletteOverlay } from './components/CommandPaletteOverlay';
@@ -124,6 +125,19 @@ function Bench() {
     return (
       <div style={{ width: Number(params.get('w') ?? '520'), height: '100vh', borderRight: '1px solid var(--border-faint)' }}>
         <RailEditorPane />
+      </div>
+    );
+  }
+
+  if (component === 'code') {
+    // Fenced blocks in the answer column, one of each shape the chrome has
+    // to hold: a README's commands, a titled file, a Windows shell, a script,
+    // prose in a fence, and a block long enough to fold.
+    return (
+      <div className="prose-vellum" style={{ width: 720, margin: '0 auto', padding: '28px 0' }}>
+        {DEMO_BLOCKS.map((b, i) => (
+          <MarkdownCodeBlock key={i} code={b.code} lang={b.lang} filePath={b.filePath} />
+        ))}
       </div>
     );
   }
@@ -250,6 +264,33 @@ const DEMO_FILES = [
 ];
 
 let commandsRegistered = false;
+
+/** `?c=code` — made-up blocks, one per shape the block's chrome must hold. */
+const DEMO_BLOCKS: Array<{ code: string; lang?: string; filePath?: string }> = [
+  { lang: 'bash', code: 'npm run dev\n# or\nyarn dev\n# or\npnpm dev\n# or\nbun dev' },
+  {
+    lang: 'ts',
+    filePath: 'src/lib/money.ts',
+    code: [
+      '/** Minor units: an amount is never a float. */',
+      'export function toMinorUnits(amount: string, exponent = 2): bigint {',
+      "  const [whole, fraction = ''] = amount.split('.');",
+      "  return BigInt(whole + fraction.padEnd(exponent, '0').slice(0, exponent));",
+      '}',
+    ].join('\n'),
+  },
+  { lang: 'powershell', code: 'Get-ChildItem -Recurse `\n  -Filter *.log |\n  Remove-Item\n# then\nnpm test' },
+  { lang: 'bash', code: '#!/usr/bin/env bash\nset -euo pipefail\nnpm ci\nnpm run build' },
+  { lang: 'text', code: 'Ship the ledger export first. The backup job can wait a week; nobody has lost data yet, and the export is what the accountant is asking for.' },
+  {
+    lang: 'json',
+    code: JSON.stringify(
+      Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`entry${i + 1}`, { cents: (i + 1) * 1250, category: i % 2 ? 'materials' : 'rent' }])),
+      null,
+      2
+    ),
+  },
+];
 
 /** Made-up documents for `?c=mdpreview` — a ledger app's notes, not anybody's
  *  real project. */

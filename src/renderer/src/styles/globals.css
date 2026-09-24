@@ -8623,6 +8623,11 @@ textarea.vlm-settings-input {
      the app, not as replacing it — the old 0.75 black plus a 14px blur erased
      the window behind it. */
   --vlm-scrim-soft:        rgba(0, 0, 0, 0.52);
+  /* A code block's slab: a step above the surfaces around it, lit along the
+     top. The ground is derived, so every theme raises it its own way. */
+  --vlm-code-ground: color-mix(in srgb, var(--bg-surface) 55%, var(--bg-elevated));
+  --vlm-code-edge:   var(--border-default);
+  --vlm-code-lit:    rgba(255, 255, 255, 0.05);
 }
 
 /* Soft-surface tokens are WHITE-alpha washes — invisible (bg) or plain wrong
@@ -8636,6 +8641,9 @@ textarea.vlm-settings-input {
   --vlm-soft-border-hover: rgba(26, 25, 22, 0.18);
   /* Paper dims under a warm grey, not under black. */
   --vlm-scrim-soft:        rgba(40, 38, 33, 0.34);
+  --vlm-code-ground: color-mix(in srgb, var(--bg-overlay) 60%, var(--bg-elevated));
+  --vlm-code-edge:   var(--border-faint);
+  --vlm-code-lit:    rgba(255, 255, 255, 0.8);
 }
 :root[data-theme='hc'] {
   --vlm-soft-bg:           rgba(255, 255, 255, 0.06);
@@ -11150,55 +11158,61 @@ textarea.vlm-settings-input {
   transition: background 160ms var(--ease-glide);
 }
 
-/* Fenced code block — language pill + copy button + Shiki body. */
-/* A fenced block is a WELL, not a card.
-   It was one flat ground with a shadow under it and a wash across the header,
-   so the label, the code and the page were three shades of the same grey and
-   the block read as a box somebody had to draw (user screenshots 2026-09-14).
-   Now the card's surface holds the header and the code sits one step DOWN in
-   it — the depth does the separating, a hairline finishes it, and no shadow is
-   needed to say the block is a thing. */
+/* ── Fenced code block ────────────────────────────────────────────────
+   One raised slab. The label and the code share one ground a step ABOVE the
+   conversation, lit along the top edge; nothing separates them but air. The
+   old shape was a header over a well sunk to the page's darkest ground — a
+   hole in the answer rather than a thing to pick up (user screenshot
+   2026-09-24). The ground and the lit edge are per-theme tokens: on paper a
+   raised surface is lighter, and its lit edge is white, not ink. */
 .vlm-md-code {
   position: relative;
-  margin: 12px 0;
-  background: var(--bg-surface);
-  border: 1px solid var(--border-default);
-  /* 10px: the menu register's 8 plus the two a code well earns for its size. */
+  margin: 14px 0;
+  background: var(--vlm-code-ground);
+  border: 1px solid var(--vlm-code-edge);
   border-radius: 10px;
+  box-shadow: inset 0 1px 0 var(--vlm-code-lit);
   overflow: hidden;
 }
 
 .vlm-md-code-header {
   display: flex;
   align-items: center;
-  height: 30px;
-  padding: 0 8px 0 12px;
-  /* No fill of its own. The header IS the card surface; what separates it
-     from the code is the step down, not a wash over it. */
-  background: transparent;
+  gap: 8px;
+  height: 34px;
+  padding: 0 6px 0 14px;
 }
 
+/* The language, named the way its own docs name it, in the reading face. */
 .vlm-md-code-lang {
   flex: 1;
-  font-family: var(--font-mono);
-  font-size: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  font-size: 12px;
   font-weight: 500;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  letter-spacing: -0.003em;
+  color: var(--text-tertiary);
+}
+.vlm-md-code-lang svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
   color: var(--text-muted);
 }
+.vlm-md-code--shell .vlm-md-code-lang svg { color: var(--text-tertiary); }
 
 .vlm-md-code-path {
   max-width: 45%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  margin-right: 8px;
   padding: 0;
   background: transparent;
   border: 0;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 11px;
   color: var(--text-tertiary);
   text-decoration: underline;
   text-decoration-style: dotted;
@@ -11206,49 +11220,72 @@ textarea.vlm-settings-input {
   text-underline-offset: 2px;
   cursor: pointer;
 }
-.vlm-md-code-path:hover {
-  color: var(--text-secondary);
+.vlm-md-code-path:hover { color: var(--text-secondary); }
+
+.vlm-md-code-meta {
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
 }
 
+/* Copy is a word as well as a mark: it is the thing a block is most often
+   picked up for, and a bare 12px glyph in the corner was easy to miss. */
 .vlm-md-code-copy {
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
   background: transparent;
   border: 0;
-  border-radius: 5px;
-  color: var(--text-muted);
+  border-radius: 6px;
+  font-family: inherit;
+  font-size: 11.5px;
+  color: var(--text-tertiary);
   cursor: pointer;
-  transition: background 130ms ease, color 130ms ease;
+  transition: background-color 130ms var(--ease-out-soft), color 130ms var(--ease-out-soft);
 }
+.vlm-md-code-copy svg { width: 13px; height: 13px; }
+.vlm-md-code-copy:hover { background: var(--vlm-soft-bg-hover); color: var(--text-primary); }
+.vlm-md-code-copy.is-done { color: var(--text-primary); }
 
-.vlm-md-code-copy:hover {
-  background: var(--vlm-soft-bg-hover);
-  color: var(--text-primary);
+.vlm-md-code-icon-btn {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  transition: background-color 130ms var(--ease-out-soft), color 130ms var(--ease-out-soft);
 }
+.vlm-md-code-icon-btn svg { width: 13px; height: 13px; }
+.vlm-md-code-icon-btn:hover:not(:disabled) { background: var(--vlm-soft-bg-hover); color: var(--text-primary); }
+.vlm-md-code-icon-btn:disabled { opacity: 0.45; cursor: default; }
 
 .vlm-md-code-body {
   margin: 0;
-  /* The step down. The code sits in the page's own darkest ground inside the
-     card's lighter one, with a hairline at the seam — that is the whole
-     separation between the label and the code. */
-  background: var(--bg-base);
-  border-top: 1px solid var(--border-faint);
-  padding: 12px 14px;
+  background: transparent;
+  padding: 2px 16px 15px;
   overflow-x: auto;
   font-family: var(--font-mono);
-  font-size: 12px;
-  line-height: 1.6;
+  font-size: 12.5px;
+  line-height: 1.7;
   color: var(--text-primary);
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-default) transparent;
 }
 /* A fence the author called `text` holds prose, and prose reads in the
    reading face. The fence still keeps everything a fence promises — the
    content is literal, line breaks survive, copy takes the bytes as written —
    but six hundred lines of a brief in a 12px mono face is a wall (user
    screenshot 2026-09-14). Only the face and the leading change. */
-.vlm-md-code-body--prose,
-.vlm-md-code-body--prose code {
+/* Two classes, not one: the Shiki override below sets the mono face on
+   `.vlm-md-code-body code` at the same weight, later, and won. */
+.vlm-md-code-body.vlm-md-code-body--prose,
+.vlm-md-code-body.vlm-md-code-body--prose code {
   font-family: var(--app-font-family, 'Geist Variable', ui-sans-serif, system-ui, sans-serif);
   font-size: 13.5px;
   line-height: 1.65;
@@ -11258,8 +11295,7 @@ textarea.vlm-settings-input {
 }
 
 /* Folded long block: the cut must be VISIBLE — a fade into the block's own
-   surface says "there is more" where a hard clip said nothing. (The class
-   existed in JSX with no definition; max-height comes inline.) */
+   ground says "there is more" where a hard clip said nothing. */
 .vlm-md-code-body--folded { position: relative; }
 .vlm-md-code-body--folded::after {
   content: '';
@@ -11268,9 +11304,38 @@ textarea.vlm-settings-input {
   right: 0;
   bottom: 0;
   height: 44px;
-  background: linear-gradient(to bottom, transparent, var(--bg-base));
+  background: linear-gradient(to bottom, transparent, var(--vlm-code-ground));
   pointer-events: none;
 }
+.vlm-md-code-fold {
+  display: block;
+  width: 100%;
+  height: 32px;
+  border: 0;
+  border-top: 1px solid var(--vlm-code-edge);
+  background: transparent;
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  transition: background-color 130ms var(--ease-out-soft), color 130ms var(--ease-out-soft);
+}
+.vlm-md-code-fold:hover { background: var(--vlm-soft-bg-hover); color: var(--text-primary); }
+
+/* The terminal: each command carries the prompt it was typed at, in a column
+   of its own; a line that was not typed keeps the column and leaves it empty,
+   so the text lines up. Drawn, never written — a selection and Copy take the
+   fence's bytes, without a single `$`. */
+.vlm-md-code--shell { --vlm-prompt: '$'; }
+.vlm-md-code--shell[data-prompt='>'] { --vlm-prompt: '>'; }
+.vlm-md-code--shell .line::before {
+  content: var(--vlm-prompt);
+  display: inline-block;
+  width: 2ch;
+  color: var(--text-muted);
+  user-select: none;
+}
+.vlm-md-code--shell .line.is-bare::before { content: ''; }
 
 /* Shiki dual-theme selection — the highlighter emits every token with
    --shiki-dark/--shiki-light custom props (defaultColor: false); these
@@ -11293,8 +11358,8 @@ textarea.vlm-settings-input {
   padding: 0;
   background: transparent !important;
   font-family: var(--font-mono);
-  font-size: 12px;
-  line-height: 1.55;
+  font-size: 12.5px;
+  line-height: 1.7;
   white-space: pre;
 }
 
@@ -14278,7 +14343,6 @@ textarea.vlm-settings-input {
 .vlm-preview-issues-toggle:focus-visible,
 .vlm-preview-issues-send:focus-visible,
 /* Apply mid-flight: the code-block action fades while its spinner runs. */
-.vlm-md-code-copy:disabled { opacity: 0.45; cursor: default; }
 
 /* Quiet liveliness (no motion): menu-row icons sharpen on hover, and the
    preview address bar's globe inks up while the field holds focus. */
