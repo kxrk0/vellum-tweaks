@@ -84,3 +84,59 @@ export const demoAssistantTurn: AssistantTurn = {
   streaming: true,
   startedAt: now - 41_000,
 };
+
+/**
+ * A long settled conversation for the timeline bench (`?c=timeline`): `pairs`
+ * user/assistant turns, each assistant turn one run of `steps` tool calls
+ * between two paragraphs. The size is what makes a fold's cost visible — a
+ * run's open and close move every turn below it in a virtualised list.
+ */
+const STEP_SHAPES: Array<[string, (i: number) => Record<string, unknown>, string]> = [
+  ['read_file', (i) => ({ path: `src/main/tools/module-${i}.ts` }), '212 lines'],
+  ['search_files', (i) => ({ path: 'src', regex: `handler${i}\\(` }), '6 matches in 3 files'],
+  ['list_files', (i) => ({ path: `src/renderer/src/components/area-${i}` }), '14 entries'],
+  ['execute_command', () => ({ command: 'npx vitest run src/main/tools' }), 'Test Files  12 passed (12)'],
+];
+
+export function demoConversation(pairs: number, steps: number) {
+  const turns: Array<{ kind: 'user'; turn: UserTurn } | { kind: 'assistant'; turn: AssistantTurn }> = [];
+  const toolCalls: Record<string, ToolCallView> = {};
+  for (let p = 0; p < pairs; p++) {
+    const at = now - (pairs - p) * 90_000;
+    turns.push({
+      kind: 'user',
+      turn: { id: `u${p}`, text: `Question ${p + 1}: where does the read budget stop, and what is the model told about the rest of the file?`, ts: at },
+    });
+    const ids: string[] = [];
+    for (let s = 0; s < steps; s++) {
+      const [name, input, result] = STEP_SHAPES[s % STEP_SHAPES.length]!;
+      const id = `p${p}s${s}`;
+      ids.push(id);
+      toolCalls[id] = { ...call(id, name, input(p * 100 + s), result), createdAt: at + 2_000 + s * 400 };
+    }
+    turns.push({
+      kind: 'assistant',
+      turn: {
+        id: `a${p}`,
+        thinking: '',
+        text: '',
+        toolCallIds: ids,
+        body: [
+          { kind: 'text', text: 'Reading the tool layer first, then the host that answers outlines.' },
+          { kind: 'tools', ids },
+          {
+            kind: 'text',
+            text:
+              '`DEFAULT_WINDOW_LINES` is 500. A cut file comes back with the exact resume line and, ' +
+              'when a language server can answer, the outline of the part it left out.\n\n' +
+              '- An explicit range lifts the ceiling to 2,000 lines.\n- The gutter is padded to the widest number shown.',
+          },
+        ],
+        streaming: false,
+        startedAt: at + 1_000,
+        endedAt: at + 1_000 + 7_000 + steps * 400,
+      },
+    });
+  }
+  return { turns, toolCalls };
+}

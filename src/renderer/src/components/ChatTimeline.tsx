@@ -6,7 +6,7 @@ import { useScope } from '@/stores/scope';
 import { useChatSessions } from '@/stores/chat-sessions';
 import { X as XIcon, ArrowDown } from 'lucide-react';
 import { ErrorBoundary } from './error/ErrorBoundary';
-import { computeStickyOnScroll } from './chat/auto-scroll';
+import { computeStickyOnScroll, disclosureControlIn } from './chat/auto-scroll';
 import { estimateTurnHeight } from './chat/turn-height';
 import { t } from '@/i18n';
 
@@ -79,7 +79,9 @@ export function ChatTimeline() {
     if (!el) return;
     const publish = (): void => {
       const gutter = Math.max(0, Math.round((el.offsetWidth - el.clientWidth) / 2));
-      el.closest('.vlm-hub-center')?.setAttribute('style', `--vlm-sb: ${gutter}px`);
+      // One property, not the attribute: writing `style` whole erased every
+      // other inline style the center carried.
+      (el.closest('.vlm-hub-center') as HTMLElement | null)?.style.setProperty('--vlm-sb', `${gutter}px`);
     };
     publish();
     const ro = new ResizeObserver(publish);
@@ -116,7 +118,8 @@ export function ChatTimeline() {
   const prevTurnCountRef = useRef(turns.length);
 
   /**
-   * Let go of the bottom before a jump takes the reader somewhere else.
+   * Let go of the bottom before the reader goes somewhere else — a jump, or
+   * a fold they opened.
    *
    * A jump fired from the live edge used to do nothing at all: the smooth
    * scroll started, rows mounted and measured on the way, the content-resize
@@ -127,7 +130,7 @@ export function ChatTimeline() {
    * one had released the pin by failing). Asking to be at turn 12 is asking
    * not to be at the bottom.
    */
-  const releasePinForJump = useCallback(() => {
+  const releasePin = useCallback(() => {
     if (!stickyRef.current) return;
     stickyRef.current = false;
     setUserPinned(true);
@@ -324,6 +327,33 @@ export function ChatTimeline() {
     return () => el.removeEventListener('scroll', onScroll);
   }, []);
 
+  /**
+   * A fold the reader opens stays under the pointer.
+   *
+   * At the live edge — where a conversation opens — every frame of a fold's
+   * animation grew the list, the content observer below saw the pin and wrote
+   * `scrollTop` back to the bottom, and the row that was clicked slid up the
+   * screen by the height of what it revealed: 255px for a nine-step run,
+   * moving under the cursor for the whole 300ms (user report 2026-09-24,
+   * "açınca collapse yapınca kasma oluşuyor"). The pin exists to follow
+   * content the MODEL adds; a disclosure is the reader choosing to look at
+   * something, so it lets go first. Closing one at the bottom clamps
+   * `scrollTop` back to the end, and the scroll handler re-pins from there.
+   *
+   * Capture phase, so the pin is released before React's click handler
+   * changes any state — and a button toggled from the keyboard arrives here
+   * as a click too.
+   */
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const onClick = (e: MouseEvent): void => {
+      if (disclosureControlIn(e.target, el)) releasePin();
+    };
+    el.addEventListener('click', onClick, true);
+    return () => el.removeEventListener('click', onClick, true);
+  }, [releasePin]);
+
   // Handle vlm:jump-to-turn events dispatched by ConversationSearchOverlay.
   // Scrolls the virtualizer to the requested turn index and briefly highlights
   // the row. The pin is never re-engaged here — the jump is a user action, and
@@ -333,7 +363,7 @@ export function ChatTimeline() {
     function onJumpToTurn(e: Event): void {
       const { turnIndex } = (e as CustomEvent<{ turnIndex: number }>).detail;
       if (typeof turnIndex !== 'number') return;
-      releasePinForJump();
+      releasePin();
       virtualizer.scrollToIndex(turnIndex, { align: 'center', behavior: 'smooth' });
       if (clearTimer !== null) clearTimeout(clearTimer);
       setHighlightedTurnIndex(turnIndex);
@@ -344,7 +374,7 @@ export function ChatTimeline() {
       window.removeEventListener('vlm:jump-to-turn', onJumpToTurn);
       if (clearTimer !== null) clearTimeout(clearTimer);
     };
-  }, [virtualizer, releasePinForJump]);
+  }, [virtualizer, releasePin]);
 
   // j/k vim-style keyboard nav between turns. Active only when the user
   // isn't typing in an input — would interfere with the chat textarea,
@@ -365,14 +395,14 @@ export function ChatTimeline() {
         const start = prev ?? turns.length - 1;
         const delta = e.key === 'j' ? 1 : -1;
         const next = Math.max(0, Math.min(turns.length - 1, start + delta));
-        releasePinForJump();
+        releasePin();
         virtualizer.scrollToIndex(next, { align: 'center', behavior: 'smooth' });
         return next;
       });
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [turns.length, virtualizer, releasePinForJump]);
+  }, [turns.length, virtualizer, releasePin]);
 
   // Force-stick + jump to bottom on every fresh user turn. Even if the
   // user had scrolled up earlier, sending a new message brings them back

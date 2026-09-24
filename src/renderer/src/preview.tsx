@@ -1,12 +1,13 @@
-import { useEffect } from 'react';
+import { Profiler, useEffect, type ProfilerOnRenderCallback } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles/globals.css';
 import { useUpdater } from './stores/updater';
 import { UpdateCard } from './components/updater/UpdateCard';
 import { ModelPicker } from './components/ModelPicker';
 import { AssistantMessage, UserMessage } from './components/MessageBubble';
-import { demoUserTurn, demoAssistantTurn, demoToolCalls } from './preview-scenes';
+import { demoUserTurn, demoAssistantTurn, demoToolCalls, demoConversation } from './preview-scenes';
 import { useChat } from './stores/chat';
+import { ChatTimeline } from './components/ChatTimeline';
 import { GitHubRepoOverlay } from './components/hub/GitHubRepoOverlay';
 import { QuickFileOverlay } from './components/overlays/QuickFileOverlay';
 import { CommandPaletteOverlay } from './components/CommandPaletteOverlay';
@@ -81,6 +82,28 @@ function Bench() {
         <UserMessage turn={demoUserTurn} turnIndex={0} />
         <AssistantMessage turn={demoAssistantTurn} turnIndex={1} lastUserText={demoUserTurn.text} />
       </div>
+    );
+  }
+
+  if (component === 'timeline') {
+    // The real virtualised timeline over a long settled conversation — the
+    // surface whose folds move every turn below them.
+    const { turns, toolCalls } = demoConversation(Number(params.get('n') ?? '30'), Number(params.get('k') ?? '9'));
+    useChat.setState({ turns, toolCalls, busy: false } as never);
+    return (
+      // The app's own nesting (HubCenter): without the stack's min-height the
+      // timeline's scroller never scrolls, the page does, and the virtualiser
+      // renders every turn — a bench measuring the wrong list.
+      <main className="vlm-hub-center" style={{ height: '100vh' }}>
+        <div className="vlm-hub-center-stack">
+          <div className="vlm-hub-timeline-wrap">
+            {/* Commits and their cost, for a measuring script to read back. */}
+            <Profiler id="timeline" onRender={countCommit}>
+              <ChatTimeline />
+            </Profiler>
+          </div>
+        </div>
+      </main>
     );
   }
 
@@ -206,6 +229,15 @@ const DEMO_FILES = [
 ];
 
 let commandsRegistered = false;
+
+/** Read by the fold measurement: how many times the timeline committed, and
+ *  what those commits cost. */
+const commits = { count: 0, ms: 0 };
+(window as unknown as { __commits: typeof commits }).__commits = commits;
+const countCommit: ProfilerOnRenderCallback = (_id, _phase, actualDuration) => {
+  commits.count += 1;
+  commits.ms += actualDuration;
+};
 
 function QuickFileBench() {
   (window as unknown as { api: unknown }).api = {

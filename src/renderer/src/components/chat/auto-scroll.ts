@@ -42,3 +42,16 @@ export function computeStickyOnScroll(prevSticky: boolean, s: ScrollState): bool
   // Scrolling around well inside the history → leave the pin as it was.
   return prevSticky;
 }
+
+/**
+ * The disclosure control a click inside the timeline landed on, if any: the
+ * nearest `[aria-expanded]` ancestor of the target that is still inside
+ * `container`. Every fold in the transcript — a turn, a run, a thought —
+ * states its state that way, so this is the one question to ask of all of
+ * them.
+ */
+export function disclosureControlIn(target: EventTarget | null, container: Element): Element | null {
+  if (!(target instanceof Element)) return null;
+  const control = target.closest('[aria-expanded]');
+  return control && container.contains(control) ? control : null;
+}
