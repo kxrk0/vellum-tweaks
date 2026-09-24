@@ -41,9 +41,13 @@ vi.mock('monaco-editor', () => {
 beforeEach(() => {
   cleanup();
   create.mockClear();
+  // The preview's links reach main through `host`, which subscribes to the
+  // agent stream when it is first imported.
+  (window as unknown as { api: unknown }).api = { chat: { onAgentEvent: () => () => {} } };
   useEditorTabs.setState({
-    tabs: [{ path: 'README.md', content: '# hi', dirty: false }],
-    activePath: 'README.md',
+    // A code file: a Markdown one opens as its document and loads no editor.
+    tabs: [{ path: 'src/money.ts', content: 'export const cents = 100;', dirty: false }],
+    activePath: 'src/money.ts',
   });
 });
 

@@ -8,6 +8,8 @@ import { AssistantMessage, UserMessage } from './components/MessageBubble';
 import { demoUserTurn, demoAssistantTurn, demoToolCalls, demoConversation } from './preview-scenes';
 import { useChat } from './stores/chat';
 import { ChatTimeline } from './components/ChatTimeline';
+import { RailEditorPane } from './components/hub/RailEditorPane';
+import { useEditorTabs } from './stores/editor-tabs';
 import { GitHubRepoOverlay } from './components/hub/GitHubRepoOverlay';
 import { QuickFileOverlay } from './components/overlays/QuickFileOverlay';
 import { CommandPaletteOverlay } from './components/CommandPaletteOverlay';
@@ -104,6 +106,25 @@ function Bench() {
           </div>
         </div>
       </main>
+    );
+  }
+
+  if (component === 'mdpreview') {
+    // The rail editor at a rail's width, on made-up documents: one with a
+    // skill's frontmatter, one with every block a project note reaches for.
+    const which = stateName === 'skill' ? 'skills/release-notes/SKILL.md' : 'docs/01-architecture.md';
+    useEditorTabs.setState({
+      tabs: [
+        { path: 'README.md', content: DEMO_DOCS['README.md']!, dirty: false },
+        { path: 'docs/01-architecture.md', content: DEMO_DOCS['docs/01-architecture.md']!, dirty: false },
+        { path: 'skills/release-notes/SKILL.md', content: DEMO_DOCS['skills/release-notes/SKILL.md']!, dirty: false },
+      ],
+      activePath: which,
+    });
+    return (
+      <div style={{ width: Number(params.get('w') ?? '520'), height: '100vh', borderRight: '1px solid var(--border-faint)' }}>
+        <RailEditorPane />
+      </div>
     );
   }
 
@@ -229,6 +250,75 @@ const DEMO_FILES = [
 ];
 
 let commandsRegistered = false;
+
+/** Made-up documents for `?c=mdpreview` — a ledger app's notes, not anybody's
+ *  real project. */
+const DEMO_DOCS: Record<string, string> = {
+  'README.md': '# Ledger\n\nA local-first ledger for a two-person workshop.\n',
+  'docs/01-architecture.md': [
+    '# 01 — Architecture',
+    '',
+    'The ledger is one window over one SQLite file. Nothing leaves the machine unless an export is asked for; see [the product note](00-product.md) for why.',
+    '',
+    '## Versions (checked 2026-09-19)',
+    '',
+    '| Package | Version | Note |',
+    '|---|---|---|',
+    '| Electron | **38.1** | the last line with the old sandbox flag |',
+    '| better-sqlite3 | 12.2 | rebuilt for Electron by `postinstall` |',
+    '| Zod | 4.x | every IPC payload is parsed, not cast |',
+    '',
+    '### What changed in 12.x',
+    '',
+    '- `Database#pragma` returns rows, not a scalar — `simple: true` restores the old shape',
+    '- WAL is the default; the backup job copies `ledger.db-wal` too',
+    '- [ ] migrate the three call sites in `src/main/store.ts`',
+    '- [x] pin the version in `package.json`',
+    '',
+    '> [!NOTE]',
+    '> Money is stored in minor units. A float never touches an amount — see [store money as minor units](decisions/0004-store-money-as-minor-units.md#consequences).',
+    '',
+    '## Folder layout',
+    '',
+    '```text',
+    'src/',
+    '  main/        store, backup, IPC handlers',
+    '  renderer/    one React tree, no router',
+    '  shared/      the Zod schemas both sides import',
+    '```',
+    '',
+    '#### Reading order',
+    '',
+    '1. `src/shared/schema.ts` — every shape starts here',
+    '2. `src/main/store.ts` — the only module that opens the file',
+    '3. [Jump to the versions table](#versions-checked-2026-09-19)',
+    '',
+    '![Entry form, empty state](./img/entry-form.png)',
+    '',
+    '---',
+    '',
+    'Questions go to the shared inbox: [ops@ledger.example](mailto:ops@ledger.example). Upstream docs: [better-sqlite3](https://github.com/WiseLibs/better-sqlite3/blob/master/docs/api.md).',
+  ].join('\n'),
+  'skills/release-notes/SKILL.md': [
+    '---',
+    'name: release-notes',
+    'description: Write the notes for a release from the commits since the last tag. Use when a version is being cut, never for a single change.',
+    'allowed-tools:',
+    '  - execute_command',
+    '  - read_file',
+    'disable-model-invocation: false',
+    '---',
+    '',
+    '# Release notes',
+    '',
+    'Read `git log <last-tag>..HEAD --no-merges`, group the commits by what a user notices, and write one line per change in the voice of the product.',
+    '',
+    '## Rules',
+    '',
+    '- A fix is named by what stopped going wrong, not by the file it touched.',
+    '- Nothing internal: a refactor with no visible effect is not a note.',
+  ].join('\n'),
+};
 
 /** Read by the fold measurement: how many times the timeline committed, and
  *  what those commits cost. */

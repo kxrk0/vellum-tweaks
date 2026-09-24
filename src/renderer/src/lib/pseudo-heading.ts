@@ -23,8 +23,9 @@ import { Children, isValidElement, type ReactNode } from 'react';
  */
 const HEADING_MAX_CHARS = 52;
 
-/** Flatten a react child tree to its text, for measuring only. */
-function textOf(node: ReactNode): string {
+/** Flatten a react child tree to its text — for measuring a heading here, and
+ *  for the id the document preview gives one. */
+export function textOf(node: ReactNode): string {
   let out = '';
   Children.forEach(node, (child) => {
     if (typeof child === 'string' || typeof child === 'number') {

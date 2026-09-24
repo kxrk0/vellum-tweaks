@@ -6383,6 +6383,173 @@ textarea.vlm-settings-input {
   user-select: text;
 }
 
+/* ── Rail editor: Preview / Raw ──────────────────────────────────────
+   A Markdown file opens as the document it is. The switch is two words in
+   one quiet group at the end of the tab row; the pressed one takes the soft
+   ground every menu here uses. */
+.vlm-rail-editor-view {
+  display: inline-flex;
+  flex-shrink: 0;
+  gap: 2px;
+  margin-left: auto;
+  padding: 2px;
+  border: 1px solid var(--border-faint);
+  border-radius: 7px;
+}
+.vlm-rail-editor-view-btn {
+  height: 18px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-tertiary);
+  font-family: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  transition: background-color 120ms var(--ease-out-soft), color 120ms var(--ease-out-soft);
+}
+.vlm-rail-editor-view-btn:hover { color: var(--text-secondary); }
+.vlm-rail-editor-view-btn.is-on { background: var(--vlm-soft-bg-hover); color: var(--text-primary); }
+.vlm-rail-editor-save.is-after-view { margin-left: 4px; }
+.vlm-rail-editor-host[hidden] { display: none; }
+
+/* The document. The chat's own register — prose ink, the soft code chip, the
+   dissolving seams — set a size down for a pane that is a third of the
+   window, on a left-aligned measure a reader's eye can hold. Headings step by
+   weight and air more than by size: a rail is too narrow for a 23px title. */
+.vlm-doc-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  outline: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-default) transparent;
+}
+.vlm-doc-scroll:focus-visible { box-shadow: inset 0 0 0 1px var(--border-strong); }
+.vlm-doc {
+  max-width: 68ch;
+  padding: 22px 26px 64px;
+  overflow-wrap: anywhere;
+}
+.vlm-doc .vlm-md-p {
+  margin-bottom: 14px;
+  font-size: 13.5px;
+  line-height: 1.72;
+}
+.vlm-doc .vlm-md-ul,
+.vlm-doc .vlm-md-ol {
+  margin: 2px 0 14px;
+  font-size: 13.5px;
+  line-height: 1.66;
+}
+.vlm-doc .vlm-md-li { margin: 4px 0; }
+.vlm-doc .vlm-md-h { scroll-margin-top: 16px; }
+.vlm-doc .vlm-md-h1 {
+  margin: 0 0 14px;
+  font-size: 20px;
+  font-weight: 620;
+  letter-spacing: -0.014em;
+}
+.vlm-doc .vlm-md-h2 {
+  margin-top: 30px;
+  font-size: 15.5px;
+  font-weight: 600;
+}
+.vlm-doc .vlm-md-h3 {
+  margin-top: 22px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+/* h4–h6: the chat sets h4 as tracked mono caps, a label a model reaches for.
+   An author's fourth-level heading is a heading, in sentence case. */
+.vlm-doc .vlm-md-h4 {
+  margin-top: 18px;
+  font-family: inherit;
+  font-size: 12.5px;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--text-secondary);
+}
+.vlm-doc .vlm-md-h:first-child { margin-top: 0; }
+/* A table's column names and a callout's kind are the author's words, set in
+   the reading face: the chat's tracked mono caps are a label register, and a
+   document read in the rail is not a dashboard. */
+.vlm-doc .vlm-md-th {
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 560;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.vlm-doc .vlm-md-td { font-size: 13px; }
+.vlm-doc .vlm-md-callout-head {
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 560;
+  letter-spacing: 0;
+  text-transform: capitalize;
+}
+
+/* Frontmatter: a ledger above the text, not a card — keys in the quiet ink,
+   values in the reading one, and one hairline between it and the document. */
+.vlm-doc-meta {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+  column-gap: 20px;
+  row-gap: 7px;
+  margin: 0 0 24px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--border-faint);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+.vlm-doc-meta-row { display: contents; }
+.vlm-doc-meta dt {
+  max-width: 18ch;
+  color: var(--text-tertiary);
+  overflow-wrap: anywhere;
+}
+.vlm-doc-meta dd {
+  margin: 0;
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+}
+.vlm-doc-meta-raw { margin: 0 0 24px; }
+.vlm-doc-empty {
+  font-size: 12.5px;
+  color: var(--text-tertiary);
+}
+/* A link the preview cannot follow keeps its words and loses its promise. */
+.vlm-doc-deadlink {
+  text-decoration: underline dotted;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 2px;
+}
+.vlm-doc-img {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 3px 8px;
+  border: 1px dashed var(--border-default);
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--text-tertiary);
+  vertical-align: middle;
+}
+.vlm-doc-img-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-secondary);
+}
+.vlm-doc-img-note { flex-shrink: 0; color: var(--text-muted); }
+@media (prefers-reduced-motion: reduce) {
+  .vlm-rail-editor-view-btn { transition: none; }
+}
+
 /* ── Hunk review — per-change include/skip, Cursor register ────────── */
 .vlm-diff-hunk-head {
   display: flex;

@@ -5,6 +5,8 @@ import { useEditorTabs } from '@/stores/editor-tabs';
 import { toast } from '@/lib/toast';
 import { unwrapIpcError } from '@/lib/ipc-error';
 import { useT } from '@/i18n';
+import { isMarkdownPath } from '@/lib/markdown-doc';
+import { MarkdownDocPreview } from './MarkdownDocPreview';
 
 /**
  * RailEditorPane — a real code editor inside the rail.
@@ -15,7 +17,9 @@ import { useT } from '@/i18n';
  * other rail panels, with tabs, and it writes.
  *
  * Monaco is loaded lazily on first open — it is a large chunk and a session
- * that never opens a file should never pay for it.
+ * that never opens a file should never pay for it. A Markdown file opens as
+ * its rendered document (Preview); Raw is the editor, and Monaco loads only
+ * when a file is first shown that way.
  */
 
 type Monaco = typeof import('monaco-editor');
@@ -103,6 +107,7 @@ export function RailEditorPane() {
   const markSaved = useEditorTabs((s) => s.markSaved);
   const setDirty = useEditorTabs((s) => s.setDirty);
 
+  const paneRef = useRef<HTMLDivElement | null>(null);
   const hostRef = useRef<HTMLDivElement | null>(null);
   const editorRef = useRef<Editor | null>(null);
   const monacoRef = useRef<Monaco | null>(null);
@@ -124,11 +129,28 @@ export function RailEditorPane() {
   /** Suppress the dirty flag while WE are the ones writing into the model. */
   const applyingRef = useRef(false);
 
-  const active = useMemo(() => tabs.find((t) => t.path === activePath) ?? null, [tabs, activePath]);
+  /** Markdown tabs the reader switched to Raw. Every other Markdown tab is
+   *  shown as its document. */
+  const [rawPaths, setRawPaths] = useState<ReadonlySet<string>>(() => new Set());
 
-  // Mount the editor once the pane has a host element and a file to show.
+  const active = useMemo(() => tabs.find((t) => t.path === activePath) ?? null, [tabs, activePath]);
+  const markdown = !!active && isMarkdownPath(active.path);
+  const previewing = !!active && markdown && !rawPaths.has(active.path);
+
+  const setRaw = useCallback((path: string, raw: boolean) => {
+    setRawPaths((prev) => {
+      if (prev.has(path) === raw) return prev;
+      const next = new Set(prev);
+      if (raw) next.add(path);
+      else next.delete(path);
+      return next;
+    });
+  }, []);
+
+  // Mount the editor once the pane has a host element and a file to show in
+  // it. A document being previewed needs no editor, so it loads none.
   useEffect(() => {
-    if (!hostRef.current || editorRef.current || !active) return;
+    if (!hostRef.current || editorRef.current || !active || previewing) return;
     let disposed = false;
     setLoading(true);
     void loadMonaco()
@@ -165,7 +187,7 @@ export function RailEditorPane() {
     return () => {
       disposed = true;
     };
-  }, [active, setDirty, attempt]);
+  }, [active, setDirty, attempt, previewing]);
 
   // Dispose on unmount — Monaco holds DOM + model references.
   useEffect(() => {
@@ -193,12 +215,13 @@ export function RailEditorPane() {
       applyingRef.current = false;
     }
     editor.setModel(model);
+    if (previewing) return;
     if (active.line && active.line > 0) {
       editor.revealLineInCenter(active.line);
       editor.setPosition({ lineNumber: active.line, column: 1 });
     }
     editor.focus();
-  }, [active, ready]);
+  }, [active, ready, previewing]);
 
   const save = useCallback(async () => {
     const editor = editorRef.current;
@@ -213,17 +236,32 @@ export function RailEditorPane() {
     }
   }, [markSaved, tt]);
 
-  // Ctrl/Cmd+S saves the active tab while the pane has focus.
+  // While the pane has focus: Ctrl/Cmd+S saves the active tab, and
+  // Ctrl/Cmd+Shift+V turns a Markdown tab between its document and its source
+  // (the keys VS Code gives the same switch).
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && hostRef.current?.contains(document.activeElement)) {
+      if (!(e.ctrlKey || e.metaKey) || !paneRef.current?.contains(document.activeElement)) return;
+      const key = e.key.toLowerCase();
+      if (key === 's' && !e.shiftKey) {
         e.preventDefault();
         void save();
+      } else if (key === 'v' && e.shiftKey && active && markdown) {
+        e.preventDefault();
+        setRaw(active.path, previewing);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [save]);
+  }, [save, active, markdown, previewing, setRaw]);
+
+  /** What the preview shows: the buffer, unsaved edits included, once the
+   *  file has been open in Raw; the file as loaded before that. */
+  const previewSource = (): string => {
+    if (!active) return '';
+    const model = monacoRef.current?.editor.getModel(monacoRef.current.Uri.parse(`vellum://${active.path}`));
+    return model ? model.getValue() : active.content;
+  };
 
   if (tabs.length === 0) {
     return (
@@ -236,7 +274,7 @@ export function RailEditorPane() {
   }
 
   return (
-    <div className="vlm-rail-editor">
+    <div className="vlm-rail-editor" ref={paneRef}>
       <div className="vlm-rail-editor-tabs" role="tablist">
         {tabs.map((t) => (
           <div
@@ -261,9 +299,29 @@ export function RailEditorPane() {
             </button>
           </div>
         ))}
+        {markdown && active && (
+          <div className="vlm-rail-editor-view" role="group" aria-label={tt('editor.viewAs')}>
+            <button
+              type="button"
+              aria-pressed={previewing}
+              className={cn('vlm-rail-editor-view-btn', previewing && 'is-on')}
+              onClick={() => setRaw(active.path, false)}
+            >
+              {tt('editor.preview')}
+            </button>
+            <button
+              type="button"
+              aria-pressed={!previewing}
+              className={cn('vlm-rail-editor-view-btn', !previewing && 'is-on')}
+              onClick={() => setRaw(active.path, true)}
+            >
+              {tt('editor.raw')}
+            </button>
+          </div>
+        )}
         <button
           type="button"
-          className="vlm-rail-editor-save"
+          className={cn('vlm-rail-editor-save', markdown && 'is-after-view')}
           onClick={() => void save()}
           disabled={!active?.dirty}
           title={tt('editor.save')}
@@ -272,7 +330,8 @@ export function RailEditorPane() {
           <Save size={12} strokeWidth={1.75} />
         </button>
       </div>
-      {error ? (
+      {previewing && active && <MarkdownDocPreview path={active.path} source={previewSource()} />}
+      {error && !previewing ? (
         <div className="vlm-rail-editor-empty" role="alert">
           <p className="vlm-rail-editor-empty-title">{tt('editor.loadFailed')}</p>
           <p className="vlm-rail-editor-error-detail">{error}</p>
@@ -288,7 +347,9 @@ export function RailEditorPane() {
           </button>
         </div>
       ) : (
-        <div className="vlm-rail-editor-host" ref={hostRef} aria-busy={loading} />
+        // Kept mounted under the preview so the editor, its models and their
+        // undo history survive a switch to Preview and back.
+        <div className="vlm-rail-editor-host" ref={hostRef} aria-busy={loading} hidden={previewing} />
       )}
     </div>
   );
