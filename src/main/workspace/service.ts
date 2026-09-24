@@ -563,6 +563,29 @@ export class WorkspaceService {
     return classifyWriteTarget(relOrAbs, this.currentRoot, this.scratchRoot(), os.homedir());
   }
 
+  private writeListeners = new Set<(absPath: string) => void>();
+
+  /**
+   * Called with the absolute path of every file written inside the root —
+   * `writeFile` and an in-root `writeResolved`, which between them are every
+   * write the agent's tools make. The index is the listener: it follows the
+   * agent's edits instead of waiting for the next full walk.
+   */
+  onFileWritten(listener: (absPath: string) => void): () => void {
+    this.writeListeners.add(listener);
+    return () => this.writeListeners.delete(listener);
+  }
+
+  private noteWritten(absPath: string): void {
+    for (const listener of this.writeListeners) {
+      try {
+        listener(absPath);
+      } catch (err) {
+        logger.warn('[workspace] a write listener threw:', err);
+      }
+    }
+  }
+
   async writeFile(relPath: string, content: string): Promise<void> {
     const absPath = this.resolvePath(relPath);
     await fs.mkdir(path.dirname(absPath), { recursive: true });
@@ -578,6 +601,7 @@ export class WorkspaceService {
     const isNew = !this.allFilesCache?.files.some((f) => f.path === relPath);
     await fs.writeFile(absPath, content, 'utf-8');
     if (isNew) this.invalidateAllFilesCache();
+    this.noteWritten(absPath);
   }
 
   /**
@@ -588,7 +612,10 @@ export class WorkspaceService {
   async writeResolved(target: WriteTarget, content: string): Promise<void> {
     await fs.mkdir(path.dirname(target.abs), { recursive: true });
     await fs.writeFile(target.abs, content, 'utf-8');
-    if (target.scope === 'inside') this.invalidateAllFilesCache();
+    if (target.scope === 'inside') {
+      this.invalidateAllFilesCache();
+      this.noteWritten(target.abs);
+    }
   }
 
   // ── UI-driven FS ops (context menu / drag-drop) ───────────────────────────

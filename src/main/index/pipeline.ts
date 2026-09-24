@@ -42,6 +42,11 @@ function extToLanguage(absPath: string): string {
 
 // ── Pipeline ──────────────────────────────────────────────────────────────────
 
+/** How long the agent's writes must go quiet before the files they touched are
+ *  re-embedded. A turn writes a file several times in a row, and each embed is
+ *  a network call; one per settled file is the price, not one per write. */
+const REINDEX_SETTLE_MS = 1500;
+
 export class IndexingPipeline {
   private embedder: EmbeddingProvider | null = null;
   private state: IndexState = 'idle';
@@ -65,6 +70,15 @@ export class IndexingPipeline {
   private tail: Promise<void> = Promise.resolve();
   /** Files the last full walk left alone because their hash had not moved. */
   private lastSkipped = 0;
+  /** Files written since the last settle, and the timer that settles them. */
+  private pendingWrites = new Set<string>();
+  private settleTimer: ReturnType<typeof setTimeout> | null = null;
+  /**
+   * The root a full walk last finished over. Writes are followed only there:
+   * an index that exists stays fresh, and a project that never built one —
+   * `disableIndexing`, or no embedder — is not given one file at a time.
+   */
+  private walkedRoot: string | null = null;
 
   constructor(
     private readonly chunker: Chunker,
@@ -276,6 +290,7 @@ export class IndexingPipeline {
       logger.warn(`[index] ${failed} file(s) failed, ${embedded} embedded, ${this.lastSkipped} skipped.`);
     }
 
+    this.walkedRoot = this.workspace.getRoot();
     this.setState('idle');
     this.broadcast(IPC.Index.Progress, this.getProgress());
   }
@@ -339,7 +354,48 @@ export class IndexingPipeline {
     this.store.deleteByPath(`docs://${url}`);
   }
 
-  /** Re-index a single file (called by IndexWatcher). */
+  /**
+   * A file inside the workspace was written — by the agent's write tools, or
+   * anything else that writes through WorkspaceService. It is re-embedded once
+   * the writes go quiet, so `search_code` answers from the file as it is now
+   * rather than as it was at the last full walk.
+   */
+  noteWritten(absPath: string): void {
+    if (!isCodeFile(absPath)) return;
+    this.pendingWrites.add(absPath);
+    if (this.settleTimer) clearTimeout(this.settleTimer);
+    this.settleTimer = setTimeout(() => void this.flushWrites(), REINDEX_SETTLE_MS);
+  }
+
+  /**
+   * Re-embed everything written since the last settle, behind any full walk
+   * already queued: the two share the tail, so they never overlap.
+   */
+  flushWrites(): Promise<void> {
+    if (this.settleTimer) {
+      clearTimeout(this.settleTimer);
+      this.settleTimer = null;
+    }
+    const paths = [...this.pendingWrites];
+    this.pendingWrites.clear();
+    if (paths.length === 0) return this.tail;
+    const mine = this.tail.then(async () => {
+      if (!this.embedder || this.walkedRoot === null || this.walkedRoot !== this.workspace.getRoot()) return;
+      // A cancelled walk leaves its controller fired, and a fired one fails
+      // every request made with it.
+      if (this.abort.signal.aborted) this.abort = new AbortController();
+      for (const absPath of paths) {
+        // Written under a folder the workspace has since left: its path would
+        // be filed against the new root, under a name that is not in it.
+        if (this.relPath(absPath).startsWith('..')) continue;
+        await this.reindexFile(absPath);
+      }
+    });
+    this.tail = mine.catch(() => undefined);
+    return mine;
+  }
+
+  /** Re-index a single file. */
   async reindexFile(absPath: string): Promise<void> {
     if (!this.embedder || !isCodeFile(absPath)) return;
 

@@ -93,6 +93,7 @@ describe('a Claude Code Edit call, end to end', () => {
         resolvePath: (p: string) => (path.isAbsolute(p) ? p : path.join(tmpRoot, p)),
         resolveReadPath: (p: string) => (path.isAbsolute(p) ? p : path.join(tmpRoot, p)),
         readFile: (p: string) => fs.readFile(p, 'utf-8'),
+        writeFile: (p: string, c: string) => fs.writeFile(path.isAbsolute(p) ? p : path.join(tmpRoot, p), c, 'utf-8'),
         searchFiles: async () => []
       },
       signal: new AbortController().signal,

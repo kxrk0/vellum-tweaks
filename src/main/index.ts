@@ -765,6 +765,9 @@ if (!gotLock) {
     // Must be created before registerChatHandlers so the tools have references.
     const vecStore = new VectorStore(getDb());
     const indexPipeline = new IndexingPipeline(chunker, vecStore, workspace, getWindow());
+    // The index follows the agent's own edits, so `search_code` answers from
+    // the file as it is now, not as it was at the last full walk.
+    workspace.onFileWritten((absPath) => indexPipeline.noteWritten(absPath));
     vecStore.setWorkspace(workspace.getRoot());
     registerIndexHandlers(indexPipeline, vecStore, store);
     await initIndexEmbedder(indexPipeline, store);

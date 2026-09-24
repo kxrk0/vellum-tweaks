@@ -287,7 +287,10 @@ replay through those sets, so a chat from before this change still renders.
 - `index/embedders/ollama.ts` — local daemon OR ollama.com. The two speak different dialects and an API key is what selects: native `/api/embeddings` + `{embedding}` + no auth for a local daemon, OpenAI-compatible `/v1/embeddings` + bearer + `{data:[{embedding}]}` + batching for the cloud.
 - The index refreshes on boot and on every workspace change, and the walk is
   incremental by content hash, so an unchanged tree costs a directory walk and
-  nothing else. It does NOT follow edits within a session. …→ log
+  nothing else. It also follows every write inside the root:
+  `WorkspaceService.onFileWritten` → `IndexingPipeline.noteWritten`, settled
+  1.5 s and queued behind full walks, and only for a root a walk has finished
+  over. …→ log
 
 ### Project brain — Marginalia (`.vellum/brain/`)
 

@@ -1319,7 +1319,9 @@ export const replaceInFileTool: Tool = {
       switch (response.decision) {
         case 'apply': {
           const written = applyEol(proposed, eol);
-          await fs.writeFile(filePath, written, 'utf-8');
+          // Through the workspace, like write_to_file: it is what tells the
+          // index the file moved.
+          await ctx.workspace.writeFile(relPath, written);
           ctx.fileStateTracker?.recordEdit(filePath, written);
           const verifyMarker = await autoVerifyAfterWrite(relPath, ctx);
           const syntaxNote = syntaxCheckAfterWrite(relPath, proposed);
@@ -1330,7 +1332,7 @@ export const replaceInFileTool: Tool = {
         }
         case 'edit': {
           const written = applyEol(response.edited ?? proposed, eol);
-          await fs.writeFile(filePath, written, 'utf-8');
+          await ctx.workspace.writeFile(relPath, written);
           ctx.fileStateTracker?.recordEdit(filePath, written);
           const verifyMarker = await autoVerifyAfterWrite(relPath, ctx);
           const syntaxNote = syntaxCheckAfterWrite(relPath, written);
