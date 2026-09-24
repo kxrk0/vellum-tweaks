@@ -1868,14 +1868,6 @@ export interface GhPR {
   reviewComments?: GhPRReviewComment[];
 }
 
-/** Suggested inline comment from the AI reviewer. */
-export interface AiReviewComment {
-  path: string;
-  line: number;
-  severity: 'error' | 'warning' | 'info' | 'suggestion';
-  comment: string;
-}
-
 /* ============================================================
    Recipes — multi-step agent workflows (Phase 27A)
    ============================================================ */

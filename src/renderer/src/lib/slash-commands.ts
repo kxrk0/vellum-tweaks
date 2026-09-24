@@ -23,6 +23,7 @@ import { useLayout } from '../stores/layout';
 import { toFileUrl, basename, looksLikeHtmlPath } from './preview-url';
 import type { RestoreOutcome } from '@shared/types';
 import { undoOnce, redoOnce } from './undo-redo';
+import { startPrReview } from './pr-review';
 
 /** The clause a partial rewind adds to an otherwise clean report. Empty
  *  when nothing failed, so the ordinary sentence is unchanged. */
@@ -852,20 +853,6 @@ const requestsCommand: SlashCommand = {
   },
 };
 
-/** The PR-review agent brief — quality lives here. Exported so the PR panel's
- *  "AI Review" button reuses the exact same instructions. */
-export function buildPrReviewPrompt(prNumber: number): string {
-  return [
-    `Review GitHub PR #${prNumber} as a senior engineer.`,
-    '',
-    `1. Fetch context: \`gh_pr_view\` for the title/description, \`gh_pr_diff\` for the full diff. When a hunk's surroundings matter, read the touched file for real context — do not judge blind.`,
-    '2. Analyse across: correctness (bugs, edge cases, races), security, performance, API/contract breaks, and missing test coverage. Style nits only when they change meaning.',
-    '3. Report findings as a list, each as `file:line — [blocker|major|minor] issue — suggested fix`. No praise padding; an empty list is a valid outcome.',
-    '4. End with a recommended verdict — approve / comment / request-changes — and one sentence of rationale.',
-    '5. Then use `ask_followup_question` to ask whether to post the review to GitHub. Only if confirmed, call `gh_pr_review` with the verdict and a markdown body built from the findings.',
-  ].join('\n');
-}
-
 const reviewPrCommand: SlashCommand = {
   id: 'review-pr',
   label: '/review-pr',
@@ -880,8 +867,7 @@ const reviewPrCommand: SlashCommand = {
       return;
     }
     clearDraft();
-    useChat.getState().appendUserTurn(`Review PR #${num}`);
-    host.send({ type: 'send-message', text: buildPrReviewPrompt(num) });
+    startPrReview(num);
   },
 };
 

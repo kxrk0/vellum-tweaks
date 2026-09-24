@@ -2,17 +2,18 @@ import { useState, useEffect, useCallback, type ReactElement } from 'react';
 import { FilePath } from '@/components/FilePath';
 import {
   X, GitCommit, FileCode2, MessageSquare,
-  Bot, Send, CheckCheck, AlertTriangle, Info,
-  ExternalLink, ThumbsUp, MessageCircle, RotateCcw,
+  Bot, AlertTriangle,
+  ExternalLink, ThumbsUp, MessageCircle,
   CheckCircle2, XCircle, CircleDashed, MinusCircle, ListChecks
 } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { usePR } from '@/stores/pr';
 import type {
-  GhPR, GhPRFile, GhPRReviewComment, AiReviewComment, SubagentSummary, GhCheckRun
+  GhPR, GhPRFile, GhPRReviewComment, GhCheckRun
 } from '@shared/types';
 import { sortChecks, checkDuration } from '@/lib/pr-checks';
 import { t, type TranslationKey } from '@/i18n';
+import { startPrReview } from '@/lib/pr-review';
 
 // Typed accessor for the contextBridge api — avoids importing the Electron
 // preload directly in renderer code.
@@ -98,251 +99,6 @@ function ReviewThread({ comment }: { comment: GhPRReviewComment }): ReactElement
   );
 }
 
-// ── AI Review comment ─────────────────────────────────────────────────────────
-
-const SEVERITY_ICON = {
-  error: AlertTriangle,
-  warning: AlertTriangle,
-  info: Info,
-  suggestion: MessageCircle
-} as const;
-
-const SEVERITY_CLASS = {
-  error: 'text-[var(--danger)]',
-  warning: 'text-[var(--warning)]',
-  info: 'text-text-secondary',
-  suggestion: 'text-[var(--success)]'
-} as const;
-
-function AiCommentRow({ comment }: { comment: AiReviewComment }): ReactElement {
-  const Icon = SEVERITY_ICON[comment.severity];
-  return (
-    <div className="flex gap-2.5 rounded-md border border-border-faint bg-bg-elevated p-3">
-      <Icon className={cn('mt-0.5 h-3.5 w-3.5 shrink-0', SEVERITY_CLASS[comment.severity])} />
-      <div className="min-w-0 flex-1">
-        <div className="mb-1 flex items-center gap-1.5 text-[11px] text-text-muted">
-          <FilePath path={comment.path} />
-          <span>:{comment.line}</span>
-        </div>
-        <p className="text-[12.5px] leading-relaxed text-text-secondary">{comment.comment}</p>
-      </div>
-    </div>
-  );
-}
-
-// ── AI Reviewer modal ─────────────────────────────────────────────────────────
-
-interface AIReviewerModalProps {
-  pr: GhPR;
-  onClose: () => void;
-}
-
-function AIReviewerModal({ pr, onClose }: AIReviewerModalProps): ReactElement {
-  const [phase, setPhase] = useState<'idle' | 'running' | 'done' | 'error'>('idle');
-  const [comments, setComments] = useState<AiReviewComment[]>([]);
-  const [errorMsg, setErrorMsg] = useState('');
-
-  const run = useCallback(async () => {
-    const api = getApi();
-    if (!api?.pr?.diff) return;
-
-    setPhase('running');
-    setComments([]);
-    setErrorMsg('');
-
-    try {
-      const diff: string = await api.pr.diff(pr.number);
-
-      if (!api?.subagents || !api?.background) {
-        throw new Error('Subagent API unavailable');
-      }
-
-      // We use background dispatch in reviewer mode — main handles the actual
-      // subagent dispatch with reviewer persona.
-      const prompt =
-        `Review the following PR diff. For each issue, output a JSON object ` +
-        `{"path":"...","line":N,"severity":"error|warning|info|suggestion","comment":"..."} on its own line. ` +
-        `Be precise and terse.\n\nDiff:\n\`\`\`\n${diff}\n\`\`\``;
-
-      const result: string = await new Promise<string>((resolve, reject) => {
-        let settled = false;
-
-        const unsub = api.subagents.onUpdate((summaries: SubagentSummary[]) => {
-          const mine = summaries.find((s: SubagentSummary) => s.prompt === prompt);
-          if (!mine) return;
-          if (mine.status === 'completed') {
-            settled = true;
-            unsub();
-            resolve(mine.result ?? '');
-          }
-          if (mine.status === 'error' || mine.status === 'aborted') {
-            settled = true;
-            unsub();
-            reject(new Error(mine.error ?? 'Subagent failed'));
-          }
-        });
-
-        // Kick off — fire and forget
-        void api.background.dispatch({
-          prompt,
-          // The review instruction is in `prompt`; `reviewer` was a mode whose
-          // only difference from `ask` was the adjective, and it is gone.
-          mode: 'ask',
-          isolate: false,
-          autoPr: false
-        }).catch((e: unknown) => {
-          if (!settled) {
-            unsub();
-            reject(e);
-          }
-        });
-      });
-
-      // Parse JSON lines from result
-      const parsed: AiReviewComment[] = [];
-      for (const line of result.split('\n')) {
-        const trimmed = line.trim();
-        if (!trimmed.startsWith('{')) continue;
-        try {
-          const obj = JSON.parse(trimmed) as Partial<AiReviewComment>;
-          if (
-            typeof obj.path === 'string' &&
-            typeof obj.line === 'number' &&
-            typeof obj.comment === 'string'
-          ) {
-            parsed.push({
-              path: obj.path,
-              line: obj.line,
-              severity: obj.severity ?? 'suggestion',
-              comment: obj.comment
-            });
-          }
-        } catch {
-          // skip malformed lines
-        }
-      }
-      setComments(parsed);
-      setPhase('done');
-    } catch (err) {
-      setErrorMsg(String(err));
-      setPhase('error');
-    }
-  }, [pr.number]);
-
-  const postAll = useCallback(async () => {
-    const api = getApi();
-    if (!api?.pr?.comment) return;
-    for (const c of comments) {
-      try {
-        await api.pr.comment(pr.number, c.path, c.line, c.comment);
-      } catch {
-        // continue posting even if one fails
-      }
-    }
-    onClose();
-  }, [comments, pr.number, onClose]);
-
-  return (
-    <div
-      className="fixed inset-0 z-[100] flex items-center justify-center"
-      style={{ background: 'rgba(0,0,0,0.72)' }}
-    >
-      <div className="vlm-surface-card flex max-h-[80vh] w-full max-w-2xl flex-col overflow-hidden">
-        {/* Header */}
-        <div className="flex items-center gap-2 border-b border-border-faint px-4 py-3">
-          <Bot className="h-4 w-4 text-text-secondary" />
-          <span className="text-[13px] font-medium text-text-primary">{t('prdetail.aiReviewerFor', { n: pr.number })}</span>
-          <span className="flex-1" />
-          <button
-            type="button"
-            onClick={onClose}
-            className="grid h-6 w-6 place-items-center rounded text-text-muted hover:bg-bg-elevated hover:text-text-primary"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        </div>
-
-        {/* Body */}
-        <div className="flex-1 overflow-y-auto p-4">
-          {phase === 'idle' && (
-            <div className="flex flex-col items-center gap-4 py-8 text-center">
-              <Bot className="h-10 w-10 text-text-muted opacity-40" />
-              <p className="max-w-xs text-[12.5px] leading-relaxed text-text-secondary">
-                {t('prdetail.aiReviewerIntro')}
-              </p>
-              <button type="button" className="vlm-cta" onClick={() => void run()}>
-                {t('prdetail.startReview')}
-              </button>
-            </div>
-          )}
-
-          {phase === 'running' && (
-            <div className="flex flex-col items-center gap-3 py-8">
-              <span className="h-5 w-5 animate-spin rounded-full border border-text-muted border-t-transparent" />
-              <span className="text-[12px] text-text-muted">{t('prdetail.analysing')}</span>
-            </div>
-          )}
-
-          {phase === 'error' && (
-            <div className="flex flex-col items-center gap-3 py-8 text-center">
-              <AlertTriangle className="h-6 w-6 text-[var(--warning)]" />
-              <p className="max-w-sm text-[12px] text-text-muted">{errorMsg}</p>
-              <button
-                type="button"
-                className="vlm-cta"
-                onClick={() => void run()}
-              >
-                <RotateCcw className="h-3.5 w-3.5" /> {t('prside.retry')}
-              </button>
-            </div>
-          )}
-
-          {phase === 'done' && (
-            <div className="flex flex-col gap-2">
-              {comments.length === 0 ? (
-                <div className="flex flex-col items-center gap-2 py-8 text-center">
-                  <CheckCheck className="h-6 w-6 text-[var(--success)]" />
-                  <p className="text-[12px] text-text-secondary">{t('prdetail.noIssues')}</p>
-                </div>
-              ) : (
-                <>
-                  <p className="mb-2 text-[11.5px] text-text-muted">
-                    {t('prdetail.suggestedCount', { count: comments.length })}
-                  </p>
-                  {comments.map((c, i) => (
-                    <AiCommentRow key={i} comment={c} />
-                  ))}
-                </>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* Footer */}
-        {phase === 'done' && comments.length > 0 && (
-          <div className="flex items-center justify-end gap-2 border-t border-border-faint px-4 py-3">
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded px-3 py-1.5 text-[12.5px] text-text-secondary hover:text-text-primary"
-            >
-              {t('common.cancel')}
-            </button>
-            <button
-              type="button"
-              className="vlm-cta"
-              onClick={() => void postAll()}
-            >
-              <Send className="h-3.5 w-3.5" />
-              {t('prdetail.postAll', { count: comments.length })}
-            </button>
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
 // ── PR Detail Overlay ─────────────────────────────────────────────────────────
 
 /**
@@ -401,7 +157,6 @@ export function PRDetailOverlay(): ReactElement | null {
   const [expandedFiles, setExpandedFiles] = useState<Set<string>>(new Set());
   const [selectedFile, setSelectedFile] = useState<string | null>(null);
   const [diffs, setDiffs] = useState<Record<string, string>>({});
-  const [aiReviewerOpen, setAiReviewerOpen] = useState(false);
   const [prDetail, setPrDetail] = useState<GhPR | null>(null);
   const [checks, setChecks] = useState<GhCheckRun[] | null>(null);
   const [checksError, setChecksError] = useState('');
@@ -527,7 +282,12 @@ export function PRDetailOverlay(): ReactElement | null {
             <button
               type="button"
               className="vlm-pr-action-btn"
-              onClick={() => setAiReviewerOpen(true)}
+              // The review runs in the conversation, where its calls can be
+              // watched and its verdict is posted only on the user's say-so.
+              onClick={() => {
+                setActivePr(null);
+                startPrReview(active.number);
+              }}
               title={t('prdetail.aiReviewer')}
             >
               <Bot className="h-3.5 w-3.5" />
@@ -729,9 +489,6 @@ export function PRDetailOverlay(): ReactElement | null {
         </div>
       </div>
 
-      {aiReviewerOpen && (
-        <AIReviewerModal pr={active} onClose={() => setAiReviewerOpen(false)} />
-      )}
     </>
   );
 }

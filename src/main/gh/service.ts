@@ -164,46 +164,6 @@ export class GhService {
     await this.run(args);
   }
 
-  async comment(
-    number: number,
-    opts: { body: string; path?: string; line?: number }
-  ): Promise<void> {
-    await this.assertAvailable();
-    if (opts.path && opts.line !== undefined) {
-      // Inline comment via REST API: POST /repos/.../pulls/{pull_number}/comments
-      // Requires knowing the commit_id; use gh api directly.
-      const prData = await this.view(number);
-      // Get the latest commit sha on the head ref via gh api.
-      const commitRaw = await this.run([
-        'api',
-        `repos/{owner}/{repo}/pulls/${number}`,
-        '--jq',
-        '.head.sha'
-      ]);
-      const commitId = commitRaw.trim();
-      await this.run([
-        'api',
-        `repos/{owner}/{repo}/pulls/${number}/comments`,
-        '--method',
-        'POST',
-        '--field',
-        `body=${opts.body}`,
-        '--field',
-        `path=${opts.path}`,
-        '--field',
-        `line=${opts.line}`,
-        '--field',
-        `commit_id=${commitId}`,
-        '--field',
-        `side=RIGHT`
-      ]);
-      void prData; // used for type narrowing only
-    } else {
-      // Issue-level comment.
-      await this.run(['pr', 'comment', String(number), '--body', opts.body]);
-    }
-  }
-
   async merge(
     number: number,
     method: 'squash' | 'merge' | 'rebase',

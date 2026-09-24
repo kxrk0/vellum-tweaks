@@ -566,7 +566,6 @@ export interface VellumCodeApi {
     view(numberOrUrl: number | string): Promise<GhPR>;
     diff(number: number): Promise<string>;
     checks(number: number): Promise<GhCheckRun[]>;
-    comment(prNumber: number, path: string, line: number, body: string): Promise<void>;
     currentUser(): Promise<string | null>;
   };
   /** Recipes — multi-step agent workflows (Phase 27A). */

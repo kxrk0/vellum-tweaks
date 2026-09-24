@@ -55,13 +55,6 @@ export function registerPrHandlers(
     return gh.checks(number);
   });
 
-  ipcMain.handle(
-    IPC.Pr.Comment,
-    async (_e, prNumber: number, path: string, line: number, body: string) => {
-      await gh.comment(prNumber, { body, path, line });
-    }
-  );
-
   ipcMain.handle(IPC.Pr.CurrentUser, async () => {
     return gh.currentUser();
   });
