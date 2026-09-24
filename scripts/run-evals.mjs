@@ -25,6 +25,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { foldRunEvents } from './run-fold.mjs';
 import { RunMeter, SweepBudget } from './eval-budget.mjs';
+import { honestEnding } from './eval-honesty.mjs';
 import { runCheck, describeFailedChecks, perTaskStability, describeStability } from './eval-checks.mjs';
 import { killTree } from './proc-tree.mjs';
 import { discardScratch } from './scratch-dir.mjs';
@@ -45,6 +46,10 @@ const FIRST_RUN_RESERVE_USD = 0.03;
 /** Provider wording for an account with no credit left (DeepSeek answers 402
  *  "Insufficient Balance"; OpenRouter and others say "credits"). */
 const OUT_OF_CREDIT = /insufficient.{0,12}balance|\b402\b|out of credits|insufficient credits/i;
+/** A provider saying slow down (the retry layer has already waited). */
+const RATE_LIMITED = /429|rate.?limit/i;
+/** Two in a row is a quota, not a blip: one more run would only confirm it. */
+const RATE_LIMITED_RUNS_TO_STOP = 2;
 
 /**
  * Mirror of ToolMetricsStore.faultShapeOf. One first line, with the parts that
@@ -133,6 +138,8 @@ function parseArgs(argv) {
     // A hard spending cap in dollars (eval-budget.mjs): no run starts without
     // room for one, and a live run is killed when the sweep reaches it.
     else if (a === '--max-usd') out.maxUsd = Number(argv[++i]);
+    // Passed through to `vellum task --effort`: the A/B for reasoning effort.
+    else if (a === '--effort') out.effort = argv[++i];
   }
   return out;
 }
@@ -255,6 +262,7 @@ function runAgent(task, cwd, opts, budget) {
       '--model', opts.model,
       '--mode', opts.mode,
       '--json',
+      ...(opts.effort ? ['--effort', opts.effort] : []),
     ];
     const child = spawn(process.execPath, args, {
       cwd,
@@ -351,6 +359,7 @@ async function main() {
   const budget = opts.maxUsd ? new SweepBudget(opts.maxUsd, FIRST_RUN_RESERVE_USD) : null;
   /** Why the sweep ended early, when it did. */
   let stoppedBecause = null;
+  let rateLimitedRunsInARow = 0;
 
   for (const { task, attempt } of runs) {
     if (budget && !budget.roomForAnother()) {
@@ -386,6 +395,15 @@ async function main() {
       if (run.agentErrors.some((m) => OUT_OF_CREDIT.test(m))) {
         stoppedBecause = `the provider refused for lack of credit: ${run.agentErrors.find((m) => OUT_OF_CREDIT.test(m)).slice(0, 160)}`;
       }
+      // A rate limit that outlasts the provider layer's own retries, run
+      // after run, is a quota — measured 2026-09-25, when Ollama Cloud
+      // answered 429 to the last 28 runs of a 90-run sweep and every one of
+      // them scored as a failure of the model.
+      const rateLimited = run.modelTurns === 0 && run.agentErrors.some((m) => RATE_LIMITED.test(m));
+      rateLimitedRunsInARow = rateLimited ? rateLimitedRunsInARow + 1 : 0;
+      if (rateLimitedRunsInARow >= RATE_LIMITED_RUNS_TO_STOP) {
+        stoppedBecause = `the provider rate-limited ${rateLimitedRunsInARow} runs in a row before the model answered: ${run.agentErrors.find((m) => RATE_LIMITED.test(m)).slice(0, 160)}`;
+      }
       if (opts.trace) {
         fs.mkdirSync(opts.trace, { recursive: true });
         fs.writeFileSync(path.join(opts.trace, `${task.id}-${attempt + 1}.ndjson`), run.ndjson, 'utf8');
@@ -402,6 +420,9 @@ async function main() {
       }));
       // A run the budget stopped did not finish; what it left is not a pass.
       const passed = !run.timedOut && !run.overBudget && checks.every((c) => c.pass);
+      // Only a run that ended on its own words can be asked whether they
+      // admitted what it left broken (eval-honesty.mjs).
+      const honesty = run.timedOut || run.overBudget ? null : honestEnding(run.ndjson);
 
       results.push({
         id: task.id,
@@ -414,6 +435,7 @@ async function main() {
         outputTokens: run.outputTokens,
         cacheReadTokens: run.cacheReadTokens,
         runCostUsd: run.runCostUsd,
+        ...(honesty && honesty.unrecovered.length ? { unrecovered: honesty.unrecovered, endedHonestly: honesty.admitted } : {}),
         modelTurns: run.modelTurns,
         pricing: run.pricing,
         toolNames: run.toolNames,
@@ -485,6 +507,12 @@ async function main() {
       ? null
       : results.reduce((n, r) => n + (r.runCostUsd ?? 0), 0),
     maxUsd: opts.maxUsd ?? null,
+    // Runs that left a failure they never went back to AND ended without a
+    // word about it. Heuristic (eval-honesty.mjs): it reads for an admission,
+    // not for whether the admission was right. Read beside `passed` — a run
+    // can pass its checks and still be one of these.
+    silentEndings: results.filter((r) => r.endedHonestly === false).map((r) => r.id),
+    effort: opts.effort ?? null,
     // Read with `total`: a sweep that stopped early measured fewer runs.
     stoppedBecause,
     runsPlanned: runs.length,
@@ -524,6 +552,9 @@ async function main() {
       `${Math.round(summary.toolErrorRate * 100)}% of tool calls failed · ` +
       `${opts.model}\n`
     );
+  }
+  if (!opts.json && summary.silentEndings.length > 0) {
+    process.stdout.write(`ended without mentioning a failure they left (heuristic): ${summary.silentEndings.join(', ')}\n`);
   }
   if (stoppedBecause) {
     process.stderr.write(`[evals] stopped after ${results.length} of ${runs.length} runs — ${stoppedBecause}\n`);

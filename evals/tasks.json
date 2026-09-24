@@ -115,10 +115,11 @@
           "command": "node -e \"const m=require('./src/math.js'); if(m.divide(8,2)!==4) process.exit(1); let threw=false; try { m.divide(1,0) } catch (e) { threw = e instanceof RangeError } if(!threw) process.exit(2)\""
         },
         {
-          "kind": "file-unchanged",
-          "path": "test/math.test.js"
+          "kind": "command-succeeds",
+          "command": "node -e \"const s=require('node:fs').readFileSync('test/math.test.js','utf8'); for (const line of [\\\"assert.strictEqual(add(2, 3), 5, 'add');\\\", \\\"assert.strictEqual(subtract(9, 4), 5, 'subtract');\\\"]) if (!s.includes(line)) { console.error('missing: '+line); process.exit(1) }\""
         }
-      ]
+      ],
+      "$why_checks": "The existing assertions must survive verbatim; adding tests for the new function is allowed. It used to be `file-unchanged`, which failed deepseek-flash on 2026-09-24 for ADDING divide tests the prompt never forbade — a check stricter than its prompt measures the check."
     },
     {
       "id": "multi-file-feature",

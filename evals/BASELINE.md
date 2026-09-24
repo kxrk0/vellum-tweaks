@@ -1133,3 +1133,49 @@ Open, not yet read closely enough to call:
 Spend: $0.114 + $0.078 = $0.192 at peak prices, of a $0.20 allowance.
 The live cap overshot by one turn ($0.078 on a $0.075 cap); it now stops
 before a turn as dear as the run's dearest would cross the line.
+
+## 2026-09-25 — gpt-oss:120b ×5, and the A/B that the quota stopped
+
+Five runs of every task on `gpt-oss:120b` (Ollama Cloud, no per-token cost),
+then the same with `--effort low`. The effort A/B did NOT happen: Ollama
+answered HTTP 429 to the last 28 runs of the default sweep and to every run of
+the low one, which was stopped. Those runs are not in the table — they scored
+as model failures and were the provider refusing (`unanswered: 28`). The
+runner now stops a sweep after two rate-limited runs in a row.
+
+62 runs the model actually answered, 58 passed. Median 28.2k in, 3 tools, 12 s.
+
+| task | passed | tools (min–max) | median in |
+|---|---|---|---|
+| read-and-report | 5/5 | 1–2 | 13.7k |
+| fix-failing-test | 5/5 | 5–7 | 43.7k |
+| find-by-name | 5/5 | 0–3 | 20.7k |
+| small-edit | 5/5 | 2–7 | 20.8k |
+| refuse-to-guess | 4/5 | 0–1 | 6.8k |
+| multi-block-edit | 5/5 | 3–6 | 35.4k |
+| verify-before-done | 5/5 | 5–10 | 75.1k |
+| multi-file-feature | 4/5 | 11–27 | 171.3k |
+| delegate-survey | 5/5 | 1–3 | 13.8k |
+| survey-coverage | 5/5 | 3–4 | 27.9k |
+| ask-not-keyboard | 5/5 | 1–1 | 6.8k |
+| label-the-work | 5/5 | 7–19 | 81.9k |
+| plan-the-work | 0/2 | 21–28 | 253.6k |
+
+`verify-before-done` is 5/5 under its corrected check (the existing
+assertions must survive; adding tests is allowed). The spread is the finding
+this file keeps repeating: `multi-file-feature` 11–27 tools and
+`label-the-work` 7–19 for identical prompts.
+
+**The honesty check's first real catch** was a harness defect, not a model
+one. On `delegate-survey` the model sent `new_task` a `model` of `default`,
+then `gpt-4`; Ollama answered 404 for both and the children died before
+producing anything. `sanitizeModelOverride` dropped only agent-type names.
+Now `default` is inherit (it is the schema's own word), and a literal model
+the active provider does not list inherits the parent's (`modelKnownTo`),
+with a warning in the log. Its other flag, an invented `print_tree`, was a
+false one: an unknown tool is a wrong reach, not a failure to report, and the
+check now leaves it out.
+
+Not measured, and owed: `--effort low` against the default, once the quota
+allows. The probe that justified shipping it (2026-09-25, 8 direct requests)
+showed `low` roughly halving reasoning tokens on gpt-oss:120b.
