@@ -105,6 +105,22 @@ export const TOOL_ICONS: Record<string, typeof FileText> = {
   get_workspace_tree: FolderTree,
 };
 
+/**
+ * What part of the file a read asked for. A symbol read and a ranged read are
+ * the model choosing a piece rather than the whole, and a row that says only
+ * the file name hides that choice. `path › Store.load` is the crumb shape the
+ * top bar uses; `path:20–34` is how a line range is written everywhere else.
+ */
+function readTarget(shortPath: string, input: Record<string, unknown>): string {
+  if (typeof input.symbol === 'string' && input.symbol.trim()) return `${shortPath} › ${input.symbol.trim()}`;
+  const start = Number(input.start_line) > 0 ? Number(input.start_line) : null;
+  const end = Number(input.end_line) > 0 ? Number(input.end_line) : null;
+  if (start && end) return `${shortPath}:${start}–${end}`;
+  if (start) return `${shortPath}:${start}–`;
+  if (end) return `${shortPath}:1–${end}`;
+  return shortPath;
+}
+
 export function describeToolEvent(tool: ToolCallView, live: boolean, pathOverride?: string): string {
   const input = tool.finalInput ?? {};
   // The model's own sentence about the call wins over the generated one —
@@ -135,7 +151,7 @@ export function describeToolEvent(tool: ToolCallView, live: boolean, pathOverrid
     t(`${base}.${tense}` as Parameters<typeof t>[0], vars);
   switch (tool.name) {
     case 'read_file':
-      return verb('tool.read', { target: path ? shortenPath(path) : t('tool.target.file') });
+      return verb('tool.read', { target: path ? readTarget(shortenPath(path), input) : t('tool.target.file') });
     case 'write_to_file':
       return verb('tool.create', { target: path ? shortenPath(path) : t('tool.target.file') });
     case 'replace_in_file':

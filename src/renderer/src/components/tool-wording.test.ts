@@ -96,3 +96,22 @@ describe('describeToolEvent', () => {
     expect(describeToolEvent(call('mcp__github__list_issues'), true)).toBe('mcp__github__list_issues');
   });
 });
+
+describe('a read says which part of the file it asked for', () => {
+  const read = (input: Record<string, unknown>): string =>
+    describeToolEvent({ ...call('read_file'), finalInput: { path: 'src/main/agent/agent.ts', ...input } }, false);
+
+  it('names the symbol a symbol read asked for', () => {
+    expect(read({ symbol: 'Agent.runLoop' })).toMatch(/agent\.ts › Agent\.runLoop$/);
+  });
+
+  it('writes a range the way a range is written', () => {
+    expect(read({ start_line: 20, end_line: 34 })).toMatch(/agent\.ts:20–34$/);
+    expect(read({ start_line: 600 })).toMatch(/agent\.ts:600–$/);
+    expect(read({ end_line: 200 })).toMatch(/agent\.ts:1–200$/);
+  });
+
+  it('is just the file for a whole-file read', () => {
+    expect(read({})).toMatch(/agent\.ts$/);
+  });
+});
