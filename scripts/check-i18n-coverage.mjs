@@ -73,6 +73,18 @@ if (process.argv.includes('--update')) {
   process.exit(0);
 }
 
+// A ratchet only tightens. An entry whose file is gone or already converted
+// exempts nothing today and everything tomorrow: `BestOfNOverlay.tsx` was
+// deleted in 7f65701d and stayed listed, so a new file at that path could have
+// shipped any English it liked.
+const flagged = new Set(withFindings.map((o) => o.rel));
+const stale = [...allowlist].filter((rel) => !flagged.has(rel)).sort();
+if (stale.length > 0) {
+  console.error('[i18n-guard] On the allowlist with nothing left to exempt — remove them from scripts/i18n-allowlist.json:');
+  for (const rel of stale) console.error(`  ${rel}${fs.existsSync(path.join(ROOT, rel)) ? '' : ' (file is gone)'}`);
+  process.exit(1);
+}
+
 const offenders = withFindings.filter((o) => !allowlist.has(o.rel));
 
 if (offenders.length > 0) {

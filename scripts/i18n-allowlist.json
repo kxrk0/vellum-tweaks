@@ -1,6 +1,3 @@
 {
-  "files": [
-    "src/renderer/src/components/hub/MenuBar.tsx",
-    "src/renderer/src/components/overlays/BestOfNOverlay.tsx"
-  ]
+  "files": []
 }
