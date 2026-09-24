@@ -666,7 +666,10 @@ export const IPC = {
     DevServers: 'preview:dev-servers',
     /** send({ url, errors }) — the renderer reports the active preview so the
      *  agent's system prompt knows what's on screen + its console errors. */
-    ReportState: 'preview:report-state'
+    ReportState: 'preview:report-state',
+    /** invoke(url): ExternalOpenResult — open the page on screen in the OS
+     *  browser; a local file only when it is a page (core/external-open.ts). */
+    OpenExternal: 'preview:open-external'
   },
 
   /**

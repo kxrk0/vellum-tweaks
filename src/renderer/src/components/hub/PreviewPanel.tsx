@@ -5,6 +5,7 @@ import { useT } from '@/i18n';
 import { isOwnAppUrl } from '@/lib/preview-url';
 import { setRailWebview, type RailWebview } from '@/lib/rail-webview';
 import { AgentCursor } from './AgentCursor';
+import { toast } from '@/lib/toast';
 
 /**
  * PreviewPanel — the rail's Browser tab.
@@ -89,6 +90,7 @@ export function PreviewPanel() {
   const [issues, setIssues] = useState<string[]>([]);
   const [issuesOpen, setIssuesOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
+  const addressRef = useRef<HTMLInputElement>(null);
 
   // The tray listens only on the user's own app; a third-party page's console
   // is not ours to fix. A ref, so the stable callback below reads the current
@@ -128,9 +130,19 @@ export function PreviewPanel() {
         // Guest torn down mid-navigation — the buttons simply stay as they are.
       }
     };
+    // The address bar says where the page IS, the way a browser's does: a
+    // link followed inside the page moves the guest and not the source, and
+    // the bar used to go on showing where it started. Not while the user is
+    // typing in it — that would take the address out from under them.
+    const followAddress = (e: Event): void => {
+      const ev = e as unknown as { url?: string; isMainFrame?: boolean };
+      if (!ev.url || ev.isMainFrame === false) return;
+      if (document.activeElement === addressRef.current) return;
+      setAddress(ev.url);
+    };
     el.addEventListener('dom-ready', () => { readyRef.current = true; syncNav(); });
-    el.addEventListener('did-navigate', syncNav);
-    el.addEventListener('did-navigate-in-page', syncNav);
+    el.addEventListener('did-navigate', (e: Event) => { syncNav(); followAddress(e); });
+    el.addEventListener('did-navigate-in-page', (e: Event) => { syncNav(); followAddress(e); });
     el.addEventListener('did-start-loading', () => { setLoading(true); setFailed(null); });
     el.addEventListener('did-stop-loading', () => setLoading(false));
     // Only a clean finish clears the retry budget — did-stop-loading fires on
@@ -235,10 +247,22 @@ export function PreviewPanel() {
     addManual(url);
   }, [address, addManual, tt]);
 
-  const openExternal = useCallback(() => {
-    // The main window's setWindowOpenHandler routes http/https to the OS
-    // browser (shell.openExternal) and denies the in-app open.
-    if (active) window.open(active.url, '_blank');
+  const openExternal = useCallback(async () => {
+    if (!active) return;
+    // What is on screen, not where the source started. And through its own
+    // door: `window.open` lets only http/https out, so a page the agent wrote
+    // — a file:// — was dropped without a word.
+    let url = active.url;
+    const wv = webviewRef.current;
+    if (wv && readyRef.current) {
+      try {
+        url = wv.getURL() || url;
+      } catch {
+        /* guest torn down — the source is still where it lives */
+      }
+    }
+    const result = await window.api?.preview?.openExternal(url);
+    if (result && !result.opened) toast.error(result.reason);
   }, [active]);
 
   // Snapshot the live preview and hand it to the composer as an attachment —
@@ -330,6 +354,7 @@ export function PreviewPanel() {
         <div className={`vlm-preview-address-wrap ${addressErr ? 'is-error' : ''}`}>
           <ActiveIcon size={13} strokeWidth={1.75} className="shrink-0 opacity-70" />
           <input
+            ref={addressRef}
             className="vlm-preview-address"
             value={address}
             onChange={(e) => { setAddress(e.target.value); if (addressErr) setAddressErr(false); }}
@@ -365,7 +390,7 @@ export function PreviewPanel() {
         <button
           type="button"
           className="vlm-preview-btn"
-          onClick={openExternal}
+          onClick={() => void openExternal()}
           title={tt('preview.openExternal')}
           aria-label={tt('preview.openExternal')}
         >

@@ -375,6 +375,10 @@ export interface BackgroundTaskSummary {
   error?: string;
 }
 
+/** What the Browser tab's "open in your browser" got back. A refusal always
+ *  says why, so the button never fails without a word. */
+export type ExternalOpenResult = { opened: true } | { opened: false; reason: string };
+
 export interface BackgroundDispatchRequest {
   prompt: string;
   mode: ModeId;

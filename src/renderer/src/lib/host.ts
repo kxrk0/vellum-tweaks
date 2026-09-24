@@ -11,7 +11,7 @@
 
 import type { ModeId, ProviderId, AgentEvent } from './types';
 import { unwrapIpcError } from './ipc-error';
-import type { DeepLink, ImportCandidate, IntentGroupResult, PermissionMode, PermissionRule, PermissionRuleSet, Project } from '@shared/types';
+import type { DeepLink, ImportCandidate, IntentGroupResult, PermissionMode, PermissionRule, PermissionRuleSet, Project, ExternalOpenResult } from '@shared/types';
 import type {
   AccountPhase,
   AccountSnapshot,
@@ -709,6 +709,7 @@ export interface VellumCodeApi {
   preview: {
     devServers(): Promise<string[]>;
     reportState(state: { url: string | null; errors: string[] }): void;
+    openExternal(url: string): Promise<ExternalOpenResult>;
   };
   /** UI shell controls. setZoomFactor scales the whole interface (Font Size). */
   ui: {

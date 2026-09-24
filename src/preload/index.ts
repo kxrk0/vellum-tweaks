@@ -115,7 +115,7 @@ import type {
   ExtensionInstallResult,
   ExtensionImportSummary,
   OpenVsxResult,
-  PreparedTheme,
+  PreparedTheme, ExternalOpenResult
 } from '@shared/types';
 
 /**
@@ -1572,6 +1572,9 @@ export const api = {
     /** Report the active preview (URL + console errors) to the agent context. */
     reportState: (state: { url: string | null; errors: string[] }): void =>
       ipcRenderer.send(IPC.Preview.ReportState, state),
+    /** Open the page on screen in the OS browser. A refusal says why. */
+    openExternal: (url: string): Promise<ExternalOpenResult> =>
+      ipcRenderer.invoke(IPC.Preview.OpenExternal, url),
   },
 
   /** The running install. */
