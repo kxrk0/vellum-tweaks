@@ -92,3 +92,32 @@ describe('findSearchMatch — the drifts that carry no information', () => {
     expect(applySearchMatch(hay, m as never, 'B')).toBe('a\nB\nc\n');
   });
 });
+
+// Measured 2026-09-24 on gpt-oss:120b (eval `duplicate-block`): SEARCH and
+// REPLACE both arrived with `\n` as two characters. The SEARCH matched once
+// unescaped and the REPLACE was written as sent — the whole function on one
+// line of literal `\n`s, eight syntax errors, two calls to repair it.
+describe('applySearchMatch — a SEARCH that only matched unescaped', () => {
+  it('writes the REPLACE with the same layer of escaping taken off', () => {
+    const hay = 'function floorAt(v, min) {\n  return v;\n}\n';
+    const m = findSearchMatch(hay, 'function floorAt(v, min) {\\n  return v;\\n}');
+    expect(m).toMatchObject({ kind: 'match', level: 'unescaped' });
+    expect(applySearchMatch(hay, m as never, 'function floorAt(v, min) {\\n  return Math.floor(v);\\n}')).toBe(
+      'function floorAt(v, min) {\n  return Math.floor(v);\n}\n'
+    );
+  });
+
+  it('takes off escaped quotes the same way', () => {
+    const hay = 'if (mode === "ask") {\n  return 1;\n}\n';
+    const m = findSearchMatch(hay, 'if (mode === \\"ask\\") {');
+    expect(m).toMatchObject({ kind: 'match', level: 'unescaped' });
+    expect(applySearchMatch(hay, m as never, 'if (mode === \\"agent\\") {')).toBe('if (mode === "agent") {\n  return 1;\n}\n');
+  });
+
+  it('writes the REPLACE of any other match exactly as sent, escapes included', () => {
+    const hay = 'const s = "a";\n';
+    const m = findSearchMatch(hay, 'const s = "a";');
+    expect(m).toMatchObject({ kind: 'match', level: 'exact' });
+    expect(applySearchMatch(hay, m as never, 'const s = "a\\nb";')).toBe('const s = "a\\nb";\n');
+  });
+});

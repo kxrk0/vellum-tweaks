@@ -642,8 +642,11 @@ describe('describeMatchFailures — an ambiguous SEARCH', () => {
     const search = `${file.split('\n')[1]}\n}\n`;
     const neighbours = neighboursOf(file, [2, 4], search);
     expect(neighbours).toEqual([
-      { above: 'export function titleCase(s) {', below: '  return s.replace(/\\w\\S*/g, (w) => w[0].toUpperCase() + w.slice(1).toLowerCase());' },
-      { above: '}', below: 'export function slug(s) {' },
+      {
+        above: { line: 1, text: 'export function titleCase(s) {' },
+        below: { line: 4, text: '  return s.replace(/\\w\\S*/g, (w) => w[0].toUpperCase() + w.slice(1).toLowerCase());' },
+      },
+      { above: { line: 3, text: '}' }, below: { line: 6, text: 'export function slug(s) {' } },
     ]);
 
     const msg = describeMatchFailures([{ search, nearest: null, ambiguous: [2, 4], neighbours }], 1);
@@ -654,9 +657,59 @@ describe('describeMatchFailures — an ambiguous SEARCH', () => {
 
   it('names the file edge rather than inventing a neighbour', () => {
     expect(neighboursOf('a\nb\na', [1, 3], 'a')).toEqual([
-      { above: null, below: 'b' },
-      { above: 'b', below: null },
+      { above: null, below: { line: 2, text: 'b' } },
+      { above: { line: 2, text: 'b' }, below: null },
     ]);
+  });
+
+  // The eval's `duplicate-block` (2026-09-24): two functions with the same
+  // body. The lines next to each copy of `return value;` are the same too, so
+  // "add the neighbouring line that differs" pointed at a line that did not
+  // exist; the signature four lines up is what tells them apart.
+  const twins = [
+    'function clampLow(value, min) {', //  1
+    '  if (value < min) {', //             2
+    '    return min;', //                  3
+    '  }', //                              4
+    '  return value;', //                  5
+    '}', //                                6
+    '', //                                 7
+    'function floorAt(value, min) {', //   8
+    '  if (value < min) {', //             9
+    '    return min;', //                 10
+    '  }', //                             11
+    '  return value;', //                 12
+    '}', //                               13
+    '', //                                14
+    'module.exports = { clampLow, floorAt };', // 15
+  ].join('\n');
+
+  it('walks out past identical lines to the first one that differs', () => {
+    expect(neighboursOf(twins, [5, 12], '  return value;')).toEqual([
+      { above: { line: 1, text: 'function clampLow(value, min) {' }, below: { line: 8, text: 'function floorAt(value, min) {' } },
+      { above: { line: 8, text: 'function floorAt(value, min) {' }, below: { line: 15, text: 'module.exports = { clampLow, floorAt };' } },
+    ]);
+  });
+
+  it('names that line, with its number, and says where to start the SEARCH', () => {
+    const neighbours = neighboursOf(twins, [5, 12], '  return value;');
+    const msg = describeMatchFailures([{ search: '  return value;', nearest: null, ambiguous: [5, 12], neighbours }], 1);
+    expect(msg).toContain('The 3 line(s) above every copy are identical too');
+    expect(msg).toContain('4 lines up');
+    expect(msg).toContain('line 5 │ line 1: function clampLow(value, min) {');
+    expect(msg).toContain('line 12 │ line 8: function floorAt(value, min) {');
+    expect(msg).toContain('Send ONE SEARCH block that starts at that line');
+    expect(msg).not.toContain('neighbouring line that differs');
+  });
+
+  it('does not claim a differing neighbour when the copies never differ within reach', () => {
+    // Identical for more than the reach on both sides of both copies.
+    const block = Array.from({ length: 100 }, (_, i) => `line ${i}`).join('\n');
+    const file = `${block}\nX\n${block}`;
+    const neighbours = neighboursOf(file, [51, 152], 'line 50');
+    const msg = describeMatchFailures([{ search: 'line 50', nearest: null, ambiguous: [51, 152], neighbours }], 1);
+    expect(msg).toContain('Include enough surrounding lines');
+    expect(msg).not.toContain('neighbouring line that differs');
   });
 });
 

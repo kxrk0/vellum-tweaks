@@ -167,10 +167,21 @@ export function findSearchMatch(haystack: string, needle: string): SearchMatch {
   return { kind: 'none' };
 }
 
+/**
+ * A SEARCH that only matched unescaped carried one layer of escaping too many
+ * — `\n` written as two characters — and its REPLACE came out of the same
+ * serialisation with the same extra layer, so it gets the same layer taken
+ * off. Written as sent, it put the whole replaced function on one line of
+ * literal `\n`s: measured 2026-09-24 on gpt-oss:120b (eval `duplicate-block`),
+ * 2 of 5 runs, eight syntax errors each, and two more calls to repair it.
+ * Any other level writes the REPLACE exactly as sent: an escape inside a
+ * REPLACE whose SEARCH matched as written is the author's own.
+ */
 export function applySearchMatch(
   haystack: string,
   match: Extract<SearchMatch, { kind: 'match' }>,
   replacement: string
 ): string {
-  return haystack.slice(0, match.start) + replacement + haystack.slice(match.end);
+  const text = match.level === 'unescaped' ? unescapeNeedle(replacement) ?? replacement : replacement;
+  return haystack.slice(0, match.start) + text + haystack.slice(match.end);
 }

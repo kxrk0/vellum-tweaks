@@ -1515,10 +1515,29 @@ export interface MatchFailure {
   nearest: NearestRegion | null;
   /** 1-based line numbers where the SEARCH matched — more than one, so none was edited. */
   ambiguous?: number[];
-  /** The file line just above and just below each ambiguous match, in the
-   *  same order — the text that can tell the copies apart. */
-  neighbours?: Array<{ above: string | null; below: string | null }>;
+  /** For each ambiguous match, in the same order: the nearest line above and
+   *  below it at which the copies stop being identical — the text that can
+   *  tell them apart. See `neighboursOf`. */
+  neighbours?: MatchNeighbours[];
 }
+
+/** A file line, 1-based, with its text. */
+export interface Neighbour {
+  line: number;
+  text: string;
+}
+
+/** Where one ambiguous match can be told apart from the others; null at the
+ *  edge of the file. */
+export interface MatchNeighbours {
+  above: Neighbour | null;
+  below: Neighbour | null;
+}
+
+/** How far out from identical copies the rejection looks for a line that
+ *  differs. Past this the copies are a region, not a block, and the advice
+ *  falls back to "include enough surrounding lines". */
+const NEIGHBOUR_REACH = 40;
 
 /**
  * A replacement that was JSON-escaped one time too many.
@@ -1551,18 +1570,35 @@ export function isDoubleEscapedReplace(block: { search: string; replace: string 
  * moved, then a whole-file rewrite. The two copies differ one line out —
  * one sits under its `function` header, the other under the previous
  * function's closing brace — so showing that line IS the fix.
+ *
+ * One line out is not always where they differ. Two functions with the same
+ * body agree for the whole body: a SEARCH of `return value;` has `  }` above
+ * both copies and `}` below both, and the rejection used to show exactly that
+ * and tell the model to add "the neighbouring line that differs" — a line
+ * that did not exist (eval `duplicate-block`, 2026-09-24: two refused calls
+ * before the model found the signature on its own). So each side walks out
+ * until the copies disagree, up to NEIGHBOUR_REACH lines, and reports the line
+ * where they do; a side that never disagrees reports its immediate neighbour.
  */
-export function neighboursOf(
-  content: string,
-  starts: readonly number[],
-  search: string
-): Array<{ above: string | null; below: string | null }> {
+export function neighboursOf(content: string, starts: readonly number[], search: string): MatchNeighbours[] {
   const lines = content.split('\n');
-  const searchLines = search.replace(/\n+$/, '').split('\n').length;
-  return starts.map((start) => ({
-    above: start >= 2 ? lines[start - 2] ?? null : null,
-    below: lines[start - 1 + searchLines] ?? null,
-  }));
+  const span = search.replace(/\n+$/, '').split('\n').length;
+  const at = (index: number): Neighbour | null =>
+    index >= 0 && index < lines.length ? { line: index + 1, text: lines[index]! } : null;
+  const up = (start: number, k: number): number => start - 1 - k;
+  const down = (start: number, k: number): number => start - 2 + span + k;
+  /** The first distance at which the copies' lines on this side disagree. */
+  const apartAt = (step: (start: number, k: number) => number): number => {
+    for (let k = 1; k <= NEIGHBOUR_REACH; k++) {
+      const texts = starts.map((s) => at(step(s, k))?.text ?? null);
+      if (texts.some((t) => t !== texts[0])) return k;
+      if (texts[0] === null) break;
+    }
+    return 1;
+  };
+  const kUp = apartAt(up);
+  const kDown = apartAt(down);
+  return starts.map((s) => ({ above: at(up(s, kUp)), below: at(down(s, kDown)) }));
 }
 
 /**
@@ -1750,15 +1786,55 @@ export function describeMatchFailures(failures: ReadonlyArray<MatchFailure>, tot
       // Nothing was edited: the old matcher took the first occurrence and
       // said nothing, which rewrote the wrong function.
       out.push(`${label} matches ${f.ambiguous.length} places (lines ${f.ambiguous.join(', ')}), so nothing was edited.`);
-      const shown = (v: string | null): string => (v === null ? '(start/end of file)' : v.trim() ? v.trimEnd() : '(blank)');
-      const around = f.neighbours ?? [];
-      for (let i = 0; i < around.length && i < f.ambiguous.length; i++) {
+      const shown = (v: Neighbour | null): string =>
+        v === null ? '(start/end of file)' : v.text.trim() ? v.text.trimEnd() : '(blank)';
+      const matches = f.ambiguous;
+      const around = (f.neighbours ?? []).slice(0, matches.length);
+      const span = f.search.replace(/\n+$/, '').split('\n').length;
+      /** How many lines out this side's copies first differ, or null when
+       *  they never do within the reach `neighboursOf` walked. */
+      const apart = (side: 'above' | 'below'): number | null => {
+        const texts = around.map((n) => n[side]?.text ?? null);
+        if (texts.every((t) => t === texts[0])) return null;
+        const i = around.findIndex((n) => n[side] !== null);
+        if (i === -1) return null;
+        const n = around[i]![side]!;
+        return side === 'above' ? matches[i]! - n.line : n.line - (matches[i]! + span - 1);
+      };
+      const up = apart('above');
+      const down = apart('below');
+      // Above wins whenever it can tell the copies apart, even when below is
+      // nearer: what names a block — its function, its key — sits above it,
+      // and the line that differs below is usually the NEXT block's name,
+      // which the SEARCH would then have to carry through REPLACE unchanged.
+      const side = up !== null ? 'above' : down !== null ? 'below' : null;
+      const distance = side === 'above' ? up! : side === 'below' ? down! : 1;
+      if (side !== null && distance > 1 && up !== 1 && down !== 1) {
+        // The copies agree past the lines next to them; name the one where
+        // they stop agreeing, with its line number, so it can be copied.
+        out.push(
+          `The ${distance - 1} line(s) ${side} every copy are identical too; the first line that tells them apart is ${distance} lines ${side === 'above' ? 'up' : 'down'}:`
+        );
+        for (let i = 0; i < around.length; i++) {
+          const n = around[i]![side];
+          out.push(`  line ${f.ambiguous[i]} │ ${n ? `line ${n.line}: ${shown(n)}` : shown(null)}`);
+        }
+        out.push(
+          // "One block" is said outright: told to "include every line", a
+          // model sent each line as its own edit, and each was ambiguous.
+          side === 'above'
+            ? 'Send ONE SEARCH block that starts at that line and runs down through what you are changing — not one block per line — with the same span in REPLACE, so it matches exactly one place.'
+            : 'Send ONE SEARCH block that runs from what you are changing down through that line — not one block per line — with the same span in REPLACE, so it matches exactly one place.'
+        );
+        continue;
+      }
+      for (let i = 0; i < around.length; i++) {
         const n = around[i]!;
         out.push(`  line ${f.ambiguous[i]} │ above: ${shown(n.above)}`);
         out.push(`  ${' '.repeat(String(f.ambiguous[i]).length + 5)}│ below: ${shown(n.below)}`);
       }
       out.push(
-        around.length > 0
+        side !== null
           ? 'Add the neighbouring line that differs between them to your SEARCH (and to REPLACE, if it should stay), so it matches exactly one place.'
           : 'Include enough surrounding lines that the SEARCH matches exactly one place.'
       );

@@ -1,5 +1,45 @@
 # Eval baselines
 
+## 2026-09-24 — edit reliability: CRLF, identical copies, and a REPLACE escaped twice
+
+Two tasks added (`crlf-edit`, `duplicate-block`) and run with `--trace`, so
+every write call's SEARCH is on disk, not just its outcome. `gpt-oss:120b` and
+`gpt-oss:20b`, Ollama Cloud.
+
+| | runs | passed | write faults | file left broken |
+|---|---|---|---|---|
+| `crlf-edit`, 120b | 6 | 6 | 0 | 0 |
+| `crlf-edit`, 20b | 2 | 2 | 0 | 0 |
+| `duplicate-block`, 120b, REPLACE fix absent | 5 | 5 | 5 | **2** |
+| `duplicate-block`, 120b, both fixes | 5 | 5 | 6 | **0** |
+| `duplicate-block`, 20b, both fixes | 5 | 5 | 7 | 0 |
+
+**CRLF is closed on the model too.** Every run sent a multi-line SEARCH with
+bare `\n` against a CRLF file; every one matched, and every file came back
+CRLF throughout.
+
+**A REPLACE escaped twice broke the file in 2 of 5 runs.** SEARCH and REPLACE
+both arrived with `\n` as two characters. The SEARCH matched at the
+`unescaped` level; the REPLACE was written as sent — the whole function on one
+line of literal `\n`s, eight syntax errors, 9 and 14 calls to finish.
+`applySearchMatch` now takes the same layer off the REPLACE when the SEARCH
+needed it. After: 0 of 10 broken, and one 120b run sent exactly the shape
+that broke the others and finished in 4 calls.
+
+**The ambiguity hint pointed at a line that did not exist.** Every run's first
+edit was `return value;`, which is in both copies — that refusal is the task.
+The rejection showed the line above and below each copy, which here are `  }`
+and `}` in both, and said "add the neighbouring line that differs".
+`neighboursOf` now walks out until the copies disagree (up to 40 lines) and
+names that line with its number; above wins over below, because what names a
+block sits above it. What it did NOT do: remove retries. Across the 20 runs
+with the new hint, 5 still failed a write after the first refusal, each a
+different way — each line sent as its own block (the hint now says ONE
+block), a unified diff, `if (value < min) {` (also in both copies), an empty
+SEARCH, a call with no path. With the old hint it was 2 of 7, one of them a
+20b run that failed four more times. n is 5 per cell and the pass count never
+moved; this is not evidence the hint change is worth more than its lines.
+
 ## 2026-09-22 (later) — ten more changes, and the instrument measured twice
 
 Ten commits since the sweep below — the audit log recording the failures a user
