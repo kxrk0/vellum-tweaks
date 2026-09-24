@@ -111,3 +111,27 @@ export const TITLE_SYSTEM = [
 export function buildTitlePrompt(snippet: string): string {
   return `Title this conversation:\n\n${snippet}`;
 }
+
+/**
+ * The side question (`/btw`): something the user wants to know about the
+ * session without it becoming part of the session. The model sees the
+ * conversation as text and nothing else — no tools, no files — so the prompt
+ * has to say what it cannot do, or a cheap model answers "let me check the
+ * file" and stops there.
+ */
+export const SIDE_QUESTION_SYSTEM = [
+  'You answer a side question about a coding session that is in progress.',
+  'You can see the session so far: what the user asked, what the agent said, and which tools it ran.',
+  'You cannot read files, run commands or change anything, and your answer does not become part of the session.',
+  '',
+  'Rules:',
+  '- Answer the question directly and briefly. No preamble, no offer to do more.',
+  '- Answer in the language the question is written in.',
+  '- When the answer needs something you cannot see — a file\'s contents, a command\'s output — say what to look at instead of guessing.',
+  '- Do not continue the agent\'s task, and do not write the next step for it unless you are asked to.',
+].join('\n');
+
+/** The side-question request: the session as text, then the question. */
+export function buildSideQuestionPrompt(transcript: string, question: string): string {
+  return `The session so far:\n<session>\n${transcript}\n</session>\n\nSide question: ${question}`;
+}

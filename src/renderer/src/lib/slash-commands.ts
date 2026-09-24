@@ -24,6 +24,7 @@ import { toFileUrl, basename, looksLikeHtmlPath } from './preview-url';
 import type { RestoreOutcome } from '@shared/types';
 import { undoOnce, redoOnce } from './undo-redo';
 import { startPrReview } from './pr-review';
+import { useSideQuestion } from '../stores/side-question';
 
 /** The clause a partial rewind adds to an otherwise clean report. Empty
  *  when nothing failed, so the ordinary sentence is unchanged. */
@@ -917,6 +918,26 @@ const continueBgCommand: SlashCommand = {
     } catch (err) {
       toast('error', unwrapIpcError(err));
     }
+  },
+};
+
+// /btw — ask about the session without it becoming part of the session.
+// The answer docks on the composer (SideAnswerDock); main's side-question
+// module reads the agent's history and writes nothing back.
+const btwCommand: SlashCommand = {
+  id: 'btw',
+  label: '/btw',
+  description: 'Ask a side question about this chat — answered by the fast model, kept out of the conversation',
+  args: [{ name: 'question', description: 'What you want to know', required: true }],
+  visible: true,
+  async handler({ rawArgs, clearDraft }) {
+    const question = rawArgs.trim();
+    if (!question) {
+      toast('error', 'Usage: /btw <question>');
+      return;
+    }
+    clearDraft();
+    await useSideQuestion.getState().ask(question);
   },
 };
 
@@ -4749,6 +4770,7 @@ export const slashCommands: SlashCommand[] = [
   reviewPrCommand,
   followUpCommand,
   fixTestsCommand,
+  btwCommand,
   tellCommand,
   continueBgCommand,
   remoteCommand,

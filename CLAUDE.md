@@ -119,6 +119,7 @@ know where to look.
   session. Per-turn facts (rules, live preview, working set) ride in the
   VOLATILE half, appended to the last message. …→ log
 - `agent/prompts/tasks.ts` — the model calls that are NOT the agent loop: `COMPACTION_SYSTEM` + `buildCompactionPrompt` (named sections; **State** is the one the next agent acts on) and `TITLE_SYSTEM` + `buildTitlePrompt` (mirrors the user's language, bans the "Analyzing…" openers, examples in EN + TR). …→ log
+- `agent/side-question.ts` — `/btw` (`IPC.Chat.SideQuestion`): the agent's history READ as text (tool output left out, newest kept), redacted, under the spend limit, one audit row, answered by the fast model with no tools — and written into nothing. The answer docks on the composer (`SideAnswerDock`), scoped to the chat it was asked in. Provider failures are worded and classified by `agent/provider-error.ts`, the one place for both.
 - `agent/textual-tool-call.ts` — recovers a tool call the model TYPED in its chat template's syntax instead of streaming a native one (Gemma 4 over Ollama Cloud: `<tool_call:execute_command{command:<|">…<|">}<tool_call|>` and `<call:write_to_file content:<|">…<|">,path:<|">x<|">/>`). …→ log
 - Turn-recovery ladder in `agent.ts` runLoop: `max_tokens` cutoff → auto-continue nudge; `MidStreamError` after visible output → partial salvaged into history (hard-steer salvage shape) + continue nudge — both share `MAX_TRUNCATION_CONTINUES = 3` and emit `user-injected {auto: true}` (rendered as a centred "auto" system note, never a user bubble; live-session only). …→ log
 
@@ -475,7 +476,7 @@ read them; those surfaces call the IPC directly. …→ log
 ### Renderer lib (`lib/`)
 
 - `host.ts` — `class Host` + `window.api` typing via hand-written `VellumCodeApi` interface (drift-prone; keep synced with `preload/index.ts`).
-- `slash-commands.ts` — registry of 113 slash commands + alias-aware fuzzy filter. …→ log
+- `slash-commands.ts` — registry of 114 slash commands + alias-aware fuzzy filter. …→ log
 - `undo-redo.ts` — behavioural tests over a simulated snapshot backend.
 - Code-block Apply: `MarkdownCodeBlock` shows an Apply action on path-tagged fences (```ts title=src/foo.ts) → `IPC.Snippet.Apply` (`ipc/snippet-apply.ts`) → the SAME DiffApprovalQueue as agent writes → written on accept/edit. ASK mode instructs the model to title-tag ONLY complete-file blocks (a tagged partial would truncate the file).
 - `auto-mode.ts` — `classifyPromptForMode(text)` rule-based permission mode classifier (destructive verbs → `ask`, edit verbs → `accept-edits`, read verbs → `bypass-permissions`); handles English + Turkish.

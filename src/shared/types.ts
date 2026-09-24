@@ -2248,6 +2248,15 @@ export interface PrivacySettings {
   allowedHosts: string[];
 }
 
+/**
+ * The answer to a side question (`/btw`) — shown above the composer and never
+ * written into the conversation. `reason` is a sentence for the person, not a
+ * code: it is what the dock prints.
+ */
+export type SideAnswer =
+  | { ok: true; answer: string; provider: string; model: string }
+  | { ok: false; reason: string };
+
 export interface RedactionMatch {
   start: number;
   end: number;

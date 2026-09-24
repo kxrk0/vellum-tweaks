@@ -6,6 +6,7 @@ import type {
   AccountSnapshot,
   AgentEvent,
   CheckpointRewindResult,
+  SideAnswer,
   ImportCandidate,
   CrashReport,
   DeepLink,
@@ -223,6 +224,8 @@ export const api = {
     cancelQueuedMessages: (): Promise<{ cancelled: number }> =>
       ipcRenderer.invoke(IPC.Chat.CancelQueuedMessages),
     abort: (): Promise<void> => ipcRenderer.invoke(IPC.Chat.Abort),
+    sideQuestion: (question: string): Promise<SideAnswer> =>
+      ipcRenderer.invoke(IPC.Chat.SideQuestion, question),
     reset: (): Promise<void> => ipcRenderer.invoke(IPC.Chat.Reset),
     changeMode: (mode: ModeId): Promise<void> =>
       ipcRenderer.invoke(IPC.Chat.ChangeMode, mode),

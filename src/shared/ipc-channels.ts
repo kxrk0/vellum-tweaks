@@ -60,7 +60,10 @@ export const IPC = {
      *  workspace to that turn's snapshot AND cut the transcript back to it. */
     RewindTo: 'chat:rewind-to',
     /** invoke(filePath: string): AIAuthorshipEntry[] */
-    GetAIAuthorshipForFile: 'chat:get-ai-authorship-for-file'
+    GetAIAuthorshipForFile: 'chat:get-ai-authorship-for-file',
+    /** invoke(question: string): SideAnswer — `/btw`: asked about the active
+     *  session, answered from its transcript, written into nothing. */
+    SideQuestion: 'chat:side-question'
   },
   /** File system dialogs — save/open via main-process electron dialog. */
   Fs: {

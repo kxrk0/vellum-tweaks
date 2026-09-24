@@ -173,6 +173,9 @@ export interface VellumCodeApi {
     /** Drop all queued (not yet injected) steering messages. */
     cancelQueuedMessages(): Promise<{ cancelled: number }>;
     abort(): Promise<void>;
+    /** `/btw`: a question about the active session, answered from its
+     *  transcript by the fast model and written into nothing. */
+    sideQuestion(question: string): Promise<import('@shared/types').SideAnswer>;
     reset(): Promise<void>;
     changeMode(mode: ModeId): Promise<void>;
     changeModel(provider: ProviderId, model: string): Promise<void>;

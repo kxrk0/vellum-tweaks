@@ -26,6 +26,7 @@ import { TypedHeadline } from './TypedHeadline';
 import { useGit } from '@/stores/git';
 import { PendingQuestion } from '../chat/PendingQuestion';
 import { PlanDock } from '../chat/PlanDock';
+import { SideAnswerDock } from '../chat/SideAnswerDock';
 import { TerminalPanel } from '../terminal/TerminalPanel';
 import { t, pluralKey } from '@/i18n';
 import type { SuggestedTask } from '@shared/types';
@@ -200,6 +201,7 @@ export function HubCenter() {
               <TranscriptBanner />
               {/* An open question branches off the composer, directly above it —
                   answering belongs where the answer is typed. */}
+              <SideAnswerDock />
               <PendingQuestion />
               <PlanDock />
               <ChatInput />

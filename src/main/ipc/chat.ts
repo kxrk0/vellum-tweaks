@@ -54,7 +54,8 @@ import { existsSync } from 'node:fs';
 import * as path from 'node:path';
 import type { SessionControl } from '../tools/types';
 import { buildSessionReader } from '../tools/session-reader';
-import type { ChatSession, FileAuthorship } from '@shared/types';
+import type { ChatSession, FileAuthorship, SideAnswer } from '@shared/types';
+import { answerSideQuestion } from '../agent/side-question';
 import type { VectorStore } from '../index/vector-store';
 import type { IndexingPipeline } from '../index/pipeline';
 import { SubagentManager } from '../agent/subagent-manager';
@@ -1380,6 +1381,29 @@ export function registerChatHandlers(
 
   ipcMain.handle(IPC.Chat.Abort, () => {
     agent?.abort();
+  });
+
+  // `/btw` (agent/side-question.ts). The live agent's history when one
+  // exists; a chat reopened and not yet sent to has only its persisted one.
+  // Nothing here writes to either.
+  ipcMain.handle(IPC.Chat.SideQuestion, async (_e, question: unknown): Promise<SideAnswer> => {
+    if (typeof question !== 'string') return { ok: false, reason: 'Ask something after /btw.' };
+    const fast = await resolveFastModel();
+    if (!fast) {
+      return { ok: false, reason: 'No model can answer: add a provider key in Settings (or check what your organisation allows).' };
+    }
+    const history = agent?.getHistory() ?? (currentChatId && chatPersistence ? chatPersistence.loadHistory(currentChatId) : []);
+    return answerSideQuestion({
+      history,
+      question,
+      provider: fast.fastProvider,
+      model: fast.fastModel,
+      apiKey: fast.fastApiKey,
+      chatId: currentChatId ?? undefined,
+      privacy,
+      auditLog,
+      spendManager,
+    });
   });
 
   ipcMain.handle(IPC.Chat.Reset, () => {

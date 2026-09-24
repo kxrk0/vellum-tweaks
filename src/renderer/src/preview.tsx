@@ -11,6 +11,8 @@ import { ChatTimeline } from './components/ChatTimeline';
 import { RailEditorPane } from './components/hub/RailEditorPane';
 import { useEditorTabs } from './stores/editor-tabs';
 import { MarkdownCodeBlock } from './components/chat/MarkdownCodeBlock';
+import { SideAnswerDock } from './components/chat/SideAnswerDock';
+import { useSideQuestion } from './stores/side-question';
 import { GitHubRepoOverlay } from './components/hub/GitHubRepoOverlay';
 import { QuickFileOverlay } from './components/overlays/QuickFileOverlay';
 import { CommandPaletteOverlay } from './components/CommandPaletteOverlay';
@@ -138,6 +140,40 @@ function Bench() {
         {DEMO_BLOCKS.map((b, i) => (
           <MarkdownCodeBlock key={i} code={b.code} lang={b.lang} filePath={b.filePath} />
         ))}
+      </div>
+    );
+  }
+
+  if (component === 'btw') {
+    // The side answer on the composer's lid, in each state it can be in.
+    const q = 'Which file decides the read window, and is it per model?';
+    useSideQuestion.setState({
+      current:
+        stateName === 'asking'
+          ? { id: 1, chatId: null, question: q, status: 'asking' }
+          : stateName === 'failed'
+            ? { id: 1, chatId: null, question: q, status: 'failed', reason: 'Ollama Cloud rejected the API key (HTTP 401). Open Settings and re-enter the key for Ollama Cloud.' }
+            : {
+                id: 1,
+                chatId: null,
+                question: q,
+                status: 'answered',
+                provider: 'Ollama Cloud',
+                model: 'gpt-oss:20b',
+                answer:
+                  '`tools/file-ops.ts` — `DEFAULT_WINDOW_LINES` is 500 for every model.\n\nAn explicit range lifts it to `MAX_WINDOW_LINES` (2,000); nothing in the session changes it per model.',
+              },
+    });
+    return (
+      <div style={{ width: 720, margin: '0 auto', paddingTop: 200 }}>
+        <div className="vlm-hub-input-wrap">
+          <SideAnswerDock />
+          <div className="vlm-composer-outer">
+            <div className="vlm-soft-card-lg" style={{ height: 96, padding: '14px 16px', color: 'var(--text-muted)', fontSize: 14 }}>
+              Ask, plan, build…
+            </div>
+          </div>
+        </div>
       </div>
     );
   }

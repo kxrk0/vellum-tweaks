@@ -16198,6 +16198,121 @@ body { user-select: none; }
 /* The project pill leaving: a short fade before it unmounts. */
 
 /* ── The plan docks over the composer (2026-09-06) ──────────────────── */
+/* ── Side question (/btw) — on the composer's lid, like the plan ──────
+   The same ground and radius as the plan dock, so the two read as one lid
+   when both are up. The answer is set a step smaller than the conversation:
+   it is an aside, and it must never be mistaken for a turn. */
+.vlm-aside {
+  margin: 0;
+  border-radius: 16px 16px 0 0;
+  background: var(--bg-sidebar);
+  overflow: hidden;
+  animation: vlm-rise 240ms var(--ease-out-soft) both;
+}
+/* Stacked on the plan: one lid, one seam. */
+.vlm-aside ~ .vlm-todo {
+  border-radius: 0;
+  border-top: 1px solid var(--border-faint);
+}
+.vlm-aside-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 8px 4px 16px;
+}
+.vlm-aside-mark {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--text-tertiary);
+}
+.vlm-aside-q {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+.vlm-aside-close {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  flex: none;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.vlm-aside-close:hover { background: var(--vlm-soft-bg-hover); color: var(--text-primary); }
+.vlm-aside-body {
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 2px 16px 10px 38px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-default) transparent;
+}
+/* Waiting, in the shimmer register the app uses for work under way. */
+.vlm-aside-wait {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-tertiary);
+  background: linear-gradient(90deg, var(--text-tertiary) 0%, var(--text-primary) 50%, var(--text-tertiary) 100%);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: vlm-headline-shine 2.4s linear infinite;
+}
+.vlm-aside-error {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: color-mix(in srgb, var(--danger) 70%, var(--text-secondary));
+}
+.vlm-aside-answer .vlm-md-p,
+.vlm-aside-answer .vlm-md-ul,
+.vlm-aside-answer .vlm-md-ol {
+  margin-bottom: 8px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.vlm-aside-answer .vlm-md-li { margin: 3px 0; }
+.vlm-aside-answer > :last-child { margin-bottom: 0; }
+.vlm-aside-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 10px 10px 38px;
+}
+.vlm-aside-note {
+  min-width: 0;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.vlm-aside-use {
+  flex: none;
+  height: 24px;
+  padding: 0 10px;
+  border: 1px solid var(--vlm-soft-border);
+  border-radius: 6px;
+  background: transparent;
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.vlm-aside-use:hover { border-color: var(--vlm-soft-border-hover); color: var(--text-primary); background: var(--vlm-soft-bg-hover); }
+@media (prefers-reduced-motion: reduce) {
+  .vlm-aside { animation: none; }
+  .vlm-aside-wait { animation: none; -webkit-text-fill-color: currentColor; background: none; }
+}
+
 .vlm-todo {
   /* No edge, for the same reason the composer under it has none (2026-09-14):
      the surface is one step off the canvas and the step IS the boundary. The
@@ -16212,10 +16327,12 @@ body { user-select: none; }
   overflow: hidden;
   animation: vlm-rise 240ms var(--ease-out-soft) both;
 }
-.vlm-hub-input-wrap:has(.vlm-todo) .vlm-soft-card-lg { border-top-left-radius: 0; border-top-right-radius: 0; }
+.vlm-hub-input-wrap:has(.vlm-todo) .vlm-soft-card-lg,
+.vlm-hub-input-wrap:has(.vlm-aside) .vlm-soft-card-lg { border-top-left-radius: 0; border-top-right-radius: 0; }
 /* The composer's own top padding is the seam the dock sits on; with a dock
    above, the two meet edge to edge (screenshot 2026-09-06). */
-.vlm-hub-input-wrap:has(.vlm-todo) .vlm-composer-outer { padding-top: 0; }
+.vlm-hub-input-wrap:has(.vlm-todo) .vlm-composer-outer,
+.vlm-hub-input-wrap:has(.vlm-aside) .vlm-composer-outer { padding-top: 0; }
 .vlm-todo-live { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
 .vlm-todo-live-text {
   min-width: 0;
