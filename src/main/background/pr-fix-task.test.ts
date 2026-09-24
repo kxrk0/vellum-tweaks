@@ -80,6 +80,36 @@ describe('dispatching a /fix-pr task', () => {
   });
 });
 
+describe('opening a PR from a task row', () => {
+  const done = { id: 't2', prompt: 'p', mode: 'agent', status: 'completed', createdAt: 0, recentOutput: [], branch: 'vellum/bg-ee6b', worktreePath: 'C:/vellum-bg-ee6b' };
+  const rawAnswering = (ahead: string, porcelain: string) =>
+    vi.fn(async (args: string[]) => (args[0] === 'rev-list' ? `${ahead}\n` : args[0] === 'status' ? porcelain : ''));
+
+  it('refuses a branch with no commits, before pushing, and says what to do', async () => {
+    const { mgr, tasks } = manager(rawAnswering('0', ' M src/app.ts\n'));
+    tasks.set('t2', { ...done });
+    await expect(mgr.openPRFor('t2')).rejects.toThrow(/no commits yet.*uncommitted in the worktree/);
+    expect(calls).toHaveLength(0);
+  });
+
+  it('says a clean empty branch has nothing to open', async () => {
+    const { mgr, tasks } = manager(rawAnswering('0', ''));
+    tasks.set('t2', { ...done });
+    await expect(mgr.openPRFor('t2')).rejects.toThrow(/nothing to open a pull request from/);
+  });
+
+  it("passes on gh's own reason instead of guessing it is a sign-in problem", async () => {
+    answer.fn = (cmd, args) =>
+      cmd === 'gh' && args[0] === 'pr'
+        ? { err: Object.assign(new Error('exit 1'), { stderr: 'pull request create failed: GraphQL: Head sha can\'t be blank\n' }) }
+        : { stdout: '' };
+    const { mgr, tasks } = manager(rawAnswering('2', ''));
+    tasks.set('t2', { ...done });
+    await expect(mgr.openPRFor('t2')).rejects.toThrow("gh pr create failed: pull request create failed: GraphQL: Head sha can't be blank");
+    await expect(mgr.openPRFor('t2')).rejects.not.toThrow(/authenticated/);
+  });
+});
+
 describe('a finished /fix-pr task', () => {
   const done = { id: 't1', prompt: 'p', mode: 'agent', status: 'completed', createdAt: 0, recentOutput: [], branch: 'vellum/ab12', worktreePath: 'C:/vellum-bg-ab12', pullRequest: 7 };
 

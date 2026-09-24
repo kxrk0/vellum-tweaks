@@ -596,7 +596,8 @@ export class BackgroundManager {
       task.endedAt = Date.now();
 
       if (autoOpenPR && task.branch) {
-        task.prUrl = await this.tryOpenPR(task, completionResult);
+        const opened = await this.tryOpenPR(task, completionResult);
+        if ('url' in opened) task.prUrl = opened.url;
       }
 
       this.broadcastUpdate();
@@ -804,8 +805,24 @@ export class BackgroundManager {
     if (!task.branch) throw new Error('Task has no branch — nothing to open a PR from.');
     if (task.pullRequest) throw new Error(prTaskMergeRefusal(task.pullRequest));
     if (task.prUrl) return task.prUrl;
+    const root = this.agentDepsFactory().workspace.getRoot();
+    // A branch with no commits of its own cannot be a pull request; gh says
+    // so in a line nobody saw, and the row used to guess "not signed in".
+    if (root) {
+      const ahead = Number((await this.gitService.for(root).raw(['rev-list', '--count', `HEAD..${task.branch}`])).trim());
+      if (ahead === 0) {
+        const dirty = task.worktreePath
+          ? (await this.gitService.for(task.worktreePath).raw(['status', '--porcelain']).catch(() => '')).trim() !== ''
+          : false;
+        throw new Error(
+          dirty
+            ? `${task.branch} has no commits yet — the task left its changes uncommitted in the worktree. Follow up on the task and ask it to commit them, then open the PR.`
+            : `${task.branch} has no commits yet, so there is nothing to open a pull request from.`
+        );
+      }
+    }
     // gh pr create needs the branch on the remote — push first (idempotent).
-    const cwd = task.worktreePath ?? this.agentDepsFactory().workspace.getRoot() ?? process.cwd();
+    const cwd = task.worktreePath ?? root ?? process.cwd();
     try {
       await execFileAsync('git', ['push', '-u', 'origin', task.branch], { cwd, timeout: GIT_NETWORK_TIMEOUT_MS });
     } catch (err) {
@@ -813,22 +830,23 @@ export class BackgroundManager {
         `Pushing ${task.branch} failed: ${err instanceof Error ? err.message : String(err)}`
       );
     }
-    const url = await this.tryOpenPR(task, undefined);
-    if (!url) throw new Error('gh pr create failed — is gh authenticated?');
-    task.prUrl = url;
+    const opened = await this.tryOpenPR(task, undefined);
+    if ('error' in opened) throw new Error(opened.error);
+    task.prUrl = opened.url;
     this.broadcastUpdate();
-    return url;
+    return opened.url;
   }
 
+  /** gh's own reason on failure, never a guess at one. */
   private async tryOpenPR(
     task: BackgroundTask,
     result: string | undefined
-  ): Promise<string | undefined> {
+  ): Promise<{ url: string } | { error: string }> {
     try {
-      await execFileAsync('gh', ['--version']);
+      await execFileAsync('gh', ['--version'], { timeout: GIT_NETWORK_TIMEOUT_MS });
     } catch {
       logger.warn('BackgroundManager: gh CLI not found; skipping PR creation.');
-      return undefined;
+      return { error: 'The GitHub CLI (gh) is not installed, so the pull request could not be opened.' };
     }
 
     const title = `vellum/bg-${task.id.slice(0, 8)}: background task`;
@@ -842,13 +860,14 @@ export class BackgroundManager {
         ['pr', 'create', '--title', title, '--body', body],
         { cwd, timeout: GIT_NETWORK_TIMEOUT_MS }
       );
-      return stdout.trim();
+      return { url: stdout.trim() };
     } catch (err) {
-      logger.warn(
-        'BackgroundManager: gh pr create failed:',
-        err instanceof Error ? err.message : String(err)
-      );
-      return undefined;
+      const e = err as { killed?: boolean; stderr?: string; message?: string };
+      const reason = e.killed
+        ? `gh took longer than ${GIT_NETWORK_TIMEOUT_MS / 1000}s`
+        : (e.stderr?.trim().split('\n').filter(Boolean).pop() || e.message || String(err)).trim();
+      logger.warn('BackgroundManager: gh pr create failed:', reason);
+      return { error: `gh pr create failed: ${reason}` };
     }
   }
 
