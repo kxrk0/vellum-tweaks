@@ -107,7 +107,7 @@ export interface LicenseStatus {
   gracePeriod: boolean;
 }
 
-export type ModeId = 'ask' | 'agent' | 'design';
+export type ModeId = 'ask' | 'agent' | 'design' | 'debug';
 
 /* ============================================================
    Project DNA (Phase 15C)

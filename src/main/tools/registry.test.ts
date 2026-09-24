@@ -190,10 +190,15 @@ describe('toolsForMode — MCP read/all bucket filtering', () => {
 
 describe('the mode catalogue', () => {
   // The count is the point, not an incidental. Thirteen modes collapsed to four
-  // distinct `allowed` sets; adding a fourth mode means adding a behaviour the
-  // other three cannot express, and this fails until someone says so here.
-  it('is three modes', () => {
-    expect(Object.keys(MODES)).toEqual(['ask', 'agent', 'design']);
+  // distinct `allowed` sets; adding a mode means adding a behaviour the others
+  // cannot express, and this fails until someone says so here.
+  //
+  // `debug` (2026-09-24) says so: its protocol ends with the instrumentation
+  // taken out, and the harness holds it to that — agent/debug-mode.ts hands a
+  // debug turn back the marked lines left in the files it wrote. No other mode
+  // is checked at its end, which is the behaviour the others cannot express.
+  it('is four modes', () => {
+    expect(Object.keys(MODES)).toEqual(['ask', 'agent', 'design', 'debug']);
   });
 
   it('resolves a retired id to Agent rather than undefined', () => {

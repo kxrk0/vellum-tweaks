@@ -281,7 +281,7 @@ export async function main(): Promise<void> {
   cli.option('--workspace <path>', 'Workspace root (default: cwd)');
   cli.option('--provider <id>', 'Provider id (anthropic | openai | google | openrouter | groq | deepseek | ollama)');
   cli.option('--model <id>', 'Model id (provider-specific)');
-  cli.option('--mode <name>', 'Agent mode (ask | agent)');
+  cli.option('--mode <name>', 'Agent mode (ask | agent | debug)');
   cli.option('--json', 'Emit JSON-lines instead of human-readable output');
   cli.option('--no-color', 'Disable color output (also honors NO_COLOR env)');
 

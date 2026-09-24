@@ -89,8 +89,8 @@ has. A missing key renders itself; it never throws.
 
 **`ModeId` is mirrored in four places** — `agent/modes.ts`,
 `shared/types.ts`, `renderer/src/lib/types.ts`, and `cli/types.ts`. The
-fourth is not a mirror: it NARROWS to `ask | agent`, the two the CLI can
-run, because `design` needs the browser tools that host strips. It declared
+fourth is not a mirror: it NARROWS to `ask | agent | debug`, the ones the CLI
+can run, because `design` needs the browser tools that host strips. It declared
 `plan`, `agent-yolo` and `multitask` until 2026-09-19 — none of which exist,
 and `getMode` answers an unknown id with the DEFAULT, so `/plan` said plan
 and ran the agent in agent mode.

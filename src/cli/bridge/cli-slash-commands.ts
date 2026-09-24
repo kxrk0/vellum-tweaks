@@ -1184,6 +1184,16 @@ export const cliSlashCommands: CliSlash[] = [
       ctx.notice(`mode → ${ctx.bridge.modeId}`, 'white');
     },
   },
+  {
+    id: 'debug',
+    description: 'Switch to debug mode (reproduce, instrument, fix the cause, clean up)',
+    tags: ['mode'],
+    run(_a, ctx) {
+      if (!ctx.bridge) return ctx.notice('No active agent.', 'yellow');
+      ctx.bridge.setMode('debug');
+      ctx.notice(`mode → ${ctx.bridge.modeId}`, 'white');
+    },
+  },
 
   // ────────────────────────── Session ──────────────────────────
   {

@@ -31,6 +31,7 @@ import { buildWorkingSet } from './working-set';
 import { readBrainForTurn } from '../brain/read-for-turn';
 import { refreshTouched } from '../brain/refresh-touched';
 import { buildRecap, buildPlanNudge, goalFromHistory, RECAP_EVERY } from './turn-recap';
+import { instrumentationLines, buildInstrumentationNudge, type LeftInstrumentation } from './debug-mode';
 import { buildSkillTool } from '../skills/skill-tools';
 import { buildCheckReport, filesForSkill, MAX_SKILL_CHECK_ROUNDS } from './skill-checks';
 import { parsePlanSteps, openSteps, type PlanStep } from '../tools/plan-tool';
@@ -445,6 +446,23 @@ export class Agent {
   filesTouchedThisTurn(): string[] {
     return [...this.turnTouchedFiles];
   }
+
+  /** Instrumentation still in the files this run wrote. A file that cannot be
+   *  read back (deleted since, outside the root) has nothing to report. */
+  private async instrumentationLeftIn(): Promise<LeftInstrumentation[]> {
+    const out: LeftInstrumentation[] = [];
+    for (const rel of this.turnTouchedFiles) {
+      let content: string;
+      try {
+        content = await this.deps.workspace.readFile(rel);
+      } catch {
+        continue;
+      }
+      const lines = instrumentationLines(content);
+      if (lines.length > 0) out.push({ path: rel, lines });
+    }
+    return out;
+  }
   /** Ordered trail of files this turn read or wrote — feeds the working set. */
   private turnTrail: string[] = [];
   /** Workspace root this turn started in. Every agent instance shares ONE
@@ -474,6 +492,9 @@ export class Agent {
   /** The list the model last sent through update_plan — held across turns, the way a plan is. */
   private plan: PlanStep[] | null = null;
   private planNudged = false;
+  /** A debug turn's leftover instrumentation was handed back this run —
+   *  once, like the plan (debug-mode.ts). */
+  private debugNudged = false;
   /** Which run wrote the current plan, and which run is running.
    *
    *  The nudge asserts something about the turn that just ran — "you called
@@ -874,6 +895,7 @@ export class Agent {
     this.maxTokensContinues = 0;
     this.segmentsThisRun = 0;
     this.planNudged = false;
+    this.debugNudged = false;
     this.runSeq += 1;
     this.turnCalls = { total: 0, failed: 0 };
     this.turnInputTokens = 0;
@@ -1234,6 +1256,27 @@ export class Agent {
           if (open.length > 0) {
             this.planNudged = true;
             const nudge = buildPlanNudge(open.map((s) => s.title));
+            appendSteeringInput(this.history, nudge);
+            if (this.deps.chatPersistence && this.deps.currentChatId) {
+              this.deps.chatPersistence.appendMessage(this.deps.currentChatId, 'user', nudge);
+            }
+            continue;
+          }
+        }
+
+        // A debug turn that ended with its instrumentation still in the files
+        // it wrote gets it handed back, once — the step the protocol most
+        // often loses (debug-mode.ts).
+        if (
+          stopReason === 'end_turn' &&
+          !this.debugNudged &&
+          !this.abortRequested &&
+          this.deps.mode.id === 'debug'
+        ) {
+          const left = await this.instrumentationLeftIn();
+          if (left.length > 0) {
+            this.debugNudged = true;
+            const nudge = buildInstrumentationNudge(left);
             appendSteeringInput(this.history, nudge);
             if (this.deps.chatPersistence && this.deps.currentChatId) {
               this.deps.chatPersistence.appendMessage(this.deps.currentChatId, 'user', nudge);

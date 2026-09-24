@@ -618,6 +618,25 @@ const designModeCommand: SlashCommand = {
   },
 };
 
+// /debug — enter DEBUG mode: reproduce, hypothesise, instrument (every line
+// marked vellum-debug), fix the cause, remove the instrumentation. The harness
+// hands back instrumentation left in the files the turn wrote.
+const debugModeCommand: SlashCommand = {
+  id: 'debug',
+  label: '/debug',
+  description: 'Debug mode — reproduce, instrument, fix the cause, clean up the logging',
+  visible: true,
+  async handler({ clearDraft }) {
+    clearDraft();
+    try {
+      await window.api.chat.changeMode('debug');
+      toast('success', 'Debug mode — evidence first, and no instrumentation left behind. /agent to exit.');
+    } catch (err) {
+      toast('error', unwrapIpcError(err));
+    }
+  },
+};
+
 // /ask — read-only. The one mode boundary the model cannot talk its way past:
 // write and shell tools are filtered out of the list it is given, so it never
 // sees them to call.
@@ -4801,6 +4820,7 @@ export const slashCommands: SlashCommand[] = [
   remoteStopCommand,
   requestsCommand,
   designModeCommand,
+  debugModeCommand,
   askModeCommand,
   agentModeCommand,
   lastErrorCommand,

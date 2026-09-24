@@ -1,5 +1,7 @@
+import { DEBUG_MARKER } from './debug-mode';
+
 /**
- * Mode system — three modes.
+ * Mode system — four modes.
  *
  * Each mode declares which tool groups it has access to. The agent core
  * filters the available tool list per turn against the active mode's
@@ -24,13 +26,18 @@
  *   design — the same tools under the seeing loop, which nothing else has
  *   ask    — read-only, and that is a boundary the model cannot talk its way
  *            past rather than a persona it can forget
+ *   debug  — the agent's tools under an evidence protocol, and the one mode
+ *            the harness holds to its last step (debug-mode.ts). The debug
+ *            mode cut on 2026-09-12 was a permission set with a name; this
+ *            one came back (2026-09-24, Cursor's Debug mode) because it is a
+ *            protocol with a check, the same reason design survived.
  *
  * `plan` is not here because it never was: `/plan` drives the PERMISSION engine
  * (`enterPlanMode`), a separate axis that also carries ask / accept-edits /
  * bypass. Having it on both axes meant two things called plan mode.
  */
 
-export type ModeId = 'ask' | 'agent' | 'design';
+export type ModeId = 'ask' | 'agent' | 'design' | 'debug';
 
 /** Capability buckets. Tools are tagged with one of these in the registry. */
 export type ToolCapability =
@@ -100,6 +107,30 @@ export const MODES: Record<ModeId, ModeConfig> = {
       '4. For interactive states, drive the page with `browser`: navigate, then click / type / press / scroll to reach the state, then screenshot it. It runs in the app’s own Browser tab, so the user watches what you do. Hover is still beyond a static capture — describe that rather than claim to have seen it.',
       '',
       'Screenshots are evidence, not decoration: your final `attempt_completion` must reflect what you SAW in the last capture, not what the code should do. Non-UI subtasks (types, wiring, tests) proceed as in Agent mode.'
+    ].join('\n')
+  },
+
+  // Evidence before edits. The last step is checked by the harness, not left
+  // to the model: see debug-mode.ts.
+  debug: {
+    id: 'debug',
+    label: 'Debug',
+    icon: 'Bug',
+    tagline: 'Evidence first — reproduce, instrument, fix the cause, clean up',
+    allowed: ['read', 'write', 'execute', 'mcp-all'],
+    systemPromptAddon: [
+      'You are in DEBUG mode. You find the cause from evidence before you change behaviour. Work in this order:',
+      '',
+      '1. Reproduce. Find or write the smallest command that shows the failure, run it with `execute_command`, and quote the output that shows it. No reproduction, no fix.',
+      '2. Hypothesise. Name at most three causes, most likely first, and for each the observation that would confirm or rule it out.',
+      `3. Instrument. Add temporary logging at the points that decide between them — log values, not "got here". Every instrumentation line carries the marker \`${DEBUG_MARKER}\` in a comment on the same line.`,
+      '4. When the failure needs the user to reproduce it (a UI, a device, their data), ask with `ask_followup_question`: exactly what to do, and exactly what to paste back.',
+      '5. Read the result, say which hypothesis it confirms, and drop the others. One hypothesis at a time; do not change three things to see what happens.',
+      '6. Fix the root cause, not the symptom. If you choose a symptom fix on purpose, say so and why.',
+      `7. Remove every instrumentation line, then search for \`${DEBUG_MARKER}\` with \`search_files\` to confirm none is left.`,
+      '8. When the project has tests, add one that fails before the fix and passes after.',
+      '',
+      'Finish with `attempt_completion`: the cause, the evidence that showed it, the fix, and the test.'
     ].join('\n')
   }
 };

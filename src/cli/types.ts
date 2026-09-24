@@ -29,11 +29,11 @@ export type ProviderId =
  * `NON_CLI_TOOL_NAMES` because the rail's Browser tab is a renderer
  * webview. A mode made of tools this host strips is not offered.
  */
-export type ModeId = 'ask' | 'agent';
+export type ModeId = 'ask' | 'agent' | 'debug';
 
-/** The same two at runtime — what a flag, a slash and a switch all
+/** The same ids at runtime — what a flag, a slash and a switch all
  *  validate against, so there is one list to keep true. */
-export const CLI_MODE_IDS: readonly ModeId[] = ['ask', 'agent'];
+export const CLI_MODE_IDS: readonly ModeId[] = ['ask', 'agent', 'debug'];
 
 export interface CliGlobalOptions {
   /** Workspace root — default: cwd. */
