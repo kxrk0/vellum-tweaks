@@ -211,7 +211,8 @@ export class Compactor {
     const history = this.deps.agent.getHistory() as Message[];
     const { messages: pruned, forgottenReads, forgottenSkills } = pruneToolResults(
       history,
-      PRESERVE_RECENT_TURNS
+      PRESERVE_RECENT_TURNS,
+      { keepLatestSkillBodies: true }
     );
     const changed = pruned.some((m, i) => m !== history[i]);
     if (!changed) return false;
@@ -339,8 +340,11 @@ export class Compactor {
       // call entirely and keep the (pruned) turns verbatim: less latency, no
       // summarisation loss, no spend. Manual /compact still always summarises
       // (the user asked for a real squeeze).
+      // The prune-only branch below KEEPS this middle, so a skill's newest body
+      // stays whole in it (prune.ts `keepLatestSkillBodies`); the summarise
+      // branch discards the middle and forgets its skills on its own.
       const { messages: prunedMiddle, forgottenReads, forgottenSkills } =
-        pruneToolResults(middleToSummarise);
+        pruneToolResults(middleToSummarise, 0, { keepLatestSkillBodies: true });
       // Whatever this pass does to the middle — clip it or summarise it away —
       // the survivors are the same three blocks, so the subtraction set is too.
       const survivors: Message[] = [...headMessages, ...protectedPairs, ...tailMessages];
@@ -424,6 +428,10 @@ export class Compactor {
       // The middle is gone entirely now, not merely clipped — so every file it
       // read is unreadable, not just the ones the prune pass touched.
       this.forgetPrunedReads(readFilePaths(middleToSummarise), survivors);
+      // ...and every skill it loaded: the body the write gate vouches for was
+      // in that middle. This path forgot reads and never skills, so after a
+      // real compaction the gate still opened on a protocol nobody held.
+      this.forgetPrunedSkills(skillIds(middleToSummarise), survivors);
 
       const afterTokens = estimateMessageTokens(newHistory, tokenize, this.estimateOptions());
 

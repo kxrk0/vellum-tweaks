@@ -155,16 +155,38 @@ export function readFilePaths(messages: readonly Message[]): string[] {
   return [...new Set(readFilePathsById(messages).values())];
 }
 
+/** The newest `run_skill` result for each skill: the protocol the model is
+ *  following now, as opposed to an earlier load of the same body. */
+function latestSkillLoads(skills: ReadonlyMap<string, string>): Set<string> {
+  const latest = new Map<string, string>();
+  // Insertion order is history order, so the last write per skill wins.
+  for (const [toolUseId, skillId] of skills) latest.set(skillId, toolUseId);
+  return new Set(latest.values());
+}
+
 /**
  * @param skipTail — leave the last N messages untouched. The standalone
  *   tier-1 prune pass uses this so fresh tool output the model is still
  *   acting on is never clipped; the in-compaction call passes 0 because
  *   the tail is already excluded from the middle slice it receives.
+ * @param opts.keepLatestSkillBodies — leave each skill's newest body whole.
+ *   The tier-1 pass sets it. A skill body is not stale output: it is the
+ *   protocol the rest of the task runs under, and clipping it re-armed the
+ *   write gate, which made the model load the same 5 KB body again — three
+ *   times in one measured deepseek-flash run, two extra model turns each —
+ *   while the gate's refusal promised it would ask once. The summarising
+ *   pass does not set it: its middle becomes a summary, the body really is
+ *   gone, and the gate must ask again.
  */
-export function pruneToolResults(messages: readonly Message[], skipTail = 0): PruneResult {
+export function pruneToolResults(
+  messages: readonly Message[],
+  skipTail = 0,
+  opts: { keepLatestSkillBodies?: boolean } = {}
+): PruneResult {
   const cut = skipTail > 0 ? Math.max(0, messages.length - skipTail) : messages.length;
   const readPaths = readFilePathsById(messages);
   const skills = skillIdsById(messages);
+  const keptSkillLoads = opts.keepLatestSkillBodies ? latestSkillLoads(skills) : new Set<string>();
   const forgotten = new Set<string>();
   const forgottenSkill = new Set<string>();
 
@@ -174,6 +196,7 @@ export function pruneToolResults(messages: readonly Message[], skipTail = 0): Pr
     let changed = false;
     const blocks = (m.content as ContentBlock[]).map((b) => {
       if (b.type !== 'tool_result') return b;
+      if (keptSkillLoads.has(b.tool_use_id)) return b;
       const readPath = readPaths.get(b.tool_use_id);
       const skillId = skills.get(b.tool_use_id);
       const noteForgotten = (): void => {

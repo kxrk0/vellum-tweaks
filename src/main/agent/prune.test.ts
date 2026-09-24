@@ -205,6 +205,35 @@ describe('pruneToolResults forgottenSkills', () => {
     const { forgottenSkills } = pruneToolResults(history, 2);
     expect(forgottenSkills).toEqual([]);
   });
+
+  describe('when the pass keeps each skill’s newest body (the tier-1 prune)', () => {
+    /**
+     * Measured on deepseek-flash, 2026-09-24: every tier-1 prune clipped the
+     * vellum-design body, the gate re-armed, and the model spent a refused
+     * write plus a fresh `run_skill` on the SAME body — three times in one
+     * run, while the refusal said it would ask once.
+     */
+    const keep = { keepLatestSkillBodies: true };
+
+    it('keeps the body whole and the gate open', () => {
+      const r = pruneToolResults(skillPair('s1', 'vellum-design', LONG), 0, keep);
+      expect(r.forgottenSkills).toEqual([]);
+      expect((r.messages[1]!.content as Array<{ content: string }>)[0]!.content).toBe(LONG);
+    });
+
+    it('still clips an older load of the same skill, and the stale reads beside it', () => {
+      const history = [
+        ...skillPair('s1', 'vellum-design', LONG),
+        ...readPair('r1', 'src/a.ts', LONG),
+        ...skillPair('s2', 'vellum-design', LONG),
+      ];
+      const r = pruneToolResults(history, 0, keep);
+      const body = (i: number) => (r.messages[i]!.content as Array<{ content: string }>)[0]!.content;
+      expect(body(1)).not.toBe(LONG);
+      expect(body(5)).toBe(LONG);
+      expect(r.forgottenReads).toEqual(['src/a.ts']);
+    });
+  });
 });
 
 describe('skillIds', () => {

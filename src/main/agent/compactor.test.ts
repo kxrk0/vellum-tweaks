@@ -911,14 +911,29 @@ describe('the skills a prune pass took away', () => {
       content: `filler ${i} ` + 'x'.repeat(4000),
     }));
 
-  it('tells the agent to stop vouching for a skill it clipped', () => {
+  it("keeps a skill's newest body through the prune, so the write gate is not re-armed", () => {
+    // Clipping it cost a refused write and a fresh run_skill of the same body
+    // after every prune — three times in one measured deepseek-flash run.
+    const body = 'PROTOCOL '.repeat(800);
+    const historyRef: HistoryRef = { current: [...skillLoad('s1', body), ...heavy(30)] as never };
+    const deps = makeDeps(historyRef);
+    const compactor = new Compactor(deps);
+
+    compactor.maybePrunePass();
+    expect(deps.agent.forgetSkill).not.toHaveBeenCalled();
+    const kept = historyRef.current[1] as unknown as { content: Array<{ content: string }> };
+    expect(kept.content[0]!.content).toBe(body);
+  });
+
+  it('tells the agent to stop vouching for a skill whose load a compaction summarised away', async () => {
+    // After the two-message head, so the load lands in the summarised middle.
     const historyRef: HistoryRef = {
-      current: [...skillLoad('s1', 'PROTOCOL '.repeat(800)), ...heavy(30)] as never,
+      current: [...heavy(2), ...skillLoad('s1', 'PROTOCOL '.repeat(800)), ...heavy(30)] as never,
     };
     const deps = makeDeps(historyRef);
     const compactor = new Compactor(deps);
 
-    expect(compactor.maybePrunePass()).toBe(true);
+    await compactor.compact({ reason: 'manual' });
     expect(deps.agent.forgetSkill).toHaveBeenCalledWith('vellum-design');
   });
 
