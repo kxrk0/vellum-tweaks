@@ -28,6 +28,9 @@ import { startMcpWithin, MCP_START_BUDGET_MS } from '../bridge/mcp-start';
 import { envVarFor } from '../bridge/provider-catalog';
 import { readSecret, cliSecretStore } from '../bridge/secret-store';
 import { noticeForEvent } from '../repl/event-notices';
+import { checkCliTurn, followTurnWithCheck } from '../bridge/turn-check';
+import { AutoFixBudget } from '../../main/ipc/auto-fix-budget';
+import { wrapContext } from '@shared/context-envelope';
 import type { AgentEvent } from '../../main/agent/agent';
 
 const WRITE_TOOLS = new Set([
@@ -613,7 +616,7 @@ export async function runTask(opts: TaskOptions): Promise<void> {
   // the fields this switch happens to read. The local literal had already
   // drifted — no `id`, no `providerName`, no `model` — which is the same
   // silent mirror drift `bridge-shapes.test.ts` exists for one layer over.
-  agent.on((event: AgentEvent) => {
+  const report = (event: AgentEvent): void => {
     if (jsonMode) {
       process.stdout.write(JSON.stringify(event) + '\n');
       return;
@@ -651,7 +654,8 @@ export async function runTask(opts: TaskOptions): Promise<void> {
         process.stderr.write(`\n[agent error] ${errorMessage}\n`);
         break;
     }
-  });
+  };
+  agent.on(report);
 
   // The user's own hooks get the prompt before the agent does, exactly as
   // they do in the window. A refusal here is not a failed run but a
@@ -671,7 +675,8 @@ export async function runTask(opts: TaskOptions): Promise<void> {
   // from a half of one.
   await fireSessionStart(hooks);
 
-  const turn = new Promise<void>((resolve, reject) => {
+  /** One turn to its FINAL end; answers how it ended. */
+  const runTurn = (text: string): Promise<'done' | 'error' | 'aborted'> => new Promise((resolve, reject) => {
     const off = agent.on((event: { type: string; final?: boolean }) => {
       // `turn-end` fires after EVERY loop iteration, not just the last one —
       // agent.ts emits it with `final: false` when the stop reason was
@@ -687,18 +692,36 @@ export async function runTask(opts: TaskOptions): Promise<void> {
       if (event.type === 'turn-end' && event.final === false) return;
       if (event.type === 'turn-end' || event.type === 'error' || event.type === 'aborted') {
         off();
-        resolve();
+        resolve(event.type === 'turn-end' ? 'done' : event.type);
       }
     });
 
-    agent.sendMessage(opts.task).catch((err: Error) => {
+    agent.sendMessage(text).catch((err: Error) => {
       off();
       reject(err);
     });
   });
 
   try {
-    await turn;
+    const ended = await runTurn(opts.task);
+    // The REPL's end-of-turn check (bridge/turn-check.ts), on the path every
+    // script, CI job and eval run goes through — which is why the eval never
+    // saw the fix loop at all. A turn that errored or was stopped is not one
+    // the check can speak for.
+    if (ended === 'done') {
+      const autoFix = new AutoFixBudget();
+      await followTurnWithCheck({
+        check: () => {
+          const root = workspace.getRoot();
+          return root ? checkCliTurn(root, agent.filesTouchedThisTurn(), (command, cwd, runOpts) => terminal.run(command, cwd, runOpts)) : Promise.resolve(null);
+        },
+        claim: () => autoFix.claim(),
+        notice: (text) => report({ type: 'user-injected', text }),
+        sendFix: async (prompt) => {
+          await runTurn(wrapContext([prompt]));
+        },
+      });
+    }
   } finally {
     // Ends however the turn went — a failed run is still a session that
     // happened, and a hook cleaning up after itself must not be skipped

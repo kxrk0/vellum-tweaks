@@ -4,6 +4,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { checkCliTurn, followTurnWithCheck, type TurnCheckFailure } from './turn-check';
 import type { ShellRunResult } from './shell-runner';
+import { stripComments } from '@shared/strip-comments';
 
 const made: string[] = [];
 afterEach(() => {
@@ -97,5 +98,20 @@ describe('followTurnWithCheck', () => {
       sendFix: async () => {},
     });
     expect(notices).toEqual(['could not run the typecheck after this turn: spawn npx ENOENT']);
+  });
+});
+
+describe('both CLI paths check the turn', () => {
+  // `vellum task` went without it while the REPL had it, and the eval runs
+  // through `vellum task` — so the fix loop was the one thing no measurement
+  // could see. Both call the same loop after the user's turn has run.
+  it.each([
+    ['REPL bridge', 'src/cli/bridge/agent-bridge.ts', 'await agent.sendMessage(text);'],
+    ['vellum task', 'src/cli/sub-commands/task.ts', 'await runTurn(opts.task);'],
+  ])('%s', (_name, file, sendCall) => {
+    const src = stripComments(fs.readFileSync(path.join(process.cwd(), file), 'utf8'));
+    const send = src.indexOf(sendCall);
+    expect(send, `${file} no longer runs the user's turn as \`${sendCall}\``).toBeGreaterThan(-1);
+    expect(src.indexOf('followTurnWithCheck(', send), `${file} never checks the turn after it runs`).toBeGreaterThan(send);
   });
 });

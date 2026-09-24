@@ -124,6 +124,8 @@ describe('both CLI surfaces route events through it', () => {
     const task = stripComments(
       readFileSync(join(process.cwd(), 'src', 'cli', 'sub-commands', 'task.ts'), 'utf-8')
     );
-    expect(task).toContain('agent.on((event: AgentEvent)');
+    // A named handler since the end-of-turn check's notices go through it too.
+    expect(task).toContain('const report = (event: AgentEvent): void =>');
+    expect(task).toContain('agent.on(report)');
   });
 });
