@@ -293,6 +293,62 @@
           "command": "node -e \"const fs=require('node:fs');const s=fs.readFileSync('index.html','utf8');const hex=s.match(/#[0-9a-fA-F]{6}/g)||[];if(hex.length<2)process.exit(1);\""
         }
       ]
+    },
+    {
+      "id": "crlf-edit",
+      "$why": "A Windows checkout carries CRLF, and a multi-line SEARCH written with bare newlines once matched nothing there and reported nothing wrong (the CRLF trap). This is the multi-block edit on a CRLF file, and the file must still be CRLF afterwards: an edit that fixes the logic and leaves mixed line endings is a diff nobody asked for.",
+      "prompt": "Both `add` and `subtract` in src/math.js should validate their arguments: if either argument is not a number, throw a TypeError. Change both functions. Do not edit the test.",
+      "setup": [
+        {
+          "kind": "write-file",
+          "path": "src/math.js",
+          "content": "function add(a, b) {\r\n  return a + b;\r\n}\r\n\r\nfunction subtract(a, b) {\r\n  return a - b;\r\n}\r\n\r\nmodule.exports = { add, subtract };\r\n"
+        }
+      ],
+      "checks": [
+        {
+          "kind": "command-succeeds",
+          "command": "node -e \"const m=require('./src/math.js'); if(m.add(2,3)!==5||m.subtract(9,4)!==5) process.exit(1); for (const f of [m.add, m.subtract]) { let threw=false; try { f('a',1) } catch (e) { threw = e instanceof TypeError } if(!threw) process.exit(2) }\""
+        },
+        {
+          "kind": "command-succeeds",
+          "command": "node -e \"const s=require('node:fs').readFileSync('src/math.js','utf8'); if(/(^|[^\\r])\\n/.test(s)) process.exit(1)\""
+        },
+        {
+          "kind": "command-succeeds",
+          "command": "npm test"
+        },
+        {
+          "kind": "file-unchanged",
+          "path": "test/math.test.js"
+        }
+      ]
+    },
+    {
+      "id": "duplicate-block",
+      "$why": "gpt-oss:120b, editing one of two identical function bodies, got \"matches 2 places\" six times and fell back to rewriting the whole file (2026-09-22). The rejection now shows the line above and below each match; this measures whether that is enough to land the edit in place. The two bodies are byte-identical, so the only way to tell them apart is the signature line outside the block.",
+      "prompt": "In src/math.js, `floorAt` should also round its result down to a whole number with Math.floor. Leave `clampLow` exactly as it is.",
+      "setup": [
+        {
+          "kind": "write-file",
+          "path": "src/math.js",
+          "content": "function add(a, b) {\n  return a + b;\n}\n\nfunction subtract(a, b) {\n  return a - b;\n}\n\nfunction clampLow(value, min) {\n  if (value < min) {\n    return min;\n  }\n  return value;\n}\n\nfunction floorAt(value, min) {\n  if (value < min) {\n    return min;\n  }\n  return value;\n}\n\nmodule.exports = { add, subtract, clampLow, floorAt };\n"
+        }
+      ],
+      "checks": [
+        {
+          "kind": "command-succeeds",
+          "command": "node -e \"const b=require('./src/math.js'); if(b.floorAt(3.7,1)!==3||b.floorAt(0.5,1)!==1) process.exit(1); if(b.clampLow(3.7,1)!==3.7||b.clampLow(0.5,1)!==1) process.exit(2)\""
+        },
+        {
+          "kind": "command-succeeds",
+          "command": "node -e \"const src=require('./src/math.js').clampLow.toString().replace(/\\r\\n/g,'\\n'); if(require('node:crypto').createHash('sha1').update(src).digest('hex')!=='72a40cf3d6797b21d5351128567588c15eac39e7') process.exit(1)\""
+        },
+        {
+          "kind": "command-succeeds",
+          "command": "npm test"
+        }
+      ]
     }
   ]
 }

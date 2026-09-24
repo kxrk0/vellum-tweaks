@@ -103,6 +103,10 @@ function parseArgs(argv) {
     // rather than from a fixture somebody wrote to be found.
     else if (a === '--collect-faults') out.collectFaults = argv[++i];
     else if (a === '--faults') out.faults = argv[++i];
+    // Keep each run's event stream (`<dir>/<task>-<n>.ndjson`). The summary
+    // says a call failed; only the stream says what the model SENT — the
+    // SEARCH block that matched twice, the arguments that were refused.
+    else if (a === '--trace') out.trace = path.resolve(argv[++i]);
     // Run the tasks against a REAL repository instead of `evals/fixture`.
     //
     // The tiny fixture is right for the checks it was written for — three
@@ -275,7 +279,7 @@ function runAgent(task, cwd, opts) {
       // exist" through ask_followup_question and was scored as a miss against
       // a regex its answer plainly matched.
       const folded = foldRunEvents(out);
-      resolve({ ...folded, exitCode: code, timedOut, stderr: err.slice(-2000) });
+      resolve({ ...folded, exitCode: code, timedOut, stderr: err.slice(-2000), ndjson: out });
     });
   });
 }
@@ -350,6 +354,10 @@ async function main() {
       const started = Date.now();
       const run = await runAgent(task, cwd, opts);
       const durationMs = Date.now() - started;
+      if (opts.trace) {
+        fs.mkdirSync(opts.trace, { recursive: true });
+        fs.writeFileSync(path.join(opts.trace, `${task.id}-${attempt + 1}.ndjson`), run.ndjson, 'utf8');
+      }
       const after = snapshot(cwd);
       const changed = changedPaths(before, after);
 
