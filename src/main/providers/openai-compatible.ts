@@ -1,3 +1,4 @@
+import type { ReasoningEffort } from '@shared/reasoning-effort';
 import OpenAI from 'openai';
 import { probeSignal } from './probe';
 import { nativeFetch } from './native-fetch';
@@ -58,6 +59,10 @@ export interface OpenAICompatibleConfig {
    *  compatible servers require it to emit more than one call per turn.
    *  Google's shim does not document the field. */
   parallelToolCallsFlag?: boolean;
+  /** The request field(s) this endpoint reads reasoning effort from. Absent:
+   *  effort is not sent — an unknown field is a 400 on a strict server, so a
+   *  provider names its field only once that field has been verified. */
+  effortParam?: (effort: ReasoningEffort) => Record<string, unknown>;
 }
 
 export class OpenAICompatibleProvider implements Provider {
@@ -85,6 +90,10 @@ export class OpenAICompatibleProvider implements Provider {
    *  else, so a `thinking` block in history is never sent from here. Every
    *  provider in this app but Anthropic extends this class, Google included. */
   readonly sendsThinking = false;
+
+  get honoursEffort(): boolean {
+    return this.cfg.effortParam !== undefined;
+  }
 
   constructor(private readonly cfg: OpenAICompatibleConfig) {
     this.id = cfg.id;
@@ -227,7 +236,8 @@ export class OpenAICompatibleProvider implements Provider {
         ...((cap) => (cap === undefined ? {} : { max_tokens: cap }))(
           resolveMaxTokens(req.maxTokens, this.metaFor(req.model))
         ),
-        ...(req.temperature !== undefined ? { temperature: req.temperature } : {})
+        ...(req.temperature !== undefined ? { temperature: req.temperature } : {}),
+        ...(req.effort && this.cfg.effortParam ? this.cfg.effortParam(req.effort) : {})
       },
       { signal: req.signal }
     );

@@ -626,7 +626,8 @@ export function registerChatHandlers(
         indexEmbedder: indexPipeline?.getEmbedder(),
         vectorStore,
         secrets: store,
-        privacy
+        privacy,
+        effort: () => loadAppSettingsSync().reasoningEffort
       };
     },
     mainWindow
@@ -660,7 +661,8 @@ export function registerChatHandlers(
         indexEmbedder: indexPipeline?.getEmbedder(),
         vectorStore,
         secrets: store,
-        privacy
+        privacy,
+        effort: () => loadAppSettingsSync().reasoningEffort
       };
     },
     // A finished task is checked the way a chat turn is: the same auto
@@ -955,6 +957,8 @@ export function registerChatHandlers(
       skillLoader: () => _skillLoader ?? undefined,
       toolOutputStore,
       anthropic1M: () => loadAppSettingsSync().anthropic1MContext === true,
+      // `/effort`, read per request so a change applies to the next turn.
+      effort: () => loadAppSettingsSync().reasoningEffort,
       devServers: () => terminal.getDevServers?.() ?? [],
       activePreview: () => getActivePreview(),
       churn: () => {

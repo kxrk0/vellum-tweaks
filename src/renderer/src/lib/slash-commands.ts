@@ -9,6 +9,7 @@
 
 import { host } from './host';
 import { PROVIDER_ENV_VARS } from '@shared/provider-env';
+import { effortSummary, parseEffortArgs } from '@shared/reasoning-effort';
 import { formatSpendCost } from './format-cost';
 import { useChat } from '../stores/chat';
 import { useChatSessions } from '../stores/chat-sessions';
@@ -226,6 +227,35 @@ const commitCommand: SlashCommand = {
     }
     window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', { detail: { text: message } }));
     toast('success', 'Commit message generated. Review and send.');
+  }
+};
+
+// /effort — how hard the model reasons, for this app from the next turn on.
+const effortCommand: SlashCommand = {
+  id: 'effort',
+  label: '/effort',
+  description: 'How hard the model reasons: low, medium, high, or default',
+  args: [{ name: 'level', description: 'low | medium | high | default', required: false }],
+  visible: true,
+  async handler({ rawArgs, clearDraft }) {
+    const cmd = parseEffortArgs(rawArgs);
+    if (cmd.kind === 'error') {
+      toast('error', cmd.message);
+      return;
+    }
+    clearDraft();
+    const provider = useChat.getState().provider;
+    try {
+      if (cmd.kind === 'show') {
+        const settings = await window.api.appSettings.get();
+        toast('info', effortSummary(settings.reasoningEffort, provider));
+        return;
+      }
+      await window.api.appSettings.set({ reasoningEffort: cmd.effort ?? undefined });
+      toast('success', effortSummary(cmd.effort, provider));
+    } catch (err) {
+      toast('error', unwrapIpcError(err));
+    }
   }
 };
 
@@ -4804,6 +4834,7 @@ export const slashCommands: SlashCommand[] = [
   copyIdCommand,
   commitCommand,
   branchCommand,
+  effortCommand,
   grepCommand,
   titleCommand,
   modelCommand,

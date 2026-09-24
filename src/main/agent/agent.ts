@@ -1,3 +1,4 @@
+import type { ReasoningEffort } from '@shared/reasoning-effort';
 import { isMcpToolName, resolveMcpTool, mcpToolLabel, mcpToolName } from '../tools/mcp-bridge';
 import { allowedByPolicy, allowedMcpByPolicy, policyRefusal } from './org-tools';
 import type { OrgToolPolicy } from './org-tools';
@@ -162,6 +163,9 @@ export interface AgentDeps {
    *  mid-session toggle takes effect on the next turn without rebuilding the
    *  agent. Drives both the beta header and the effective context window. */
   anthropic1M?: () => boolean;
+  /** `/effort` — read per request, so a change applies to the next turn.
+   *  Undefined leaves the provider on its own default. */
+  effort?: () => ReasoningEffort | undefined;
   /** Local dev-server URLs sniffed from terminal output — the design loop's
    *  "where does the app live" answer. A thunk; refreshed every turn. */
   devServers?: () => string[];
@@ -1882,8 +1886,7 @@ export class Agent {
             tools: toolDefs,
             toolChoice: { type: 'auto' },
             beta1M: this.deps.anthropic1M?.() ?? false,
-            // effort deliberately omitted — reasoning budgets stay on the
-            // provider's own default until per-model agreements exist.
+            effort: this.deps.effort?.(),
             signal: this.currentAbort!.signal
           },
           this.deps.apiKey

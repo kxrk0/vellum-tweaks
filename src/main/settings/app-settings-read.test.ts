@@ -83,15 +83,16 @@ describe('every AppSettings field reaches something', () => {
 });
 
 /**
- * The half that is NOT a defect, stated so the next sweep does not "fix" it.
+ * Effort is wired, and only through a command.
  *
- * `StreamRequest.effort` and the Anthropic adapter that maps it to a thinking
- * budget stay on purpose — the same commit that removed the dial said so:
- * "the StreamRequest.effort field and the provider adapters stay for that
- * future switch". So the field reads as unused and is a kept seam, while
- * `agent.ts` states the omission at the one place a request is built.
+ * The composer's effort dial went on 2026-07-05 at the user's call
+ * (`91a6f887`), and `StreamRequest.effort` stayed as a kept seam with nothing
+ * setting it. On 2026-09-25 the user approved `/effort` — a command, with the
+ * value read per request from the app setting / CLI pref. These hold the
+ * three halves of that: the request carries it, nothing captures it at build
+ * time, and no control came back into the composer.
  */
-describe('the effort seam is kept, and says that it is not wired', () => {
+describe('reasoning effort reaches the request through /effort, and only there', () => {
   const read = (...p: string[]): string => readFileSync(join(ROOT, ...p), 'utf-8');
 
   it('the provider still maps effort to a thinking budget', () => {
@@ -100,35 +101,23 @@ describe('the effort seam is kept, and says that it is not wired', () => {
     expect(anthropic).toContain('budget_tokens');
   });
 
-  it('and nothing sends one, which the request site says out loud', () => {
-    const agent = read('src', 'main', 'agent', 'agent.ts');
-    expect(agent, 'a turn now sends an effort nothing can set').not.toMatch(
-      /^\s*effort:/m
-    );
-    expect(agent, 'the omission is no longer explained where the request is built').toMatch(
-      /effort deliberately omitted/
-    );
+  it('the request reads it per request from the deps, never a value captured when the agent was built', () => {
+    const agent = stripComments(read('src', 'main', 'agent', 'agent.ts'));
+    expect(agent).toContain('effort: this.deps.effort?.(),');
+    const chat = stripComments(read('src', 'main', 'ipc', 'chat.ts'));
+    expect(chat).toContain('effort: () => loadAppSettingsSync().reasoningEffort');
   });
 
-  it('the field itself carries the decision, not just the mapping', () => {
-    // It used to read as a live parameter. A reader who wires it needs to
-    // meet the user call that unwired it, at the declaration.
+  it('no control came back into the composer', () => {
+    const composer = stripComments(read('src', 'renderer', 'src', 'components', 'ChatInput.tsx'));
+    expect(composer, 'the composer grew an effort control again (removed 2026-07-05, 91a6f887)').not.toMatch(/effort/i);
+  });
+
+  it('the doc on the field points at the decision it reverses', () => {
     const ptypes = read('src', 'main', 'providers', 'types.ts');
-    // The block ATTACHED to the field, which is the last one before it — a
-    // leftmost match runs from the first `/**` in the file and would pass on
-    // any earlier paragraph that happened to carry the words.
-    const before = ptypes.slice(0, ptypes.indexOf("effort?: 'low'"));
-    const at = before.lastIndexOf('/**');
-    expect(at, 'the effort field lost its doc block').toBeGreaterThan(-1);
-    const doc = before.slice(at);
-    // Two independent facts, not an alternation: an alternation means
-    // dropping one of them still passes, which is how the mutation sweep
-    // walked a version of this that kept only the date.
-    expect(doc, 'the declaration no longer says the field is unset today').toMatch(
-      /nothing sets it|no caller|not wired|unset/i
-    );
-    expect(doc, 'the declaration no longer points at the decision').toMatch(
-      /91a6f887|2026-07-05/
-    );
+    const before = ptypes.slice(0, ptypes.indexOf('effort?: ReasoningEffort;'));
+    const doc = before.slice(before.lastIndexOf('/**'));
+    expect(doc).toMatch(/\/effort/);
+    expect(doc).toMatch(/91a6f887|2026-07-05/);
   });
 });

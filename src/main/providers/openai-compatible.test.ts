@@ -752,3 +752,34 @@ describe('usage the provider never sent', () => {
     expect(stop!.usage.cacheReadTokens!).toBeLessThanOrEqual(stop!.usage.inputTokens!);
   });
 });
+
+describe('reasoning effort on the wire', () => {
+  const withEffortField = () =>
+    new OpenAICompatibleProvider({
+      id: 'ollama',
+      displayName: 'Test',
+      baseURL: 'https://test.example/v1',
+      staticModels: [],
+      effortParam: (effort) => ({ reasoning_effort: effort }),
+    });
+  const send = async (p: InstanceType<typeof OpenAICompatibleProvider>, effort?: 'low' | 'medium' | 'high') => {
+    scriptedChunks = [{ choices: [{ delta: { content: 'ok' }, finish_reason: 'stop' }] }];
+    for await (const _ of p.stream({ model: 'm', messages: [{ role: 'user', content: 'hi' }], ...(effort ? { effort } : {}) }, 'k')) void _;
+    return lastRequestBody;
+  };
+
+  it('is sent in the field the provider named, when a level is set', async () => {
+    expect(await send(withEffortField(), 'low')).toMatchObject({ reasoning_effort: 'low' });
+    expect(withEffortField().honoursEffort).toBe(true);
+  });
+
+  it('is not sent at all without a level, so the provider keeps its default', async () => {
+    expect(await send(withEffortField())).not.toHaveProperty('reasoning_effort');
+  });
+
+  it('is never sent to a provider that named no field — a strict server rejects an unknown one', async () => {
+    const body = await send(provider(), 'high');
+    expect(Object.keys(body).some((k) => /reason|effort/i.test(k))).toBe(false);
+    expect(provider().honoursEffort).toBe(false);
+  });
+});

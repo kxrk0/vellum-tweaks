@@ -3,6 +3,7 @@ import * as path from 'node:path';
 import { app } from 'electron';
 import type { AppSettings as SharedAppSettings, ProviderId } from '@shared/types';
 import { announceConfigChange } from './config-change';
+import { isReasoningEffort } from '@shared/reasoning-effort';
 
 /**
  * Process-wide application settings persisted to userData. Designed for
@@ -91,6 +92,7 @@ export function loadAppSettingsSync(): AppSettings {
       ...(typeof parsed.osNotifications === 'boolean'
         ? { osNotifications: parsed.osNotifications }
         : {}),
+      ...(isReasoningEffort(parsed.reasoningEffort) ? { reasoningEffort: parsed.reasoningEffort } : {}),
     };
   } catch {
     return { ...DEFAULTS };

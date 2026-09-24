@@ -124,7 +124,7 @@ know where to look.
 - Turn-recovery ladder in `agent.ts` runLoop: `max_tokens` cutoff → auto-continue nudge; `MidStreamError` after visible output → partial salvaged into history (hard-steer salvage shape) + continue nudge — both share `MAX_TRUNCATION_CONTINUES = 3` and emit `user-injected {auto: true}` (rendered as a centred "auto" system note, never a user bubble; live-session only). …→ log
 
 ### Providers
-- `providers/types.ts` — canonical `Provider` interface + `ContentBlock` union (text / thinking / tool_use / tool_result — **Anthropic shape is canonical**). `StreamRequest.effort` is a KEPT SEAM: `anthropic.ts` honours it (`low` = no extended thinking, `medium` 4k, `high` 12k) and nothing sets it yet. Usage contract: `inputTokens` is every prompt token billed, cache included; `cacheReadTokens` is a SUBSET of it (adapters fold to this once); an unreported counter stays ABSENT, never `0`. …→ log
+- `providers/types.ts` — canonical `Provider` interface + `ContentBlock` union (text / thinking / tool_use / tool_result — **Anthropic shape is canonical**). `StreamRequest.effort` comes from `/effort` (desktop app setting, CLI pref, `vellum task --effort`, eval `--effort`; the values are the one list in `shared/reasoning-effort.ts`), read per request through `AgentDeps.effort`; unset sends nothing. `anthropic.ts` maps it to the thinking budget (`low` = none, `medium` 4k, `high` 12k); an OpenAI-compatible provider sends it only through a verified `effortParam` (today Ollama's `reasoning_effort`), and `Provider.honoursEffort` is held equal to `EFFORT_HONOURED_BY` by `reasoning-effort.test.ts`. There is no composer control (the dial was removed at the user's call, 2026-07-05). Usage contract: `inputTokens` is every prompt token billed, cache included; `cacheReadTokens` is a SUBSET of it (adapters fold to this once); an unreported counter stays ABSENT, never `0`. …→ log
 - `providers/anthropic.ts` — native SDK; `AnthropicProvider`. Folds Anthropic's disjoint `input_tokens` / `cache_read_input_tokens` / `cache_creation_input_tokens` into the subset contract above; `cacheWriteTokens` rides in the audit row. …→ log
 - `providers/openai-compatible.ts` — base class; `OpenAIProvider`, `DeepSeekProvider`, `OpenRouterProvider`, `groq.ts` extend it. Translates canonical shape ↔ OpenAI chat-completions.
 - `providers/google.ts` — Gemini, through its OpenAI-compatible endpoint (`GoogleProvider extends OpenAICompatibleProvider`; there is no Google SDK dependency).
@@ -482,7 +482,7 @@ read them; those surfaces call the IPC directly. …→ log
 ### Renderer lib (`lib/`)
 
 - `host.ts` — `class Host` + `window.api` typing via hand-written `VellumCodeApi` interface (drift-prone; keep synced with `preload/index.ts`).
-- `slash-commands.ts` — registry of 117 slash commands + alias-aware fuzzy filter. …→ log
+- `slash-commands.ts` — registry of 118 slash commands + alias-aware fuzzy filter. …→ log
 - `undo-redo.ts` — behavioural tests over a simulated snapshot backend.
 - Code-block Apply: `MarkdownCodeBlock` shows an Apply action on path-tagged fences (```ts title=src/foo.ts) → `IPC.Snippet.Apply` (`ipc/snippet-apply.ts`) → the SAME DiffApprovalQueue as agent writes → written on accept/edit. ASK mode instructs the model to title-tag ONLY complete-file blocks (a tagged partial would truncate the file).
 - `auto-mode.ts` — `classifyPromptForMode(text)` rule-based permission mode classifier (destructive verbs → `ask`, edit verbs → `accept-edits`, read verbs → `bypass-permissions`); handles English + Turkish.

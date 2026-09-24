@@ -22,6 +22,7 @@ import type { ModeId, ProviderId } from '../types';
 import { readAuditEntries, bucketByDay, sparkline, percentile } from './metrics';
 import { saveSecret, listKeyStatus, maskKey } from './secret-store';
 import { readPrefs, writePrefs, type Prefs } from './prefs-store';
+import { effortSummary, parseEffortArgs } from '@shared/reasoning-effort';
 import { getScope, setScope, clearScope } from './scope-store';
 import { detectLang, tint } from './syntax-tint';
 import { listFailureNotice } from './list-outcome';
@@ -2252,6 +2253,19 @@ export const cliSlashCommands: CliSlash[] = [
       }
       writePrefs({ theme: arg });
       ctx.notice(`theme → ${arg} (re-render on next dialog open)`, 'white');
+    },
+  },
+  {
+    id: 'effort',
+    description: 'How hard the model reasons — low / medium / high / default',
+    usage: '<level>',
+    tags: ['system'],
+    run(args, ctx) {
+      const cmd = parseEffortArgs(args);
+      if (cmd.kind === 'error') return ctx.notice(cmd.message, 'yellow');
+      if (cmd.kind === 'show') return ctx.notice(effortSummary(readPrefs().reasoningEffort, ctx.bridge?.provider ?? null));
+      writePrefs({ reasoningEffort: cmd.effort ?? undefined });
+      ctx.notice(effortSummary(cmd.effort, ctx.bridge?.provider ?? null), 'white');
     },
   },
   {

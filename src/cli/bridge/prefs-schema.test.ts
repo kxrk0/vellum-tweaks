@@ -63,6 +63,7 @@ describe('planConfigSet — the key', () => {
       failoverProvider: 'ollama',
       failoverModel: 'gpt-oss:120b',
       anthropic1MContext: 'true',
+      reasoningEffort: 'low',
     };
     for (const k of PREF_KEYS) {
       expect(planConfigSet(k, sample[k] ?? 'true').kind, k).toBe('patch');
@@ -131,5 +132,15 @@ describe('the command asks the schema', () => {
   it('no longer casts the patch past the compiler', () => {
     // `writePrefs(patch as never)` is what let an unknown key through.
     expect(src).not.toMatch(/as never/);
+  });
+});
+
+describe('reasoningEffort', () => {
+  it('takes a level, clears on default, and refuses anything else by name', () => {
+    expect(planConfigSet('reasoningEffort', 'medium')).toEqual({ kind: 'patch', patch: { reasoningEffort: 'medium' } });
+    expect(planConfigSet('reasoningEffort', 'default')).toEqual({ kind: 'patch', patch: { reasoningEffort: undefined } });
+    const bad = planConfigSet('reasoningEffort', 'max');
+    expect(bad.kind).toBe('error');
+    expect(bad.kind === 'error' && bad.message).toMatch(/No effort called "max"/);
   });
 });

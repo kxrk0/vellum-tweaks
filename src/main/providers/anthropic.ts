@@ -107,6 +107,8 @@ const MODELS: ModelMetadata[] = [
 /** Anthropic requires a turn's reasoning to come back with it when tools were
  *  used, so these blocks travel and are billed. */
 export class AnthropicProvider implements Provider {
+  /** Effort becomes the extended-thinking budget (see `stream`). */
+  readonly honoursEffort = true;
   readonly id = 'anthropic' as const;
   readonly displayName = 'Anthropic';
   readonly models = MODELS;

@@ -1068,6 +1068,7 @@ export interface ClaudeMdLoaded {
  * name the array lost.
  */
 import { HOOK_EVENTS, type HookEvent } from './hook-events';
+import type { ReasoningEffort } from './reasoning-effort';
 
 export { HOOK_EVENTS };
 export type { HookEvent };
@@ -2775,6 +2776,9 @@ export interface AppSettings {
   /** OS notifications for agent milestones (task finished, approval
    *  waiting, long turn done) while the window is unfocused. Default true. */
   osNotifications?: boolean;
+  /** `/effort` — how hard the model reasons. Absent: the provider's own
+   *  default (shared/reasoning-effort.ts). */
+  reasoningEffort?: ReasoningEffort;
 }
 
 /** Status snapshot for the local HTTP API server. */

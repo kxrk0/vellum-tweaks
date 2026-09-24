@@ -6,6 +6,8 @@
  * contract surface.
  */
 
+import type { ReasoningEffort } from '@shared/reasoning-effort';
+
 export type ProviderId =
   | 'anthropic'
   | 'openai'
@@ -53,6 +55,8 @@ export interface CliGlobalOptions {
 export interface TaskOptions extends CliGlobalOptions {
   /** Required for legacy `--task` path. */
   task: string;
+  /** `--effort`; wins over `reasoningEffort` in prefs for this one run. */
+  effort?: ReasoningEffort;
 }
 
 export interface ChatOptions extends CliGlobalOptions {

@@ -8,6 +8,8 @@
  * the round-trip.
  */
 
+import type { ReasoningEffort } from '@shared/reasoning-effort';
+
 export type Role = 'system' | 'user' | 'assistant';
 
 export type ContentBlock =
@@ -135,21 +137,15 @@ export interface StreamRequest {
    */
   beta1M?: boolean;
   /**
-   * Reasoning effort — providers with a thinking/reasoning budget map it
-   * (Anthropic: low disables extended thinking, medium 4k, high 12k budget
-   * tokens). Providers without one ignore it.
-   *
-   * NOTHING SETS IT. The composer had a dial for it until 2026-07-05, when
-   * the user asked for it to go (`91a6f887`) along with the token counter,
-   * and that commit kept this field and the adapters on purpose: "reasoning
-   * budgets stay on each provider's own default until per-model agreements
-   * exist". So a reader finds a live mapping with no caller — deliberate,
-   * not an oversight, and `agent.ts` says the same thing where a request is
-   * built. `AppSettings.reasoningEffort`, the persistence half, did NOT
-   * survive that decision and was removed 2026-09-21; wiring this again
-   * means deciding where the value comes from, not restoring a field.
+   * Reasoning effort, from `/effort` (shared/reasoning-effort.ts). Absent
+   * means the provider's own default. Anthropic maps it to the extended
+   * thinking budget (low: none, medium 4k, high 12k); an OpenAI-compatible
+   * provider sends it only when its config names the field
+   * (`effortParam`), and a provider that has no verified field ignores it.
+   * A command, never a composer control: that dial was removed at the
+   * user's call on 2026-07-05 (`91a6f887`).
    */
-  effort?: 'low' | 'medium' | 'high';
+  effort?: ReasoningEffort;
   signal?: AbortSignal;
 }
 
@@ -209,6 +205,10 @@ export interface Provider {
    *  the provider offers). Once a key lands, callers prefer
    *  `fetchAvailableModels` for live listings. */
   readonly models: ModelMetadata[];
+  /** Whether `StreamRequest.effort` reaches the model as a real request
+   *  field. `EFFORT_HONOURED_BY` is the list users are shown; a test holds
+   *  the two together. */
+  readonly honoursEffort: boolean;
   /**
    * Stream a completion. Throws on auth / rate-limit failures so the
    * agent core can surface them to the user. Caller iterates the async

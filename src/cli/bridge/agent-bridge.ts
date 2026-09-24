@@ -40,6 +40,7 @@ import { cliTools } from './cli-tools';
 import type { SessionControl } from '../../main/tools/types';
 import { readSecret, cliSecretStore } from './secret-store';
 import { readPrefs } from './prefs-store';
+import { isReasoningEffort } from '@shared/reasoning-effort';
 import { listed, listFailed, type ListOutcome } from './list-outcome';
 import { envVarFor } from './provider-catalog';
 
@@ -956,6 +957,12 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
      * terminal should take effect on the next request, not the next launch.
      */
     anthropic1M: () => readPrefs().anthropic1MContext === true,
+    // Read per request like the flag above, so `/effort` applies next turn.
+    // prefs.json is hand-editable; a value the list does not know is no value.
+    effort: () => {
+      const e = readPrefs().reasoningEffort;
+      return isReasoningEffort(e) ? e : undefined;
+    },
     /**
      * What earlier runs in this workspace found.
      *

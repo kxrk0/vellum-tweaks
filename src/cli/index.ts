@@ -24,6 +24,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runTask } from './sub-commands/task';
+import { parseEffortArgs } from '@shared/reasoning-effort';
 import { runChat } from './sub-commands/chat';
 import { runServe } from './sub-commands/serve';
 import { runDoctor } from './sub-commands/doctor';
@@ -153,8 +154,17 @@ export async function main(): Promise<void> {
 
   cli
     .command('task <prompt>', 'Single-shot non-interactive agent run')
+    .option('--effort <level>', 'Reasoning effort for this run (low | medium | high)')
     .action(async (prompt: string, options: Record<string, unknown>) => {
+      const effortArg = options['effort'];
+      const effort = effortArg === undefined ? undefined : parseEffortArgs(String(effortArg));
+      if (effort && effort.kind !== 'set') {
+        process.stderr.write(`vellum: --effort ${effort.kind === 'error' ? effort.message : 'needs a level.'}\n`);
+        process.exitCode = 1;
+        return;
+      }
       await runTask({
+        ...(effort?.kind === 'set' && effort.effort ? { effort: effort.effort } : {}),
         task: prompt,
         workspace: (options['workspace'] as string) ?? process.cwd(),
         provider: options['provider'] as ProviderId | undefined,

@@ -214,6 +214,9 @@ export class OllamaProvider extends OpenAICompatibleProvider {
       baseURL: 'https://ollama.com/v1',
       modelsEndpoint: 'https://ollama.com/v1/models',
       staticModels: STATIC_MODELS,
+      // Measured 2026-09-25 (shared/reasoning-effort.ts): gpt-oss honours it
+      // with streaming and tools; a model that does not reason ignores it.
+      effortParam: (effort) => ({ reasoning_effort: effort }),
       mapModel: (raw) => {
         if (!raw || typeof raw !== 'object') return null;
         const r = raw as { id?: string; created?: number; owned_by?: string };

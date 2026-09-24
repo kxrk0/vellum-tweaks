@@ -28,6 +28,8 @@ import { startMcpWithin, MCP_START_BUDGET_MS } from '../bridge/mcp-start';
 import { envVarFor } from '../bridge/provider-catalog';
 import { readSecret, cliSecretStore } from '../bridge/secret-store';
 import { noticeForEvent } from '../repl/event-notices';
+import { readPrefs } from '../bridge/prefs-store';
+import { isReasoningEffort } from '@shared/reasoning-effort';
 import { checkCliTurn, followTurnWithCheck } from '../bridge/turn-check';
 import { AutoFixBudget } from '../../main/ipc/auto-fix-budget';
 import { wrapContext } from '@shared/context-envelope';
@@ -497,7 +499,11 @@ export async function runTask(opts: TaskOptions): Promise<void> {
   const architecture = await createCliArchitecture(workspace, graphStore, stubWindow);
   architecture?.setWorkspace(workspace.getRoot());
 
+  // `--effort` for this run, else the REPL's saved `/effort`.
+  const savedEffort = readPrefs().reasoningEffort;
+  const effort = opts.effort ?? (isReasoningEffort(savedEffort) ? savedEffort : undefined);
   const agentDeps = {
+    effort: () => effort,
     fileStateTracker,
     privacy,
     ...(lsp ? { lsp } : {}),

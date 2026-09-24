@@ -22,6 +22,7 @@
  */
 
 import { PROVIDER_ENV_VARS } from '@shared/provider-env';
+import { REASONING_EFFORTS, parseEffortArgs } from '@shared/reasoning-effort';
 import type { Prefs } from './prefs-store';
 
 export const THEMES = ['charcoal', 'light', 'hi-contrast'] as const;
@@ -34,6 +35,7 @@ export const PREF_KEYS = [
   'failoverProvider',
   'failoverModel',
   'anthropic1MContext',
+  'reasoningEffort',
 ] as const;
 
 export type PrefKey = (typeof PREF_KEYS)[number];
@@ -122,6 +124,12 @@ export function planConfigSet(rawKey: string, rawValue: string): ConfigSetOutcom
       kind: 'error',
       message: `vellum: no theme called "${value}". Themes: ${THEMES.join(', ')}.`,
     };
+  }
+
+  if (key === 'reasoningEffort') {
+    const cmd = parseEffortArgs(value);
+    if (cmd.kind === 'set') return { kind: 'patch', patch: { reasoningEffort: cmd.effort ?? undefined } };
+    return { kind: 'error', message: `vellum: ${cmd.kind === 'error' ? cmd.message : `\`reasoningEffort\` takes ${REASONING_EFFORTS.join(', ')} or default.`}` };
   }
 
   if (key === 'failoverProvider') {

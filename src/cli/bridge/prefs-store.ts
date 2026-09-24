@@ -5,6 +5,7 @@
  * sensitive file can carry tighter perms.
  */
 
+import type { ReasoningEffort } from '@shared/reasoning-effort';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -31,6 +32,9 @@ export interface Prefs {
    * nothing read it back, while the welcome card claimed 1M unconditionally.
    */
   anthropic1MContext?: boolean;
+  /** `/effort` or `vellum config set reasoningEffort low` — how hard the
+   *  model reasons. Absent: the provider's own default. */
+  reasoningEffort?: ReasoningEffort;
 }
 
 function prefsPath(): string {
