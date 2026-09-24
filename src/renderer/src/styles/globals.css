@@ -6587,9 +6587,74 @@ textarea.vlm-settings-input {
   scrollbar-color: var(--border-default) transparent;
 }
 .vlm-doc-scroll:focus-visible { box-shadow: inset 0 0 0 1px var(--border-strong); }
+/* The measure is the pane: the rail is resized to read wider, and a capped
+   column ignored that and left the extra width empty (user screenshot
+   2026-09-25). Nothing in a document scrolls sideways either — the tables and
+   code blocks below fit the pane instead. */
 .vlm-doc {
-  max-width: 68ch;
   padding: 22px 26px 64px;
+  overflow-wrap: anywhere;
+}
+/* A table in a document fits the pane and wraps its cells. The chat's table
+   keeps its natural width and scrolls (a chat answer's table is wide by the
+   model's choice); a document read in a third of the window cannot ask the
+   reader to scroll every row to see its last column. */
+.vlm-doc .vlm-md-table-wrap { overflow-x: visible; }
+.vlm-doc .vlm-md-table {
+  width: 100%;
+  min-width: 0;
+}
+/* Words stay whole: `break-word` (not `anywhere`) leaves a column at least
+   as wide as its longest word, which is what DocTable measures against the
+   pane to decide between a table and the stacked form below. */
+.vlm-doc .vlm-md-th,
+.vlm-doc .vlm-md-td {
+  max-width: none;
+  white-space: normal;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+/* An identifier in a cell is a word too: it wraps at its spaces and is never
+   cut mid-token while the table can still stack instead. */
+.vlm-doc .vlm-md-td .vlm-md-inline-code,
+.vlm-doc .vlm-md-th .vlm-md-inline-code {
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+/* Too narrow for its words: each row is a block, each cell says its column.
+   The head row goes (the names now sit on every cell), the seam between rows
+   stays, and the first cell keeps the ink that names the row. */
+.vlm-doc .vlm-md-table-wrap.is-stacked thead { display: none; }
+.vlm-doc .vlm-md-table-wrap.is-stacked .vlm-md-table,
+.vlm-doc .vlm-md-table-wrap.is-stacked tbody,
+.vlm-doc .vlm-md-table-wrap.is-stacked tr,
+.vlm-doc .vlm-md-table-wrap.is-stacked .vlm-md-td {
+  display: block;
+  width: auto;
+}
+.vlm-doc .vlm-md-table-wrap.is-stacked tr { padding: 8px 0; }
+.vlm-doc .vlm-md-table-wrap.is-stacked tr + tr { border-top: 1px solid var(--border-faint); }
+.vlm-doc .vlm-md-table-wrap.is-stacked .vlm-md-td {
+  padding: 3px 14px;
+  border-top: 0;
+  overflow-wrap: anywhere;
+}
+.vlm-doc .vlm-md-table-wrap.is-stacked .vlm-md-td::before {
+  content: attr(data-label);
+  display: block;
+  font-size: 11.5px;
+  font-weight: 560;
+  color: var(--text-tertiary);
+}
+.vlm-doc .vlm-md-table-wrap.is-stacked .vlm-md-td[data-label='']::before { content: none; }
+.vlm-doc .vlm-md-table-wrap.is-stacked tbody tr:hover .vlm-md-td { background: transparent; }
+/* Code wraps in a document for the same reason. Line breaks the author
+   wrote still survive; only a line longer than the pane folds. */
+.vlm-doc .vlm-md-code-body,
+.vlm-doc .vlm-md-code-body pre,
+.vlm-doc .vlm-md-code-body code {
+  overflow-x: visible;
+  white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 .vlm-doc .vlm-md-p {
