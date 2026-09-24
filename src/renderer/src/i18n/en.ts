@@ -144,6 +144,7 @@ export const en = {
   'review.title': 'Review changes',
   'review.ariaLabel': 'Review workspace changes',
   'review.viewIntent': 'By intent',
+  'review.askAgent': 'Have the agent review these changes',
   'review.grouping': 'Grouping changes by intent…',
   'review.groupingUnavailable': 'Intent grouping unavailable — showing the raw diff.',
 

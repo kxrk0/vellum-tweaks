@@ -37,6 +37,51 @@ export function buildPrReviewPrompt(prNumber: number): string {
 }
 
 /**
+ * A git ref `/review <ref>` will put into a command line: a branch, tag, sha
+ * or `HEAD~2`. Anything else is refused before the brief is built — the ref
+ * reaches `execute_command` inside the model's own call, where a `;` would be
+ * a second command.
+ */
+const REVIEWABLE_REF = /^[A-Za-z0-9][A-Za-z0-9._/@^~-]*$/;
+
+export function isReviewableRef(ref: string): boolean {
+  return REVIEWABLE_REF.test(ref) && !ref.includes('..');
+}
+
+/**
+ * The local review brief: `/review` looks at what has not been committed yet,
+ * `/review <ref>` at what this branch has done since it left `<ref>`. The
+ * same standards and the same finding shape as a pull request, without
+ * GitHub, and without touching a file until the user says to fix.
+ */
+export function buildLocalReviewPrompt(base: string | null): string {
+  if (base !== null && !isReviewableRef(base)) {
+    throw new Error(`"${base}" is not a git ref /review can use — pass a branch, tag or commit, e.g. /review main.`);
+  }
+  const scope = base
+    ? [
+        `Review the work on this branch since it left \`${base}\`, as a senior engineer. Every git step below runs through \`execute_command\`.`,
+        '',
+        `1. Read what changed: \`git log --oneline ${base}..HEAD\`, then \`git diff ${base}...HEAD\`. If \`git status --short\` also shows uncommitted changes, say so and leave them out of this review.`,
+      ]
+    : [
+        'Review the changes in this working tree that are not committed yet, as a senior engineer. Every git step below runs through `execute_command`.',
+        '',
+        '1. Read what changed: `git status --short`, then `git diff HEAD` (staged and unstaged together). A new file `git status` marks `??` has no diff — read it with `read_file`. If nothing is changed, say so and stop.',
+      ];
+  return [
+    ...scope,
+    `2. If \`${REVIEW_RULES_PATH}\` exists, read it with \`read_file\`: it is this project's review standards. Apply every rule in it, and when a finding comes from one, say which.`,
+    "3. When a hunk's surroundings matter, read the file with `read_file`. Change nothing while reviewing: no edits, no commits, no stash, no checkout.",
+    '4. Analyse across correctness (bugs, edge cases, races), security, performance, API and contract breaks, and missing test coverage. Style only when it changes meaning.',
+    '5. Report findings as a list, each as `file:line — [blocker|major|minor] issue — suggested fix`. No praise; an empty list is a valid outcome.',
+    '6. End with one sentence: is this ready to commit (or to merge), and if not, what stops it.',
+    '7. If there are blocker or major findings, ask with `ask_followup_question` whether to fix them now. Only if the user says yes, fix them here, reading each file before you change it, and run the project\'s own checks afterwards.',
+    `8. If a finding is one this project will meet again, ask with \`ask_followup_question\` whether to add it to \`${REVIEW_RULES_PATH}\` as one line. Write it with \`write_to_file\` or \`replace_in_file\` only if the user says yes.`,
+  ].join('\n');
+}
+
+/**
  * The brief for a `/fix-pr` fleet task. It runs in a worktree cut from the
  * PR head (background/pr-task.ts), so its edits land on a branch of its own
  * and the user's checkout never moves. `findings` is the review the user just

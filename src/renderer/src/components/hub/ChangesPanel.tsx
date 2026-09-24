@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDownToLine, ArrowUpFromLine, ChevronDown, ChevronRight, FileCode, GitBranch, GitCommitHorizontal, Github, Undo2, Eye, Plus, Minus, Layers, Loader2, MessageSquarePlus, RefreshCw, Sparkles } from 'lucide-react';
+import { ArrowDownToLine, ArrowUpFromLine, ChevronDown, ChevronRight, FileCode, GitBranch, GitCommitHorizontal, Github, Undo2, Eye, Plus, Minus, Layers, Loader2, MessageSquarePlus, RefreshCw, ScanSearch, Sparkles } from 'lucide-react';
 import { useGitConnection } from '@/stores/git-connection';
 import { useChat } from '@/stores/chat';
 import { useGit } from '@/stores/git';
@@ -10,6 +10,7 @@ import { splitHunks } from '@shared/hunk-split';
 import { toast } from '@/lib/toast';
 import { unwrapIpcError } from '@/lib/ipc-error';
 import { useT } from '@/i18n';
+import { startLocalReview } from '@/lib/pr-review';
 import type { IntentGroupResult, OutgoingCommits } from '@shared/types';
 
 type SectionKind = 'staged' | 'unstaged' | 'untracked';
@@ -831,6 +832,7 @@ function OutgoingSection({ statusKey }: { statusKey: string }) {
 
 export function ChangesPanel() {
   const tt = useT();
+  const agentBusy = useChat((s) => s.busy);
   const status = useGit((s) => s.status);
   const polled = useGit((s) => s.polled);
   // The diff and the folder it was read FROM, together. They used to be two
@@ -1015,6 +1017,18 @@ export function ChangesPanel() {
             aria-pressed={byIntent}
           >
             <Layers size={12} strokeWidth={1.75} aria-hidden />
+          </button>
+          {/* The agent reads this same diff and reports findings in the chat;
+              nothing is edited until the user says to fix. */}
+          <button
+            type="button"
+            className="vlm-changes-hunk-btn"
+            onClick={() => startLocalReview(null)}
+            disabled={changeCount === 0 || agentBusy}
+            title={tt('review.askAgent')}
+            aria-label={tt('review.askAgent')}
+          >
+            <ScanSearch size={12} strokeWidth={1.75} aria-hidden />
           </button>
         </div>
       </div>

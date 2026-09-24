@@ -357,7 +357,7 @@ Monaco IDE surfaces; neither directory exists.
 - `git/status-poller.ts` — `GitStatusPoller`. 5s polling for branch + dirty/staged/ahead/behind; broadcasts `Git.StatusUpdate`.
 - `git/connection.ts` — `GitConnectionService`: the one place that answers "can this machine talk to git and to GitHub, and as whom". Probes the binary + version, `user.name`/`user.email`, repo/branch/upstream/ahead/behind, remotes, and gh (installed / login / scopes / whether the credential is gh's own or our PAT). gh's own login outranks the PAT fallback. …→ log
 - `git/branch-name.ts` — `branchSlug()`: the slug half of `vellum/<slug>`, cut on a WORD boundary.
-- `gh/service.ts` — `GhService`. Wraps `gh` CLI for PR list/view/create/review/merge/close/diff. The agent reviews a PR through `execute_command` (`shared/pr-review-brief.ts`), not through this.
+- `gh/service.ts` — `GhService`. Wraps `gh` CLI for PR list/view/create/review/merge/close/diff. The agent reviews a PR through `execute_command` (`shared/pr-review-brief.ts`), not through this. `/review [ref]` and the Changes panel's review button run the same kind of review on local work (`buildLocalReviewPrompt`: the uncommitted tree, or the branch since a ref, which `isReviewableRef` checks before it reaches a command line).
 - `gh/github.ts` — `GithubService`: the repository side — `listRepos` (owner + collaborator + org, newest-pushed first), `clone`, `publish` (`gh repo create --source --push`). Separate from `GhService` on purpose: that one is a review surface bound to the open workspace, this one runs before a workspace exists. …→ log
 - `ipc/git-connection.ts` — the `GitConnection` / `GitHub` / `McpCatalog` namespaces. **Sign-in runs `gh auth login --web` in a REAL PTY** the renderer adopts (`vlm:terminal-adopt`): the one-time code has to be visible, and the token stays in gh's keyring — we never read it. PAT is the fallback, prefix-validated, stored encrypted. …→ log
 
@@ -487,7 +487,7 @@ read them; those surfaces call the IPC directly. …→ log
 ### Renderer lib (`lib/`)
 
 - `host.ts` — `class Host` + `window.api` typing via hand-written `VellumCodeApi` interface (drift-prone; keep synced with `preload/index.ts`).
-- `slash-commands.ts` — registry of 118 slash commands + alias-aware fuzzy filter. …→ log
+- `slash-commands.ts` — registry of 119 slash commands + alias-aware fuzzy filter. …→ log
 - `undo-redo.ts` — behavioural tests over a simulated snapshot backend.
 - Code-block Apply: `MarkdownCodeBlock` shows an Apply action on path-tagged fences (```ts title=src/foo.ts) → `IPC.Snippet.Apply` (`ipc/snippet-apply.ts`) → the SAME DiffApprovalQueue as agent writes → written on accept/edit. ASK mode instructs the model to title-tag ONLY complete-file blocks (a tagged partial would truncate the file).
 - `auto-mode.ts` — `classifyPromptForMode(text)` rule-based permission mode classifier (destructive verbs → `ask`, edit verbs → `accept-edits`, read verbs → `bypass-permissions`); handles English + Turkish.

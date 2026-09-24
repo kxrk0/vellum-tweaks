@@ -137,6 +137,7 @@ export const ru: Record<TranslationKey, string> = {
   'review.title': 'Просмотр изменений',
   'review.ariaLabel': 'Просмотреть изменения рабочей области',
   'review.viewIntent': 'По намерению',
+  'review.askAgent': 'Попросить агента проверить изменения',
   'review.grouping': 'Группировка изменений по намерению…',
   'review.groupingUnavailable': 'Группировка недоступна — показан сырой diff.',
 

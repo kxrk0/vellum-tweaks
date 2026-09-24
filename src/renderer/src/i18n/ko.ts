@@ -136,6 +136,7 @@ export const ko: Record<TranslationKey, string> = {
   'review.title': '변경 사항 검토',
   'review.ariaLabel': '워크스페이스 변경 사항 검토',
   'review.viewIntent': '의도별',
+  'review.askAgent': '에이전트에게 변경 사항 검토 요청',
   'review.grouping': '변경 사항을 의도별로 그룹화하는 중…',
   'review.groupingUnavailable': '의도 그룹화를 사용할 수 없음 — 원본 diff를 표시합니다.',
 

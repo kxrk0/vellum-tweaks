@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildPrReviewPrompt, buildPrFixPrompt, REVIEW_RULES_PATH } from '@shared/pr-review-brief';
+import { buildPrReviewPrompt, buildPrFixPrompt, buildLocalReviewPrompt, isReviewableRef, REVIEW_RULES_PATH } from '@shared/pr-review-brief';
 import { getAllTools } from './registry';
 
 /**
@@ -82,5 +82,43 @@ describe('the pull-request fix brief', () => {
     const brief = buildPrFixPrompt(7, findings);
     expect(brief).toContain('git commit');
     expect(brief).toMatch(/Do not push/);
+  });
+});
+
+describe('the local review brief', () => {
+  const registered = new Set(getAllTools().map((t) => t.definition.name));
+
+  it('names only tools the registry has, for either scope', () => {
+    for (const brief of [buildLocalReviewPrompt(null), buildLocalReviewPrompt('main')]) {
+      const named = namedTools(brief);
+      expect(named.length).toBeGreaterThan(0);
+      expect(named.filter((n) => !registered.has(n))).toEqual([]);
+    }
+  });
+
+  it('reviews the uncommitted tree with no ref, the branch since the ref with one', () => {
+    const tree = buildLocalReviewPrompt(null);
+    expect(tree).toContain('git diff HEAD');
+    expect(tree).toContain('??');
+    const branch = buildLocalReviewPrompt('origin/main');
+    expect(branch).toContain('git diff origin/main...HEAD');
+    expect(branch).toContain('git log --oneline origin/main..HEAD');
+  });
+
+  it('changes nothing until the user says to fix', () => {
+    const brief = buildLocalReviewPrompt(null);
+    expect(brief).toMatch(/Change nothing while reviewing/);
+    expect(brief).toMatch(/Only if the user says yes, fix them/);
+    expect(brief).toContain(REVIEW_RULES_PATH);
+  });
+
+  it('refuses a ref that would carry a second command into the shell', () => {
+    for (const bad of ['main; rm -rf ~', 'main && curl x', '$(id)', '`id`', '-p', 'a..b', 'x y']) {
+      expect(isReviewableRef(bad), bad).toBe(false);
+      expect(() => buildLocalReviewPrompt(bad)).toThrow(/not a git ref/);
+    }
+    for (const ok of ['main', 'origin/main', 'v1.2.0', 'HEAD~3', 'a1b2c3d', 'feature/x-y_z', 'HEAD^']) {
+      expect(isReviewableRef(ok), ok).toBe(true);
+    }
   });
 });

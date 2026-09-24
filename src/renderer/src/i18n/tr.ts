@@ -137,6 +137,7 @@ export const tr: Record<TranslationKey, string> = {
   'review.title': 'Değişiklikleri incele',
   'review.ariaLabel': 'Çalışma alanı değişikliklerini incele',
   'review.viewIntent': 'Niyete göre',
+  'review.askAgent': 'Değişiklikleri ajana incelet',
   'review.grouping': 'Değişiklikler niyete göre gruplanıyor…',
   'review.groupingUnavailable': 'Niyet gruplaması kullanılamıyor — ham diff gösteriliyor.',
 

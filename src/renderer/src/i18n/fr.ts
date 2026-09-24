@@ -137,6 +137,7 @@ export const fr: Record<TranslationKey, string> = {
   'review.title': 'Examiner les modifications',
   'review.ariaLabel': 'Examiner les modifications de l\'espace de travail',
   'review.viewIntent': 'Par intention',
+  'review.askAgent': 'Faire relire ces changements par l\'agent',
   'review.grouping': 'Regroupement des changements par intention…',
   'review.groupingUnavailable': 'Regroupement indisponible — diff brut affiché.',
 

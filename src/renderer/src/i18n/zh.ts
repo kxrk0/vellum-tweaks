@@ -136,6 +136,7 @@ export const zh: Record<TranslationKey, string> = {
   'review.title': '审阅更改',
   'review.ariaLabel': '审阅工作区更改',
   'review.viewIntent': '按意图',
+  'review.askAgent': '让代理审查这些更改',
   'review.grouping': '正在按意图归组更改…',
   'review.groupingUnavailable': '意图归组不可用 — 显示原始差异。',
 

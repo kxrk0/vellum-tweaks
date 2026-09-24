@@ -136,6 +136,7 @@ export const ja: Record<TranslationKey, string> = {
   'review.title': '変更をレビュー',
   'review.ariaLabel': 'ワークスペースの変更をレビュー',
   'review.viewIntent': '意図別',
+  'review.askAgent': 'エージェントに変更をレビューさせる',
   'review.grouping': '変更を意図別にグループ化中…',
   'review.groupingUnavailable': '意図グループ化を利用できません — 生の差分を表示します。',
 

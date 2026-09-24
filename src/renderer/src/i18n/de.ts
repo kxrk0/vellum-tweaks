@@ -137,6 +137,7 @@ export const de: Record<TranslationKey, string> = {
   'review.title': 'Änderungen prüfen',
   'review.ariaLabel': 'Arbeitsbereichs-Änderungen prüfen',
   'review.viewIntent': 'Nach Absicht',
+  'review.askAgent': 'Änderungen vom Agenten prüfen lassen',
   'review.grouping': 'Änderungen werden nach Absicht gruppiert…',
   'review.groupingUnavailable': 'Absichts-Gruppierung nicht verfügbar — Roh-Diff wird angezeigt.',
 

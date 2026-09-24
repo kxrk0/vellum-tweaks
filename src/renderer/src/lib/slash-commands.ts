@@ -24,7 +24,7 @@ import { useLayout } from '../stores/layout';
 import { toFileUrl, basename, looksLikeHtmlPath } from './preview-url';
 import type { RestoreOutcome } from '@shared/types';
 import { undoOnce, redoOnce } from './undo-redo';
-import { startPrReview } from './pr-review';
+import { startLocalReview, startPrReview } from './pr-review';
 import { startPrFix } from './pr-fix';
 import { useSideQuestion } from '../stores/side-question';
 
@@ -932,6 +932,27 @@ const reviewPrCommand: SlashCommand = {
     }
     clearDraft();
     startPrReview(num);
+  },
+};
+
+// /review — the same review, of local work: what is not committed yet, or
+// with a ref, what this branch has done since it left it.
+const reviewLocalCommand: SlashCommand = {
+  id: 'review',
+  label: '/review',
+  description: 'Agent reviews your uncommitted changes, or the branch since <ref>',
+  args: [{ name: 'ref', description: 'Branch, tag or commit to compare against', required: false }],
+  visible: true,
+  aliases: ['review-local'],
+  handler({ rawArgs, clearDraft }) {
+    const ref = rawArgs.trim();
+    try {
+      // Sent first: a refused ref leaves the draft where it was.
+      startLocalReview(ref || null);
+      clearDraft();
+    } catch (err) {
+      toast('error', unwrapIpcError(err));
+    }
   },
 };
 
@@ -4853,6 +4874,7 @@ export const slashCommands: SlashCommand[] = [
   workspaceCommand,
   restoreCommand,
   reviewPrCommand,
+  reviewLocalCommand,
   fixPrCommand,
   followUpCommand,
   fixTestsCommand,

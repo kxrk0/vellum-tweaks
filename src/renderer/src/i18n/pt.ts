@@ -137,6 +137,7 @@ export const pt: Record<TranslationKey, string> = {
   'review.title': 'Revisar alterações',
   'review.ariaLabel': 'Revisar alterações do workspace',
   'review.viewIntent': 'Por intenção',
+  'review.askAgent': 'Pedir ao agente para revisar estas alterações',
   'review.grouping': 'Agrupando mudanças por intenção…',
   'review.groupingUnavailable': 'Agrupamento indisponível — mostrando o diff bruto.',
 
