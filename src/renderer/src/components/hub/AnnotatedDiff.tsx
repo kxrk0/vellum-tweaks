@@ -13,7 +13,7 @@ import { noteKey, useReviewNotes, type ReviewNote } from '@/stores/review-notes'
  * panel sends every note to the agent as one review. One tab stop for the
  * whole block — a 300-line diff is not 300 stops.
  */
-export function AnnotatedDiff({ path, lines }: { path: string; lines: NumberedHunkLine[] }) {
+export function AnnotatedDiff({ scope, path, lines }: { scope: string; path: string; lines: NumberedHunkLine[] }) {
   const tt = useT();
   const notes = useReviewNotes((s) => s.notes);
   const setNote = useReviewNotes((s) => s.setNote);
@@ -23,10 +23,10 @@ export function AnnotatedDiff({ path, lines }: { path: string; lines: NumberedHu
   const baseId = useId();
   const listRef = useRef<HTMLDivElement>(null);
 
-  const cite = (l: NumberedHunkLine): Pick<ReviewNote, 'path' | 'line' | 'removed'> =>
+  const cite = (l: NumberedHunkLine): Pick<ReviewNote, 'scope' | 'path' | 'line' | 'removed'> =>
     l.kind === 'del'
-      ? { path, line: l.oldLine ?? 0, removed: true }
-      : { path, line: l.newLine ?? 0, removed: false };
+      ? { scope, path, line: l.oldLine ?? 0, removed: true }
+      : { scope, path, line: l.newLine ?? 0, removed: false };
 
   const save = (i: number, text: string): void => {
     const l = lines[i];

@@ -144,6 +144,12 @@ export const ja: Record<TranslationKey, string> = {
   'review.noteRemove': 'メモを削除',
   'review.notePlaceholder': 'エージェントへのメモ。Enter で保存、Esc で取り消し。',
   'review.linesLabel': '{path} の差分行。行で Enter を押すとメモを残せます。',
+  'task.requestChanges': '変更を依頼',
+  'task.changesRequested': 'メモをタスクに送りました。同じ worktree で続行します。',
+  'task.diffCommitted': 'コミット済み',
+  'task.diffUncommitted': 'worktree の未コミット',
+  'task.diffNoLines': '表示する行はありません: git はこのファイルを変更ありとだけ報告しています。',
+  'task.diffTruncated': '差分は 200 KB で切り詰められました。残りは worktree で確認してください。',
   'review.grouping': '変更を意図別にグループ化中…',
   'review.groupingUnavailable': '意図グループ化を利用できません — 生の差分を表示します。',
 

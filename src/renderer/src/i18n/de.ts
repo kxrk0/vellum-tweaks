@@ -145,6 +145,12 @@ export const de: Record<TranslationKey, string> = {
   'review.noteRemove': 'Notiz entfernen',
   'review.notePlaceholder': 'Notiz für den Agenten. Enter speichert, Esc bricht ab.',
   'review.linesLabel': 'Diff-Zeilen von {path}. Enter auf einer Zeile hinterlässt eine Notiz.',
+  'task.requestChanges': 'Änderungen anfordern',
+  'task.changesRequested': 'Deine Notizen gingen an die Aufgabe. Sie läuft im selben Worktree weiter.',
+  'task.diffCommitted': 'Committet',
+  'task.diffUncommitted': 'Nicht committet im Worktree',
+  'task.diffNoLines': 'Keine Zeilen: git meldet diese Datei nur als geändert.',
+  'task.diffTruncated': 'Der Diff wurde bei 200 KB abgeschnitten; öffne den Worktree für den Rest.',
   'review.grouping': 'Änderungen werden nach Absicht gruppiert…',
   'review.groupingUnavailable': 'Absichts-Gruppierung nicht verfügbar — Roh-Diff wird angezeigt.',
 

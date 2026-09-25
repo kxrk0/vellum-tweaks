@@ -145,6 +145,12 @@ export const ru: Record<TranslationKey, string> = {
   'review.noteRemove': 'Удалить заметку',
   'review.notePlaceholder': 'Заметка для агента. Enter сохраняет, Esc отменяет.',
   'review.linesLabel': 'Строки diff для {path}. Нажмите Enter на строке, чтобы оставить заметку.',
+  'task.requestChanges': 'Запросить изменения',
+  'task.changesRequested': 'Заметки отправлены задаче. Она продолжит работу в том же worktree.',
+  'task.diffCommitted': 'Закоммичено',
+  'task.diffUncommitted': 'Не закоммичено в worktree',
+  'task.diffNoLines': 'Строк нет: git сообщает только, что файл изменён.',
+  'task.diffTruncated': 'Diff обрезан на 200 КБ; остальное смотрите в worktree.',
   'review.grouping': 'Группировка изменений по намерению…',
   'review.groupingUnavailable': 'Группировка недоступна — показан сырой diff.',
 

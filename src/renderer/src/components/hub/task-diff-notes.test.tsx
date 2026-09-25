@@ -1,0 +1,99 @@
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { render, screen, cleanup, fireEvent, act, waitFor } from '@testing-library/react';
+import { TaskDiffOverlay } from './TaskDiffOverlay';
+import { TASK_DIFF_TRUNCATED_NOTE, TASK_DIFF_UNCOMMITTED_MARKER } from '@shared/hunk-split';
+import { useReviewNotes } from '@/stores/review-notes';
+
+/**
+ * A fleet task's diff takes notes, and "Request changes" sends them back to
+ * the task that wrote the code: a follow-up in the same worktree, so the fix
+ * lands where the change is. Notes on the Changes panel are a different diff
+ * and never ride along.
+ */
+
+const committed = [
+  'diff --git a/src/export.ts b/src/export.ts',
+  'index 1111111..2222222 100644',
+  '--- a/src/export.ts',
+  '+++ b/src/export.ts',
+  '@@ -1,2 +1,3 @@',
+  ' export function run() {',
+  '+  writeCsv(rows);',
+  ' }',
+].join('\n');
+const uncommitted = [
+  'diff --git a/src/rows.ts b/src/rows.ts',
+  '--- a/src/rows.ts',
+  '+++ b/src/rows.ts',
+  '@@ -4 +4 @@',
+  '-const cap = 10;',
+  '+const cap = 1000;',
+].join('\n');
+
+const dispatch = vi.fn();
+
+beforeEach(() => {
+  cleanup();
+  act(() => useReviewNotes.getState().clearForWorkspaceChange());
+  dispatch.mockReset().mockResolvedValue({ id: 't2' });
+  (window as unknown as { api: unknown }).api = { background: { dispatch, merge: vi.fn(), openPR: vi.fn() } };
+});
+
+function open(diff: string) {
+  return render(
+    <TaskDiffOverlay
+      data={{ taskId: 'task-1', prompt: 'Add a CSV export', branch: 'vellum/csv-export', shortstat: '2 files changed', diff, mergeable: true }}
+      onClose={() => {}}
+      onMerged={() => {}}
+    />
+  );
+}
+
+describe('a task diff', () => {
+  it('shows committed and uncommitted work apart, and says when it was cut', () => {
+    open(`${committed}${TASK_DIFF_UNCOMMITTED_MARKER}${uncommitted}${TASK_DIFF_TRUNCATED_NOTE}`);
+    expect(screen.getByText('Committed')).toBeTruthy();
+    expect(screen.getByText('Uncommitted in the worktree')).toBeTruthy();
+    expect(screen.getByText(/cut at 200 KB/)).toBeTruthy();
+    // The markers are not code: no line of the diff carries them.
+    const rows = [...document.querySelectorAll('.vlm-changes-row')].map((r) => r.textContent);
+    expect(rows.some((r) => r?.includes('uncommitted changes in the worktree'))).toBe(false);
+    expect(rows.some((r) => r?.includes('truncated'))).toBe(false);
+  });
+
+  it('sends its notes back to the task as a follow-up in the same worktree', async () => {
+    // A note on the Changes panel's diff is somebody else's review.
+    act(() =>
+      useReviewNotes.getState().setNote({ scope: 'changes', path: 'README.md', line: 1, removed: false, code: '+x', text: 'not for the task' })
+    );
+    open(committed);
+    fireEvent.click(screen.getAllByRole('option').find((o) => o.textContent?.includes('writeCsv'))!);
+    const box = screen.getByRole('textbox');
+    fireEvent.change(box, { target: { value: 'Escape commas inside a field.' } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+
+    fireEvent.click(screen.getByText('Request changes'));
+    await waitFor(() => expect(dispatch).toHaveBeenCalledTimes(1));
+    const req = dispatch.mock.calls[0]![0];
+    expect(req.resumeTaskId).toBe('task-1');
+    expect(req.prompt).toContain('vellum/csv-export');
+    expect(req.prompt).toContain('src/export.ts:2');
+    expect(req.prompt).toContain('Escape commas inside a field.');
+    expect(req.prompt).not.toContain('not for the task');
+
+    // Sent, so they are the task's now; the panel's note is untouched.
+    const left = Object.values(useReviewNotes.getState().notes);
+    expect(left.map((n) => n.scope)).toEqual(['changes']);
+  });
+
+  it('keeps the notes when the dispatch is refused', async () => {
+    dispatch.mockRejectedValueOnce(new Error('Task task-1 is still running.'));
+    open(committed);
+    fireEvent.click(screen.getAllByRole('option').find((o) => o.textContent?.includes('writeCsv'))!);
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'keep me' } });
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' });
+    fireEvent.click(screen.getByText('Request changes'));
+    await waitFor(() => expect(dispatch).toHaveBeenCalled());
+    expect(Object.values(useReviewNotes.getState().notes).map((n) => n.text)).toEqual(['keep me']);
+  });
+});

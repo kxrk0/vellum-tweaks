@@ -145,6 +145,12 @@ export const pt: Record<TranslationKey, string> = {
   'review.noteRemove': 'Remover nota',
   'review.notePlaceholder': 'Nota para o agente. Enter salva, Esc cancela.',
   'review.linesLabel': 'Linhas do diff de {path}. Pressione Enter numa linha para deixar uma nota.',
+  'task.requestChanges': 'Pedir alterações',
+  'task.changesRequested': 'Suas notas foram enviadas à tarefa. Ela continua no mesmo worktree.',
+  'task.diffCommitted': 'Commitado',
+  'task.diffUncommitted': 'Não commitado no worktree',
+  'task.diffNoLines': 'Sem linhas: o git só informa que este arquivo mudou.',
+  'task.diffTruncated': 'O diff foi cortado em 200 KB; abra o worktree para ver o resto.',
   'review.grouping': 'Agrupando mudanças por intenção…',
   'review.groupingUnavailable': 'Agrupamento indisponível — mostrando o diff bruto.',
 

@@ -152,6 +152,12 @@ export const en = {
   'review.noteRemove': 'Remove note',
   'review.notePlaceholder': 'Note for the agent. Enter saves, Esc cancels.',
   'review.linesLabel': 'Diff lines of {path}. Press Enter on a line to leave a note.',
+  'task.requestChanges': 'Request changes',
+  'task.changesRequested': 'Sent your notes to the task. It continues in the same worktree.',
+  'task.diffCommitted': 'Committed',
+  'task.diffUncommitted': 'Uncommitted in the worktree',
+  'task.diffNoLines': 'No lines to show: git reports this file only as changed.',
+  'task.diffTruncated': 'The diff was cut at 200 KB; open the worktree to see the rest.',
   'review.grouping': 'Grouping changes by intent…',
   'review.groupingUnavailable': 'Intent grouping unavailable — showing the raw diff.',
 

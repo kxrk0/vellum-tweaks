@@ -19,11 +19,11 @@ const hunk = ['@@ -10,3 +10,3 @@', ' const a = 1;', '-const b = old();', '+const
 
 beforeEach(() => {
   cleanup();
-  act(() => useReviewNotes.getState().clear());
+  act(() => useReviewNotes.getState().clearForWorkspaceChange());
 });
 
 function renderDiff() {
-  render(<AnnotatedDiff path="src/sum.ts" lines={numberHunkLines(hunk)} />);
+  render(<AnnotatedDiff scope="changes" path="src/sum.ts" lines={numberHunkLines(hunk)} />);
   return screen.getAllByRole('option');
 }
 
@@ -37,7 +37,7 @@ describe('AnnotatedDiff', () => {
 
     const notes = Object.values(useReviewNotes.getState().notes);
     expect(notes).toEqual([
-      { path: 'src/sum.ts', line: 11, removed: false, code: '+const b = load();', text: 'Cache this, it is read twice.' },
+      { scope: 'changes', path: 'src/sum.ts', line: 11, removed: false, code: '+const b = load();', text: 'Cache this, it is read twice.' },
     ]);
     expect(screen.getByText('Cache this, it is read twice.')).toBeTruthy();
   });
@@ -88,9 +88,9 @@ describe('AnnotatedDiff', () => {
 describe('the review the notes become', () => {
   it('lists them in file and line order, each with the line it is about', () => {
     const msg = buildReviewNotesMessage([
-      { path: 'src/z.ts', line: 3, removed: false, code: '+z()', text: 'third' },
-      { path: 'src/a.ts', line: 40, removed: true, code: '-old()', text: 'second' },
-      { path: 'src/a.ts', line: 2, removed: false, code: '+a()', text: 'first' },
+      { scope: 'changes', path: 'src/z.ts', line: 3, removed: false, code: '+z()', text: 'third' },
+      { scope: 'changes', path: 'src/a.ts', line: 40, removed: true, code: '-old()', text: 'second' },
+      { scope: 'changes', path: 'src/a.ts', line: 2, removed: false, code: '+a()', text: 'first' },
     ]);
     const rows = msg.split('\n').filter((l) => l.startsWith('- '));
     expect(rows).toEqual([
@@ -106,7 +106,7 @@ describe('the review the notes become', () => {
     (window as unknown as { api: unknown }).api = { chat: { sendMessage } };
     act(() => {
       useChat.setState({ turns: [] } as never);
-      useReviewNotes.getState().setNote({ path: 'src/a.ts', line: 2, removed: false, code: '+a()', text: 'first' });
+      useReviewNotes.getState().setNote({ scope: 'changes', path: 'src/a.ts', line: 2, removed: false, code: '+a()', text: 'first' });
     });
     sendReviewNotes();
     expect(sendMessage).toHaveBeenCalledTimes(1);
@@ -117,7 +117,7 @@ describe('the review the notes become', () => {
   it('belongs to the folder: a project change clears it', () => {
     act(() => {
       useChat.setState({ workspaceRoot: 'C:/one' } as never);
-      useReviewNotes.getState().setNote({ path: 'src/a.ts', line: 2, removed: false, code: '+a()', text: 'first' });
+      useReviewNotes.getState().setNote({ scope: 'changes', path: 'src/a.ts', line: 2, removed: false, code: '+a()', text: 'first' });
       useChat.getState().setWorkspaceRoot('C:/two');
     });
     expect(useReviewNotes.getState().notes).toEqual({});

@@ -144,6 +144,12 @@ export const zh: Record<TranslationKey, string> = {
   'review.noteRemove': '删除备注',
   'review.notePlaceholder': '给代理的备注。Enter 保存，Esc 取消。',
   'review.linesLabel': '{path} 的差异行。在某行按 Enter 留下备注。',
+  'task.requestChanges': '请求修改',
+  'task.changesRequested': '备注已发送给任务，它会在同一个 worktree 中继续。',
+  'task.diffCommitted': '已提交',
+  'task.diffUncommitted': 'worktree 中未提交',
+  'task.diffNoLines': '没有可显示的行：git 只报告此文件已更改。',
+  'task.diffTruncated': '差异在 200 KB 处被截断；在 worktree 中查看其余部分。',
   'review.grouping': '正在按意图归组更改…',
   'review.groupingUnavailable': '意图归组不可用 — 显示原始差异。',
 

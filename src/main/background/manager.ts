@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { TASK_DIFF_TRUNCATED_NOTE, TASK_DIFF_UNCOMMITTED_MARKER } from '@shared/hunk-split';
 import { existsSync } from 'node:fs';
 import { exec, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -543,14 +544,14 @@ export class BackgroundManager {
         const wt = this.gitService.for(task.worktreePath);
         const uncommitted = await wt.diff();
         if (uncommitted.trim()) {
-          diff += `\n\n# --- uncommitted changes in the worktree ---\n\n${uncommitted}`;
+          diff += `${TASK_DIFF_UNCOMMITTED_MARKER}${uncommitted}`;
         }
       } catch { /* worktree already removed — committed diff is the whole story */ }
     }
 
     const DIFF_CAP = 200 * 1024;
     if (diff.length > DIFF_CAP) {
-      diff = `${diff.slice(0, DIFF_CAP)}\n\n[diff truncated at 200 KB]`;
+      diff = `${diff.slice(0, DIFF_CAP)}${TASK_DIFF_TRUNCATED_NOTE}`;
     }
     return { branch: task.branch, shortstat: shortstat || 'no committed changes yet', diff };
   }

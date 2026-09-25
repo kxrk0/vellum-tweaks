@@ -1,6 +1,6 @@
 import { buildLocalReviewPrompt, buildPrReviewPrompt } from '@shared/pr-review-brief';
 import { host } from './host';
-import { buildReviewNotesMessage, useReviewNotes } from '../stores/review-notes';
+import { CHANGES_SCOPE, buildReviewNotesMessage, notesIn, useReviewNotes } from '../stores/review-notes';
 import { useChat } from '../stores/chat';
 
 /**
@@ -30,10 +30,10 @@ export function startLocalReview(base: string | null): void {
  * them: once sent they are the conversation's, not the panel's.
  */
 export function sendReviewNotes(): void {
-  const notes = Object.values(useReviewNotes.getState().notes);
+  const notes = notesIn(useReviewNotes.getState().notes, CHANGES_SCOPE);
   if (notes.length === 0) return;
   const message = buildReviewNotesMessage(notes);
   useChat.getState().appendUserTurn(message);
   host.send({ type: 'send-message', text: message });
-  useReviewNotes.getState().clear();
+  useReviewNotes.getState().clear(CHANGES_SCOPE);
 }

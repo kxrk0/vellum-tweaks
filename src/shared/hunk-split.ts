@@ -60,3 +60,44 @@ export function numberHunkLines(hunk: string): NumberedHunkLine[] {
   }
   return out;
 }
+
+/** One file of a multi-file unified diff. */
+export interface FileDiff {
+  path: string;
+  added: number;
+  removed: number;
+  /** Raw hunk lines (@@ blocks) for this file. */
+  lines: string[];
+}
+
+/**
+ * Split `git diff` output by file. The Changes panel and a fleet task's diff
+ * read the same format, so they read it with one function.
+ */
+export function splitDiffByFile(raw: string): FileDiff[] {
+  const files: FileDiff[] = [];
+  let current: FileDiff | null = null;
+  for (const line of raw.split('\n')) {
+    const m = /^diff --git a\/(.+?) b\/(.+)$/.exec(line);
+    if (m) {
+      current = { path: m[2]!, added: 0, removed: 0, lines: [] };
+      files.push(current);
+      continue;
+    }
+    if (!current) continue;
+    if (/^(index |--- |\+\+\+ )/.test(line)) continue;
+    current.lines.push(line);
+    if (line.startsWith('+')) current.added++;
+    else if (line.startsWith('-')) current.removed++;
+  }
+  return files;
+}
+
+/**
+ * The two notes `BackgroundManager.taskDiff` writes into a task's diff text:
+ * where the worktree's uncommitted changes start, and the cut when the diff
+ * passed its size cap. One definition, because the review overlay splits on
+ * them, and a marker spelled twice drifts.
+ */
+export const TASK_DIFF_UNCOMMITTED_MARKER = '\n\n# --- uncommitted changes in the worktree ---\n\n';
+export const TASK_DIFF_TRUNCATED_NOTE = '\n\n[diff truncated at 200 KB]';

@@ -1,22 +1,40 @@
 import { useEffect, useMemo, useState } from 'react';
 import { X, GitMerge, GitPullRequest } from 'lucide-react';
 import { toast } from '@/lib/toast';
+import {
+  numberHunkLines,
+  splitDiffByFile,
+  splitHunks,
+  TASK_DIFF_TRUNCATED_NOTE,
+  TASK_DIFF_UNCOMMITTED_MARKER,
+} from '@shared/hunk-split';
+import { AnnotatedDiff } from './AnnotatedDiff';
+import { FilePath } from '@/components/FilePath';
+import { buildReviewNotesMessage, notesIn, taskScope, useReviewNotes } from '@/stores/review-notes';
+import { pluralKey, useT } from '@/i18n';
 import { pushTaskToPullRequest } from '@/lib/pr-fix';
 import { unwrapIpcError } from '@/lib/ipc-error';
-import { useT } from '@/i18n';
 import { confirmMergeAgainstCheck, taskCheckSentence } from '@/lib/task-check';
 import { TaskCheckMark } from './TaskCheckMark';
 import type { TaskCheck } from '@shared/types';
 
-/** Line-class colouring for unified diffs — shiki would choke on a 200 KB
- *  payload; four colours carry all the signal a review needs. */
-function diffLineStyle(line: string): React.CSSProperties | undefined {
-  if (line.startsWith('+++') || line.startsWith('---')) return { color: 'var(--text-primary)' };
-  if (line.startsWith('+')) return { color: 'var(--success)' };
-  if (line.startsWith('-')) return { color: 'var(--danger)' };
-  if (line.startsWith('@@')) return { color: 'var(--accent, var(--text-secondary))' };
-  if (line.startsWith('diff --git') || line.startsWith('#')) return { color: 'var(--text-primary)' };
-  return undefined;
+// Left in, the task diff's two markers parse as context lines of the last
+// hunk and take notes as if they were code; they are split on instead.
+
+interface DiffSection {
+  kind: 'committed' | 'uncommitted';
+  files: ReturnType<typeof splitDiffByFile>;
+}
+
+function sectionsOf(diff: string): { sections: DiffSection[]; truncated: boolean } {
+  const truncated = diff.endsWith(TASK_DIFF_TRUNCATED_NOTE);
+  const body = truncated ? diff.slice(0, -TASK_DIFF_TRUNCATED_NOTE.length) : diff;
+  const at = body.indexOf(TASK_DIFF_UNCOMMITTED_MARKER);
+  const committed = at === -1 ? body : body.slice(0, at);
+  const uncommitted = at === -1 ? '' : body.slice(at + TASK_DIFF_UNCOMMITTED_MARKER.length);
+  const sections: DiffSection[] = [{ kind: 'committed', files: splitDiffByFile(committed) }];
+  if (uncommitted.trim()) sections.push({ kind: 'uncommitted', files: splitDiffByFile(uncommitted) });
+  return { sections: sections.filter((s) => s.files.length > 0), truncated };
 }
 
 export interface TaskDiffData {
@@ -57,15 +75,39 @@ export function TaskDiffOverlay({
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  const colouredLines = useMemo(() => {
-    if (!data.diff) return null;
-    return data.diff.split('\n').map((line, i) => (
-      <span key={i} style={diffLineStyle(line)}>
-        {line}
-        {'\n'}
-      </span>
-    ));
-  }, [data.diff]);
+  const { sections, truncated } = useMemo(() => sectionsOf(data.diff ?? ''), [data.diff]);
+  const scope = taskScope(data.taskId);
+  const noteCount = useReviewNotes((s) => notesIn(s.notes, scope).length);
+  const clearNotes = useReviewNotes((s) => s.clear);
+  const [requesting, setRequesting] = useState(false);
+
+  /**
+   * The notes go back to the task that wrote the code: a follow-up in the
+   * same worktree and branch, so the fix lands where the change is and the
+   * diff here is the one that gets reviewed again.
+   */
+  const requestChanges = async (): Promise<void> => {
+    const notes = notesIn(useReviewNotes.getState().notes, scope);
+    if (notes.length === 0) return;
+    setRequesting(true);
+    try {
+      await window.api.background.dispatch({
+        prompt: buildReviewNotesMessage(notes, `this task's changes on ${data.branch}`),
+        mode: 'agent',
+        isolate: false,
+        autoPr: false,
+        resumeTaskId: data.taskId,
+      });
+      clearNotes(scope);
+      toast.success(tt('task.changesRequested'));
+      window.dispatchEvent(new CustomEvent('vellum:open-tasks-panel'));
+      onClose();
+    } catch (err) {
+      toast.error(unwrapIpcError(err));
+    } finally {
+      setRequesting(false);
+    }
+  };
 
   const merge = async (): Promise<void> => {
     if (!(await confirmMergeAgainstCheck(data.check))) return;
@@ -156,9 +198,54 @@ export function TaskDiffOverlay({
             <X size={14} />
           </button>
         </div>
-        <pre className="min-h-0 flex-1 overflow-auto whitespace-pre px-4 py-3 font-mono text-[11.5px] leading-[1.55] text-text-secondary">
-          {colouredLines ?? tt('hub.taskDiffEmpty')}
-        </pre>
+        <div className="vlm-task-diff-body">
+          {sections.length === 0 ? (
+            <p className="vlm-task-diff-empty">{tt('hub.taskDiffEmpty')}</p>
+          ) : (
+            sections.map((section) => (
+              <section key={section.kind}>
+                {sections.length > 1 && (
+                  <h3 className="vlm-task-diff-section">
+                    {section.kind === 'committed' ? tt('task.diffCommitted') : tt('task.diffUncommitted')}
+                  </h3>
+                )}
+                {section.files.map((file) => {
+                  const hunks = splitHunks(file.lines);
+                  return (
+                    <div key={`${section.kind}:${file.path}`} className="vlm-task-diff-file">
+                      <div className="vlm-task-diff-file-head">
+                        <FilePath path={file.path} className="min-w-0 flex-1" />
+                        <span className="vlm-changes-plus">+{file.added}</span>
+                        <span className="vlm-changes-minus">−{file.removed}</span>
+                      </div>
+                      {hunks.length === 0 ? (
+                        // A binary file or a mode change: git says what happened
+                        // in words, and there is no line to write on.
+                        <pre className="vlm-changes-diff">{file.lines.join('\n') || tt('task.diffNoLines')}</pre>
+                      ) : (
+                        hunks.map((hunk, i) => (
+                          <AnnotatedDiff key={i} scope={scope} path={file.path} lines={numberHunkLines(hunk)} />
+                        ))
+                      )}
+                    </div>
+                  );
+                })}
+              </section>
+            ))
+          )}
+          {truncated && <p className="vlm-task-diff-empty">{tt('task.diffTruncated')}</p>}
+        </div>
+        {noteCount > 0 && (
+          <div className="vlm-review-notes-bar vlm-task-diff-notes" role="status">
+            <span className="min-w-0 flex-1 truncate">{tt(pluralKey('review.notes', noteCount), { count: noteCount })}</span>
+            <button type="button" className="vlm-review-notes-clear" onClick={() => clearNotes(scope)}>
+              {tt('review.notesClear')}
+            </button>
+            <button type="button" className="vlm-rail-open-btn" disabled={requesting} onClick={() => void requestChanges()}>
+              {tt('task.requestChanges')}
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

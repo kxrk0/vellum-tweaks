@@ -144,6 +144,12 @@ export const ko: Record<TranslationKey, string> = {
   'review.noteRemove': '메모 삭제',
   'review.notePlaceholder': '에이전트에게 남길 메모. Enter 저장, Esc 취소.',
   'review.linesLabel': '{path}의 diff 줄. 줄에서 Enter를 누르면 메모를 남깁니다.',
+  'task.requestChanges': '변경 요청',
+  'task.changesRequested': '메모를 작업에 보냈습니다. 같은 worktree에서 계속됩니다.',
+  'task.diffCommitted': '커밋됨',
+  'task.diffUncommitted': 'worktree의 커밋되지 않은 변경',
+  'task.diffNoLines': '표시할 줄이 없습니다: git은 이 파일이 변경되었다고만 알립니다.',
+  'task.diffTruncated': 'diff가 200 KB에서 잘렸습니다. 나머지는 worktree를 여세요.',
   'review.grouping': '변경 사항을 의도별로 그룹화하는 중…',
   'review.groupingUnavailable': '의도 그룹화를 사용할 수 없음 — 원본 diff를 표시합니다.',
 

@@ -145,6 +145,12 @@ export const tr: Record<TranslationKey, string> = {
   'review.noteRemove': 'Notu kaldır',
   'review.notePlaceholder': 'Ajana not. Enter kaydeder, Esc vazgeçer.',
   'review.linesLabel': '{path} diff satırları. Not bırakmak için satırda Enter’a bas.',
+  'task.requestChanges': 'Değişiklik iste',
+  'task.changesRequested': 'Notların göreve gönderildi. Aynı worktree’de devam ediyor.',
+  'task.diffCommitted': 'Commit edilmiş',
+  'task.diffUncommitted': 'Worktree’de commit edilmemiş',
+  'task.diffNoLines': 'Gösterilecek satır yok: git bu dosyayı yalnızca değişmiş olarak bildiriyor.',
+  'task.diffTruncated': 'Diff 200 KB’ta kesildi; kalanı için worktree’yi aç.',
   'review.grouping': 'Değişiklikler niyete göre gruplanıyor…',
   'review.groupingUnavailable': 'Niyet gruplaması kullanılamıyor — ham diff gösteriliyor.',
 

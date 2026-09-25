@@ -19,8 +19,12 @@ import { CommandPaletteOverlay } from './components/CommandPaletteOverlay';
 import { AutomationsOverlay } from './components/overlays/AutomationsOverlay';
 import { registerBuiltInCommands } from './lib/command-bootstrap';
 import { AnnotatedDiff } from './components/hub/AnnotatedDiff';
+import { TaskDiffOverlay } from './components/hub/TaskDiffOverlay';
+import { TASK_DIFF_UNCOMMITTED_MARKER } from '@shared/hunk-split';
 import { useReviewNotes } from './stores/review-notes';
 import { numberHunkLines } from '@shared/hunk-split';
+import ReactMarkdown from 'react-markdown';
+import { ANSWER_MARKDOWN, REMARK_PLUGINS } from './components/message/markdown-config';
 import type { UpdateState } from '@shared/types';
 
 /**
@@ -151,8 +155,8 @@ function Bench() {
     ].join('\n');
     useReviewNotes.setState({
       notes: {
-        'src/config/load.ts:+40': {
-          path: 'src/config/load.ts', line: 40, removed: false,
+        'changes|src/config/load.ts:+40': {
+          scope: 'changes', path: 'src/config/load.ts', line: 40, removed: false,
           code: '+  if (raw === null) return DEFAULT_CONFIG;',
           text: 'A missing file is fine, but an unreadable one should not silently become the defaults.',
         },
@@ -160,8 +164,97 @@ function Bench() {
     });
     return (
       <div className="vlm-rail-panel" style={{ width: Number(params.get('w') ?? '360'), padding: 12 }}>
-        <AnnotatedDiff path="src/config/load.ts" lines={numberHunkLines(hunk)} />
+        <AnnotatedDiff scope="changes" path="src/config/load.ts" lines={numberHunkLines(hunk)} />
       </div>
+    );
+  }
+
+  if (component === 'findings') {
+    // A local review's closing block, drawn as the findings card.
+    const answer = [
+      'Two things stop this from merging, one is a note.',
+      '',
+      '```findings',
+      '[blocker] src/export/csv.ts:6 — a payee with a comma in it breaks the column — quote fields that contain a comma, quote or newline',
+      '[major] src/export/limits.ts:2 — MAX_ROWS went from 10,000 to 1,000,000 with no streaming, so a large account is held in memory — write rows as they are read',
+      '[minor] README.md:41 — the example flag is spelled --sinse — correct it to --since',
+      '```',
+      '',
+      'Not ready to merge: the blocker corrupts exports for any payee with a comma.',
+    ].join('\n');
+    return (
+      <div className="prose-vellum" style={{ width: Number(params.get('w') ?? '720'), margin: '0 auto', padding: '28px 16px' }}>
+        <ReactMarkdown remarkPlugins={REMARK_PLUGINS} components={ANSWER_MARKDOWN}>
+          {answer}
+        </ReactMarkdown>
+      </div>
+    );
+  }
+
+  if (component === 'table') {
+    // Tables in a chat answer, through the answer renderer, at a width the
+    // query chooses: a narrow one fits, a wide one stacks.
+    const answer = [
+      'Two tables, one that fits and one that cannot at a narrow width:',
+      '',
+      '| Flag | Default | Meaning |',
+      '|---|---|---|',
+      '| `--since` | none | first day included |',
+      '| `--format` | `csv` | `csv` or `json` |',
+      '',
+      '| Customer | The moment that triggers it | Willingness to pay | Note |',
+      '|---|---|---|---|',
+      '| Two-person workshop | Quarter close, the accountant asks for a CSV | Medium | exports once, then forgets the feature exists |',
+      '| Bookkeeper with six clients | Every month end, per client | **High** — it is their billable hour | wants `export --all --since=2026-07-01` from a script |',
+    ].join('\n');
+    return (
+      <div className="prose-vellum" style={{ width: Number(params.get('w') ?? '720'), margin: '0 auto', padding: '28px 16px' }}>
+        <ReactMarkdown remarkPlugins={REMARK_PLUGINS} components={ANSWER_MARKDOWN}>
+          {answer}
+        </ReactMarkdown>
+      </div>
+    );
+  }
+
+  if (component === 'taskdiff') {
+    // A finished fleet task's diff, with one note already on it.
+    const diff = [
+      'diff --git a/src/export/csv.ts b/src/export/csv.ts',
+      'index 1111111..2222222 100644',
+      '--- a/src/export/csv.ts',
+      '+++ b/src/export/csv.ts',
+      '@@ -1,6 +1,9 @@',
+      " import { rowsFor } from '../store';",
+      ' ',
+      ' export function toCsv(accountId: string): string {',
+      '-  return rowsFor(accountId).map((r) => r.join(",")).join("\\n");',
+      '+  const rows = rowsFor(accountId);',
+      '+  const header = ["date", "payee", "amount_minor"];',
+      '+  return [header, ...rows].map((r) => r.join(",")).join("\\n");',
+      ' }',
+    ].join('\n') + TASK_DIFF_UNCOMMITTED_MARKER + [
+      'diff --git a/src/export/limits.ts b/src/export/limits.ts',
+      '--- a/src/export/limits.ts',
+      '+++ b/src/export/limits.ts',
+      '@@ -2 +2 @@',
+      '-export const MAX_ROWS = 10_000;',
+      '+export const MAX_ROWS = 1_000_000;',
+    ].join('\n');
+    useReviewNotes.setState({
+      notes: {
+        'task:t1|src/export/csv.ts:+6': {
+          scope: 'task:t1', path: 'src/export/csv.ts', line: 6, removed: false,
+          code: '+  return [header, ...rows].map((r) => r.join(",")).join("\\n");',
+          text: 'A payee with a comma in it breaks the column. Quote fields that need it.',
+        },
+      },
+    });
+    return (
+      <TaskDiffOverlay
+        data={{ taskId: 't1', prompt: 'Add a CSV export for the accountant', branch: 'vellum/csv-export', shortstat: '2 files changed, 4 insertions(+), 2 deletions(-)', diff, mergeable: true }}
+        onClose={() => {}}
+        onMerged={() => {}}
+      />
     );
   }
 

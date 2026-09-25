@@ -6,13 +6,13 @@ import { useGit } from '@/stores/git';
 import { confirm as confirmDialog } from '@/components/ConfirmDialog';
 import { peekFile } from '@/lib/file-peek';
 import { FilePath } from '@/components/FilePath';
-import { numberHunkLines, splitHunks, type NumberedHunkLine } from '@shared/hunk-split';
+import { numberHunkLines, splitDiffByFile, splitHunks, type FileDiff, type NumberedHunkLine } from '@shared/hunk-split';
 import { AnnotatedDiff } from './AnnotatedDiff';
 import { toast } from '@/lib/toast';
 import { unwrapIpcError } from '@/lib/ipc-error';
 import { pluralKey, useT } from '@/i18n';
 import { sendReviewNotes, startLocalReview } from '@/lib/pr-review';
-import { useReviewNotes } from '@/stores/review-notes';
+import { CHANGES_SCOPE, useReviewNotes } from '@/stores/review-notes';
 import type { IntentGroupResult, OutgoingCommits } from '@shared/types';
 
 type SectionKind = 'staged' | 'unstaged' | 'untracked';
@@ -25,32 +25,6 @@ type SectionKind = 'staged' | 'unstaged' | 'untracked';
  * re-fetched whenever the status poller broadcasts a change.
  */
 
-interface FileDiff {
-  path: string;
-  added: number;
-  removed: number;
-  /** Raw hunk lines (@@ blocks) for this file. */
-  lines: string[];
-}
-
-function parseDiff(raw: string): FileDiff[] {
-  const files: FileDiff[] = [];
-  let current: FileDiff | null = null;
-  for (const line of raw.split('\n')) {
-    const m = /^diff --git a\/(.+?) b\/(.+)$/.exec(line);
-    if (m) {
-      current = { path: m[2]!, added: 0, removed: 0, lines: [] };
-      files.push(current);
-      continue;
-    }
-    if (!current) continue;
-    if (/^(index |--- |\+\+\+ )/.test(line)) continue;
-    current.lines.push(line);
-    if (line.startsWith('+')) current.added++;
-    else if (line.startsWith('-')) current.removed++;
-  }
-  return files;
-}
 
 const UNTRACKED_MARKER = '@@ new file @@';
 /** Rows drawn before the list folds. See `showAllFiles` below. */
@@ -315,13 +289,13 @@ function FileSection({ file, kind, onChanged, forceOpen }: { file: FileDiff; kin
                     : <Plus size={11} strokeWidth={2} aria-hidden />}
                 </button>
               </div>
-              <AnnotatedDiff path={file.path} lines={numberHunkLines(hunk)} />
+              <AnnotatedDiff scope={CHANGES_SCOPE} path={file.path} lines={numberHunkLines(hunk)} />
             </div>
           ))}
         </div>
       )}
       {open && hunks.length === 0 && untrackedNumbered && (
-        <AnnotatedDiff path={file.path} lines={untrackedNumbered} />
+        <AnnotatedDiff scope={CHANGES_SCOPE} path={file.path} lines={untrackedNumbered} />
       )}
       {open && hunks.length === 0 && !untrackedNumbered && (
         <pre className="vlm-changes-diff">
@@ -352,14 +326,14 @@ function FileSection({ file, kind, onChanged, forceOpen }: { file: FileDiff; kin
  */
 function ReviewNotesBar() {
   const tt = useT();
-  const count = useReviewNotes((s) => Object.keys(s.notes).length);
+  const count = useReviewNotes((s) => Object.values(s.notes).filter((n) => n.scope === CHANGES_SCOPE).length);
   const clear = useReviewNotes((s) => s.clear);
   const agentBusy = useChat((s) => s.busy);
   if (count === 0) return null;
   return (
     <div className="vlm-review-notes-bar" role="status">
       <span className="min-w-0 flex-1 truncate">{tt(pluralKey('review.notes', count), { count })}</span>
-      <button type="button" className="vlm-review-notes-clear" onClick={clear}>
+      <button type="button" className="vlm-review-notes-clear" onClick={() => clear(CHANGES_SCOPE)}>
         {tt('review.notesClear')}
       </button>
       <button type="button" className="vlm-rail-open-btn" onClick={sendReviewNotes} disabled={agentBusy}>
@@ -931,14 +905,14 @@ export function ChangesPanel() {
   // Bare `git diff` omits untracked files entirely, but the status poller
   // counts them — merge them in as synthetic "new file" sections.
   const unstagedFiles = useMemo(() => {
-    const fromDiff = parseDiff(raw);
+    const fromDiff = splitDiffByFile(raw);
     const seen = new Set(fromDiff.map((f) => f.path));
     const untracked = (status?.files ?? [])
       .filter((f) => f.status === '??' && !seen.has(f.path))
       .map((f): FileDiff => ({ path: f.path, added: 0, removed: 0, lines: [UNTRACKED_MARKER] }));
     return [...fromDiff, ...untracked];
   }, [raw, status]);
-  const stagedFiles = useMemo(() => parseDiff(stagedRaw), [stagedRaw]);
+  const stagedFiles = useMemo(() => splitDiffByFile(stagedRaw), [stagedRaw]);
 
   useEffect(() => {
     if (!byIntent) return;
