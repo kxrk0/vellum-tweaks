@@ -3095,13 +3095,16 @@ export class Agent {
       return { content: validationError, isError: true };
     }
 
-    // A file tool with no folder bound: adopt the default working folder
-    // before running it. The write path did this on its own, but an agent's
-    // FIRST move is almost always a read — `list_files` answered "No workspace
-    // folder open" and the run was over before it started.
+    // A tool that works in a folder, with no folder bound: adopt the chat's
+    // sandbox before running it. The write path did this on its own, but an
+    // agent's FIRST move is almost always a read — `list_files` answered "No
+    // workspace folder open" and the run was over before it started. A shell
+    // command is the same case with a worse failure: unbound, it ran in the
+    // directory the app was launched from, so a `git status` meant for a
+    // fresh sandbox reported another repository's files.
     if (
       tool &&
-      (tool.capability === 'read' || tool.capability === 'write') &&
+      (tool.capability === 'read' || tool.capability === 'write' || tool.capability === 'execute') &&
       !this.deps.workspace.getRoot()
     ) {
       // Adoption is a convenience, never a precondition: a workspace that

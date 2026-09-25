@@ -68,6 +68,26 @@ type BackgroundAction = 'start' | 'output' | 'stop' | 'list';
 
 const BACKGROUND_ACTIONS: readonly BackgroundAction[] = ['start', 'output', 'stop', 'list'];
 
+/**
+ * Where a command runs: the folder the call names, else the bound one. Never
+ * the directory the app happened to be launched from — that fallback ran a
+ * project-less chat's first `git status` inside the dev build's own
+ * repository. With nothing bound the call is refused and says why; the agent
+ * binds the chat's sandbox before any shell call, so this is the net under
+ * that, not the path a turn takes.
+ */
+function commandCwd(input: Record<string, unknown>, ctx: ToolContext): string | null {
+  return (input['cwd'] as string | undefined) || ctx.workspace.getRoot() || null;
+}
+
+const NO_FOLDER_REFUSAL: ToolResult = {
+  content:
+    'execute_command: no folder is bound to this chat, so there is nowhere safe to run the command. ' +
+    'Open a project, or pass `cwd` with the folder it should run in.',
+  isError: true,
+  errorKind: 'refusal',
+};
+
 function isBackgroundAction(v: unknown): v is BackgroundAction {
   return typeof v === 'string' && (BACKGROUND_ACTIONS as readonly string[]).includes(v);
 }
@@ -156,7 +176,8 @@ ${tail || '(no output)'}`,
   if (!command) {
     return { content: 'execute_command: "command" is required to start a background process.', isError: true };
   }
-  const cwd = (input['cwd'] as string | undefined) || ctx.workspace.getRoot() || process.cwd();
+  const cwd = commandCwd(input, ctx);
+  if (!cwd) return NO_FOLDER_REFUSAL;
   const settleMs = clampSettleMs(input['timeout_ms']);
 
   const { id, output, newUrls, running } = await term.startBackground(command, cwd, settleMs);
@@ -307,10 +328,8 @@ export const executeCommandTool: Tool = {
         errorKind: 'refusal',
       };
     }
-    const cwd =
-      (input['cwd'] as string | undefined) ||
-      ctx.workspace.getRoot() ||
-      process.cwd();
+    const cwd = commandCwd(input, ctx);
+    if (!cwd) return NO_FOLDER_REFUSAL;
     const timeoutMs = clampTimeoutMs(input['timeout_ms']);
 
     const { id, code, output, timedOut, detached, urls, signal, spawnError } = await ctx.terminal.run(command, cwd, {
