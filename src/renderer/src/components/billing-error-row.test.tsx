@@ -46,6 +46,44 @@ describe('the error row', () => {
     expect(screen.getByText('Retry')).toBeTruthy();
     expect(screen.queryByText('Change model')).toBeNull();
   });
+
+  it('says a classified failure in the reader\'s language, the provider\'s words one click away', () => {
+    render(
+      <AssistantMessage
+        turn={turn({ errorKind: 'billing', errorProvider: 'DeepSeek' })}
+        turnIndex={1}
+        lastUserText="hello"
+      />
+    );
+    const line = screen.getByText(/DeepSeek has no credit or quota left for this model/);
+    expect(line.textContent).not.toContain('Insufficient Balance');
+    fireEvent.click(line);
+    expect(screen.getByText(/Insufficient Balance/)).toBeTruthy();
+  });
+
+  it('sends a rejected key to the provider settings, local-only to privacy', () => {
+    const tabs: string[] = [];
+    const onOpen = (e: Event) => tabs.push(String((e as CustomEvent<{ tab?: string }>).detail?.tab));
+    window.addEventListener('vlm:open-settings', onOpen);
+    try {
+      render(<AssistantMessage turn={turn({ errorKind: 'auth', errorProvider: 'Groq', error: 'Groq rejected the API key (HTTP 401).' })} turnIndex={1} lastUserText="hello" />);
+      expect(screen.getByText(/Groq rejected the API key/)).toBeTruthy();
+      expect(screen.queryByText('Retry')).toBeNull();
+      fireEvent.click(screen.getByText('Open settings'));
+      cleanup();
+      render(<AssistantMessage turn={turn({ errorKind: 'local-only', error: 'Blocked by local-only mode.' })} turnIndex={1} lastUserText="hello" />);
+      fireEvent.click(screen.getByText('Open settings'));
+      expect(tabs).toEqual(['providers', 'privacy']);
+    } finally {
+      window.removeEventListener('vlm:open-settings', onOpen);
+    }
+  });
+
+  it('keeps Retry for a rate limit, which a moment can fix', () => {
+    render(<AssistantMessage turn={turn({ errorKind: 'rate-limit', errorProvider: 'Groq', error: 'Groq rate-limited the request (HTTP 429).' })} turnIndex={1} lastUserText="hello" />);
+    expect(screen.getByText(/Groq is limiting requests right now/)).toBeTruthy();
+    expect(screen.getByText('Retry')).toBeTruthy();
+  });
 });
 
 describe('the model picker', () => {

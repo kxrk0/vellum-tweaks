@@ -5,7 +5,7 @@
  * no node_modules access to extension-host code.
  */
 
-import type { ToolDisplay } from '@shared/types';
+import type { ProviderErrorKind, ToolDisplay } from '@shared/types';
 
 export type ModeId = 'ask' | 'agent' | 'design' | 'debug';
 
@@ -49,7 +49,7 @@ export type AgentEvent =
   | { type: 'tool-output-chunk'; id: string; chunk: string }
   | { type: 'turn-end'; stopReason: string; final?: boolean }
   | { type: 'token-usage'; inputTokens: number; outputTokens: number; cacheReadTokens?: number }
-  | { type: 'error'; message: string; errorKind?: 'billing' }
+  | { type: 'error'; message: string; errorKind?: ProviderErrorKind; provider?: string }
   | { type: 'aborted' }
   | { type: 'user-injected'; text: string }
   | { type: 'failover'; provider: string; providerName: string; model: string };

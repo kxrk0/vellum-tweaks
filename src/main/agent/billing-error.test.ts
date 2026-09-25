@@ -69,6 +69,8 @@ describe('a turn the account cannot pay for', () => {
     expect(p.calls, 'three backoffs against an empty account').toBe(1);
     const err = events.find((e) => e.type === 'error') as Extract<AgentEvent, { type: 'error' }> | undefined;
     expect(err?.errorKind).toBe('billing');
+    // Whose account, so the chat can say it in the reader's language.
+    expect(err?.provider).toBe('DeepSeek');
     expect(err?.message).toContain('no credit or quota left');
     expect(err?.message).toContain('switch to another model');
     // The provider's own words stay, one line down, for the specifics.

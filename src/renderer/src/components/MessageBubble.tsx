@@ -7,10 +7,12 @@ import {
   RotateCcw,
   RefreshCw,
   Repeat,
+  Settings,
   Star
 } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import type { AssistantTurn } from '@/stores/chat';
+import type { ProviderErrorKind } from '@shared/types';
 import { useChat } from '@/stores/chat';
 import {
   healSplitWords,
@@ -31,7 +33,7 @@ import { useSubagents } from '@/stores/subagents';
 import { useStarred } from '@/stores/starred';
 import { host } from '@/lib/host';
 import { computePlanView } from '@/lib/plan-turn';
-import { useT } from '@/i18n';
+import { useT, type TranslationKey } from '@/i18n';
 import { AssistantText } from './message/AssistantBody';
 import { PlanEditor, PlanApprovedCard } from './message/PlanReviewCard';
 import { PLAN_READY_MARKER } from '@/lib/plan-prompt';
@@ -354,7 +356,9 @@ function AssistantMessageInner({
       {!turn.streaming && !!turn.text && (
         <AssistantActionRow text={turn.text} turnIndex={turnIndex} />
       )}
-      {turn.error && <ErrorBlock message={turn.error} onRetry={handleRetry} billing={turn.errorKind === 'billing'} />}
+      {turn.error && (
+        <ErrorBlock message={turn.error} onRetry={handleRetry} kind={turn.errorKind} provider={turn.errorProvider} />
+      )}
       {turn.aborted && !turn.error && <AbortedBlock />}
       {isPlanTurn && <PlanEditor text={planText} streaming={turn.streaming} />}
     </div>
@@ -429,15 +433,52 @@ export const AssistantMessage = memo(
 
 
 
-function ErrorBlock({ message, onRetry, billing }: { message: string; onRetry?: () => void; billing?: boolean }) {
+/** The sentence each provider failure is said in, in the reader's language. */
+const ERROR_HEADLINE: Record<ProviderErrorKind, TranslationKey> = {
+  auth: 'error.auth',
+  billing: 'error.billing',
+  'rate-limit': 'error.rateLimit',
+  'model-not-found': 'error.modelNotFound',
+  'bad-request': 'error.badRequest',
+  'provider-error': 'error.providerError',
+  'local-only': 'error.localOnly',
+};
+
+/** The one way back from each failure. A retry is offered only where the
+ *  same request could succeed; a key or an empty account will not change by
+ *  asking again. */
+function errorAction(kind: ProviderErrorKind | undefined): 'retry' | 'model' | 'providers' | 'privacy' {
+  if (kind === 'billing' || kind === 'model-not-found') return 'model';
+  if (kind === 'auth') return 'providers';
+  if (kind === 'local-only') return 'privacy';
+  return 'retry';
+}
+
+function ErrorBlock({
+  message,
+  onRetry,
+  kind,
+  provider,
+}: {
+  message: string;
+  onRetry?: () => void;
+  kind?: ProviderErrorKind;
+  provider?: string;
+}) {
   const tt = useT();
   // One line. The eyebrow, the provider badge, the code box and the
   // "try a cheaper model" button were four things around one sentence
   // (user call 2026-09-02). The sentence, and the way back: that is all.
   const [open, setOpen] = useState(false);
-  const first = message.split('\n')[0]!.trim();
-  const isLong = message.length > first.length || first.length > 160;
-  const shown = open ? message : first.slice(0, 160) + (first.length > 160 ? '…' : '');
+  // A classified failure is said in the reader's language; the host's own
+  // words (the provider's message among them) are one click away.
+  const headline = kind ? tt(ERROR_HEADLINE[kind], { provider: provider ?? '' }) : null;
+  const first = headline ?? message.split('\n')[0]!.trim();
+  const isLong = headline !== null || message.length > first.length || first.length > 160;
+  const shown = open
+    ? headline ? `${headline}\n${message}` : message
+    : first.slice(0, 160) + (first.length > 160 ? '…' : '');
+  const action = errorAction(kind);
   return (
     <div className="vlm-chat-error" role="alert">
       <AlertTriangle className="vlm-chat-error-icon" strokeWidth={1.8} aria-hidden />
@@ -448,9 +489,7 @@ function ErrorBlock({ message, onRetry, billing }: { message: string; onRetry?: 
       >
         {shown}
       </span>
-      {/* An empty account answers every retry the same way; the way back is
-          another model, so that is the one action offered. */}
-      {billing ? (
+      {action === 'model' ? (
         <button
           type="button"
           className="vlm-chat-error-retry"
@@ -458,6 +497,15 @@ function ErrorBlock({ message, onRetry, billing }: { message: string; onRetry?: 
         >
           <Repeat className="h-3 w-3" strokeWidth={2} aria-hidden />
           {tt('msg.changeModel')}
+        </button>
+      ) : action === 'providers' || action === 'privacy' ? (
+        <button
+          type="button"
+          className="vlm-chat-error-retry"
+          onClick={() => window.dispatchEvent(new CustomEvent('vlm:open-settings', { detail: { tab: action } }))}
+        >
+          <Settings className="h-3 w-3" strokeWidth={2} aria-hidden />
+          {tt('msg.openSettings')}
         </button>
       ) : onRetry && (
         <button type="button" className="vlm-chat-error-retry" onClick={onRetry} title={tt('msg.retryTitle')}>

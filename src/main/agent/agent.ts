@@ -27,6 +27,7 @@ import { mcpCapabilityFor, mcpFlagsFor, modeAllowsMcp, mcpModeRefusal } from './
 import { hashParts, describePrefixChange, type PartHashes } from './prompts/prefix-watch';
 import { providerErrorShape } from './provider-error-shape';
 import { classifyProviderError, formatProviderError } from './provider-error';
+import { isProviderErrorKind, type ProviderErrorKind } from '@shared/types';
 import type { SkillLoader } from '../skills/loader';
 import { buildWorkingSet } from './working-set';
 import { readBrainForTurn } from '../brain/read-for-turn';
@@ -137,7 +138,7 @@ export type AgentEvent =
   | { type: 'tool-output-chunk'; id: string; chunk: string }
   | { type: 'turn-end'; stopReason: string; final?: boolean }
   | { type: 'token-usage'; inputTokens: number; outputTokens: number; cacheReadTokens?: number }
-  | { type: 'error'; message: string; errorKind?: 'billing' }
+  | { type: 'error'; message: string; errorKind?: ProviderErrorKind; provider?: string }
   | { type: 'aborted' }
   | { type: 'user-injected'; text: string }
   | { type: 'failover'; provider: string; providerName: string; model: string };
@@ -2409,9 +2410,10 @@ export class Agent {
       this.emit({
         type: 'error',
         message: formatProviderError(err, this.deps.provider.displayName, this.deps.model),
-        // The one kind the chat acts on: retrying an empty account is the
-        // wrong way back, changing the model is the right one.
-        ...(errorKind === 'billing' ? { errorKind: 'billing' as const } : {}),
+        // The class and the provider travel with the words, so the chat can
+        // say it in the reader's language and offer the one way back that
+        // fits (settings for a key, another model for an empty account).
+        ...(isProviderErrorKind(errorKind) ? { errorKind, provider: this.deps.provider.displayName } : {}),
       });
       return 'error';
     } finally {

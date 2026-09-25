@@ -619,6 +619,27 @@ export type ToolDisplay =
       path?: string;
     };
 
+/**
+ * The provider failures a turn can end on that the chat words for the reader
+ * and answers with one action. `agent/provider-error.ts` classifies; the
+ * renderer's error row reads it. Anything else (an abort, an unknown shape)
+ * carries no kind and is shown as the message it is.
+ */
+export const PROVIDER_ERROR_KINDS = [
+  'auth',
+  'billing',
+  'rate-limit',
+  'model-not-found',
+  'bad-request',
+  'provider-error',
+  'local-only',
+] as const;
+export type ProviderErrorKind = (typeof PROVIDER_ERROR_KINDS)[number];
+
+export function isProviderErrorKind(kind: string): kind is ProviderErrorKind {
+  return (PROVIDER_ERROR_KINDS as readonly string[]).includes(kind);
+}
+
 export type AgentEvent =
   | { type: 'turn-started' }
   | { type: 'message-start' }
@@ -646,7 +667,7 @@ export type AgentEvent =
   | { type: 'tool-output-chunk'; id: string; chunk: string }
   | { type: 'turn-end'; stopReason: string; final?: boolean }
   | { type: 'token-usage'; inputTokens: number; outputTokens: number; cacheReadTokens?: number }
-  | { type: 'error'; message: string; errorKind?: 'billing' }
+  | { type: 'error'; message: string; errorKind?: ProviderErrorKind; provider?: string }
   | { type: 'aborted' }
   | { type: 'user-injected'; text: string }
   | { type: 'failover'; provider: string; providerName: string; model: string };

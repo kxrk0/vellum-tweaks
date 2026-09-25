@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { ProviderErrorKind } from '@shared/types';
 import type { AgentEvent, ModeId, ProviderId } from '../lib/types';
 import type { ContextBreakdown, ToolDisplay } from '@shared/types';
 import type { ModelMetadataMsg } from '../lib/host';
@@ -140,9 +141,12 @@ export interface AssistantTurn {
    *  error pill instead of the empty placeholder so the user knows
    *  something actually went wrong. */
   error?: string;
-  /** Set when the error was the account running out (credit or quota) —
-   *  the error row then offers a model change instead of a retry. */
-  errorKind?: 'billing';
+  /** The provider failure's class, and whose it was, when the host knew:
+   *  the error row says it in the reader's language and offers the one
+   *  action that fits (settings for a key, another model for an empty
+   *  account, a retry for a moment's trouble). */
+  errorKind?: ProviderErrorKind;
+  errorProvider?: string;
   /** True if the user explicitly aborted this turn — distinguishes
    *  "I cancelled" from "it errored out". */
   aborted?: boolean;
