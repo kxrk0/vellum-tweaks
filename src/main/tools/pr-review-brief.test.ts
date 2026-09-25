@@ -130,3 +130,15 @@ describe('both review briefs close with the block the chat draws as a list', () 
     expect(buildPrReviewPrompt(42)).toContain('`findings pr=42`');
   });
 });
+
+describe('the local review brief in the repositories people actually open', () => {
+  it('says what to do in a repository with no commits yet', () => {
+    expect(buildLocalReviewPrompt(null)).toMatch(/no commits yet/);
+  });
+
+  it('checks the ref exists before diffing against it', () => {
+    const brief = buildLocalReviewPrompt('a');
+    expect(brief).toContain('git rev-parse --verify a');
+    expect(brief.indexOf('git rev-parse --verify a')).toBeLessThan(brief.indexOf('git diff a...HEAD'));
+  });
+});

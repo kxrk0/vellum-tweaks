@@ -1352,25 +1352,33 @@ export function ChatInput() {
       }
     }
 
-    // ── Slash command execution on Enter ─────────────────────────
     if (e.key === 'Enter' && !e.shiftKey) {
-      const text = draft.trim();
-      if (text.startsWith('/')) {
-        e.preventDefault();
-        const spaceIdx = text.indexOf(' ');
-        const cmdName = spaceIdx === -1 ? text.slice(1) : text.slice(1, spaceIdx);
-        const rawArgs = spaceIdx === -1 ? '' : text.slice(spaceIdx + 1).trim();
-        const cmd = findSlashCommand(cmdName);
-        if (cmd) {
-          void executeSlashCommand(cmd, rawArgs);
-        } else {
-          flashError(`Unknown command: /${cmdName}`);
-        }
-        return;
-      }
       e.preventDefault();
-      send();
+      submit();
     }
+  };
+
+  /**
+   * Enter and the send button are one action. The button called `send()`
+   * directly and skipped the slash resolution Enter did, so `/review a` typed
+   * and clicked went to the model as prose — which then spent half a minute
+   * looking for a skill called `review` (user screenshot 2026-09-25).
+   */
+  const submit = (): void => {
+    const text = draft.trim();
+    if (text.startsWith('/')) {
+      const spaceIdx = text.indexOf(' ');
+      const cmdName = spaceIdx === -1 ? text.slice(1) : text.slice(1, spaceIdx);
+      const rawArgs = spaceIdx === -1 ? '' : text.slice(spaceIdx + 1).trim();
+      const cmd = findSlashCommand(cmdName);
+      if (cmd) {
+        void executeSlashCommand(cmd, rawArgs);
+      } else {
+        flashError(`Unknown command: /${cmdName}`);
+      }
+      return;
+    }
+    send();
   };
 
   const canQueue = busy && (!!draft.trim() || attachments.length > 0);
@@ -1719,7 +1727,7 @@ export function ChatInput() {
                   {canQueue && (
                     <button
                       type="button"
-                      onClick={send}
+                      onClick={submit}
                       className="vlm-focus-ring vlm-send vlm-send--queue"
                       aria-label="Queue message for the running agent"
                       title="Queue message (Enter)"
@@ -1743,7 +1751,7 @@ export function ChatInput() {
               ) : (
                 <button
                   type="button"
-                  onClick={send}
+                  onClick={submit}
                   disabled={!canSend}
                   className={cn('vlm-focus-ring vlm-send', !canSend && 'is-idle')}
                   aria-label="Send"

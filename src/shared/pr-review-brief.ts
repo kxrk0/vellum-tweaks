@@ -62,12 +62,12 @@ export function buildLocalReviewPrompt(base: string | null): string {
     ? [
         `Review the work on this branch since it left \`${base}\`, as a senior engineer. Every git step below runs through \`execute_command\`.`,
         '',
-        `1. Read what changed: \`git log --oneline ${base}..HEAD\`, then \`git diff ${base}...HEAD\`. If \`git status --short\` also shows uncommitted changes, say so and leave them out of this review.`,
+        `1. Check \`${base}\` exists: \`git rev-parse --verify ${base}\`. If it does not, say so, name the branches \`git branch -a\` lists, and stop. Otherwise read what changed: \`git log --oneline ${base}..HEAD\`, then \`git diff ${base}...HEAD\`. If \`git status --short\` also shows uncommitted changes, say so and leave them out of this review.`,
       ]
     : [
         'Review the changes in this working tree that are not committed yet, as a senior engineer. Every git step below runs through `execute_command`.',
         '',
-        '1. Read what changed: `git status --short`, then `git diff HEAD` (staged and unstaged together). A new file `git status` marks `??` has no diff — read it with `read_file`. If nothing is changed, say so and stop.',
+        '1. Read what changed: `git status --short`, then `git diff HEAD` (staged and unstaged together). A new file `git status` marks `??` has no diff — read it with `read_file`. In a repository with no commits yet `git diff HEAD` fails, because there is no HEAD: every file is new, so read the ones `git status` lists instead. If nothing is changed, say so and stop.',
       ];
   return [
     ...scope,
