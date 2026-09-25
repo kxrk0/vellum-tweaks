@@ -6595,59 +6595,6 @@ textarea.vlm-settings-input {
   padding: 22px 26px 64px;
   overflow-wrap: anywhere;
 }
-/* A table in a document fits the pane and wraps its cells. The chat's table
-   keeps its natural width and scrolls (a chat answer's table is wide by the
-   model's choice); a document read in a third of the window cannot ask the
-   reader to scroll every row to see its last column. */
-.vlm-doc .vlm-md-table-wrap { overflow-x: visible; }
-.vlm-doc .vlm-md-table {
-  width: 100%;
-  min-width: 0;
-}
-/* Words stay whole: `break-word` (not `anywhere`) leaves a column at least
-   as wide as its longest word, which is what DocTable measures against the
-   pane to decide between a table and the stacked form below. */
-.vlm-doc .vlm-md-th,
-.vlm-doc .vlm-md-td {
-  max-width: none;
-  white-space: normal;
-  overflow-wrap: break-word;
-  word-break: normal;
-}
-/* An identifier in a cell is a word too: it wraps at its spaces and is never
-   cut mid-token while the table can still stack instead. */
-.vlm-doc .vlm-md-td .vlm-md-inline-code,
-.vlm-doc .vlm-md-th .vlm-md-inline-code {
-  white-space: normal;
-  overflow-wrap: break-word;
-}
-/* Too narrow for its words: each row is a block, each cell says its column.
-   The head row goes (the names now sit on every cell), the seam between rows
-   stays, and the first cell keeps the ink that names the row. */
-.vlm-doc .vlm-md-table-wrap.is-stacked thead { display: none; }
-.vlm-doc .vlm-md-table-wrap.is-stacked .vlm-md-table,
-.vlm-doc .vlm-md-table-wrap.is-stacked tbody,
-.vlm-doc .vlm-md-table-wrap.is-stacked tr,
-.vlm-doc .vlm-md-table-wrap.is-stacked .vlm-md-td {
-  display: block;
-  width: auto;
-}
-.vlm-doc .vlm-md-table-wrap.is-stacked tr { padding: 8px 0; }
-.vlm-doc .vlm-md-table-wrap.is-stacked tr + tr { border-top: 1px solid var(--border-faint); }
-.vlm-doc .vlm-md-table-wrap.is-stacked .vlm-md-td {
-  padding: 3px 14px;
-  border-top: 0;
-  overflow-wrap: anywhere;
-}
-.vlm-doc .vlm-md-table-wrap.is-stacked .vlm-md-td::before {
-  content: attr(data-label);
-  display: block;
-  font-size: 11.5px;
-  font-weight: 560;
-  color: var(--text-tertiary);
-}
-.vlm-doc .vlm-md-table-wrap.is-stacked .vlm-md-td[data-label='']::before { content: none; }
-.vlm-doc .vlm-md-table-wrap.is-stacked tbody tr:hover .vlm-md-td { background: transparent; }
 /* Code wraps in a document for the same reason. Line breaks the author
    wrote still survive; only a line longer than the pane folds. */
 .vlm-doc .vlm-md-code-body,
@@ -10695,6 +10642,7 @@ textarea.vlm-settings-input {
   outline-offset: 1px;
 }
 .vlm-review-notes-bar .vlm-rail-open-btn:disabled { opacity: 0.45; cursor: default; }
+
 @media (prefers-reduced-motion: reduce) {
   .vlm-review-notes-clear { transition: none; }
 }
@@ -11432,12 +11380,13 @@ textarea.vlm-settings-input {
   scrollbar-color: var(--border-default) transparent;
 }
 .vlm-md-table {
-  /* Natural width, never narrower than the wrap. `width: 100%` forced every
-     column inside the container no matter how much content it held, which is
-     what crushed the first column; the wrap's overflow-x is what a table too
-     wide for the chat is supposed to use instead. */
-  width: max-content;
-  min-width: 100%;
+  /* The width of its box, never wider. What crushed the first column once
+     was `width: 100%` with words allowed to break anywhere; here words stay
+     whole (the cells below), and a table whose words cannot fit whole is not
+     squeezed or scrolled — FitTable stacks it (`.is-stacked`). The wrap's
+     overflow-x stays only as a net under that measurement. */
+  width: 100%;
+  min-width: 0;
   border-collapse: collapse;
   font-size: 13.5px;
   line-height: 1.6;
@@ -11459,17 +11408,21 @@ textarea.vlm-settings-input {
   color: var(--text-tertiary);
   background: var(--bg-base);
   border-bottom: 1px solid var(--border-default);
-  white-space: nowrap;
+  /* A column name wraps like a cell: a long one must not be the reason a
+     table cannot fit. */
+  white-space: normal;
+  overflow-wrap: break-word;
 }
 .vlm-md-td {
   padding: 9px 14px;
   border-top: 1px solid var(--border-faint);
   vertical-align: top;
-  /* Prose wraps; the cap is what stops one long sentence from making the
-     whole table wider than any screen. */
-  max-width: 46ch;
+  /* Words stay whole: `break-word` (not `anywhere`) leaves a column at least
+     as wide as its longest word, which is what FitTable measures against the
+     box to choose between a table and the stacked form. */
   white-space: normal;
   overflow-wrap: break-word;
+  word-break: normal;
 }
 .vlm-md-table tbody tr:first-child .vlm-md-td { border-top: 0; }
 /* The first column names the row — full ink, so the eye can run down it. */
@@ -11477,13 +11430,42 @@ textarea.vlm-settings-input {
   color: var(--text-primary);
 }
 /* A path or an identifier is one token to a reader. Breaking it mid-word to
-   save width is how `admin/export/route.ts` became six stacked fragments —
-   and with the table free to size itself, there is nothing to save. */
+   save width is how `admin/export/route.ts` became six stacked fragments. It
+   wraps at its own spaces, like a word, and a table that cannot hold it
+   whole stacks instead. */
 .vlm-md-td .vlm-md-inline-code,
 .vlm-md-th .vlm-md-inline-code {
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: break-word;
   word-break: normal;
 }
+/* Too narrow for its words: each row is a block, each cell says its column.
+   The head row goes (the names now sit on every cell), the seam between rows
+   stays, and the first cell keeps the ink that names the row. */
+.vlm-md-table-wrap.is-stacked thead { display: none; }
+.vlm-md-table-wrap.is-stacked .vlm-md-table,
+.vlm-md-table-wrap.is-stacked tbody,
+.vlm-md-table-wrap.is-stacked tr,
+.vlm-md-table-wrap.is-stacked .vlm-md-td {
+  display: block;
+  width: auto;
+}
+.vlm-md-table-wrap.is-stacked tr { padding: 8px 0; }
+.vlm-md-table-wrap.is-stacked tr + tr { border-top: 1px solid var(--border-faint); }
+.vlm-md-table-wrap.is-stacked .vlm-md-td {
+  padding: 3px 14px;
+  border-top: 0;
+  overflow-wrap: anywhere;
+}
+.vlm-md-table-wrap.is-stacked .vlm-md-td::before {
+  content: attr(data-label);
+  display: block;
+  font-size: 11.5px;
+  font-weight: 560;
+  color: var(--text-tertiary);
+}
+.vlm-md-table-wrap.is-stacked .vlm-md-td[data-label='']::before { content: none; }
+.vlm-md-table-wrap.is-stacked tbody tr:hover .vlm-md-td { background: transparent; }
 /* Row hover only. Zebra at 1.5% was a stripe nobody could see paying for
    itself in noise; the rule between rows already separates them. */
 .vlm-md-table tbody tr:hover .vlm-md-td {

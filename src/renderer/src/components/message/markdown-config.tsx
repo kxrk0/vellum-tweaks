@@ -1,4 +1,5 @@
 import React from 'react';
+import { FitTable } from './FitTable';
 import remarkGfm from 'remark-gfm';
 import type { PluggableList } from 'unified';
 import { Info, Lightbulb, AlertTriangle, OctagonAlert, Megaphone, ArrowUpRight, type LucideIcon } from 'lucide-react';
@@ -243,13 +244,7 @@ export const ANSWER_MARKDOWN = {
   em({ children }: { children?: React.ReactNode }) {
     return <em className="vlm-md-em">{children}</em>;
   },
-  table({ children }: { children?: React.ReactNode }) {
-    return (
-      <div className="vlm-md-table-wrap">
-        <table className="vlm-md-table">{children}</table>
-      </div>
-    );
-  },
+  table: FitTable,
   th({ children, style }: { children?: React.ReactNode; style?: React.CSSProperties }) {
     return <th className="vlm-md-th" style={style}>{withMarks(children)}</th>;
   },

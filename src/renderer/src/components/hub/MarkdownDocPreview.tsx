@@ -1,4 +1,4 @@
-import { createContext, memo, useContext, useLayoutEffect, useMemo, useRef, type ReactNode, type MouseEvent } from 'react';
+import { createContext, memo, useContext, useMemo, type ReactNode, type MouseEvent } from 'react';
 import ReactMarkdown from 'react-markdown';
 import { ImageOff, ArrowUpRight } from 'lucide-react';
 import { ANSWER_MARKDOWN, REMARK_PLUGINS } from '../message/markdown-config';
@@ -79,44 +79,6 @@ function DocImage({ src, alt }: { src?: string; alt?: string }) {
   );
 }
 
-/**
- * A table that fits the pane with every word whole, or stacks.
- *
- * Squeezing columns until they fit broke words mid-letter at a narrow rail
- * ("Custo/mer"), and scrolling sideways hid the last column (user screenshot
- * 2026-09-25). So the table is measured against the pane each time the pane
- * changes: if its words fit whole, it stays a table; if not, each row becomes
- * a block with the column names above its cells. Measured before paint
- * (ResizeObserver), so a resize never shows the wrong one.
- */
-function DocTable({ children }: { children?: ReactNode }) {
-  const wrapRef = useRef<HTMLDivElement>(null);
-  const tableRef = useRef<HTMLTableElement>(null);
-  useLayoutEffect(() => {
-    const wrap = wrapRef.current;
-    const table = tableRef.current;
-    if (!wrap || !table) return;
-    // Every cell names its column, so the stacked form can say which is which.
-    const heads = [...table.querySelectorAll('thead th')].map((th) => th.textContent?.trim() ?? '');
-    table.querySelectorAll('tbody tr').forEach((tr) => {
-      [...tr.children].forEach((cell, i) => cell.setAttribute('data-label', heads[i] ?? ''));
-    });
-    const fit = (): void => {
-      wrap.classList.remove('is-stacked');
-      if (table.scrollWidth > wrap.clientWidth + 1) wrap.classList.add('is-stacked');
-    };
-    fit();
-    const ro = new ResizeObserver(fit);
-    ro.observe(wrap);
-    return () => ro.disconnect();
-  });
-  return (
-    <div ref={wrapRef} className="vlm-md-table-wrap">
-      <table ref={tableRef} className="vlm-md-table">{children}</table>
-    </div>
-  );
-}
-
 function heading(Tag: 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6', className: string) {
   return function DocHeading({ children }: { children?: ReactNode }) {
     return (
@@ -141,7 +103,6 @@ const DOC_MARKDOWN = {
   h6: heading('h6', 'vlm-md-h4'),
   a: DocLinkView,
   img: DocImage,
-  table: DocTable,
 };
 
 export const MarkdownDocPreview = memo(function MarkdownDocPreview({

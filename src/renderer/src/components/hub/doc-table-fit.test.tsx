@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, cleanup } from '@testing-library/react';
+import ReactMarkdown from 'react-markdown';
 import { MarkdownDocPreview } from './MarkdownDocPreview';
+import { ANSWER_MARKDOWN, REMARK_PLUGINS } from '../message/markdown-config';
 
 /**
  * A table in a Markdown document fits the pane with its words whole, or
@@ -67,5 +69,27 @@ describe('a table in a document', () => {
     // The rail widened again: the table is measured unstacked, and fits.
     widths(table, wrap, 420, 640);
     expect(wrap.classList.contains('is-stacked')).toBe(false);
+  });
+
+  it('names a row that arrives later, the way a streaming answer adds one', () => {
+    const { container, rerender } = render(<MarkdownDocPreview path="docs/00-urun.md" source={DOC} />);
+    rerender(<MarkdownDocPreview path="docs/00-urun.md" source={`${DOC}\n| Aile | Anneler günü | Orta |`} />);
+    const last = [...container.querySelectorAll('tbody tr')].at(-1)!;
+    expect([...last.children].map((td) => td.getAttribute('data-label'))).toEqual(['Kitle', 'Tetikleyen an', 'Ödeme gücü']);
+  });
+});
+
+describe('a table in a chat answer', () => {
+  it('is the same fitted table, not one that scrolls', () => {
+    const { container } = render(
+      <ReactMarkdown remarkPlugins={REMARK_PLUGINS} components={ANSWER_MARKDOWN}>
+        {DOC}
+      </ReactMarkdown>
+    );
+    const wrap = container.querySelector('.vlm-md-table-wrap') as HTMLElement;
+    const table = container.querySelector('table') as HTMLElement;
+    expect(container.querySelector('tbody td')?.getAttribute('data-label')).toBe('Kitle');
+    widths(table, wrap, 900, 600);
+    expect(wrap.classList.contains('is-stacked')).toBe(true);
   });
 });
