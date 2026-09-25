@@ -10546,8 +10546,12 @@ textarea.vlm-settings-input {
   white-space: normal;
   container-type: inline-size;
 }
+/* Focus returns here after every saved note, so the ring is seen after each
+   one: full ink round the whole hunk shouted over the note just written
+   (real-app shot 2026-09-25). The active row's rule says where the keyboard
+   is; the ring only has to say which block has it. */
 .vlm-changes-diff--notes:focus-visible {
-  outline: 1px solid var(--text-primary);
+  outline: 1px solid var(--text-tertiary);
   outline-offset: 1px;
 }
 .vlm-changes-diff--notes .vlm-changes-row {
