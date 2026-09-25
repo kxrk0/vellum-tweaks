@@ -118,9 +118,11 @@ test('typing / in the composer opens the slash dropdown', async () => {
   // or the keystrokes land inside a restored draft.
   await composer.fill('');
   await composer.pressSequentially('/age', { delay: 40 });
-  // The dropdown renders rows (.vlm-slash-row) with the /agent match active.
-  await expect(page.locator('.vlm-slash-row').first()).toBeVisible({ timeout: 10000 });
-  await expect(page.locator('.vlm-slash-row', { hasText: '/agent' }).first()).toBeVisible();
+  // The dropdown renders rows (.vlm-slash-menu-item) with the /agent match
+  // active. The class was .vlm-slash-row until the menu was restyled, and
+  // this test went on asserting the old name for eleven days.
+  await expect(page.locator('.vlm-slash-menu-item').first()).toBeVisible({ timeout: 10000 });
+  await expect(page.locator('.vlm-slash-menu-item', { hasText: '/agent' }).first()).toBeVisible();
 
   await app.close();
 });
@@ -313,15 +315,19 @@ test('terminal xterm columns fit inside the visible host', async () => {
   expect(user[0]!.cols).toBeGreaterThanOrEqual(20);
   expect(user[0]!.rows).toBeGreaterThanOrEqual(10);
 
-  // Tabs: "+" opens a second shell, closing one disposes its pty.
+  // Tabs: "+" opens a second shell, closing one disposes its pty. The tabs
+  // are found by role, not class: they moved from a strip to a session
+  // column (.vlm-terminal-tab became .vlm-term-session) and a class-named
+  // test kept failing on the rename while the feature worked.
+  const shells = page.getByRole('tablist', { name: 'Terminal' }).getByRole('tab');
   await page.locator('button[title="New terminal"]').click();
-  await expect(page.locator('.vlm-terminal-tab')).toHaveCount(2, { timeout: 10000 });
+  await expect(shells).toHaveCount(2, { timeout: 10000 });
   await expect
     .poll(async () => (await listSessions()).filter((s) => !s.agent).length, { timeout: 10000 })
     .toBe(2);
-  await page.locator('.vlm-terminal-tab').first().hover();
-  await page.locator('.vlm-terminal-tab').first().locator('.vlm-terminal-tab-close').click();
-  await expect(page.locator('.vlm-terminal-tab')).toHaveCount(1);
+  await shells.first().hover();
+  await shells.first().getByTitle('Close').click();
+  await expect(shells).toHaveCount(1);
   await expect
     .poll(async () => (await listSessions()).filter((s) => !s.agent).length, { timeout: 10000 })
     .toBe(1);
