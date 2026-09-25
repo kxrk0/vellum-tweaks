@@ -28,7 +28,7 @@ export function buildPrReviewPrompt(prNumber: number): string {
     `1. Read what it claims and what it changes: \`gh pr view ${n} --json title,body,author,baseRefName,headRefName,files\`, then \`gh pr diff ${n}\`.`,
     `2. When a hunk's surroundings matter, read the file as the pull request has it, not as the working tree does: run \`git fetch origin pull/${n}/head\` once, then \`git show FETCH_HEAD:<path>\`. Do not check the branch out — the working tree is the user's.`,
     '3. Analyse across correctness (bugs, edge cases, races), security, performance, API and contract breaks, and missing test coverage. Style only when it changes meaning.',
-    '4. Report findings as a list, each as `file:line — [blocker|major|minor] issue — suggested fix`. No praise; an empty list is a valid outcome.',
+    `4. Report the findings in one fenced block tagged \`findings pr=${n}\`, one per line: \`[blocker|major|minor] file:line — issue — suggested fix\`. No praise; an empty block is a valid outcome. The block is shown to the user as a list they act on, so nothing else goes in it.`,
     '5. End with a verdict — approve, comment or request-changes — and one sentence of rationale.',
     `6. Then ask with \`ask_followup_question\` whether to post the review on GitHub. Only if the user says yes, post it: \`gh pr review ${n} --approve\` (or \`--comment\`, \`--request-changes\`) \`--body-file -\`, with the markdown review on standard input.`,
     `7. If a finding is one this project will meet again — a convention it keeps, a trap it has fallen into — ask with \`ask_followup_question\` whether to add it to \`${REVIEW_RULES_PATH}\` as one line. Write it with \`write_to_file\` or \`replace_in_file\` only if the user says yes.`,
@@ -74,9 +74,9 @@ export function buildLocalReviewPrompt(base: string | null): string {
     `2. If \`${REVIEW_RULES_PATH}\` exists, read it with \`read_file\`: it is this project's review standards. Apply every rule in it, and when a finding comes from one, say which.`,
     "3. When a hunk's surroundings matter, read the file with `read_file`. Change nothing while reviewing: no edits, no commits, no stash, no checkout.",
     '4. Analyse across correctness (bugs, edge cases, races), security, performance, API and contract breaks, and missing test coverage. Style only when it changes meaning.',
-    '5. Report findings as a list, each as `file:line — [blocker|major|minor] issue — suggested fix`. No praise; an empty list is a valid outcome.',
+    '5. Report the findings in one fenced block tagged `findings`, one per line: `[blocker|major|minor] file:line — issue — suggested fix`. No praise; an empty block is a valid outcome. The block is shown to the user as a list with a Fix on each row, so nothing else goes in it.',
     '6. End with one sentence: is this ready to commit (or to merge), and if not, what stops it.',
-    '7. If there are blocker or major findings, ask with `ask_followup_question` whether to fix them now. Only if the user says yes, fix them here, reading each file before you change it, and run the project\'s own checks afterwards.',
+    "7. Then stop: the user picks what to fix from the list. Fix nothing until they ask; when they do, read each file before you change it and run the project's own checks afterwards.",
     `8. If a finding is one this project will meet again, ask with \`ask_followup_question\` whether to add it to \`${REVIEW_RULES_PATH}\` as one line. Write it with \`write_to_file\` or \`replace_in_file\` only if the user says yes.`,
   ].join('\n');
 }

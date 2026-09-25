@@ -108,7 +108,7 @@ describe('the local review brief', () => {
   it('changes nothing until the user says to fix', () => {
     const brief = buildLocalReviewPrompt(null);
     expect(brief).toMatch(/Change nothing while reviewing/);
-    expect(brief).toMatch(/Only if the user says yes, fix them/);
+    expect(brief).toMatch(/Fix nothing until they ask/);
     expect(brief).toContain(REVIEW_RULES_PATH);
   });
 
@@ -120,5 +120,13 @@ describe('the local review brief', () => {
     for (const ok of ['main', 'origin/main', 'v1.2.0', 'HEAD~3', 'a1b2c3d', 'feature/x-y_z', 'HEAD^']) {
       expect(isReviewableRef(ok), ok).toBe(true);
     }
+  });
+});
+
+describe('both review briefs close with the block the chat draws as a list', () => {
+  it('tags it findings, and a pull request with its number', () => {
+    expect(buildLocalReviewPrompt(null)).toContain('`findings`');
+    expect(buildLocalReviewPrompt(null)).toContain('[blocker|major|minor] file:line — issue — suggested fix');
+    expect(buildPrReviewPrompt(42)).toContain('`findings pr=42`');
   });
 });

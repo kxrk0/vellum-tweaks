@@ -4,6 +4,7 @@ import remarkGfm from 'remark-gfm';
 import type { PluggableList } from 'unified';
 import { Info, Lightbulb, AlertTriangle, OctagonAlert, Megaphone, ArrowUpRight, type LucideIcon } from 'lucide-react';
 import { MarkdownCodeBlock } from '../chat/MarkdownCodeBlock';
+import { FindingsCard } from '../chat/FindingsCard';
 import { withMarks } from '@/lib/emoji-marks';
 import { loneBoldRun, headingIsSentence } from '@/lib/pseudo-heading';
 import { host } from '@/lib/host';
@@ -135,6 +136,8 @@ export const ANSWER_MARKDOWN = {
     // belongs to; surface it as a click-to-peek path in the block header.
     const meta = node?.data?.meta ?? '';
     const filePath = /(?:title|file(?:name)?)=("[^"]+"|\S+)/.exec(meta)?.[1]?.replace(/^"|"$/g, '');
+    // A review's closing block is rows to act on, not code to copy.
+    if (lang === 'findings') return <FindingsCard source={codeText} meta={meta} />;
     return <MarkdownCodeBlock code={codeText.replace(/\n$/, '')} lang={lang} filePath={filePath} />;
   },
   a({ children, href }: { children?: React.ReactNode; href?: string }) {
