@@ -69,3 +69,9 @@ updates.vellumcode.com {
 	respond /health "ok" 200
 	respond "vellumcode vds: use a hostname" 404
 }
+
+# Other projects on this VDS keep their own site blocks in /etc/caddy/sites/
+# and upload them themselves (Doğrulanmış Yorum: deploy/vds/ in its repo). The
+# import keeps this file the only one this repo deploys, so a site deploy here
+# never removes theirs. A glob with no matches is fine.
+import /etc/caddy/sites/*.caddy
