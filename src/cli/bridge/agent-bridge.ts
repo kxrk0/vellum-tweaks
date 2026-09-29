@@ -96,6 +96,10 @@ export interface AgentBridge {
   abort(): void;
   on(fn: (e: AgentEvent) => void): () => void;
   getHistory(): readonly Message[];
+  /** The deps this session's Agent runs on, live — what a fleet task on
+   *  `vellum serve` spreads, so it inherits the redaction, hooks, policy and
+   *  permission engine rather than a hand-built second set. */
+  agentDeps(): Record<string, unknown>;
   reset(): Promise<void>;
   /** Ends the turn, hands back the shells the agent started, closes the
    *  sidecar. ASYNC because of the middle one: `killProcessTree` spawns
@@ -1227,6 +1231,7 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
       };
     },
     getHistory: () => agent.getHistory(),
+    agentDeps: () => agentDeps,
 
     compact: async () => {
       if (!compactor) {

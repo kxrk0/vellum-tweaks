@@ -173,6 +173,13 @@ describe('vellum serve hands them over', () => {
     expect(literal).toMatch(/recipeStore:\s*\(\)\s*=>\s*recipes/);
   });
 
+  it('passes the fleet it built from the agent’s own deps, not a null', () => {
+    // A runner with no fleet answers 503 on /v1/tasks, which is the whole of
+    // the remote-fleet feature — the same shape as the two above.
+    expect(literal).toMatch(/fleet:\s*\(\)\s*=>\s*fleet\?\.fleet/);
+    expect(src).toMatch(/createServeFleet\(agent\.agentDeps,\s*git\)/);
+  });
+
   it('binds that store to this run’s workspace', () => {
     // A singleton the agent bridge may or may not have bound: a runner
     // whose provider will not start still serves its read routes.

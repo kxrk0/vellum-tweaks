@@ -20,6 +20,7 @@ import { getCliPersistence } from '../bridge/persistence';
 import { resolveProviderModel } from '../bridge/secret-store';
 import { serveBanner } from './serve-banner';
 import { createServeAgent } from './serve-agent';
+import { createServeFleet } from './serve-fleet';
 import { loadPluginsHeadless } from '../bridge/plugin-loader';
 import type { ServeBridge } from './serve-agent';
 import type { ServeOptions } from '../types';
@@ -118,6 +119,18 @@ export async function runServe(opts: ServeOptions): Promise<void> {
     recipes = null;
   }
 
+  // The fleet: worktree tasks that finish here with the sending laptop shut.
+  // It spreads the agent's deps, so it exists only where the agent does.
+  let fleet: Awaited<ReturnType<typeof createServeFleet>> | null = null;
+  let fleetFailure: string | null = agent.ok ? null : 'it needs the agent, which did not start';
+  if (agent.ok) {
+    try {
+      fleet = await createServeFleet(agent.agentDeps, git);
+    } catch (err) {
+      fleetFailure = err instanceof Error ? err.message : String(err);
+    }
+  }
+
   const apiMod = await loadMain('api-server/server.ts');
   const server = new apiMod.ApiServer({
     chatPersistence: persistence,
@@ -136,10 +149,11 @@ export async function runServe(opts: ServeOptions): Promise<void> {
     toolRunner: () => toolRunner,
     pluginHost: () => (plugins.host as { list: () => unknown[] } | null),
     recipeStore: () => recipes,
+    fleet: () => fleet?.fleet ?? null,
   });
 
   const status = await server.start(opts.port);
-  process.stdout.write(serveBanner(status, opts.workspace, agent));
+  process.stdout.write(serveBanner(status, opts.workspace, agent, fleetFailure));
 
   let stopping = false;
   async function shutdown(): Promise<void> {
@@ -151,6 +165,9 @@ export async function runServe(opts: ServeOptions): Promise<void> {
     } catch {
       /* best-effort */
     }
+    // A task's agent holds a stream open too, and would write its row as
+    // 'running' forever; stopped here, the next start reads it as aborted.
+    fleet?.abortAll();
     // A running turn holds a provider stream open; the bridge knows how to
     // end it. Without this the process sat past `server.stop()` until the
     // stream's own deadline.

@@ -12,6 +12,8 @@ import type { SpendManager } from '../spend/spend-manager';
 import type { ApiServerStatus } from '@shared/types';
 import { logger } from '../core/logger';
 import { SSE_HEADERS, SSE_HEARTBEAT, SSE_HEARTBEAT_MS, sseChunk } from './sse';
+import { parseRemoteTaskRequest, taskRoute } from './fleet-routes';
+import type { ServedFleet } from './fleet-routes';
 
 /**
  * Local HTTP API server — Phase B "vellum serve" foundation.
@@ -31,10 +33,14 @@ import { SSE_HEADERS, SSE_HEARTBEAT, SSE_HEARTBEAT_MS, sseChunk } from './sse';
  *   GET  /v1/recipes             → Recipe[]                              (v1.2)
  *   GET  /v1/tools               → { tools: ToolDescriptor[] }           (v1.3)
  *   GET  /v1/events              → text/event-stream of AgentEvent       (v1.4)
+ *   GET  /v1/tasks               → { root, tasks }                       (v1.5)
+ *   GET  /v1/tasks/:id/diff      → { branch, shortstat, diff }           (v1.5)
  *   POST /v1/chat/send           → { queued: true } — body { message }
  *   POST /v1/chat/abort          → { aborted: boolean }                  (v1.4)
  *   POST /v1/recipes/:id/run     → { queued: true, steps: N }            (v1.2)
  *   POST /v1/tools/:name         → { content, isError? } — body { input } (v1.3)
+ *   POST /v1/tasks               → { task } — body RemoteTaskRequest    (v1.5)
+ *   POST /v1/tasks/:id/abort|pr|discard                                (v1.5)
  *
  * All getters are evaluated per-call so the server can start before the
  * chat handler / plugin host / etc. register their deps.
@@ -70,6 +76,13 @@ export interface ApiServerDeps {
    *  Optional beside `agentEvents` and for the same reason — a host
    *  that cannot be given work cannot be asked to stop. */
   abortTurn?: () => (() => boolean) | null;
+  /**
+   * The runner's worktree fleet, or null. Optional beside `agentEvents` and
+   * for the same reason: the desktop's own tasks reach its renderer over
+   * IPC, while `vellum serve` is the machine a task is SENT to so it can
+   * finish with the laptop shut.
+   */
+  fleet?: () => ServedFleet | null;
   toolRunner?: () => {
     /** Names of tools the runner will accept. Anything else 403s. */
     allowed: ReadonlySet<string>;
@@ -231,6 +244,9 @@ export class ApiServer {
       if (method === 'POST') {
         if (path === '/v1/chat/send') return this.routeChatSend(req, res);
         if (path === '/v1/chat/abort') return this.routeChatAbort(res);
+        if (path === '/v1/tasks') return this.routeTaskDispatch(req, res);
+        const task = taskRoute(path);
+        if (task) return this.routeTaskAction(res, task.id, task.action);
         const runMatch = path.match(/^\/v1\/recipes\/([^/]+)\/run$/);
         if (runMatch) return this.routeRecipeRun(res, decodeURIComponent(runMatch[1]!));
         const toolMatch = path.match(/^\/v1\/tools\/([^/]+)$/);
@@ -252,6 +268,9 @@ export class ApiServer {
       if (path === '/v1/recipes') return this.routeRecipes(res);
       if (path === '/v1/tools') return this.routeToolsList(res);
       if (path === '/v1/events') return this.routeEvents(req, res);
+      if (path === '/v1/tasks') return this.routeTasks(res);
+      const task = taskRoute(path);
+      if (task?.action === 'diff') return this.routeTaskAction(res, task.id, 'diff');
       return this.respond(res, 404, { error: 'Not found', path });
     } catch (err) {
       logger.error('[api-server] handler threw:', err);
@@ -527,6 +546,78 @@ export class ApiServer {
         /* a listener that throws on removal must not leak the interval */
       }
     });
+  }
+
+  private routeTasks(res: http.ServerResponse): void {
+    const fleet = this.deps.fleet?.();
+    if (!fleet) return this.respond(res, 503, { error: 'no fleet on this host' });
+    this.respond(res, 200, { root: fleet.root(), tasks: fleet.list() });
+  }
+
+  /**
+   * `POST /v1/tasks` — start a worktree task on this machine.
+   *
+   * Answers once the task is RUNNING, not when it ends: the worktree and the
+   * project's env.yaml setup happen first, so the caller learns here whether
+   * the task could start at all — a bad `done:` line, a model this provider
+   * does not list — rather than from a row that failed while nobody watched.
+   */
+  private async routeTaskDispatch(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+    const fleet = this.deps.fleet?.();
+    if (!fleet) return this.respond(res, 503, { error: 'no fleet on this host' });
+    let body: string;
+    try {
+      body = await readJsonBody(req, 64 * 1024);
+    } catch (err) {
+      return this.respond(res, 413, {
+        error: 'Body too large or unreadable',
+        message: err instanceof Error ? err.message : String(err),
+      });
+    }
+    let raw: unknown;
+    try {
+      raw = JSON.parse(body);
+    } catch (err) {
+      return this.respond(res, 400, {
+        error: 'Invalid JSON',
+        message: err instanceof Error ? err.message : String(err),
+      });
+    }
+    const parsed = parseRemoteTaskRequest(raw);
+    if (!parsed.ok) return this.respond(res, 400, { error: parsed.error });
+    try {
+      this.respond(res, 202, { task: await fleet.dispatch(parsed.request) });
+    } catch (err) {
+      this.respond(res, 400, { error: err instanceof Error ? err.message : String(err) });
+    }
+  }
+
+  /** The per-task routes. 404 for a task this runner never had; 409 with the
+   *  fleet's own reason for one that cannot do it now (still running, no
+   *  branch, gh missing). */
+  private async routeTaskAction(res: http.ServerResponse, id: string, action: string): Promise<void> {
+    const fleet = this.deps.fleet?.();
+    if (!fleet) return this.respond(res, 503, { error: 'no fleet on this host' });
+    if (!fleet.list().some((t) => t.id === id)) {
+      return this.respond(res, 404, { error: 'no such task on this runner', id });
+    }
+    try {
+      switch (action) {
+        case 'diff':
+          return this.respond(res, 200, await fleet.diff(id));
+        case 'abort':
+          return this.respond(res, 200, { aborted: fleet.abort(id) });
+        case 'pr':
+          return this.respond(res, 200, { url: await fleet.openPR(id) });
+        case 'discard':
+          await fleet.discard(id);
+          return this.respond(res, 200, { discarded: true });
+        default:
+          return this.respond(res, 404, { error: 'Not found', action });
+      }
+    } catch (err) {
+      this.respond(res, 409, { error: err instanceof Error ? err.message : String(err) });
+    }
   }
 
   private routeToolsList(res: http.ServerResponse): void {

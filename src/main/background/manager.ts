@@ -10,9 +10,10 @@ import type { BrowserWindow } from 'electron';
 import { Agent } from '../agent/agent';
 import { announceTaskHooks } from './task-hooks';
 import type { AgentDeps } from '../agent/agent';
+import type { Tool } from '../tools/types';
 import { FileStateTracker } from '../agent/file-state-tracker';
 import { getMode } from '../agent/modes';
-import type { ModeId } from '../agent/modes';
+import type { ModeConfig, ModeId } from '../agent/modes';
 import { toolsForMode } from '../tools/registry';
 import { IPC } from '@shared/ipc-channels';
 import type { AcceptanceResult, BackgroundTaskStatus, BackgroundTaskSummary, TaskCheck } from '@shared/types';
@@ -75,7 +76,11 @@ const SETUP_TIMEOUT_MS = 120_000;
  *                     exists, which is also the first compaction a task has
  *                     ever had.
  */
-export function taskDeps(parent: AgentDeps, task: BackgroundTask): AgentDeps {
+export function taskDeps(
+  parent: AgentDeps,
+  task: BackgroundTask,
+  toolsFor: TaskToolsFor = toolsForMode
+): AgentDeps {
   const mode = getMode(task.mode);
 
   // Point file tools at the worktree when isolated. A prototype override of
@@ -95,7 +100,7 @@ export function taskDeps(parent: AgentDeps, task: BackgroundTask): AgentDeps {
   return {
     ...parent,
     mode,
-    tools: toolsForMode(mode),
+    tools: toolsFor(mode),
     workspace,
     // A fresh agent has read nothing, and this one may be reading a worktree.
     fileStateTracker: new FileStateTracker(),
@@ -111,6 +116,10 @@ export function taskDeps(parent: AgentDeps, task: BackgroundTask): AgentDeps {
     subagentManager: undefined
   };
 }
+
+/** The tools a task's mode gives it on this host. The registry's own list on
+ *  the desktop; `vellum serve` drops what a terminal cannot run (cli-tools.ts). */
+export type TaskToolsFor = (mode: ModeConfig) => Tool[];
 
 export function bgBranchName(slug: string): string {
   return `vellum/bg-${slug}`;
@@ -217,6 +226,10 @@ export interface DispatchOpts {
   /** Base branch for the worktree. Defaults to HEAD. */
   branch?: string;
   isolateInWorktree?: boolean;
+  /** With `isolateInWorktree`: fail when the worktree cannot be made, rather
+   *  than run in the main checkout. A runner's checkout is where its next
+   *  task starts from. */
+  requireWorktree?: boolean;
   autoOpenPR?: boolean;
   /** Follow-up: adopt the worktree + branch of this finished task instead of
    *  creating a new one. Overrides isolateInWorktree. */
@@ -261,7 +274,8 @@ export class BackgroundManager {
     private agentDepsFactory: () => AgentDeps,
     /** Absent in tests and hosts without a verify runner: no check is run
      *  and none is claimed. */
-    private checker?: TaskChecker
+    private checker?: TaskChecker,
+    private toolsFor: TaskToolsFor = toolsForMode
   ) {
     this.loadPersisted();
   }
@@ -500,6 +514,13 @@ export class BackgroundManager {
     } else if (opts.isolateInWorktree) {
       // Attempt worktree creation if requested.
       await this.tryCreateWorktree(task, slug, opts.branch);
+      if (!task.worktreePath && opts.requireWorktree) {
+        task.status = 'failed';
+        task.error = 'Its worktree could not be created (see the log), and this task does not fall back to the main checkout.';
+        task.endedAt = Date.now();
+        this.broadcastUpdate();
+        return task;
+      }
       // A fresh worktree has no node_modules/build output — run the
       // workspace's .vellum/env.yaml setup commands inside it first so the
       // agent (and its verify steps) land in a working environment.
@@ -828,7 +849,8 @@ export class BackgroundManager {
       task.status = 'failed';
       task.error =
         `env.yaml setup was not run: ${root} is not a trusted project. ` +
-        'Dispatch again and choose Trust & Run to allow its setup commands.';
+        'Dispatch again and choose Trust & Run to allow its setup commands ' +
+        '(on a `vellum serve` host, which cannot ask: `vellum trust add`).';
       task.endedAt = Date.now();
       this.broadcastUpdate();
       return true;
@@ -1209,7 +1231,7 @@ export class BackgroundManager {
   }
 
   private buildTaskDeps(task: BackgroundTask): AgentDeps {
-    return taskDeps(this.agentDepsFactory(), task);
+    return taskDeps(this.agentDepsFactory(), task, this.toolsFor);
   }
 
   /**

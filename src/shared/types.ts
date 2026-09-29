@@ -2868,6 +2868,20 @@ export interface RemoteRunner {
   url: string;
 }
 
+/** A task sent to a runner's fleet (`POST /v1/tasks`), always run in a
+ *  worktree on that machine. `design` is not offered: its tools need the
+ *  desktop's browser, which a `vellum serve` host does not have. */
+export interface RemoteTaskRequest {
+  prompt: string;
+  mode?: Exclude<ModeId, 'design'>;
+  /** `done:` commands, run in the task's worktree when it ends. */
+  acceptance?: string[];
+  model?: string;
+  /** A finished task on the same runner to continue in its worktree and
+   *  branch — how review notes go back to the code they are about. */
+  followUp?: string;
+}
+
 export interface AppSettings {
   /** Hardware (GPU) acceleration. Default true. Toggle requires restart. */
   hardwareAcceleration: boolean;

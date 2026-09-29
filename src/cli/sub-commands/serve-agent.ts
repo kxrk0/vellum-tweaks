@@ -28,6 +28,8 @@ export interface ServeBridge {
   abort(): void;
   /** The SpendManager this session rolls its usage up through, or null. */
   spend: unknown;
+  /** The Agent's live deps, which this server's fleet tasks spread. */
+  agentDeps(): Record<string, unknown>;
   shutdown(): Promise<void>;
 }
 
@@ -54,6 +56,8 @@ export type ServeAgent =
       /** What `GET /v1/spend` answers from. Null when the audit log could
        *  not be opened, which is the only reason this host would lack one. */
       spend: unknown;
+      /** What a fleet task on this server inherits. */
+      agentDeps(): Record<string, unknown>;
       /** What the banner says this server runs on. */
       label: string;
       shutdown(): Promise<void>;
@@ -101,6 +105,7 @@ export async function createServeAgent(
       return true;
     },
     spend: bridge.spend,
+    agentDeps: () => bridge.agentDeps(),
     label: `${opts.provider}/${opts.model}${opts.mode ? ` (${opts.mode} mode)` : ''}`,
     shutdown: () => bridge.shutdown(),
   };

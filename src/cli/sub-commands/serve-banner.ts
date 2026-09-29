@@ -16,7 +16,9 @@ import type { ServeAgent } from './serve-agent';
 export function serveBanner(
   status: ApiServerStatus,
   workspaceRoot: string,
-  agent?: ServeAgent
+  agent?: ServeAgent,
+  /** Null when the fleet runs; otherwise why it does not. */
+  fleetFailure?: string | null
 ): string {
   const url = `http://127.0.0.1:${status.port}`;
   const lines = [`vellum serve listening on ${url}`, `  workspace: ${workspaceRoot}`];
@@ -33,6 +35,12 @@ export function serveBanner(
   } else if (agent) {
     lines.push(`  agent:     unavailable — ${agent.reason}`);
     lines.push(`             POST /v1/chat/send will answer 503; read routes work`);
+  }
+
+  if (fleetFailure === null) {
+    lines.push(`  tasks:     POST /v1/tasks runs a worktree task here; GET /v1/tasks lists them`);
+  } else if (fleetFailure !== undefined) {
+    lines.push(`  tasks:     unavailable — ${fleetFailure}`);
   }
 
   if (status.token) {

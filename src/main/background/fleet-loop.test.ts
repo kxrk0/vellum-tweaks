@@ -25,6 +25,7 @@ const { GitService } = await import('../git/service');
 const { WorkspaceService } = await import('../workspace/service');
 const { MODES } = await import('../agent/modes');
 const { TaskPlanRunner, TaskPlanStore } = await import('./task-plans');
+const { servedFleet } = await import('./served-fleet');
 import type { Provider, StreamChunk } from '../providers/types';
 import type { TaskCheck } from '@shared/types';
 
@@ -101,10 +102,11 @@ type TerminalRun = (command: string, cwd: string) => Promise<{ id: string; code:
 function fleet(
   provider: Provider,
   checked: Array<[string, string[]]>,
-  run: TerminalRun = async () => ({ id: 't', code: 0, output: '' })
+  run: TerminalRun = async () => ({ id: 't', code: 0, output: '' }),
+  root: string = repo
 ) {
   const workspace = new WorkspaceService();
-  workspace.setRoot(repo);
+  workspace.setRoot(root);
   const mgr = new BackgroundManager(
     { isDestroyed: () => true, webContents: { send: vi.fn() } } as never,
     new GitService(),
@@ -410,9 +412,47 @@ describe('a task plan', () => {
   });
 });
 
+/**
+ * A runner's fleet: what `vellum serve` puts behind `/v1/tasks`. The same
+ * manager, reached through the adapter the routes call, so the task that is
+ * sent from another machine is the task this file already walks.
+ */
+describe("a runner's fleet", () => {
+  it('runs a sent task in a worktree and reports it by summary: branch, diff, nothing left to stop', async () => {
+    const { mgr, settled } = fleet(writingModel('src/remote.ts', 'export const remote = 1;\n'), []);
+    const served = servedFleet(mgr, () => repo);
 
-describe('a task whose turn failed', () => {
-  it('is failed with the provider\'s reason, rather than reported done', async () => {
+    const sent = await served.dispatch({ prompt: 'Add a remote module' });
+    expect(sent.status).toBe('running');
+    expect(sent.branch).toMatch(/^vellum\/bg-/);
+    await settled(sent.id);
+
+    const row = served.list().find((t) => t.id === sent.id)!;
+    expect(row.status, row.error).toBe('completed');
+    // A summary, not the task: no agent handle crosses the wire.
+    expect('agent' in row).toBe(false);
+    const { diff, shortstat } = await served.diff(sent.id);
+    expect(diff).toContain('src/remote.ts');
+    expect(shortstat).toMatch(/1 file changed/);
+    // The runner's checkout is where its next task starts; it did not move.
+    expect(fs.existsSync(path.join(repo, 'src/remote.ts'))).toBe(false);
+    expect(served.abort(sent.id)).toBe(false);
+  }, 60_000);
+
+  it('continues a finished task in its own worktree and branch when sent a follow-up', async () => {
+    const { mgr, settled } = fleet(writingModel('notes.md', 'first\n'), []);
+    const served = servedFleet(mgr, () => repo);
+    const first = await served.dispatch({ prompt: 'Add notes' });
+    await settled(first.id);
+
+    const next = await served.dispatch({ prompt: 'Address the review', followUp: first.id });
+    await settled(next.id);
+    const row = served.list().find((t) => t.id === next.id)!;
+    expect(row.status, row.error).toBe('completed');
+    expect(row.branch).toBe(served.list().find((t) => t.id === first.id)!.branch);
+  }, 60_000);
+
+  it('fails a task whose provider refused the turn, rather than report it done', async () => {
     // Found live: a runner whose account was out of credit marked the task
     // `completed` with an empty diff, because the agent reports a provider
     // failure as an `error` event and `sendMessage` still resolves.
@@ -424,11 +464,22 @@ describe('a task whose turn failed', () => {
     } as unknown as Provider;
     const { mgr, settled } = fleet(refusing, []);
 
-    const sent = await mgr.dispatch({ prompt: 'Add x', isolateInWorktree: true, acceptance: ['git status'] });
+    const sent = await servedFleet(mgr, () => repo).dispatch({ prompt: 'Add x', acceptance: ['git status'] });
     await settled(sent.id);
     const row = mgr.list().find((t) => t.id === sent.id)!;
     expect(row.status).toBe('failed');
     expect(row.error).toMatch(/monthly usage limit/);
     expect(row.acceptance?.[0]?.status).toBe('not-run');
   }, 60_000);
+
+  it('does not fall back to the checkout when no worktree can be made', async () => {
+    const plain = path.join(parent, 'not-a-repo');
+    fs.mkdirSync(plain);
+    const { mgr } = fleet(writingModel('stray.ts', 'x\n'), [], undefined, plain);
+
+    const sent = await servedFleet(mgr, () => plain).dispatch({ prompt: 'Add a stray file' });
+    expect(sent.status).toBe('failed');
+    expect(sent.error).toMatch(/does not fall back to the main checkout/);
+    expect(fs.readdirSync(plain)).toEqual([]);
+  });
 });
