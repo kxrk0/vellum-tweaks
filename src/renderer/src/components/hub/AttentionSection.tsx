@@ -7,7 +7,7 @@ import { useAttention } from '@/stores/attention';
 import { useRemoteFleet } from '@/stores/remote-fleet';
 import { attentionItems, type AttentionItem } from '@/lib/attention';
 import type { PendingLessons } from '@shared/types';
-import { useT } from '@/i18n';
+import { pluralKey, useT } from '@/i18n';
 import type { TranslationKey } from '@/i18n/en';
 import { openSession } from './ProjectsSection';
 
@@ -49,6 +49,7 @@ const ACTION: Record<AttentionItem['kind'], TranslationKey> = {
   'task-failed': 'attention.openLog',
   'task-check-failed': 'attention.review',
   'task-unmet': 'attention.review',
+  'task-conflicts': 'attention.review',
   'task-ready': 'attention.review',
   attempts: 'attention.compare',
   'plan-ready': 'attention.merge',
@@ -67,6 +68,7 @@ function Icon({ kind }: { kind: AttentionItem['kind'] }) {
     case 'task-failed':
     case 'task-check-failed':
     case 'task-unmet':
+    case 'task-conflicts':
     case 'remote-failed':
       return <AlertCircle {...props} className="text-[var(--danger)]" />;
     case 'remote-ready':
@@ -178,6 +180,8 @@ export function AttentionSection() {
         return tt('attention.checksFail');
       case 'task-unmet':
         return tt('attention.unmet', { failing: item.failing, total: item.total });
+      case 'task-conflicts':
+        return tt(pluralKey('attention.conflicts', item.count), { base: item.base, count: item.count });
       case 'attempts':
       case 'remote-attempts':
         return tt('attention.choose', { count: item.count });

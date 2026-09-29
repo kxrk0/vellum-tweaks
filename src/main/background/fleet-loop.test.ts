@@ -192,6 +192,45 @@ describe('the fleet loop, end to end', () => {
     expect(fs.existsSync(path.join(repo, 'src/hello.ts'))).toBe(false);
     expect(fs.readFileSync(path.join(done.worktreePath!, 'src/hello.ts'), 'utf8')).toBe('export const hello = 1;\n');
   }, 60_000);
+
+  it('refuses a merge that would conflict, and leaves your tree exactly as it was', async () => {
+    const { mgr, settled } = fleet(writingModel('notes.md', 'from the task\n'), []);
+    const task = await mgr.dispatch({ prompt: 'Add notes', isolateInWorktree: true });
+    await settled(task.id);
+    // Your branch moved on, on the same file, while the task worked.
+    fs.writeFileSync(path.join(repo, 'notes.md'), 'from you\n');
+    git(repo, 'add', 'notes.md');
+    git(repo, 'commit', '-q', '-m', 'yours');
+
+    await expect(mgr.mergeTask(task.id)).rejects.toThrow(/would conflict in notes\.md\. Nothing was changed/);
+    const row = mgr.list().find((t) => t.id === task.id)!;
+    expect(row.conflicts).toEqual({ base: 'main', files: ['notes.md'] });
+    expect(row.landed).toBeUndefined();
+    // No markers, no half-done merge: the tree is the commit you made.
+    expect(git(repo, 'status', '--porcelain')).toBe('');
+    expect(fs.readFileSync(path.join(repo, 'notes.md'), 'utf8').replace(/\r\n/g, '\n')).toBe('from you\n');
+    expect(() => git(repo, 'rev-parse', '-q', '--verify', 'MERGE_HEAD')).toThrow();
+    // The task's worktree is kept: its work is still to be landed.
+    expect(fs.existsSync(row.worktreePath!)).toBe(true);
+  }, 60_000);
+
+  it('will not start a merge on top of one of yours, nor undo it', async () => {
+    const { mgr, settled } = fleet(writingModel('src/hello.ts', 'export const hello = 1;\n'), []);
+    const task = await mgr.dispatch({ prompt: 'Add a hello module', isolateInWorktree: true });
+    await settled(task.id);
+    // A merge of your own, stopped on a conflict.
+    git(repo, 'checkout', '-q', '-b', 'side');
+    fs.writeFileSync(path.join(repo, 'README.md'), '# side\n');
+    git(repo, 'commit', '-q', '-am', 'side');
+    git(repo, 'checkout', '-q', 'main');
+    fs.writeFileSync(path.join(repo, 'README.md'), '# main\n');
+    git(repo, 'commit', '-q', '-am', 'main');
+    expect(() => git(repo, 'merge', 'side')).toThrow();
+
+    await expect(mgr.mergeTask(task.id)).rejects.toThrow(/middle of a merge of its own/);
+    expect(git(repo, 'rev-parse', '-q', '--verify', 'MERGE_HEAD')).toBeTruthy();
+    expect(fs.readFileSync(path.join(repo, 'README.md'), 'utf8')).toContain('<<<<<<<');
+  }, 60_000);
 });
 
 /**

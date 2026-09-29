@@ -98,6 +98,37 @@ describe('a task diff', () => {
   });
 });
 
+describe('a task that would conflict', () => {
+  it('offers to hand the conflict back instead of Merge, as a follow-up in its worktree', async () => {
+    const merge = vi.fn();
+    (window as unknown as { api: unknown }).api = { background: { dispatch, merge, openPR: vi.fn() } };
+    render(
+      <TaskDiffOverlay
+        data={{
+          taskId: 'task-1',
+          prompt: 'Add a CSV export',
+          branch: 'vellum/csv-export',
+          shortstat: '',
+          diff: committed,
+          mergeable: true,
+          conflicts: { base: 'main', files: ['src/export.ts'] },
+        }}
+        onClose={() => {}}
+        onMerged={() => {}}
+      />
+    );
+    expect(screen.getByText(/would conflict in src\/export\.ts/)).toBeTruthy();
+    expect(screen.queryByText('Merge branch into workspace')).toBeNull();
+    fireEvent.click(screen.getByText('Let it resolve'));
+    await waitFor(() => expect(dispatch).toHaveBeenCalledTimes(1));
+    const req = dispatch.mock.calls[0]![0];
+    expect(req.resumeTaskId).toBe('task-1');
+    expect(req.prompt).toMatch(/^Merge `main` into this branch/);
+    expect(req.prompt).toContain('- src/export.ts');
+    expect(merge).not.toHaveBeenCalled();
+  });
+});
+
 describe("a runner task's diff", () => {
   it('brings its branch here instead of offering a merge, and leaves the checkout to the user', async () => {
     const taskBring = vi.fn().mockResolvedValue({ branch: 'runner/box/csv-export', commits: 2 });

@@ -19,6 +19,7 @@ import { IPC } from '@shared/ipc-channels';
 import type { AcceptanceResult, BackgroundTaskStatus, BackgroundTaskSummary, TaskCheck } from '@shared/types';
 import type { GitService } from '../git/service';
 import { createBranchBundle } from '../git/branch-bundle';
+import { currentBranch, mergeConflicts, mergeInProgress } from './merge-preflight';
 import { WorkspaceService } from '../workspace/service';
 import { logger } from '../core/logger';
 import { loadEnvManifest } from '../env-manifest/loader';
@@ -174,6 +175,8 @@ export interface BackgroundTask {
   planNode?: string;
   /** The GitHub issue this task fixes; its pull request closes it. */
   issue?: number;
+  /** Where merging it would conflict, as of the last look (merge-preflight.ts). */
+  conflicts?: { base: string; files: string[] };
   recentOutput: string[];
   agent?: Agent;
 }
@@ -201,6 +204,7 @@ export function taskSummary(t: BackgroundTask): BackgroundTaskSummary {
     ...(t.acceptance ? { acceptance: t.acceptance } : {}),
     ...(t.planId && t.planNode ? { planId: t.planId, planNode: t.planNode } : {}),
     ...(t.issue ? { issue: t.issue } : {}),
+    ...(t.conflicts ? { conflicts: t.conflicts } : {}),
     recentOutput: t.recentOutput,
     error: t.error,
   };
@@ -494,6 +498,8 @@ export class BackgroundManager {
       if (source.worktreePath && existsSync(source.worktreePath)) {
         task.worktreePath = source.worktreePath;
         task.branch = source.branch;
+        // The branch is the follow-up's now; it answers for its own conflicts.
+        source.conflicts = undefined;
         // The new agent shares no history with the old one — hand it the
         // previous brief + outcome so "also do X" has its antecedent.
         this.followUpPreambles.set(
@@ -629,10 +635,32 @@ export class BackgroundManager {
       throw new Error(`Nothing was merged and the task's worktree is kept: its changes could not be committed — ${committed}`);
     }
 
+    if (await mergeInProgress(workspaceRoot)) {
+      throw new Error('Your repository is in the middle of a merge of its own. Finish it or run `git merge --abort`, then merge this task.');
+    }
+    // Asked before the merge touches anything: a conflicting `git merge`
+    // writes markers into the user's files and leaves them mid-merge.
+    await this.checkConflicts(task);
+    if (task.conflicts) {
+      this.broadcastUpdate();
+      const { base, files } = task.conflicts;
+      throw new Error(
+        `Merging ${task.branch} into ${base} would conflict in ${files.join(', ')}. Nothing was changed — let the task resolve it in its worktree, then merge.`
+      );
+    }
+
     const git = this.gitService.for(workspaceRoot);
     await git.fetch();
-    await git.merge([task.branch]);
+    try {
+      await git.merge([task.branch]);
+    } catch (err) {
+      // The preflight could not run (old git) or the tree moved since: put the
+      // user's branch back as it was. Not a merge of theirs — that was refused above.
+      await git.raw(['merge', '--abort']).catch(() => undefined);
+      throw new Error(`Nothing was merged and your branch is as it was: ${err instanceof Error ? err.message : String(err)}`);
+    }
     task.landed = 'merged';
+    task.conflicts = undefined;
     this.broadcastUpdate();
 
     // The worktree's job is done once its branch is merged. Remove it so
@@ -849,6 +877,7 @@ export class BackgroundManager {
         if (task.check) task.check = { status: 'skipped', reason: 'its changes could not be committed' };
       } else {
         await this.checkTask(task);
+        await this.checkConflicts(task);
       }
       // After the commit: the files are the task's whether or not git took them.
       await this.runTaskAcceptance(task);
@@ -1208,6 +1237,24 @@ export class BackgroundManager {
       task.check = { status: 'skipped', reason: `the check could not run: ${err instanceof Error ? err.message : String(err)}` };
     }
     this.broadcastUpdate();
+  }
+
+  /**
+   * Whether the task's branch still merges cleanly into the user's branch,
+   * kept on the task so the row can say so before anyone presses Merge.
+   * Never throws: a git that cannot answer leaves the last answer standing,
+   * and Merge still undoes a merge that goes wrong.
+   */
+  private async checkConflicts(task: BackgroundTask): Promise<void> {
+    if (!task.branch || task.pullRequest) return;
+    const root = this.agentDepsFactory().workspace.getRoot();
+    if (!root) return;
+    try {
+      const files = await mergeConflicts(root, task.branch);
+      task.conflicts = files.length > 0 ? { base: await currentBranch(root), files } : undefined;
+    } catch (err) {
+      logger.warn('BackgroundManager: conflict check failed:', err instanceof Error ? err.message : String(err));
+    }
   }
 
   /**

@@ -394,6 +394,10 @@ export interface BackgroundTaskSummary {
   planNode?: string;
   /** The GitHub issue it fixes; its pull request closes it. */
   issue?: number;
+  /** Merging it into `base` would conflict in these files, as of the last
+   *  look (on finishing, and on every Merge). Absent when it merges cleanly
+   *  or nobody could tell. */
+  conflicts?: { base: string; files: string[] };
 }
 
 /**

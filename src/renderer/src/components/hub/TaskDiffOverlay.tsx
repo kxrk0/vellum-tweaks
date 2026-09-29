@@ -18,6 +18,7 @@ import { confirmMergeAgainstCheck, taskCheckSentence } from '@/lib/task-check';
 import { TaskCheckMark } from './TaskCheckMark';
 import type { AcceptanceResult, TaskCheck } from '@shared/types';
 import { AcceptanceList } from './AcceptanceList';
+import { buildConflictResolvePrompt } from '@shared/merge-conflict-brief';
 
 // Left in, the task diff's two markers parse as context lines of the last
 // hunk and take notes as if they were code; they are split on instead.
@@ -55,6 +56,8 @@ export interface TaskDiffData {
    *  machine, so there is no Merge here: its work comes back as a pull
    *  request, and review notes go back to it as a follow-up. */
   runner?: string;
+  /** Merging it would conflict: Merge gives way to handing it back. */
+  conflicts?: { base: string; files: string[] };
 }
 
 /**
@@ -113,6 +116,32 @@ export function TaskDiffOverlay({
       toast.error(unwrapIpcError(err));
     } finally {
       setRequesting(false);
+    }
+  };
+
+  /**
+   * A conflict goes back to the task that caused it: a follow-up in its own
+   * worktree merges the user's branch in and resolves it there, so the
+   * user's tree never holds a conflict marker.
+   */
+  const [resolving, setResolving] = useState(false);
+  const resolveConflicts = async (conflicts: { base: string; files: string[] }): Promise<void> => {
+    setResolving(true);
+    try {
+      await window.api.background.dispatch({
+        prompt: buildConflictResolvePrompt(conflicts.base, conflicts.files),
+        mode: 'agent',
+        isolate: false,
+        autoPr: false,
+        resumeTaskId: data.taskId,
+      });
+      toast.success(tt('task.resolveSent', { base: conflicts.base }));
+      window.dispatchEvent(new CustomEvent('vellum:open-tasks-panel'));
+      onClose();
+    } catch (err) {
+      toast.error(unwrapIpcError(err));
+    } finally {
+      setResolving(false);
     }
   };
 
@@ -193,6 +222,11 @@ export function TaskDiffOverlay({
               </div>
             )}
             {data.acceptance && <AcceptanceList results={data.acceptance} />}
+            {data.conflicts && !data.runner && (
+              <div className="vlm-task-check-line is-fail" role="status">
+                <span>{tt('task.conflictsLine', { base: data.conflicts.base, files: data.conflicts.files.join(', ') })}</span>
+              </div>
+            )}
           </div>
           {data.mergeable && (
             <button
@@ -227,7 +261,18 @@ export function TaskDiffOverlay({
               {tt('remote.bringHere')}
             </button>
           )}
-          {data.mergeable && !data.runner && (
+          {data.mergeable && !data.runner && data.conflicts && (
+            <button
+              type="button"
+              disabled={resolving}
+              onClick={() => void resolveConflicts(data.conflicts!)}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[var(--accent)] px-3 py-1.5 text-[12px] font-medium text-[var(--bg-base)] disabled:opacity-40"
+            >
+              <GitMerge size={13} aria-hidden />
+              {tt('task.resolveConflicts')}
+            </button>
+          )}
+          {data.mergeable && !data.runner && !data.conflicts && (
             <button
               type="button"
               onClick={() => void merge()}

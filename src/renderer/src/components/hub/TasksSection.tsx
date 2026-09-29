@@ -99,6 +99,7 @@ export function TasksSection() {
         ...(t.pullRequest ? { pullRequest: t.pullRequest } : {}),
         ...(t.check ? { check: t.check } : {}),
         ...(t.acceptance ? { acceptance: t.acceptance } : {}),
+        ...(t.conflicts ? { conflicts: t.conflicts } : {}),
       });
     } catch (err) {
       toast.error(unwrapIpcError(err));

@@ -19,6 +19,7 @@ export type AttentionItem =
   | { key: string; kind: 'task-failed'; taskId: string; title: string; detail: string; at: number }
   | { key: string; kind: 'task-check-failed'; taskId: string; title: string; at: number }
   | { key: string; kind: 'task-unmet'; taskId: string; title: string; failing: number; total: number; at: number }
+  | { key: string; kind: 'task-conflicts'; taskId: string; title: string; base: string; count: number; at: number }
   | { key: string; kind: 'attempts'; group: string; title: string; count: number; at: number }
   | { key: string; kind: 'task-ready'; taskId: string; title: string; pullRequest?: number; at: number }
   | { key: string; kind: 'session-finished'; chatId: string; title: string; at: number }
@@ -34,6 +35,7 @@ const RANK: Record<AttentionItem['kind'], number> = {
   'task-failed': 1,
   'task-check-failed': 1,
   'task-unmet': 1,
+  'task-conflicts': 1,
   attempts: 2,
   'task-ready': 2,
   'plan-ready': 2,
@@ -116,6 +118,11 @@ export function attentionItems(input: AttentionInput): AttentionItem[] {
       const failing = t.acceptance?.filter((r) => r.status === 'fail').length ?? 0;
       if (failing > 0) {
         items.push({ key: `task-unmet:${t.id}`, kind: 'task-unmet', taskId: t.id, title: t.prompt, failing, total: t.acceptance!.length, at });
+        continue;
+      }
+      // It cannot land until the conflict is resolved, whatever its checks say.
+      if (t.conflicts) {
+        items.push({ key: `task-conflicts:${t.id}`, kind: 'task-conflicts', taskId: t.id, title: t.prompt, base: t.conflicts.base, count: t.conflicts.files.length, at });
         continue;
       }
       // A task that ran in your own tree has nothing left to land.

@@ -98,6 +98,19 @@ describe('attentionItems', () => {
       )
     ).toEqual(['session-failed:c2', 'task-ready:t1']);
   });
+
+  it('says a task that would conflict is blocked on that, whatever its checks say', () => {
+    const items = attentionItems(
+      input({
+        tasks: [
+          task('t1', { conflicts: { base: 'main', files: ['a.ts', 'b.ts'] }, check: { status: 'fail', stage: 'tests', errorCount: 1 } }),
+          task('t2'),
+        ],
+      })
+    );
+    expect(items.map((i) => i.kind)).toEqual(['task-conflicts', 'task-ready']);
+    expect(items[0]).toMatchObject({ taskId: 't1', base: 'main', count: 2 });
+  });
 });
 
 describe('a task plan in the attention list', () => {
