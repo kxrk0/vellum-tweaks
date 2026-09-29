@@ -1,8 +1,22 @@
 import { ipcMain } from 'electron';
 import { IPC } from '@shared/ipc-channels';
-import type { RemoteRunner, RemoteOutcome } from '@shared/types';
+import type {
+  BackgroundTaskSummary,
+  RemoteFleet,
+  RemoteOutcome,
+  RemoteRunner,
+  RemoteTaskRequest,
+} from '@shared/types';
 import { SseFrames, RemoteTurn } from './remote-events';
 import { normalizeRunnerUrl } from './remote-url';
+import {
+  RUNNER_DISPATCH_TIMEOUT_MS,
+  RUNNER_PR_TIMEOUT_MS,
+  RUNNER_TIMEOUT_MS,
+  fleetOf,
+  runnerCall,
+  type RunnerTarget,
+} from './remote-client';
 import type { SecretStore } from '../secrets';
 import { loadAppSettingsSync, saveAppSettings } from '../settings/app-settings';
 import { logger } from '../core/logger';
@@ -14,14 +28,11 @@ import { logger } from '../core/logger';
  * "remote" runner is reached through the user's own SSH tunnel
  * (`ssh -L 3839:127.0.0.1:3839 host`) and configured here as a plain
  * 127.0.0.1 URL + that server's bearer token. The token is stored in the
- * DPAPI-backed SecretStore, never in app-settings JSON. Deliberately plain
- * `fetch` (NOT guardedFetch): the SSRF guard blocks loopback, which is
- * exactly where a tunnelled runner lives, and the URL is user-configured
- * rather than model-controlled.
+ * DPAPI-backed SecretStore, never in app-settings JSON. Requests go through
+ * `remote-client.ts`, which words every failure once.
  */
 
 const TOKEN_KEY_PREFIX = 'remote-runner:';
-const RUN_TIMEOUT_MS = 15_000;
 /** How long a watch will follow a turn before reporting what it has.
  *  A remote turn is a whole agent run, so this is minutes, not the
  *  fifteen seconds a dispatch gets. */
@@ -31,7 +42,21 @@ function runners(): RemoteRunner[] {
   return loadAppSettingsSync().remoteRunners ?? [];
 }
 
+function taskPath(id: unknown, action: string): string {
+  if (typeof id !== 'string' || !id) throw new Error('A remote task action needs the task id.');
+  return `/v1/tasks/${encodeURIComponent(id)}/${action}`;
+}
+
 export function registerRemoteHandlers(secrets: SecretStore): void {
+  const targetOf = async (name: unknown): Promise<RunnerTarget> => {
+    const n = typeof name === 'string' ? name : '';
+    const runner = runners().find((r) => r.name === n);
+    if (!runner) throw new Error(`No remote runner named "${n}".`);
+    const token = await secrets.getKey(`${TOKEN_KEY_PREFIX}${n}`);
+    if (!token) throw new Error(`No stored token for runner "${n}" — re-save it.`);
+    return { runner, token };
+  };
+
   ipcMain.handle(IPC.Remote.List, (): RemoteRunner[] => runners());
 
   ipcMain.handle(
@@ -64,38 +89,10 @@ export function registerRemoteHandlers(secrets: SecretStore): void {
   ipcMain.handle(
     IPC.Remote.Run,
     async (_e, name: unknown, prompt: unknown): Promise<{ queued: boolean }> => {
-      const n = typeof name === 'string' ? name : '';
       const p = typeof prompt === 'string' ? prompt.trim() : '';
-      const runner = runners().find((r) => r.name === n);
-      if (!runner) throw new Error(`No remote runner named "${n}".`);
+      const target = await targetOf(name);
       if (!p) throw new Error('Remote run needs a prompt.');
-
-      const token = await secrets.getKey(`${TOKEN_KEY_PREFIX}${n}`);
-      if (!token) throw new Error(`No stored token for runner "${n}" — re-save it.`);
-
-      let res: Response;
-      try {
-        res = await fetch(`${runner.url}/v1/chat/send`, {
-          method: 'POST',
-          headers: {
-            'content-type': 'application/json',
-            authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({ message: p }),
-          signal: AbortSignal.timeout(RUN_TIMEOUT_MS),
-        });
-      } catch (err) {
-        logger.warn('[remote] dispatch failed:', err);
-        throw new Error(
-          `Could not reach ${runner.url} — is the tunnel up and \`vellum serve\` running?`,
-        );
-      }
-      if (res.status === 401 || res.status === 403) {
-        throw new Error('Runner rejected the token (401/403) — re-save it from the server\'s current session.');
-      }
-      if (!res.ok) {
-        throw new Error(`Runner responded ${res.status}.`);
-      }
+      await runnerCall(target, '/v1/chat/send', { method: 'POST', body: { message: p } });
       return { queued: true };
     },
   );
@@ -106,37 +103,19 @@ export function registerRemoteHandlers(secrets: SecretStore): void {
       _e,
       name: unknown,
     ): Promise<{ title: string; updated: number; messageCount: number; lastAssistant: string | null }> => {
-      const n = typeof name === 'string' ? name : '';
-      const runner = runners().find((r) => r.name === n);
-      if (!runner) throw new Error(`No remote runner named "${n}".`);
-      const token = await secrets.getKey(`${TOKEN_KEY_PREFIX}${n}`);
-      if (!token) throw new Error(`No stored token for runner "${n}" — re-save it.`);
-
-      const headers = { authorization: `Bearer ${token}` };
-      const listRes = await fetch(`${runner.url}/v1/chats`, {
-        headers,
-        signal: AbortSignal.timeout(RUN_TIMEOUT_MS),
-      }).catch(() => {
-        throw new Error(`Could not reach ${runner.url} — is the tunnel up?`);
-      });
-      if (!listRes.ok) throw new Error(`Runner responded ${listRes.status}.`);
-      const { chats } = (await listRes.json()) as {
-        chats: Array<{ id: string; title?: string; updated?: number }>;
-      };
+      const target = await targetOf(name);
+      const { chats } = await runnerCall<{ chats: Array<{ id: string; title?: string; updated?: number }> }>(
+        target,
+        '/v1/chats'
+      );
       if (!Array.isArray(chats) || chats.length === 0) {
         throw new Error('Runner has no chats yet.');
       }
       const newest = [...chats].sort((a, b) => (b.updated ?? 0) - (a.updated ?? 0))[0]!;
-
-      const chatRes = await fetch(`${runner.url}/v1/chats/${encodeURIComponent(newest.id)}`, {
-        headers,
-        signal: AbortSignal.timeout(RUN_TIMEOUT_MS),
-      });
-      if (!chatRes.ok) throw new Error(`Runner responded ${chatRes.status}.`);
-      const detail = (await chatRes.json()) as {
-        messageCount?: number;
-        lastAssistant?: string | null;
-      };
+      const detail = await runnerCall<{ messageCount?: number; lastAssistant?: string | null }>(
+        target,
+        `/v1/chats/${encodeURIComponent(newest.id)}`
+      );
       return {
         title: newest.title ?? newest.id.slice(0, 8),
         updated: newest.updated ?? 0,
@@ -158,28 +137,9 @@ export function registerRemoteHandlers(secrets: SecretStore): void {
   ipcMain.handle(
     IPC.Remote.Abort,
     async (_e, name: unknown): Promise<{ aborted: boolean }> => {
-      const n = typeof name === 'string' ? name : '';
-      const runner = runners().find((r) => r.name === n);
-      if (!runner) throw new Error(`No remote runner named "${n}".`);
-      const token = await secrets.getKey(`${TOKEN_KEY_PREFIX}${n}`);
-      if (!token) throw new Error(`No stored token for runner "${n}" — re-save it.`);
-
-      let res: Response;
-      try {
-        res = await fetch(`${runner.url}/v1/chat/abort`, {
-          method: 'POST',
-          headers: { authorization: `Bearer ${token}` },
-          signal: AbortSignal.timeout(RUN_TIMEOUT_MS),
-        });
-      } catch (err) {
-        logger.warn('[remote] abort failed:', err);
-        throw new Error(`Could not reach ${runner.url} — is the tunnel up?`);
-      }
-      if (res.status === 503) {
-        throw new Error(`Runner "${n}" has no agent to stop.`);
-      }
-      if (!res.ok) throw new Error(`Runner responded ${res.status}.`);
-      const body = (await res.json()) as { aborted?: unknown };
+      const body = await runnerCall<{ aborted?: unknown }>(await targetOf(name), '/v1/chat/abort', {
+        method: 'POST',
+      });
       return { aborted: body.aborted === true };
     },
   );
@@ -199,13 +159,10 @@ export function registerRemoteHandlers(secrets: SecretStore): void {
   ipcMain.handle(
     IPC.Remote.Watch,
     async (_e, name: unknown, prompt: unknown): Promise<RemoteOutcome> => {
-      const n = typeof name === 'string' ? name : '';
       const p = typeof prompt === 'string' ? prompt.trim() : '';
-      const runner = runners().find((r) => r.name === n);
-      if (!runner) throw new Error(`No remote runner named "${n}".`);
+      const target = await targetOf(name);
+      const { runner, token } = target;
       if (!p) throw new Error('Remote run needs a prompt.');
-      const token = await secrets.getKey(`${TOKEN_KEY_PREFIX}${n}`);
-      if (!token) throw new Error(`No stored token for runner "${n}" — re-save it.`);
 
       const headers = { authorization: `Bearer ${token}` };
       const stop = new AbortController();
@@ -223,7 +180,7 @@ export function registerRemoteHandlers(secrets: SecretStore): void {
       }
       if (stream.status === 503) {
         clearTimeout(deadline);
-        throw new Error(`Runner "${n}" has no agent to watch — it is serving read routes only.`);
+        throw new Error(`Runner "${runner.name}" has no agent to watch — it is serving read routes only.`);
       }
       if (!stream.ok || !stream.body) {
         clearTimeout(deadline);
@@ -231,15 +188,11 @@ export function registerRemoteHandlers(secrets: SecretStore): void {
       }
 
       try {
-        const dispatch = await fetch(`${runner.url}/v1/chat/send`, {
+        await runnerCall(target, '/v1/chat/send', {
           method: 'POST',
-          headers: { ...headers, 'content-type': 'application/json' },
-          body: JSON.stringify({ message: p }),
-          signal: AbortSignal.timeout(RUN_TIMEOUT_MS),
+          body: { message: p },
+          timeoutMs: RUNNER_TIMEOUT_MS,
         });
-        if (!dispatch.ok) {
-          throw new Error(`Runner responded ${dispatch.status} to the dispatch.`);
-        }
 
         const frames = new SseFrames();
         const turn = new RemoteTurn();
@@ -258,4 +211,65 @@ export function registerRemoteHandlers(secrets: SecretStore): void {
       }
     },
   );
+
+  /**
+   * The remote fleet: worktree tasks that run on a runner's machine, so the
+   * work goes on while this one is shut. Every runner is asked at once and
+   * one that is down reports its failure beside the others' tasks.
+   */
+  ipcMain.handle(IPC.Remote.Fleets, async (): Promise<RemoteFleet[]> =>
+    Promise.all(
+      runners().map(async (runner) => {
+        try {
+          return await fleetOf(await targetOf(runner.name));
+        } catch (err) {
+          return fleetOf({ runner, failure: err instanceof Error ? err.message : String(err) });
+        }
+      })
+    )
+  );
+
+  ipcMain.handle(
+    IPC.Remote.SendTask,
+    async (_e, name: unknown, request: RemoteTaskRequest): Promise<BackgroundTaskSummary> => {
+      const target = await targetOf(name);
+      if (typeof request?.prompt !== 'string' || !request.prompt.trim()) {
+        throw new Error('A remote task needs a brief.');
+      }
+      const { task } = await runnerCall<{ task: BackgroundTaskSummary }>(target, '/v1/tasks', {
+        method: 'POST',
+        body: request,
+        timeoutMs: RUNNER_DISPATCH_TIMEOUT_MS,
+      });
+      return task;
+    },
+  );
+
+  ipcMain.handle(
+    IPC.Remote.TaskDiff,
+    async (_e, name: unknown, id: unknown): Promise<{ branch: string; shortstat: string; diff: string }> =>
+      runnerCall(await targetOf(name), taskPath(id, 'diff'))
+  );
+
+  ipcMain.handle(
+    IPC.Remote.TaskAbort,
+    async (_e, name: unknown, id: unknown): Promise<{ aborted: boolean }> => {
+      const body = await runnerCall<{ aborted?: unknown }>(await targetOf(name), taskPath(id, 'abort'), {
+        method: 'POST',
+      });
+      return { aborted: body.aborted === true };
+    }
+  );
+
+  ipcMain.handle(IPC.Remote.TaskOpenPr, async (_e, name: unknown, id: unknown): Promise<string> => {
+    const { url } = await runnerCall<{ url: string }>(await targetOf(name), taskPath(id, 'pr'), {
+      method: 'POST',
+      timeoutMs: RUNNER_PR_TIMEOUT_MS,
+    });
+    return url;
+  });
+
+  ipcMain.handle(IPC.Remote.TaskDiscard, async (_e, name: unknown, id: unknown): Promise<void> => {
+    await runnerCall(await targetOf(name), taskPath(id, 'discard'), { method: 'POST' });
+  });
 }

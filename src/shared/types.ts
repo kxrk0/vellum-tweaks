@@ -2882,6 +2882,16 @@ export interface RemoteTaskRequest {
   followUp?: string;
 }
 
+/** One runner's fleet as the desktop shows it. `failure` is why it could not
+ *  be asked, which is a different answer from an empty list. */
+export interface RemoteFleet {
+  runner: string;
+  /** The folder the runner serves, so a task is never read as this one's. */
+  root: string | null;
+  tasks: BackgroundTaskSummary[];
+  failure: string | null;
+}
+
 export interface AppSettings {
   /** Hardware (GPU) acceleration. Default true. Toggle requires restart. */
   hardwareAcceleration: boolean;

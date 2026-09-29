@@ -1,0 +1,229 @@
+import { useCallback, useEffect, useState } from 'react';
+import { ChevronRight, GitPullRequest, Trash2, X } from 'lucide-react';
+import { toast } from '@/lib/toast';
+import { unwrapIpcError } from '@/lib/ipc-error';
+import { confirm } from '@/components/ConfirmDialog';
+import { useT } from '@/i18n';
+import { TaskDiffOverlay, type TaskDiffData } from './TaskDiffOverlay';
+import { taskDotColor, taskElapsed } from './TasksSection';
+import type { BackgroundTaskSummary, RemoteFleet } from '@shared/types';
+
+/**
+ * RemoteTasksSection — the tasks running on other machines (`vellum serve`
+ * runners), in the same rows the local fleet uses. The machine is named once,
+ * as the group's label; the folder it serves is that label's title, so a
+ * task is never read as this folder's.
+ *
+ * Polled, because a runner has no channel back to this app: a remote task
+ * runs for minutes, and one GET per runner every fifteen seconds shows its
+ * end within a glance of it. Skipped while the window is hidden.
+ */
+const REMOTE_FLEET_POLL_MS = 15_000;
+
+const ROW_ACTION_BASE =
+  'hidden shrink-0 rounded p-0.5 text-text-muted hover:bg-[var(--bg-elevated)] group-hover/task:inline-grid disabled:opacity-40';
+const ROW_ACTION = `${ROW_ACTION_BASE} hover:text-text-secondary`;
+
+export function RemoteTasksSection() {
+  const tt = useT();
+  const [fleets, setFleets] = useState<RemoteFleet[]>([]);
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [diffView, setDiffView] = useState<TaskDiffData | null>(null);
+
+  const refresh = useCallback(async () => {
+    if (document.hidden) return;
+    try {
+      setFleets(await window.api.remote.fleets());
+    } catch (err) {
+      // Each runner's failure rides on its entry; this is the IPC itself,
+      // said once rather than toasted every poll.
+      console.warn('[remote-fleet] could not list runners:', unwrapIpcError(err));
+    }
+  }, []);
+
+  useEffect(() => {
+    void refresh();
+    const timer = window.setInterval(() => void refresh(), REMOTE_FLEET_POLL_MS);
+    const onChanged = (): void => void refresh();
+    window.addEventListener('vellum:remote-fleet-changed', onChanged);
+    document.addEventListener('visibilitychange', onChanged);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('vellum:remote-fleet-changed', onChanged);
+      document.removeEventListener('visibilitychange', onChanged);
+    };
+  }, [refresh]);
+
+  const act = useCallback(
+    async (t: BackgroundTaskSummary, run: () => Promise<unknown>) => {
+      setBusyId(t.id);
+      try {
+        await run();
+        await refresh();
+      } catch (err) {
+        toast.error(unwrapIpcError(err));
+      } finally {
+        setBusyId(null);
+      }
+    },
+    [refresh]
+  );
+
+  const openDiff = (runner: string, t: BackgroundTaskSummary): void =>
+    void act(t, async () => {
+      const d = await window.api.remote.taskDiff(runner, t.id);
+      setDiffView({
+        taskId: t.id,
+        prompt: t.prompt,
+        branch: d.branch,
+        shortstat: d.shortstat,
+        diff: d.diff,
+        mergeable: t.status === 'completed' && !t.prUrl && !t.discarded,
+        runner,
+        ...(t.acceptance ? { acceptance: t.acceptance } : {}),
+      });
+    });
+
+  const openPR = (runner: string, t: BackgroundTaskSummary): void =>
+    void act(t, async () => {
+      const url = await window.api.remote.taskOpenPr(runner, t.id);
+      toast.success(url);
+      window.open(url, '_blank');
+    });
+
+  const discard = async (runner: string, t: BackgroundTaskSummary): Promise<void> => {
+    const ok = await confirm({
+      title: tt('remote.discardTitle'),
+      body: tt('remote.discardBody', { runner, branch: t.branch ?? '' }),
+      confirmLabel: tt('remote.discard'),
+      danger: true,
+    });
+    if (ok) void act(t, () => window.api.remote.taskDiscard(runner, t.id));
+  };
+
+  const shown = fleets.filter((f) => f.failure || f.tasks.some((t) => !t.discarded));
+  if (shown.length === 0) return null;
+
+  return (
+    <>
+      {shown.map((fleet) => {
+        const open = !collapsed[fleet.runner];
+        const tasks = fleet.tasks
+          .filter((t) => !t.discarded)
+          .sort((a, b) => {
+            const liveA = a.status === 'running' || a.status === 'pending' ? 0 : 1;
+            const liveB = b.status === 'running' || b.status === 'pending' ? 0 : 1;
+            return liveA - liveB || b.createdAt - a.createdAt;
+          });
+        return (
+          <section key={fleet.runner} className="vlm-hub-section vlm-hub-chats-section">
+            <button
+              type="button"
+              className="vlm-hub-section-header vlm-hub-section-toggle"
+              onClick={() => setCollapsed((c) => ({ ...c, [fleet.runner]: open }))}
+              aria-expanded={open}
+              title={fleet.root ? tt('remote.fleetFolder', { root: fleet.root }) : undefined}
+            >
+              <span className="vlm-hub-section-label">{tt('remote.fleetOn', { runner: fleet.runner })}</span>
+              <ChevronRight className={`vlm-hub-section-caret ${open ? 'rotate-90' : ''}`} strokeWidth={2} />
+            </button>
+            {open && (
+              <div className="flex flex-col px-1">
+                {fleet.failure && (
+                  <div className="vlm-hub-chat-row cursor-default" title={fleet.failure}>
+                    <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: 'var(--danger)' }} />
+                    <span className="vlm-hub-chat-title text-text-muted">{fleet.failure}</span>
+                  </div>
+                )}
+                {tasks.slice(0, 12).map((t) => {
+                  const live = t.status === 'running' || t.status === 'pending';
+                  const tail = (t.recentOutput ?? []).slice(-3).join('\n');
+                  return (
+                    <div
+                      key={t.id}
+                      className={`group/task vlm-hub-chat-row ${t.branch ? 'cursor-pointer' : 'cursor-default'}`}
+                      onClick={t.branch ? () => openDiff(fleet.runner, t) : undefined}
+                      title={t.branch ? tt('hub.taskDiffOpen') : undefined}
+                    >
+                      <span
+                        aria-hidden
+                        className={`h-1.5 w-1.5 shrink-0 rounded-full ${live ? 'animate-pulse' : ''}`}
+                        style={{ background: taskDotColor(t.status) }}
+                      />
+                      <span className="vlm-hub-chat-title" title={tail ? `${t.prompt}\n—\n${tail}` : t.error ?? t.prompt}>
+                        {t.prompt}
+                      </span>
+                      <span className="vlm-hub-chat-time">{taskElapsed(t)}</span>
+                      {t.prUrl ? (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            window.open(t.prUrl!, '_blank');
+                          }}
+                          className={ROW_ACTION}
+                          title={tt('hub.taskPrView')}
+                          aria-label={tt('hub.taskPrView')}
+                        >
+                          <GitPullRequest size={11} />
+                        </button>
+                      ) : t.status === 'completed' && t.branch ? (
+                        <button
+                          type="button"
+                          disabled={busyId !== null}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openPR(fleet.runner, t);
+                          }}
+                          className={ROW_ACTION}
+                          title={tt('hub.taskPrCreate')}
+                          aria-label={tt('hub.taskPrCreate')}
+                        >
+                          <GitPullRequest size={11} />
+                        </button>
+                      ) : null}
+                      {!live && t.branch && (
+                        <button
+                          type="button"
+                          disabled={busyId !== null}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void discard(fleet.runner, t);
+                          }}
+                          className={ROW_ACTION}
+                          title={tt('remote.discard')}
+                          aria-label={tt('remote.discard')}
+                        >
+                          <Trash2 size={11} />
+                        </button>
+                      )}
+                      {live && (
+                        <button
+                          type="button"
+                          disabled={busyId !== null}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void act(t, () => window.api.remote.taskAbort(fleet.runner, t.id));
+                          }}
+                          className={`${ROW_ACTION_BASE} hover:text-[var(--danger)]`}
+                          title={tt('hub.taskAbort')}
+                          aria-label={tt('hub.taskAbort')}
+                        >
+                          <X size={11} />
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        );
+      })}
+      {diffView && (
+        <TaskDiffOverlay data={diffView} onClose={() => setDiffView(null)} onMerged={() => setDiffView(null)} />
+      )}
+    </>
+  );
+}

@@ -1,0 +1,76 @@
+import type { BackgroundTaskSummary, RemoteFleet, RemoteRunner } from '@shared/types';
+
+/**
+ * One request to a runner's `vellum serve`, and the one place its failures
+ * are worded.
+ *
+ * Deliberately plain `fetch` (NOT guardedFetch): the SSRF guard blocks
+ * loopback, which is exactly where a tunnelled runner lives, and the URL is
+ * user-configured rather than model-controlled.
+ */
+
+/** Reads and quick actions. */
+export const RUNNER_TIMEOUT_MS = 15_000;
+/** A dispatch answers once the task RUNS: after its worktree and the runner's
+ *  env.yaml setup, whose commands get two minutes each (background/manager.ts). */
+export const RUNNER_DISPATCH_TIMEOUT_MS = 10 * 60_000;
+/** Opening a pull request pushes the branch and runs `gh pr create`. */
+export const RUNNER_PR_TIMEOUT_MS = 3 * 60_000;
+
+export interface RunnerTarget {
+  runner: RemoteRunner;
+  token: string;
+}
+
+export async function runnerCall<T>(
+  { runner, token }: RunnerTarget,
+  path: string,
+  opts: { method?: 'GET' | 'POST'; body?: unknown; timeoutMs?: number } = {}
+): Promise<T> {
+  const timeoutMs = opts.timeoutMs ?? RUNNER_TIMEOUT_MS;
+  let res: Response;
+  try {
+    res = await fetch(`${runner.url}${path}`, {
+      method: opts.method ?? 'GET',
+      headers: {
+        authorization: `Bearer ${token}`,
+        ...(opts.body !== undefined ? { 'content-type': 'application/json' } : {}),
+      },
+      ...(opts.body !== undefined ? { body: JSON.stringify(opts.body) } : {}),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch (err) {
+    if (err instanceof Error && err.name === 'TimeoutError') {
+      throw new Error(`Runner "${runner.name}" did not answer within ${Math.round(timeoutMs / 1000)}s.`);
+    }
+    throw new Error(`Could not reach ${runner.url} — is the tunnel up and \`vellum serve\` running?`);
+  }
+  const body = (await res.json().catch(() => null)) as { error?: unknown } | null;
+  const reason = typeof body?.error === 'string' ? body.error : null;
+  if (res.status === 401) {
+    throw new Error(`Runner "${runner.name}" rejected the token — re-save it from the server's current session.`);
+  }
+  if (res.status === 403) {
+    throw new Error(`Runner "${runner.name}" refused: ${reason ?? 'forbidden'}. Save its full token, not the read-only one.`);
+  }
+  if (res.status === 503 && reason === 'no fleet on this host') {
+    throw new Error(
+      `Runner "${runner.name}" runs no tasks — it is an older \`vellum serve\`, or its agent did not start (its banner says why).`
+    );
+  }
+  if (!res.ok) throw new Error(reason ?? `Runner "${runner.name}" responded ${res.status}.`);
+  return body as T;
+}
+
+/** One runner's fleet, or why it could not be read — never a throw, so one
+ *  runner that is down does not hide the others. */
+export async function fleetOf(target: RunnerTarget | { runner: RemoteRunner; failure: string }): Promise<RemoteFleet> {
+  const name = target.runner.name;
+  if ('failure' in target) return { runner: name, root: null, tasks: [], failure: target.failure };
+  try {
+    const { root, tasks } = await runnerCall<{ root: string | null; tasks: BackgroundTaskSummary[] }>(target, '/v1/tasks');
+    return { runner: name, root, tasks: Array.isArray(tasks) ? tasks : [], failure: null };
+  } catch (err) {
+    return { runner: name, root: null, tasks: [], failure: err instanceof Error ? err.message : String(err) };
+  }
+}

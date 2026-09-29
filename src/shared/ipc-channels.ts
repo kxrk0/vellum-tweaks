@@ -760,7 +760,21 @@ export const IPC = {
     Watch: 'remote:watch',
     /** invoke(name: string): { aborted: boolean } — POSTs the runner's
      *  /v1/chat/abort. False means nothing was running, which is an answer. */
-    Abort: 'remote:abort'
+    Abort: 'remote:abort',
+    /** invoke(): RemoteFleet[] — every runner's worktree tasks, one entry per
+     *  runner; a runner that cannot be read carries its `failure`. */
+    Fleets: 'remote:fleets',
+    /** invoke(name: string, request: RemoteTaskRequest): BackgroundTaskSummary
+     *  — answers once the task runs on that machine. */
+    SendTask: 'remote:send-task',
+    /** invoke(name: string, id: string): { branch; shortstat; diff } */
+    TaskDiff: 'remote:task-diff',
+    /** invoke(name: string, id: string): { aborted: boolean } */
+    TaskAbort: 'remote:task-abort',
+    /** invoke(name: string, id: string): string — the pull request's URL. */
+    TaskOpenPr: 'remote:task-open-pr',
+    /** invoke(name: string, id: string): void — removes its worktree and branch. */
+    TaskDiscard: 'remote:task-discard'
   },
 
   /**

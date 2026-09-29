@@ -1,0 +1,83 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
+import { RemoteTasksSection } from './RemoteTasksSection';
+import type { BackgroundTaskSummary, RemoteFleet } from '@shared/types';
+
+const toasts = vi.hoisted(() => ({ error: [] as string[], success: [] as string[] }));
+vi.mock('@/lib/toast', () => ({
+  toast: {
+    error: (m: string) => void toasts.error.push(m),
+    success: (m: string) => void toasts.success.push(m),
+  },
+}));
+
+/**
+ * A runner's tasks read as tasks, grouped under the machine they run on; a
+ * runner that cannot be read says why, beside the others; and a stop goes to
+ * the runner that holds the task, not to this machine's fleet.
+ */
+
+const task = (over: Partial<BackgroundTaskSummary> = {}): BackgroundTaskSummary => ({
+  id: 't1',
+  prompt: 'Fix the login bug',
+  mode: 'agent',
+  status: 'running',
+  createdAt: Date.now(),
+  branch: 'vellum/bg-t1',
+  ...over,
+});
+
+let fleets: RemoteFleet[] = [];
+const calls: string[] = [];
+
+beforeEach(() => {
+  calls.length = 0;
+  toasts.error.length = 0;
+  fleets = [];
+  (window as unknown as { api: unknown }).api = {
+    remote: {
+      fleets: async () => fleets,
+      taskAbort: async (runner: string, id: string) => {
+        calls.push(`abort:${runner}:${id}`);
+        return { aborted: true };
+      },
+      taskDiff: async () => ({ branch: 'vellum/bg-t1', shortstat: '1 file changed', diff: '' }),
+    },
+  };
+});
+afterEach(cleanup);
+
+describe('RemoteTasksSection', () => {
+  it('renders nothing while no runner has anything to show', async () => {
+    fleets = [{ runner: 'box', root: '/srv/app', tasks: [], failure: null }];
+    const { container } = render(<RemoteTasksSection />);
+    await waitFor(() => expect(container.textContent).toBe(''));
+  });
+
+  it('groups tasks under the machine, with the folder it serves as the label’s title', async () => {
+    fleets = [
+      { runner: 'box', root: '/srv/app', tasks: [task()], failure: null },
+      { runner: 'gone', root: null, tasks: [], failure: 'Could not reach http://127.0.0.1:3900 — is the tunnel up?' },
+    ];
+    render(<RemoteTasksSection />);
+    const header = await screen.findByRole('button', { name: /box/ });
+    expect(header.getAttribute('title')).toContain('/srv/app');
+    expect(screen.getByText('Fix the login bug')).toBeTruthy();
+    expect(screen.getByText(/is the tunnel up/)).toBeTruthy();
+  });
+
+  it('stops a live task on the runner that holds it', async () => {
+    fleets = [{ runner: 'box', root: '/srv/app', tasks: [task()], failure: null }];
+    render(<RemoteTasksSection />);
+    const stop = await screen.findByRole('button', { name: /stop|abort/i });
+    fireEvent.click(stop);
+    await waitFor(() => expect(calls).toEqual(['abort:box:t1']));
+    expect(toasts.error).toEqual([]);
+  });
+
+  it('leaves a set-aside task out', async () => {
+    fleets = [{ runner: 'box', root: '/srv/app', tasks: [task({ status: 'completed', discarded: true })], failure: null }];
+    const { container } = render(<RemoteTasksSection />);
+    await waitFor(() => expect(container.textContent).toBe(''));
+  });
+});

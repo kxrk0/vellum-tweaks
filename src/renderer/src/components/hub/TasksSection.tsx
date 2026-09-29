@@ -25,7 +25,7 @@ import type { BackgroundTaskSummary } from '@shared/types';
  * the composer status-line badge) expands and scrolls to it.
  */
 
-function dotColor(status: BackgroundTaskSummary['status']): string {
+export function taskDotColor(status: BackgroundTaskSummary['status']): string {
   switch (status) {
     case 'running': return 'var(--warning)';
     case 'completed': return 'var(--accent, var(--success))';
@@ -43,7 +43,7 @@ function groupStatus(group: BackgroundTaskSummary[]): BackgroundTaskSummary['sta
   return group.every((t) => t.status === 'failed') ? 'failed' : 'completed';
 }
 
-function elapsed(t: BackgroundTaskSummary): string {
+export function taskElapsed(t: BackgroundTaskSummary): string {
   const start = t.startedAt ?? t.createdAt;
   const end = t.endedAt ?? Date.now();
   const secs = Math.max(0, Math.round((end - start) / 1000));
@@ -197,7 +197,7 @@ export function TasksSection() {
                   <span
                     aria-hidden
                     className={`h-1.5 w-1.5 shrink-0 rounded-full ${status === 'running' ? 'animate-pulse' : ''}`}
-                    style={{ background: dotColor(status) }}
+                    style={{ background: taskDotColor(status) }}
                   />
                   <span className="vlm-hub-chat-title">{item.tasks[0]!.prompt}</span>
                   <span className="vlm-hub-chat-time">{tt('attempts.count', { count: item.tasks.length })}</span>
@@ -228,7 +228,7 @@ export function TasksSection() {
                   <span
                     aria-hidden
                     className={`h-1.5 w-1.5 shrink-0 rounded-full ${live ? 'animate-pulse' : ''}`}
-                    style={{ background: dotColor(live ? 'running' : failed ? 'failed' : 'completed') }}
+                    style={{ background: taskDotColor(live ? 'running' : failed ? 'failed' : 'completed') }}
                   />
                   <span className="vlm-hub-chat-title">{tt('taskplan.row')}</span>
                   <span className="vlm-hub-chat-time">{tt('taskplan.steps', { count: item.tasks.length })}</span>
@@ -255,13 +255,13 @@ export function TasksSection() {
                 <span
                   aria-hidden
                   className={`h-1.5 w-1.5 shrink-0 rounded-full ${live ? 'animate-pulse' : ''}`}
-                  style={{ background: dotColor(t.status) }}
+                  style={{ background: taskDotColor(t.status) }}
                 />
                 <span className="vlm-hub-chat-title" title={rowTitle}>
                   {t.prompt}
                 </span>
                 {t.check && <TaskCheckMark check={t.check} />}
-                <span className="vlm-hub-chat-time">{elapsed(t)}</span>
+                <span className="vlm-hub-chat-time">{taskElapsed(t)}</span>
                 {!live && t.branch && (
                   <button
                     type="button"

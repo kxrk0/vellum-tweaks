@@ -51,6 +51,10 @@ export interface TaskDiffData {
   check?: TaskCheck;
   /** The brief's `done:` commands and their verdicts. */
   acceptance?: AcceptanceResult[];
+  /** The runner (`vellum serve`) the task ran on. Its branch lives on that
+   *  machine, so there is no Merge here: its work comes back as a pull
+   *  request, and review notes go back to it as a follow-up. */
+  runner?: string;
 }
 
 /**
@@ -94,13 +98,13 @@ export function TaskDiffOverlay({
     if (notes.length === 0) return;
     setRequesting(true);
     try {
-      await window.api.background.dispatch({
-        prompt: buildReviewNotesMessage(notes, `this task's changes on ${data.branch}`),
-        mode: 'agent',
-        isolate: false,
-        autoPr: false,
-        resumeTaskId: data.taskId,
-      });
+      const prompt = buildReviewNotesMessage(notes, `this task's changes on ${data.branch}`);
+      if (data.runner) {
+        await window.api.remote.sendTask(data.runner, { prompt, followUp: data.taskId });
+        window.dispatchEvent(new CustomEvent('vellum:remote-fleet-changed'));
+      } else {
+        await window.api.background.dispatch({ prompt, mode: 'agent', isolate: false, autoPr: false, resumeTaskId: data.taskId });
+      }
       clearNotes(scope);
       toast.success(tt('task.changesRequested'));
       window.dispatchEvent(new CustomEvent('vellum:open-tasks-panel'));
@@ -127,7 +131,9 @@ export function TaskDiffOverlay({
   const openPR = async (): Promise<void> => {
     setPrBusy(true);
     try {
-      const url = await window.api.background.openPR(data.taskId);
+      const url = data.runner
+        ? await window.api.remote.taskOpenPr(data.runner, data.taskId)
+        : await window.api.background.openPR(data.taskId);
       toast.success(url);
       window.open(url, '_blank');
     } catch (err) {
@@ -183,7 +189,7 @@ export function TaskDiffOverlay({
               {tt('prfix.push', { n: data.pullRequest })}
             </button>
           )}
-          {data.mergeable && (
+          {data.mergeable && !data.runner && (
             <button
               type="button"
               onClick={() => void merge()}

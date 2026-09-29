@@ -645,6 +645,43 @@ const remoteCommand: SlashCommand = {
   },
 };
 
+// /remote-task — a worktree task on a runner's own machine, so it keeps
+// going with this one shut. It comes back as a pull request, from its row.
+const remoteTaskCommand: SlashCommand = {
+  id: 'remote-task',
+  label: '/remote-task',
+  description:
+    'Run a task in a worktree on a remote runner; it keeps going with this machine shut (usage: /remote-task <name> <brief>, optional `done: <command>` lines)',
+  args: [
+    { name: 'name', description: 'Runner name from Settings', required: true },
+    { name: 'brief', description: 'The task, with optional `done:` lines', required: true },
+  ],
+  visible: true,
+  async handler({ rawArgs, clearDraft }) {
+    const m = /^(\S+)\s+([\s\S]+)$/.exec(rawArgs.trim());
+    if (!m) {
+      toast('error', 'Usage: /remote-task <name> <brief>');
+      return;
+    }
+    const [, runner, text] = m;
+    const { brief, commands } = splitAcceptance(text!);
+    clearDraft();
+    // A dispatch answers once the task RUNS, after the runner's worktree and
+    // env.yaml setup — seconds to minutes — so the wait is said first.
+    toast('info', `Sending to "${runner}"…`);
+    try {
+      await window.api.remote.sendTask(runner!, {
+        prompt: brief,
+        ...(commands.length ? { acceptance: commands } : {}),
+      });
+      toast('success', `Running on "${runner}" in its own worktree.`);
+      window.dispatchEvent(new CustomEvent('vellum:remote-fleet-changed'));
+    } catch (err) {
+      toast('error', unwrapIpcError(err));
+    }
+  },
+};
+
 // /design — enter DESIGN mode: the seeing-agent loop (edit → screenshot →
 // judge against taste.md → iterate). /agent returns to the default mode.
 const designModeCommand: SlashCommand = {
@@ -4950,6 +4987,7 @@ export const slashCommands: SlashCommand[] = [
   attemptsCommand,
   planTasksCommand,
   remoteCommand,
+  remoteTaskCommand,
   remotePeekCommand,
   remoteWatchCommand,
   remoteStopCommand,

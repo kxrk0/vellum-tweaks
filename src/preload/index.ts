@@ -1056,6 +1056,21 @@ export const api = {
       ipcRenderer.invoke(IPC.Remote.Abort, name),
     peek: (name: string): Promise<{ title: string; updated: number; messageCount: number; lastAssistant: string | null }> =>
       ipcRenderer.invoke(IPC.Remote.Peek, name),
+    fleets: (): Promise<import('@shared/types').RemoteFleet[]> =>
+      ipcRenderer.invoke(IPC.Remote.Fleets),
+    sendTask: (
+      name: string,
+      request: import('@shared/types').RemoteTaskRequest
+    ): Promise<import('@shared/types').BackgroundTaskSummary> =>
+      ipcRenderer.invoke(IPC.Remote.SendTask, name, request),
+    taskDiff: (name: string, id: string): Promise<{ branch: string; shortstat: string; diff: string }> =>
+      ipcRenderer.invoke(IPC.Remote.TaskDiff, name, id),
+    taskAbort: (name: string, id: string): Promise<{ aborted: boolean }> =>
+      ipcRenderer.invoke(IPC.Remote.TaskAbort, name, id),
+    taskOpenPr: (name: string, id: string): Promise<string> =>
+      ipcRenderer.invoke(IPC.Remote.TaskOpenPr, name, id),
+    taskDiscard: (name: string, id: string): Promise<void> =>
+      ipcRenderer.invoke(IPC.Remote.TaskDiscard, name, id),
   },
 
   suggestions: {

@@ -79,6 +79,8 @@ import type {
   BackgroundDispatchRequest,
   RemoteRunner,
   RemoteOutcome,
+  RemoteFleet,
+  RemoteTaskRequest,
   SubagentSummary,
   SnapshotSummary,
   RestoreOutcome,
@@ -502,6 +504,15 @@ export interface VellumCodeApi {
     /** Stop the turn in flight. False means nothing was running. */
     abort(name: string): Promise<{ aborted: boolean }>;
     peek(name: string): Promise<{ title: string; updated: number; messageCount: number; lastAssistant: string | null }>;
+    /** Every runner's worktree tasks; a runner that cannot be read says why. */
+    fleets(): Promise<RemoteFleet[]>;
+    /** Start a worktree task on that runner; answers once it runs there. */
+    sendTask(name: string, request: RemoteTaskRequest): Promise<BackgroundTaskSummary>;
+    taskDiff(name: string, id: string): Promise<{ branch: string; shortstat: string; diff: string }>;
+    taskAbort(name: string, id: string): Promise<{ aborted: boolean }>;
+    /** Push the task's branch from the runner and open a PR; returns its URL. */
+    taskOpenPr(name: string, id: string): Promise<string>;
+    taskDiscard(name: string, id: string): Promise<void>;
   };
   /** Welcome-screen suggested tasks (churn + git status templates). */
   suggestions: {

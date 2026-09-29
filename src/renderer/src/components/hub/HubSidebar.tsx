@@ -25,6 +25,7 @@ import { host } from '@/lib/host';
 import { BrandMark } from '@/components/BrandMark';
 import { ProjectsSection, openSession } from './ProjectsSection';
 import { TasksSection } from './TasksSection';
+import { RemoteTasksSection } from './RemoteTasksSection';
 import { AttentionSection } from './AttentionSection';
 import { ChatRowList } from './ChatRowList';
 import { useT } from '@/i18n';
@@ -244,6 +245,7 @@ export function HubSidebar() {
         <AttentionSection />
         <ProjectsSection onNewProject={() => void handleAddProject()} />
         <TasksSection />
+        <RemoteTasksSection />
         <ChatsSection onNewChat={handleNewChat} />
         <ArchivedSection />
       </div>

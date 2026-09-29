@@ -387,6 +387,13 @@ Monaco IDE surfaces; neither directory exists.
   bearer token in SecretStore under `remote-runner:<name>`). A URL with
   userinfo (`https://user:pass@host/`) or a `?token=` is refused
   (`normalizeRunnerUrl`): `app-settings.json` is plaintext. …→ log
+- Remote fleet: `vellum serve` runs a `BackgroundManager` behind `/v1/tasks`
+  (`api-server/fleet-routes.ts`, `background/served-fleet.ts`,
+  `cli/sub-commands/serve-fleet.ts`) — worktree or nothing (`requireWorktree`),
+  tools through `cliTools`, no checker, untrusted `env.yaml` setup refused
+  (`vellum trust add`). The desktop polls it (`IPC.Remote.Fleets`,
+  `RemoteTasksSection`); work returns as a PR, review notes as a `followUp`.
+  `ipc/remote-client.ts` is the one request helper. …→ log
 - `env-manifest/loader.ts` — `.vellum/env.yaml` {setup[], allowedHosts[], env{}}: worktree setup commands (background/manager runs them, 120s/cmd), extra egress hosts (PrivacyManager.setManifestHosts), env vars. Fail-soft empty.
 
 ### License + crash + updater
@@ -422,7 +429,7 @@ Monaco IDE surfaces; neither directory exists.
   against the stub. …→ log
 
 ### IPC
-- `ipc/*.ts` — one file per top-level namespace. 64 files mirror the 73 namespaces in `shared/ipc-channels.ts` — the count is every non-test file in the directory, so it includes the helpers that live beside their handlers (`remote-events.ts`, `remote-url.ts`) rather than registrars alone. Each exports `registerXHandlers(deps...)`; `main/index.ts` calls them in order.
+- `ipc/*.ts` — one file per top-level namespace. 65 files mirror the 73 namespaces in `shared/ipc-channels.ts` — the count is every non-test file in the directory, so it includes the helpers that live beside their handlers (`remote-events.ts`, `remote-url.ts`) rather than registrars alone. Each exports `registerXHandlers(deps...)`; `main/index.ts` calls them in order.
 - `ipc/chat.ts` — biggest one (~2.5 K lines). Single source of truth for the chat lifecycle: `SendMessage`, `SendRichMessage`, `Abort`, `Reset`, `ChangeMode`, `ChangeModel`, `EditAndResubmit`, `Fork`, `GetAIAuthorshipForFile`, all of `IPC.ChatSessions.*` including `SendTo`, the auto-titler, memory-suggestion extraction, the @terminal / @codebase / auto-context expanders, and the `getChatDispatcher()` module-level singleton the HTTP API uses to route POST `/v1/chat/send` through the same pipeline as IPC. …→ log
 
 ### Parallel sessions (in ipc/chat.ts)
@@ -484,7 +491,7 @@ read them; those surfaces call the IPC directly. …→ log
 ### Renderer lib (`lib/`)
 
 - `host.ts` — `class Host` + `window.api` typing via hand-written `VellumCodeApi` interface (drift-prone; keep synced with `preload/index.ts`).
-- `slash-commands.ts` — registry of 121 slash commands + alias-aware fuzzy filter. …→ log
+- `slash-commands.ts` — registry of 122 slash commands + alias-aware fuzzy filter. …→ log
 - `undo-redo.ts` — behavioural tests over a simulated snapshot backend.
 - Code-block Apply: `MarkdownCodeBlock` shows an Apply action on path-tagged fences (```ts title=src/foo.ts) → `IPC.Snippet.Apply` (`ipc/snippet-apply.ts`) → the SAME DiffApprovalQueue as agent writes → written on accept/edit. ASK mode instructs the model to title-tag ONLY complete-file blocks (a tagged partial would truncate the file).
 - `auto-mode.ts` — `classifyPromptForMode(text)` rule-based permission mode classifier (destructive verbs → `ask`, edit verbs → `accept-edits`, read verbs → `bypass-permissions`); handles English + Turkish.
