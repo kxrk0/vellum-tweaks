@@ -389,7 +389,9 @@ What it saved when it landed is in the log. It LEARNS too: a landed task's pitfa
   `cli/sub-commands/serve-fleet.ts`) — worktree or nothing (`requireWorktree`),
   tools through `cliTools`, checked by `VerificationRunner.checkIn`, untrusted `env.yaml` setup refused
   (`vellum trust add`). The desktop polls it (`IPC.Remote.Fleets`,
-  `RemoteTasksSection`); work returns as a PR, review notes as a `followUp`, and a task's transcript reads through `GET /v1/chats/:id/turns` (`persistence/history-turns.ts`, the builder GetHistory uses too).
+  `RemoteTasksSection`); review notes and the transcript's note box go back as a `followUp`, the transcript reads through `GET /v1/chats/:id/turns` (`persistence/history-turns.ts`, GetHistory's builder too), and `/continue-bg --on <runner>` hands a conversation over.
+  Work returns as a PR or, with Bring here, as a bundle (`GET /v1/tasks/:id/bundle`, `git/branch-bundle.ts`) fetched into `runner/<name>/` — never forced, never onto the user's branch.
+  A runner is probed before it is saved (`probeRunner`: `/v1/whoami`, and `/v1/workspace`'s `origin` against this repo's).
   `ipc/remote-client.ts` is the one request helper. …→ log
 - `env-manifest/loader.ts` — `.vellum/env.yaml` {setup[], allowedHosts[], env{}}: worktree setup commands (background/manager runs them, 120s/cmd), extra egress hosts (PrivacyManager.setManifestHosts), env vars. Fail-soft empty.
 
@@ -411,7 +413,7 @@ What it saved when it landed is in the log. It LEARNS too: a landed task's pitfa
 
 ### API server (Phase B "vellum serve")
 - `api-server/server.ts` — `ApiServer`. Localhost-only Node HTTP server on `127.0.0.1` (DNS-rebind defense rejects non-loopback Host headers). Routes:
-  - GET `/v1/status`, `/v1/workspace`, `/v1/chats`, `/v1/chats/:id`, `/v1/spend`, `/v1/spend/series?days=N`, `/v1/plugins`, `/v1/recipes`, `/v1/tools`, `/v1/events`
+  - GET `/v1/status`, `/v1/workspace`, `/v1/chats`, `/v1/chats/:id`, `/v1/spend`, `/v1/spend/series?days=N`, `/v1/plugins`, `/v1/recipes`, `/v1/tools`, `/v1/events`, `/v1/whoami`, `/v1/tasks`
   - POST `/v1/chat/send` (`{ message }`), `/v1/recipes/:id/run`, `/v1/tools/:name`
 
   Two per-session bearer tokens gate everything but `GET /v1/status`: the full
@@ -437,7 +439,7 @@ What it saved when it landed is in the log. It LEARNS too: a landed task's pitfa
 - **`ensureAgent()` is the one place an agent is born, and it replays the chat's persisted history at construction.** `ChangeModel` and `invalidateStaleAgent` drop the agent and rely on that replay. …→ log
 
 ### Automations (automations/)
-- `automations/scheduler.ts` — `AutomationScheduler`: the bound project's scheduled fleet tasks (`every` N minutes, `daily` at HH:MM, `on-commit`, and the PR watchers `pr-review` / `pr-checks`: the user's open PRs polled every `PR_POLL_MS`, each state fixed once (`prSeen`); `automations/pr-watch.ts`; `issue-label`: each labelled open issue fixed once as a `/fix-issue` task, `automations/issue-watch.ts`). One `TICK_MS` tick decides what is due; a run is anchored on the last one or on `armedAt`, so a run missed while the app was closed happens ONCE. No overlap: a run whose last task is pending/running is skipped. `on-commit` fires on a HEAD move on the same branch, never on the first look or a checkout. Only the bound folder's automations run, and `setWorkspaceRoot` follows it. `schedule.ts` is the pure half (`nextRunFor`, `validateAutomationDraft`, `automationBrief`); `store.ts` keeps definitions and last runs in `userData/automations.json` — never in the repository, where opening a folder would start agent runs. Reached with `/automations` (`AutomationsOverlay`).
+- `automations/scheduler.ts` — `AutomationScheduler`: the bound project's scheduled fleet tasks — `every` N minutes, `daily` at HH:MM, `on-commit` (a HEAD move on the same branch), and watchers polled every `PR_POLL_MS`, each state fixed once (`prSeen`): `pr-review` / `pr-checks` / `pr-mention` over the user's open PRs (`pr-watch.ts`; a `@vellum` comment counts only from the account gh is signed in as) and `issue-label` (`issue-watch.ts`, a `/fix-issue` task each). A run missed while the app was closed happens ONCE; a run whose last task is live is skipped; only the bound folder's automations run. `schedule.ts` is the pure half; `store.ts` keeps them in `userData/automations.json` — never in the repository, where opening a folder would start agent runs. `/automations` opens `AutomationsOverlay`. …→ log
 
 ### Fleet (background/manager.ts) — beyond the basics
 - A task's deps are `taskDeps(parent, task)`, the same rule `childDeps` states: the task gets its OWN `fileStateTracker` and `compactor`, never the dispatcher's. `subagentManager` is cleared (recursion guard). …→ log
