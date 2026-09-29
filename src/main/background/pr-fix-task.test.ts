@@ -111,7 +111,9 @@ describe('opening a PR from a task row', () => {
     const { mgr, tasks } = manager(rawAnswering('1'));
     tasks.set('t2', { ...done });
     await expect(mgr.openPRFor('t2')).resolves.toBe('https://github.com/o/r/pull/9');
-    const git = calls.filter((c) => c.cmd === 'git').map((c) => c.args[0]);
+    // `rev-parse` finds the worktree's git dir, where setup's footprint lives;
+    // the order that matters is commit before push.
+    const git = calls.filter((c) => c.cmd === 'git' && c.args[0] !== 'rev-parse').map((c) => c.args[0]);
     expect(git.slice(0, 4)).toEqual(['status', 'add', 'commit', 'push']);
     expect(calls.find((c) => c.args[0] === 'commit')!.args).toEqual(expect.arrayContaining(['-m', 'Add the loader']));
     const create = calls.find((c) => c.cmd === 'gh' && c.args[0] === 'pr')!.args;
