@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { X, FileDiff, GitBranch, GitMerge, GitPullRequest } from 'lucide-react';
+import { X, FileDiff, GitBranch, GitMerge, GitPullRequest, MonitorPlay } from 'lucide-react';
 import { toast } from '@/lib/toast';
 import {
   numberHunkLines,
@@ -21,6 +21,7 @@ import { TaskUsageLine } from './TaskUsageLine';
 import { AcceptanceList } from './AcceptanceList';
 import { buildConflictResolvePrompt } from '@shared/merge-conflict-brief';
 import { useLayout } from '@/stores/layout';
+import { usePreview } from '@/stores/preview';
 
 // Left in, the task diff's two markers parse as context lines of the last
 // hunk and take notes as if they were code; they are split on instead.
@@ -190,6 +191,30 @@ export function TaskDiffOverlay({
     }
   };
 
+  /**
+   * The task's work, running: its own dev server from its worktree, shown in
+   * the rail's Browser tab. Only this machine's — a runner's port is on it.
+   */
+  const [previewing, setPreviewing] = useState(false);
+  const previewTask = async (): Promise<void> => {
+    setPreviewing(true);
+    try {
+      const { url } = await window.api.background.preview(data.taskId);
+      usePreview.getState().setDevServers([url]);
+      usePreview.getState().setActive(url);
+      useLayout.getState().setRailTab('preview');
+      useLayout.getState().setRailOpen(true);
+      toast.success(tt('task.previewing', { url }), {
+        label: tt('task.previewStop'),
+        onClick: () => void window.api.background.stopPreview(data.taskId),
+      });
+    } catch (err) {
+      toast.error(unwrapIpcError(err));
+    } finally {
+      setPreviewing(false);
+    }
+  };
+
   const merge = async (): Promise<void> => {
     if (!(await confirmMergeAgainstCheck(data.check))) return;
     try {
@@ -298,6 +323,18 @@ export function TaskDiffOverlay({
             >
               <GitPullRequest size={13} aria-hidden />
               {tt('prfix.push', { n: data.pullRequest })}
+            </button>
+          )}
+          {data.mergeable && !data.runner && (
+            <button
+              type="button"
+              disabled={previewing}
+              onClick={() => void previewTask()}
+              title={tt('task.previewHint')}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[var(--border)] px-3 py-1.5 text-[12px] font-medium text-text-secondary hover:text-text-primary disabled:opacity-40"
+            >
+              <MonitorPlay size={13} aria-hidden />
+              {previewing ? tt('task.previewStarting') : tt('task.preview')}
             </button>
           )}
           {data.mergeable && !data.conflicts && (

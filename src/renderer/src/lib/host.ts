@@ -537,6 +537,9 @@ export interface VellumCodeApi {
     apply(id: string, files?: string[]): Promise<{ files: number }>;
     /** A note to a running task, read at its next step. */
     tell(id: string, text: string): Promise<void>;
+    /** Start the task's dev server in its worktree; answers its URL. */
+    preview(id: string): Promise<{ url: string }>;
+    stopPreview(id: string): Promise<void>;
     merge(id: string): Promise<void>;
     diff(id: string): Promise<{ branch: string; shortstat: string; diff: string }>;
     /** Open a PR from a finished task's branch; returns the URL. */

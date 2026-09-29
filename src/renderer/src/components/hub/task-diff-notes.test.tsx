@@ -143,6 +143,25 @@ describe('applying a task to your tree', () => {
   });
 });
 
+describe('previewing a task', () => {
+  it('opens the task’s own dev server in the Browser tab, and not for a runner’s task', async () => {
+    const { usePreview } = await import('@/stores/preview');
+    const { useLayout } = await import('@/stores/layout');
+    const preview = vi.fn().mockResolvedValue({ url: 'http://localhost:5174/' });
+    (window as unknown as { api: unknown }).api = { background: { dispatch, preview, stopPreview: vi.fn(), merge: vi.fn(), openPR: vi.fn() } };
+    const base = { taskId: 'task-1', prompt: 'p', branch: 'b', shortstat: '', diff: committed, mergeable: true };
+    const { unmount } = render(<TaskDiffOverlay data={base} onClose={() => {}} onMerged={() => {}} />);
+    fireEvent.click(screen.getByText('Preview'));
+    await waitFor(() => expect(usePreview.getState().activeId).toBe('http://localhost:5174/'));
+    expect(preview).toHaveBeenCalledWith('task-1');
+    expect(useLayout.getState().railTab).toBe('preview');
+    unmount();
+
+    render(<TaskDiffOverlay data={{ ...base, runner: 'box' }} onClose={() => {}} onMerged={() => {}} />);
+    expect(screen.queryByText('Preview')).toBeNull();
+  });
+});
+
 describe('a task that would conflict', () => {
   it('offers to hand the conflict back instead of Merge, as a follow-up in its worktree', async () => {
     const merge = vi.fn();

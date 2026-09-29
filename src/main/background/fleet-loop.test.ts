@@ -103,7 +103,9 @@ function fleet(
   provider: Provider,
   checked: Array<[string, string[]]>,
   run: TerminalRun = async () => ({ id: 't', code: 0, output: '' }),
-  root: string = repo
+  root: string = repo,
+  /** Background-process methods, for what runs beside the agent (a preview). */
+  terminalExtra: Record<string, unknown> = {}
 ) {
   const workspace = new WorkspaceService();
   workspace.setRoot(root);
@@ -121,7 +123,7 @@ function fleet(
         mainWindow: null,
         // The user accepts the write, as the default bypass mode does.
         diffQueue: { request: async () => ({ decision: 'apply' }) },
-        terminal: { run },
+        terminal: { run, ...terminalExtra },
       }) as never,
     async (worktree, touched): Promise<TaskCheck> => {
       checked.push([worktree, touched]);
@@ -280,6 +282,42 @@ describe('the fleet loop, end to end', () => {
     expect(fs.existsSync(path.join(repo, 'skip.ts'))).toBe(false);
     // A part is not the whole: it still waits to be landed.
     expect(mgr.list().find((t) => t.id === task.id)!.landed).toBeUndefined();
+  }, 60_000);
+
+  it('previews a task from its own worktree, once, and stops it when the worktree goes', async () => {
+    const started: Array<[string, string | undefined]> = [];
+    const stopped: string[] = [];
+    let alive = true;
+    const terminalExtra = {
+      startBackground: async (command: string, cwd?: string) => {
+        started.push([command, cwd]);
+        return { id: 'bg1', output: '  VITE ready\n  ➜  Local: http://localhost:5174/', newUrls: ['http://localhost:5174/'], running: true };
+      },
+      listBackground: () => [{ id: 'bg1', command: 'npm run dev', startedAt: 0, running: alive }],
+      stopBackground: (id: string) => {
+        stopped.push(id);
+        alive = false;
+        return { stopped: true, output: '', closed: Promise.resolve() };
+      },
+    };
+    fs.writeFileSync(path.join(repo, 'package.json'), JSON.stringify({ scripts: { dev: 'vite' } }));
+    git(repo, 'add', '-A');
+    git(repo, 'commit', '-q', '-m', 'app');
+    const { mgr, settled } = fleet(writingModel('src/page.ts', 'export const page = 1;\n'), [], undefined, repo, terminalExtra);
+    const task = await mgr.dispatch({ prompt: 'Add a page', isolateInWorktree: true });
+    await settled(task.id);
+    const worktree = mgr.list().find((t) => t.id === task.id)!.worktreePath!;
+
+    await expect(mgr.previewTask(task.id)).rejects.toThrow(/no node_modules/);
+    fs.mkdirSync(path.join(worktree, 'node_modules'));
+    expect(await mgr.previewTask(task.id)).toEqual({ url: 'http://localhost:5174/' });
+    expect(started).toEqual([['npm run dev', worktree]]);
+    // Already up: the same address, no second server.
+    expect(await mgr.previewTask(task.id)).toEqual({ url: 'http://localhost:5174/' });
+    expect(started).toHaveLength(1);
+
+    await mgr.discardTask(task.id);
+    expect(stopped).toEqual(['bg1']);
   }, 60_000);
 
   it('refuses to apply what would not apply cleanly, and writes nothing', async () => {

@@ -48,6 +48,10 @@ export function registerBackgroundHandlers(manager: BackgroundManager): void {
     manager.applyTask(id, filesArg(only))
   );
 
+  ipcMain.handle(IPC.Background.Preview, (_e, id: string): Promise<{ url: string }> => manager.previewTask(id));
+
+  ipcMain.handle(IPC.Background.StopPreview, (_e, id: string): void => manager.stopPreview(id));
+
   ipcMain.handle(IPC.Background.Tell, (_e, id: string, text: string): void => manager.tellTask(id, text));
 
   ipcMain.handle(IPC.Background.Discard, (_e, id: string): Promise<void> => manager.discardTask(id));

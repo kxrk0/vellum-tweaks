@@ -647,6 +647,10 @@ export const IPC = {
     Apply: 'background:apply',
     /** invoke(id: string, text: string): void — a note to a running task, read at its next step. */
     Tell: 'background:tell',
+    /** invoke(id: string): { url } — start the task's dev server in its worktree. */
+    Preview: 'background:preview',
+    /** invoke(id: string): void — stop it. */
+    StopPreview: 'background:stop-preview',
     /** invoke(id: string): { branch, shortstat, diff } — review a worktree
      *  task's changes (committed vs merge-base + uncommitted) before merging. */
     Diff: 'background:diff',

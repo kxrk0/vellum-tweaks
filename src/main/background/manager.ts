@@ -24,6 +24,7 @@ import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import { currentBranch, mergeConflicts, mergeInProgress } from './merge-preflight';
 import { applyToTree } from './apply-to-tree';
+import { previewPlan } from './task-preview';
 import { WorkspaceService } from '../workspace/service';
 import { logger } from '../core/logger';
 import { loadEnvManifest } from '../env-manifest/loader';
@@ -203,6 +204,8 @@ export const MAX_TASK_NOTE_CHARS = 8 * 1024;
  *  widest `/attempts` race, so a full race still runs side by side, while
  *  ten dispatched tasks no longer open ten streams on one provider key. */
 export const MAX_RUNNING_TASKS = 4;
+/** A dev server's first compile; the window is a ceiling — it returns on the URL. */
+const PREVIEW_SETTLE_MS = 20_000;
 /** A review's prose kept to find its findings block in. */
 const MAX_REVIEW_TEXT_CHARS = 512 * 1024;
 
@@ -319,6 +322,8 @@ export class BackgroundManager {
   private readonly timeoutMs = 10 * 60 * 1000;
   /** Ready tasks waiting for a free slot, oldest first. */
   private waiting: Array<{ task: BackgroundTask; autoOpenPR: boolean }> = [];
+  /** A task's dev server, started from its worktree to look at before landing it. */
+  private previews = new Map<string, { sessionId: string; url: string }>();
   /** Internal subscribers (Pulse aggregator + future consumers). Renderer
    *  notifications still go through `broadcastUpdate` → IPC; these
    *  callbacks let main-side code react in-process without polling. */
@@ -756,6 +761,7 @@ export class BackgroundManager {
     // isolated tasks don't leave a growing pile of sibling checkouts + stale
     // `git worktree list` entries on disk. Best-effort — a failed cleanup must
     // not fail the merge that already succeeded.
+    this.stopPreview(task.id);
     if (task.worktreePath) {
       try {
         await git.raw(['worktree', 'remove', task.worktreePath, '--force']);
@@ -768,6 +774,46 @@ export class BackgroundManager {
         );
       }
     }
+  }
+
+  /**
+   * Start the task's own dev server in its worktree and answer its URL, so
+   * its work can be looked at running before it is merged. One per task: a
+   * second ask answers the one already up. It stops when the worktree goes.
+   */
+  async previewTask(id: string): Promise<{ url: string }> {
+    const task = this.tasks.get(id);
+    if (!task) throw new Error(`No background task with id "${id}".`);
+    if (!task.worktreePath || !existsSync(task.worktreePath)) throw new Error('This task has no worktree to run.');
+    const terminal = this.agentDepsFactory().terminal;
+    if (!terminal.startBackground) throw new Error('This host cannot run a process in the background.');
+    const running = this.previews.get(id);
+    if (running && terminal.listBackground?.().some((s) => s.id === running.sessionId && s.running)) return { url: running.url };
+    const plan = await previewPlan(task.worktreePath);
+    if (!plan.ok) throw new Error(plan.reason);
+    const started = await terminal.startBackground(plan.command, task.worktreePath, PREVIEW_SETTLE_MS);
+    const url = started.newUrls[0];
+    if (!url) {
+      terminal.stopBackground?.(started.id);
+      const tail = started.output.trim().split('\n').slice(-3).join(' ').trim();
+      throw new Error(
+        started.running
+          ? `\`${plan.command}\` printed no address within ${PREVIEW_SETTLE_MS / 1000}s, so it was stopped.${tail ? ` It said: ${tail}` : ''}`
+          : `\`${plan.command}\` exited.${tail ? ` It said: ${tail}` : ''}`
+      );
+    }
+    this.previews.set(id, { sessionId: started.id, url });
+    task.recentOutput.push(`[preview] ${plan.command} → ${url}`);
+    this.broadcastUpdate();
+    return { url };
+  }
+
+  /** Stop a task's dev server; nothing to stop is not an error. */
+  stopPreview(id: string): void {
+    const running = this.previews.get(id);
+    if (!running) return;
+    this.previews.delete(id);
+    this.agentDepsFactory().terminal.stopBackground?.(running.sessionId);
   }
 
   /**
@@ -837,6 +883,7 @@ export class BackgroundManager {
     const workspaceRoot = this.agentDepsFactory().workspace.getRoot();
     if (!workspaceRoot) throw new Error('No workspace open; cannot remove the attempt\'s worktree.');
     const git = this.gitService.for(workspaceRoot);
+    this.stopPreview(task.id);
     if (task.worktreePath) {
       await git.raw(['worktree', 'remove', task.worktreePath, '--force']);
       task.worktreePath = undefined;
