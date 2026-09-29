@@ -338,9 +338,6 @@ What it saved when it landed is in the log. It LEARNS too: a landed task's pitfa
 - `dependency-graph/store.ts` — `DependencyGraphStore`. Holds the graph; `query()` for downstream/upstream; chokidar incremental updates. Both CLI paths have it, for `coreFiles` (in-degree) and `dependents(path)` in `buildWorkingSet`. …→ log
 
 ### Code intelligence + edit assist
-~~`tab/engine.ts`~~ (`TabEngine`, FIM autocompletion) and
-~~`inline-ai/engine.ts`~~ (`InlineAIEngine`, `Cmd+K` editing) went with the
-Monaco IDE surfaces; neither directory exists.
 - `composer/queue.ts` — `ComposerQueue`. Multi-file change plan review (one tool call → many proposed diffs reviewed together before any applies).
 
 ### Snapshots + background + git
@@ -483,9 +480,6 @@ Monaco IDE surfaces; neither directory exists.
 
 Other stores: `chat-sessions` (multi-session list + active id), `attention` (how a background chat's last turn ended), `editor` (multi-pane Monaco state), `editor-settings`, `context` (inspector sections), `debug` (DAP state), `diff` (active diff approval), `git` (status summary), `git-connection` (the wiring around the tree — refreshed on `workspace.onRootChanged`), `agent-cursor` (where the agent last touched the browser tab), `layout` (left/right pane sizes), `license`, `orgPolicy`, `permissions`, `pinned-chats`, `pr`, `projects`, `review-notes` (notes on Changes-panel diff lines, sent to the agent as one review by `sendReviewNotes`), `scope` (per-chat sticky), `security`, `snapshots`, `spend`, `starred` (per-message bookmarks), `subagents`, `terminal` (xterm session map), `updater`, `workspaceSettings`, `background`, `remote-fleet` (every runner's tasks, last poll).
 
-~~`pulse`~~, ~~`marketplace`~~ and ~~`plugins`~~ stores are gone — nothing
-read them; those surfaces call the IPC directly. …→ log
-
 **What is scoped to what, and where it is cleared.** A store that describes the BOUND FOLDER is cleared together in `useChat.setWorkspaceRoot` (git status, PR, preview's dev/file sources, review notes) and the rail editor's tabs close in `FileOpenListener`. …→ log
 
 ### Renderer lib (`lib/`)
@@ -506,7 +500,6 @@ read them; those surfaces call the IPC directly. …→ log
 - `markdown-stream.ts` — `splitMarkdownStable` fence-aware stable/tail split powering streaming markdown memoization.
 - `plan-decisions.ts` — approve/reject recorded at click time (localStorage, sig of first 600 chars) — transcripts are decision-identical, so the receipt card NEVER claims an unrecorded decision; also tracks last-approved sig for the live done/total pulse.
 - `plan-turn.ts` — `computePlanView` (isPlanTurn / isApprovedPlanTurn / stripped text). NOTE: rendering walks turn.body blocks, not turn.text — strip/suppress must happen per-block (the [PLAN_READY] leak root cause).
-- ~~`recent-workspaces.ts`~~ — REMOVED; the switcher's recents come from main's `loadRecents`.
 - `plugin-themes.ts` — apply plugin theme CSS files.
 - `deep-link-handler.ts` — routes `vellum://` deep links.
 
@@ -539,7 +532,6 @@ it may be reached by a string path. Already gone: ~~`components/TokenMeter.tsx`~
 - `codebase-map/` — dependency-graph viz
 - `composer/` — multi-file plan review
 - `recipes/` — recipe editor + palette
-- ~~`pulse/`~~ — REMOVED; the feature is the `/pulse` slash command, which calls `getSnapshot()` directly
 - `marketplace/` — `MarketplaceBrowser`
 - `onboarding/` — `OnboardingWizard` + steps (Welcome, Providers, Workspace, Model, Theme), `FeatureTour`
 - `outline/` — symbol outline pane
@@ -680,9 +672,6 @@ call site. A rejection matching `No handler registered for` retries every
 does this — a channel with no handler at all is a real defect
 (`KNOWN_DOORLESS` lists the deliberate ones). …→ log
 
-### Renderer ↔ preload type drift gotcha
-`preload/index.ts` exports `type VellumCodeApi = typeof api`, but **the renderer doesn't use it**. Instead, the renderer types `window.api` against a **hand-written** `interface VellumCodeApi` in `renderer/src/lib/host.ts` (with `declare global { interface Window { api: VellumCodeApi } }`). The two can drift silently — if you add a new method to the preload bridge and forget to mirror it in `host.ts`, type-check passes but the call breaks at runtime.
-
 ### Shell on Windows
 Dev shell is PowerShell. Bash tool uses `/usr/bin/bash` from Git Bash; many of its `/tmp/...` paths resolve differently than the Windows `node` binary expects. **Prefer project-relative temp paths** when piping bash output into node.
 
@@ -750,8 +739,8 @@ for writing one:
 
 ### Memory feedbacks in scope here
 - `feedback_velocity` — ship continuously, no per-step approval
-- `feedback_no_subagents` — no Agent tool dispatch until user says otherwise
-- `feedback_vellum_design` — full monochrome (accent = strongest ink per theme) + Geist; gilt retired 2026-07-05
+- `feedback_subagents` — subagents only for reading and research, on the small model; writing, deciding and verifying stay in the main session
+- `feedback_vellum_design` — full monochrome (accent = strongest ink per theme) + Geist
 - `feedback_language_turkish` — Turkish narration; code/paths stay English
 - `feedback_inline_status_ui` — live activity = collapsible timeline rows, **never** floating panels
 - `feedback_autonomous_loop` — "loopa gir" = ship continuously until context fills
