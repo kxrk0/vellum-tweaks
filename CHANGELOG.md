@@ -1,3 +1,19 @@
+## v0.4.11 — 2026-09-30
+
+Five changes, most of them in fleet.
+
+**Fleet.** Say what each task cost, and compare it across attempts. Tell a running task something, here or on a runner. Apply a task's changes to your tree, uncommitted. One more change here.
+
+_One smaller change across automations; two internal changes._
+
+### Everything in this release
+
+- **automations**: review each push to your pull requests, and post what it finds
+- **fleet**: say what each task cost, and compare it across attempts
+- **fleet**: tell a running task something, here or on a runner
+- **fleet**: apply a task's changes to your tree, uncommitted
+- **fleet**: never leave a conflicting merge in the user's tree
+
 ## v0.4.10 — 2026-09-30
 
 Six changes, most of them in remote.
