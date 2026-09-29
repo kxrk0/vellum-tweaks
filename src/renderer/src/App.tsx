@@ -41,8 +41,6 @@ import { WorkspaceSwitcherOverlay } from './components/overlays/WorkspaceSwitche
 import { GitHubRepoOverlay } from './components/hub/GitHubRepoOverlay';
 import { McpConnectionsOverlay } from './components/overlays/McpConnectionsOverlay';
 import { AutomationsOverlay } from './components/overlays/AutomationsOverlay';
-import { TaskPlanOverlay } from './components/hub/TaskPlanOverlay';
-import { LessonsOverlay } from './components/hub/LessonsOverlay';
 import { ErrorBoundary } from './components/error/ErrorBoundary';
 import { HooksFiredListener } from './components/listeners/HooksFiredListener';
 import { DialogFocusGuard } from './components/DialogFocusGuard';
@@ -56,6 +54,13 @@ import { ConfirmHost } from './components/ConfirmDialog';
 // Rarely-open, heavy surfaces load on first use instead of padding the boot
 // bundle: Settings drags in 20+ tab components, onboarding only ever shows
 // once, and the graph/debate overlays are power-user features.
+// Opened by an event, never at first paint: their chunks load after it.
+const TaskPlanOverlay = lazy(() =>
+  import('./components/hub/TaskPlanOverlay').then((m) => ({ default: m.TaskPlanOverlay }))
+);
+const LessonsOverlay = lazy(() =>
+  import('./components/hub/LessonsOverlay').then((m) => ({ default: m.LessonsOverlay }))
+);
 const Settings = lazy(() =>
   import('./components/Settings').then((m) => ({ default: m.Settings }))
 );
@@ -677,8 +682,8 @@ export function App() {
       <ErrorBoundary fallback={() => null}><GitHubRepoOverlay /></ErrorBoundary>
       <ErrorBoundary fallback={() => null}><McpConnectionsOverlay /></ErrorBoundary>
       <ErrorBoundary fallback={() => null}><AutomationsOverlay /></ErrorBoundary>
-      <ErrorBoundary fallback={() => null}><TaskPlanOverlay /></ErrorBoundary>
-      <ErrorBoundary fallback={() => null}><LessonsOverlay /></ErrorBoundary>
+      <ErrorBoundary fallback={() => null}><Suspense fallback={null}><TaskPlanOverlay /></Suspense></ErrorBoundary>
+      <ErrorBoundary fallback={() => null}><Suspense fallback={null}><LessonsOverlay /></Suspense></ErrorBoundary>
       {/* One trap for every role="dialog" in the window. Nineteen panels
           promised aria-modal and none of them held focus. */}
       <ErrorBoundary fallback={() => null}><DialogFocusGuard /></ErrorBoundary>
