@@ -17,6 +17,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import type { TaskOptions } from '../types';
 import { createShellRunner } from '../bridge/shell-runner';
+import { unattendedDiffDecision } from '../bridge/diff-handler';
 import { gateUserPrompt, BLOCKED_BY_HOOK } from '../bridge/prompt-gate';
 import { fireSessionStart, fireSessionEnd } from '../bridge/session-hooks';
 import { createCliLsp, bindLsp, stopLsp } from '../bridge/cli-lsp';
@@ -153,7 +154,7 @@ export async function runTask(opts: TaskOptions): Promise<void> {
     request: (payload: { id?: string }) =>
       Promise.resolve({
         id: payload.id ?? 'stub',
-        decision: modeId === 'ask' ? 'reject' : 'apply',
+        decision: unattendedDiffDecision(modeId),
       }),
     resolve: () => {},
     pendingCount: () => 0,

@@ -1,5 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
-import { createDiffHandler } from './diff-handler';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { stripComments } from '@shared/strip-comments';
+import { createDiffHandler, unattendedDiffDecision } from './diff-handler';
 
 function basicRequest(path = 'src/foo.ts') {
   return {
@@ -72,5 +75,34 @@ describe('diff-handler', () => {
     h.decideActive('reject');
     await p;
     expect(spy).toHaveBeenLastCalledWith(null, 0);
+  });
+});
+
+/**
+ * Nobody answers a write on `vellum serve`. The bridge sent every write to the
+ * y/N prompt above whether or not a person could see it, so a runner's task
+ * called `write_to_file` and waited — found live, a task that was still
+ * "running" four minutes after the model said it was creating the file.
+ */
+describe('a write with nobody to approve it', () => {
+  it('is applied, except in ask mode', () => {
+    expect(unattendedDiffDecision('agent')).toBe('apply');
+    expect(unattendedDiffDecision('debug')).toBe('apply');
+    expect(unattendedDiffDecision('ask')).toBe('reject');
+  });
+
+  const source = (rel: string): string =>
+    stripComments(fs.readFileSync(path.join(__dirname, rel), 'utf8'));
+
+  it('is how the unattended bridge answers, before the prompt', () => {
+    const src = source('agent-bridge.ts');
+    const at = src.indexOf('if (opts.unattended) {');
+    expect(at, 'the unattended branch of the diff queue moved').toBeGreaterThan(0);
+    expect(src.slice(at, at + 200)).toMatch(/unattendedDiffDecision\(modeId\)/);
+    expect(at).toBeLessThan(src.indexOf('await diff.request('));
+  });
+
+  it('is how `vellum task` answers', () => {
+    expect(source('../sub-commands/task.ts')).toMatch(/decision:\s*unattendedDiffDecision\(modeId\)/);
   });
 });

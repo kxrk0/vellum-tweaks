@@ -37,6 +37,17 @@ export interface DiffResponse {
   edited?: string;
 }
 
+/**
+ * The answer to a write when nobody is there to give one: `vellum task` and
+ * `vellum serve`. The permission engine has already let the write through —
+ * refusing is its job — so it is applied, except in ask mode, which writes
+ * nothing. Left to the prompt below, a runner's write waited for a y/N no one
+ * could type, and its turn hung until the wall clock.
+ */
+export function unattendedDiffDecision(mode: string): 'apply' | 'reject' {
+  return mode === 'ask' ? 'reject' : 'apply';
+}
+
 type BulkMode = 'none' | 'apply-all' | 'reject-all';
 
 interface PendingEntry {

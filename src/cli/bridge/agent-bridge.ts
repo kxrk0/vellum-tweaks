@@ -22,7 +22,7 @@ import {
   writeLastChatId,
   closeCliPersistence,
 } from './persistence';
-import { createDiffHandler, type DiffHandler } from './diff-handler';
+import { createDiffHandler, unattendedDiffDecision, type DiffHandler } from './diff-handler';
 import { createApprovalHandler, type ApprovalHandler } from './approval-handler';
 import { createShellRunner } from './shell-runner';
 import { checkCliTurn, followTurnWithCheck } from './turn-check';
@@ -334,6 +334,9 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
       kind: 'create' | 'overwrite' | 'patch';
       id?: string;
     }) => {
+      if (opts.unattended) {
+        return { id: payload.id ?? 'cli-unattended', decision: unattendedDiffDecision(modeId) };
+      }
       if (modeId === 'ask') {
         return { id: payload.id ?? 'cli-ask', decision: 'reject' as const };
       }
