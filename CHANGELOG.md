@@ -1,3 +1,22 @@
+## v0.4.9 — 2026-09-30
+
+Eight changes, most of them in remote.
+
+**Remote.** Race attempts on a runner and keep one by its PR. Read a runner task's transcript, live while it runs. A runner's finished tasks wait on you in Needs you.
+
+_Five smaller changes across renderer, automations and fleet; two internal changes._
+
+### Everything in this release
+
+- **renderer**: the automations panel loads after first paint
+- **remote**: race attempts on a runner and keep one by its PR
+- **automations**: fix every issue that carries a label
+- **fleet**: /fix-issue turns a GitHub issue into a task that closes it
+- **agent**: arm the egress seatbelt for a brief built from others' text
+- **serve**: check a runner's finished task the desktop's way
+- **remote**: read a runner task's transcript, live while it runs
+- **remote**: a runner's finished tasks wait on you in Needs you
+
 ## v0.4.8 — 2026-09-29
 
 Six changes, most of them in cli.
