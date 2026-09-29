@@ -1245,6 +1245,8 @@ export const en = {
   'remote.fleetOn': 'On {runner}',
   'remote.fleetFolder': 'Runs in {root} on that machine',
   'remote.discard': 'Remove its worktree on the runner',
+  'remote.transcriptOpen': 'Open the transcript',
+  'remote.transcriptEmpty': 'Nothing written yet',
   'remote.discardTitle': 'Remove this task’s worktree?',
   'remote.discardBody': 'Its worktree and the branch {branch} are deleted on {runner}. Work that is not in a pull request is lost.',
   'hub.taskMerge': 'Merge branch into workspace',

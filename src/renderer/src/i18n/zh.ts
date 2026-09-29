@@ -1233,6 +1233,8 @@ export const zh: Record<TranslationKey, string> = {
   'remote.fleetOn': '在 {runner} 上',
   'remote.fleetFolder': '在那台机器的 {root} 中运行',
   'remote.discard': '删除运行器上的 worktree',
+  'remote.transcriptOpen': '打开记录',
+  'remote.transcriptEmpty': '尚无内容',
   'remote.discardTitle': '删除此任务的 worktree?',
   'remote.discardBody': '{runner} 上的 worktree 和分支 {branch} 将被删除。未进入拉取请求的工作会丢失。',
   'hub.taskMerge': '将分支合并到工作区',

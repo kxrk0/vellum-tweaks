@@ -1238,6 +1238,8 @@ export const it: Record<TranslationKey, string> = {
   'remote.fleetOn': 'Su {runner}',
   'remote.fleetFolder': 'Gira in {root} su quella macchina',
   'remote.discard': 'Rimuovi il suo worktree sul runner',
+  'remote.transcriptOpen': 'Apri la trascrizione',
+  'remote.transcriptEmpty': 'Ancora niente di scritto',
   'remote.discardTitle': 'Rimuovere il worktree di questa attività?',
   'remote.discardBody': 'Il worktree e il branch {branch} vengono eliminati su {runner}. Il lavoro che non è in una pull request va perso.',
   'hub.taskMerge': 'Unisci il branch nel workspace',

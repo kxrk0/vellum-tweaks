@@ -3,6 +3,7 @@ import type { BrowserWindow } from 'electron';
 import { IPC } from '@shared/ipc-channels';
 import type {
   BackgroundTaskSummary,
+  HistoryTurn,
   RemoteFleet,
   RemoteOutcome,
   RemoteRunner,
@@ -280,6 +281,15 @@ export function registerRemoteHandlers(secrets: SecretStore, getWindow: () => Br
       timeoutMs: RUNNER_PR_TIMEOUT_MS,
     });
     return url;
+  });
+
+  ipcMain.handle(IPC.Remote.TaskTranscript, async (_e, name: unknown, chatId: unknown): Promise<HistoryTurn[]> => {
+    if (typeof chatId !== 'string' || !chatId) throw new Error('A remote transcript needs the task\'s chat id.');
+    const { turns } = await runnerCall<{ turns: HistoryTurn[] }>(
+      await targetOf(name),
+      `/v1/chats/${encodeURIComponent(chatId)}/turns`
+    );
+    return Array.isArray(turns) ? turns : [];
   });
 
   ipcMain.handle(IPC.Remote.TaskDiscard, async (_e, name: unknown, id: unknown): Promise<void> => {

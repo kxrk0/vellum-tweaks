@@ -9,7 +9,8 @@ import type { ChatPersistence } from '../persistence/chat-store';
 import type { WorkspaceService } from '../workspace/service';
 import type { GitService } from '../git/service';
 import type { SpendManager } from '../spend/spend-manager';
-import type { ApiServerStatus } from '@shared/types';
+import type { ApiServerStatus, HistoryTurn } from '@shared/types';
+import { historyTurnsOf } from '../persistence/history-turns';
 import { logger } from '../core/logger';
 import { SSE_HEADERS, SSE_HEARTBEAT, SSE_HEARTBEAT_MS, sseChunk } from './sse';
 import { parseRemoteTaskRequest, taskRoute } from './fleet-routes';
@@ -34,6 +35,7 @@ import type { ServedFleet } from './fleet-routes';
  *   GET  /v1/tools               → { tools: ToolDescriptor[] }           (v1.3)
  *   GET  /v1/events              → text/event-stream of AgentEvent       (v1.4)
  *   GET  /v1/tasks               → { root, tasks }                       (v1.5)
+ *   GET  /v1/chats/:id/turns     → { session, turns } — HistoryTurn[]    (v1.5)
  *   GET  /v1/tasks/:id/diff      → { branch, shortstat, diff }           (v1.5)
  *   POST /v1/chat/send           → { queued: true } — body { message }
  *   POST /v1/chat/abort          → { aborted: boolean }                  (v1.4)
@@ -258,6 +260,8 @@ export class ApiServer {
       if (path === '/v1/status') return this.routeStatus(res);
       if (path === '/v1/workspace') return this.routeWorkspace(res);
       if (path === '/v1/chats') return this.routeChats(res);
+      const turnsMatch = /^\/v1\/chats\/([^/]+)\/turns$/.exec(path);
+      if (turnsMatch) return this.routeChatTurns(res, decodeURIComponent(turnsMatch[1]!));
       if (path.startsWith('/v1/chats/')) {
         const id = path.slice('/v1/chats/'.length);
         return this.routeChatById(res, id);
@@ -443,6 +447,25 @@ export class ApiServer {
       }
     }
     this.respond(res, 200, { session, messageCount: history.length, lastAssistant });
+  }
+
+  /**
+   * `GET /v1/chats/:id/turns` — a transcript as the desktop draws one, so a
+   * runner's task can be read (and followed while it runs) from the machine
+   * that sent it. The same builder the desktop's own chats go through.
+   */
+  private routeChatTurns(res: http.ServerResponse, id: string): void {
+    if (!this.deps.chatPersistence) {
+      this.respond(res, 503, { error: 'chat persistence not initialised' });
+      return;
+    }
+    const session = this.deps.chatPersistence.getChat(id);
+    if (!session) {
+      this.respond(res, 404, { error: 'chat not found', id });
+      return;
+    }
+    const turns = historyTurnsOf(this.deps.chatPersistence.loadHistory(id), this.deps.chatPersistence.loadUiMeta(id));
+    this.respond(res, 200, { session, turns: clipTurnsForWire(turns) });
   }
 
   private async routeSpend(res: http.ServerResponse): Promise<void> {
@@ -735,6 +758,25 @@ export class ApiServer {
     });
     res.end(JSON.stringify(body));
   }
+}
+
+/** A tool result over the wire is a preview, as the transcript's rows show
+ *  one: a runner's `npm test` log can be megabytes, polled every few seconds. */
+export const MAX_WIRE_TOOL_RESULT_CHARS = 8 * 1024;
+
+export function clipTurnsForWire(turns: HistoryTurn[]): HistoryTurn[] {
+  return turns.map((t) =>
+    t.toolCalls
+      ? {
+          ...t,
+          toolCalls: t.toolCalls.map((c) =>
+            c.result && c.result.length > MAX_WIRE_TOOL_RESULT_CHARS
+              ? { ...c, result: `${c.result.slice(0, MAX_WIRE_TOOL_RESULT_CHARS)}\n… ${c.result.length - MAX_WIRE_TOOL_RESULT_CHARS} more characters on the runner` }
+              : c
+          ),
+        }
+      : t
+  );
 }
 
 /** Strip the optional `:port` from a Host header, handling bracketed IPv6.

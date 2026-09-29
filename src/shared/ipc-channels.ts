@@ -774,7 +774,10 @@ export const IPC = {
     /** invoke(name: string, id: string): string — the pull request's URL. */
     TaskOpenPr: 'remote:task-open-pr',
     /** invoke(name: string, id: string): void — removes its worktree and branch. */
-    TaskDiscard: 'remote:task-discard'
+    TaskDiscard: 'remote:task-discard',
+    /** invoke(name: string, chatId: string): HistoryTurn[] — a task's
+     *  transcript on that runner, as the desktop draws one. */
+    TaskTranscript: 'remote:task-transcript'
   },
 
   /**

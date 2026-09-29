@@ -1071,6 +1071,8 @@ export const api = {
       ipcRenderer.invoke(IPC.Remote.TaskOpenPr, name, id),
     taskDiscard: (name: string, id: string): Promise<void> =>
       ipcRenderer.invoke(IPC.Remote.TaskDiscard, name, id),
+    taskTranscript: (name: string, chatId: string): Promise<import('@shared/types').HistoryTurn[]> =>
+      ipcRenderer.invoke(IPC.Remote.TaskTranscript, name, chatId),
   },
 
   suggestions: {

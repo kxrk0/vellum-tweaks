@@ -1238,6 +1238,8 @@ export const tr: Record<TranslationKey, string> = {
   'remote.fleetOn': '{runner} üzerinde',
   'remote.fleetFolder': 'O makinede {root} içinde çalışır',
   'remote.discard': 'Runner’daki worktree’sini kaldır',
+  'remote.transcriptOpen': 'Dökümü aç',
+  'remote.transcriptEmpty': 'Henüz bir şey yazılmadı',
   'remote.discardTitle': 'Bu görevin worktree’si kaldırılsın mı?',
   'remote.discardBody': 'Worktree ve {branch} dalı {runner} üzerinde silinir. Pull request’e girmemiş iş kaybolur.',
   'hub.taskMerge': 'Dalı çalışma alanına birleştir',

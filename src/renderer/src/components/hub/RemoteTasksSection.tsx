@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ChevronRight, GitPullRequest, Trash2, X } from 'lucide-react';
+import { ChevronRight, FileText, GitPullRequest, Trash2, X } from 'lucide-react';
 import { toast } from '@/lib/toast';
 import { unwrapIpcError } from '@/lib/ipc-error';
 import { confirm } from '@/components/ConfirmDialog';
 import { useT } from '@/i18n';
 import { useRemoteFleet } from '@/stores/remote-fleet';
 import { TaskDiffOverlay, type TaskDiffData } from './TaskDiffOverlay';
+import { RemoteTranscriptOverlay } from './RemoteTranscriptOverlay';
 import { taskDotColor, taskElapsed } from './TasksSection';
 import type { BackgroundTaskSummary } from '@shared/types';
 
@@ -32,6 +33,7 @@ export function RemoteTasksSection() {
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
   const [diffView, setDiffView] = useState<TaskDiffData | null>(null);
+  const [transcript, setTranscript] = useState<{ runner: string; taskId: string; chatId: string } | null>(null);
 
   const refresh = useCallback(async () => {
     if (document.hidden) return;
@@ -174,6 +176,20 @@ export function RemoteTasksSection() {
                         {t.prompt}
                       </span>
                       <span className="vlm-hub-chat-time">{taskElapsed(t)}</span>
+                      {t.chatId && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setTranscript({ runner: fleet.runner, taskId: t.id, chatId: t.chatId! });
+                          }}
+                          className={ROW_ACTION}
+                          title={tt('remote.transcriptOpen')}
+                          aria-label={tt('remote.transcriptOpen')}
+                        >
+                          <FileText size={11} />
+                        </button>
+                      )}
                       {t.prUrl ? (
                         <button
                           type="button"
@@ -240,6 +256,7 @@ export function RemoteTasksSection() {
           </section>
         );
       })}
+      {transcript && <RemoteTranscriptOverlay {...transcript} onClose={() => setTranscript(null)} />}
       {diffView && (
         <TaskDiffOverlay data={diffView} onClose={() => setDiffView(null)} onMerged={() => setDiffView(null)} />
       )}

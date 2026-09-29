@@ -513,6 +513,8 @@ export interface VellumCodeApi {
     /** Push the task's branch from the runner and open a PR; returns its URL. */
     taskOpenPr(name: string, id: string): Promise<string>;
     taskDiscard(name: string, id: string): Promise<void>;
+    /** A task's transcript on that runner; polled while the task runs. */
+    taskTranscript(name: string, chatId: string): Promise<import('@shared/types').HistoryTurn[]>;
   };
   /** Welcome-screen suggested tasks (churn + git status templates). */
   suggestions: {

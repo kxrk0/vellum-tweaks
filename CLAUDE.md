@@ -392,7 +392,7 @@ Monaco IDE surfaces; neither directory exists.
   `cli/sub-commands/serve-fleet.ts`) — worktree or nothing (`requireWorktree`),
   tools through `cliTools`, no checker, untrusted `env.yaml` setup refused
   (`vellum trust add`). The desktop polls it (`IPC.Remote.Fleets`,
-  `RemoteTasksSection`); work returns as a PR, review notes as a `followUp`.
+  `RemoteTasksSection`); work returns as a PR, review notes as a `followUp`, and a task's transcript reads through `GET /v1/chats/:id/turns` (`persistence/history-turns.ts`, the builder GetHistory uses too).
   `ipc/remote-client.ts` is the one request helper. …→ log
 - `env-manifest/loader.ts` — `.vellum/env.yaml` {setup[], allowedHosts[], env{}}: worktree setup commands (background/manager runs them, 120s/cmd), extra egress hosts (PrivacyManager.setManifestHosts), env vars. Fail-soft empty.
 
@@ -472,7 +472,7 @@ Monaco IDE surfaces; neither directory exists.
 - Overlays mounted at root: `ShortcutOverlay`, `ConversationSearchOverlay`, `QuickFileOverlay`, `WorkspaceSwitcherOverlay`, `HooksFiredListener`, `SpendBlockedModal`, settings modal, conversation graph, recipe palette, command palette
 - Each overlay wrapped in its own `ErrorBoundary` so a single crash doesn't unmount the app
 - `DialogFocusGuard` (mounted beside them) is ONE focus trap for every dialog
-  in the window. 28 panels carry `role="dialog"`. It watches the document: the
+  in the window. 29 panels carry `role="dialog"`. It watches the document: the
   last `[role="dialog"]` is the top one, focus moves into it, Tab cycles inside,
   closing restores focus; a panel that focuses its own field keeps that focus.
   Do not add per-panel traps (~~`hooks/useDialogFocus.ts`~~ is gone). …→ log

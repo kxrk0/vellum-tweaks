@@ -118,3 +118,44 @@ describe('a remote task that finished between two looks', () => {
     expect(newlyFinished(live, look('completed', 'Could not reach the runner'))).toEqual([]);
   });
 });
+
+describe('a runner task’s transcript', () => {
+  let server: ApiServer;
+  let target: { runner: { name: string; url: string }; token: string };
+  const long = 'x'.repeat(20_000);
+
+  beforeAll(async () => {
+    server = new ApiServer({
+      chatPersistence: {
+        getChat: (id: string) => (id === 'c1' ? { id: 'c1', title: 'Fix it' } : null),
+        loadHistory: () => [
+          { role: 'user', content: 'Fix it' },
+          { role: 'assistant', content: [{ type: 'tool_use', id: 't1', name: 'execute_command', input: { command: 'npm test' } }] },
+          { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't1', content: long }] },
+        ],
+        loadUiMeta: () => [],
+      } as any,
+      workspace: { getRoot: () => null } as any,
+      git: {} as any,
+      spend: null,
+      chatDispatcher: () => null,
+    });
+    const port = await freePort();
+    target = { runner: { name: 'box', url: `http://127.0.0.1:${port}` }, token: (await server.start(port)).token ?? '' };
+  });
+  afterAll(async () => {
+    await server.stop();
+  });
+
+  it('comes back as the turns the desktop draws, each tool output a preview', async () => {
+    const { turns } = await runnerCall<{ turns: any[] }>(target, '/v1/chats/c1/turns');
+    expect(turns.map((t) => t.kind)).toEqual(['user', 'assistant']);
+    const result: string = turns[1].toolCalls[0].result;
+    expect(result.length).toBeLessThan(9_000);
+    expect(result).toMatch(/more characters on the runner$/);
+  });
+
+  it('says which chat the runner does not have', async () => {
+    await expect(runnerCall(target, '/v1/chats/nope/turns')).rejects.toThrow('chat not found');
+  });
+});

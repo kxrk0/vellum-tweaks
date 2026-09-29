@@ -1236,6 +1236,8 @@ export const ja: Record<TranslationKey, string> = {
   'remote.fleetOn': '{runner} 上',
   'remote.fleetFolder': 'そのマシンの {root} で実行',
   'remote.discard': 'ランナー上の worktree を削除',
+  'remote.transcriptOpen': '記録を開く',
+  'remote.transcriptEmpty': 'まだ何も書かれていません',
   'remote.discardTitle': 'このタスクの worktree を削除しますか?',
   'remote.discardBody': '{runner} 上の worktree とブランチ {branch} が削除されます。プルリクエストにない作業は失われます。',
   'hub.taskMerge': 'ブランチをワークスペースにマージ',

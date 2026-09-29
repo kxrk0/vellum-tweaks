@@ -1236,6 +1236,8 @@ export const ko: Record<TranslationKey, string> = {
   'remote.fleetOn': '{runner}에서',
   'remote.fleetFolder': '그 머신의 {root}에서 실행',
   'remote.discard': '러너의 worktree 삭제',
+  'remote.transcriptOpen': '기록 열기',
+  'remote.transcriptEmpty': '아직 작성된 내용이 없습니다',
   'remote.discardTitle': '이 작업의 worktree를 삭제할까요?',
   'remote.discardBody': '{runner}에서 worktree와 {branch} 브랜치가 삭제됩니다. 풀 리퀘스트에 없는 작업은 사라집니다.',
   'hub.taskMerge': '브랜치를 워크스페이스에 병합',

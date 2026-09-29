@@ -1238,6 +1238,8 @@ export const ru: Record<TranslationKey, string> = {
   'remote.fleetOn': 'На {runner}',
   'remote.fleetFolder': 'Работает в {root} на той машине',
   'remote.discard': 'Удалить его worktree на раннере',
+  'remote.transcriptOpen': 'Открыть журнал',
+  'remote.transcriptEmpty': 'Пока ничего не написано',
   'remote.discardTitle': 'Удалить worktree этой задачи?',
   'remote.discardBody': 'Worktree и ветка {branch} удаляются на {runner}. Работа, которой нет в pull request, теряется.',
   'hub.taskMerge': 'Влить ветку в рабочее пространство',
