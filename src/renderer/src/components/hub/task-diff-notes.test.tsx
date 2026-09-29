@@ -97,3 +97,30 @@ describe('a task diff', () => {
     expect(Object.values(useReviewNotes.getState().notes).map((n) => n.text)).toEqual(['keep me']);
   });
 });
+
+describe("a runner task's diff", () => {
+  it('brings its branch here instead of offering a merge, and leaves the checkout to the user', async () => {
+    const taskBring = vi.fn().mockResolvedValue({ branch: 'runner/box/csv-export', commits: 2 });
+    const checkout = vi.fn().mockResolvedValue(undefined);
+    (window as unknown as { api: unknown }).api = { remote: { taskBring }, git: { checkout } };
+    const toasts: Array<{ tone: string; message: string }> = [];
+    const onToast = (e: Event): void => toasts.push((e as CustomEvent).detail);
+    window.addEventListener('vlm:toast', onToast);
+    try {
+      render(
+        <TaskDiffOverlay
+          data={{ taskId: 'task-1', prompt: 'Add a CSV export', branch: 'vellum/csv-export', shortstat: '', diff: committed, mergeable: true, runner: 'box' }}
+          onClose={() => {}}
+          onMerged={() => {}}
+        />
+      );
+      expect(screen.queryByText('Merge branch into workspace')).toBeNull();
+      fireEvent.click(screen.getByText('Bring here'));
+      await waitFor(() => expect(taskBring).toHaveBeenCalledWith('box', 'task-1'));
+      await waitFor(() => expect(toasts.some((t) => t.message.includes('runner/box/csv-export'))).toBe(true));
+      expect(checkout).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener('vlm:toast', onToast);
+    }
+  });
+});

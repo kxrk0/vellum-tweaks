@@ -1203,7 +1203,7 @@ if (!gotLock) {
       const root = workspace.getRoot();
       if (!root) return null;
       return (await gitService.for(root).raw(['remote', 'get-url', 'origin'])).trim() || null;
-    });
+    }, () => workspace.getRoot());
     registerSuggestionsHandlers(gitService, workspace);
 
     // Terminal AI — Phase 38. NL-to-shell command + error explainer.

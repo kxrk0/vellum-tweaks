@@ -1,4 +1,5 @@
 import type { BackgroundTaskSummary, RemoteFleet, RemoteRunner, RunnerProbe } from '@shared/types';
+import { TASK_BRANCH_HEADER } from '../api-server/fleet-routes';
 
 /**
  * One request to a runner's `vellum serve`, and the one place its failures
@@ -22,11 +23,46 @@ export interface RunnerTarget {
   token: string;
 }
 
-export async function runnerCall<T>(
-  { runner, token }: RunnerTarget,
-  path: string,
-  opts: { method?: 'GET' | 'POST'; body?: unknown; timeoutMs?: number } = {}
-): Promise<T> {
+/** A task's bundle is a download, sized in megabytes over a tunnel. */
+export const RUNNER_BUNDLE_TIMEOUT_MS = 3 * 60_000;
+
+type RunnerRequest = { method?: 'GET' | 'POST'; body?: unknown; timeoutMs?: number };
+
+export async function runnerCall<T>(target: RunnerTarget, path: string, opts: RunnerRequest = {}): Promise<T> {
+  const res = await runnerResponse(target, path, opts);
+  return (await res.json().catch(() => null)) as T;
+}
+
+/**
+ * A finished task's branch from a runner, as bundle bytes. The branch name
+ * comes from the runner and becomes part of a ref here, so it is held to the
+ * characters a task branch is made of.
+ */
+export async function runnerBundle(target: RunnerTarget, path: string): Promise<{ branch: string; bytes: Uint8Array }> {
+  const res = await runnerResponse(target, path, { timeoutMs: RUNNER_BUNDLE_TIMEOUT_MS });
+  const branch = res.headers.get(TASK_BRANCH_HEADER) ?? '';
+  if (!isTaskBranch(branch)) throw new Error(`Runner "${target.runner.name}" sent a bundle without a usable branch name.`);
+  return { branch, bytes: new Uint8Array(await res.arrayBuffer()) };
+}
+
+/** No component may start with `-` (an option to git) or `.` (refused by git). */
+const TASK_BRANCH = /^\w[\w-]*(\/\w[\w.-]*)*$/;
+
+export function isTaskBranch(name: string): boolean {
+  return TASK_BRANCH.test(name) && !name.includes('..') && !name.endsWith('.lock');
+}
+
+/**
+ * Where a runner's task branch lands here: under `runner/<runner>/`, so it
+ * can never land on a branch of the user's own, and two runners' tasks
+ * never share a name.
+ */
+export function runnerBranchName(runner: string, branch: string): string {
+  const who = runner.toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^[-.]+|[-.]+$/g, '') || 'runner';
+  return `runner/${who}/${branch.replace(/^vellum\//, '')}`;
+}
+
+async function runnerResponse({ runner, token }: RunnerTarget, path: string, opts: RunnerRequest): Promise<Response> {
   const timeoutMs = opts.timeoutMs ?? RUNNER_TIMEOUT_MS;
   let res: Response;
   try {
@@ -45,6 +81,7 @@ export async function runnerCall<T>(
     }
     throw new Error(`Could not reach ${runner.url} — is the tunnel up and \`vellum serve\` running?`);
   }
+  if (res.ok) return res;
   const body = (await res.json().catch(() => null)) as { error?: unknown } | null;
   const reason = typeof body?.error === 'string' ? body.error : null;
   if (res.status === 401) {
@@ -58,8 +95,7 @@ export async function runnerCall<T>(
       `Runner "${runner.name}" runs no tasks — it is an older \`vellum serve\`, or its agent did not start (its banner says why).`
     );
   }
-  if (!res.ok) throw new Error(reason ?? `Runner "${runner.name}" responded ${res.status}.`);
-  return body as T;
+  throw new Error(reason ?? `Runner "${runner.name}" responded ${res.status}.`);
 }
 
 const LIVE: ReadonlySet<string> = new Set(['pending', 'running']);

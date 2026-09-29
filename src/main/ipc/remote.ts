@@ -19,6 +19,8 @@ import {
   fleetOf,
   newlyFinished,
   probeRunner,
+  runnerBranchName,
+  runnerBundle,
   runnerCall,
   type RunnerTarget,
 } from './remote-client';
@@ -26,6 +28,7 @@ import type { SecretStore } from '../secrets';
 import { loadAppSettingsSync, saveAppSettings } from '../settings/app-settings';
 import { logger } from '../core/logger';
 import { notifyUser } from '../core/notify';
+import { importBranchBundle } from '../git/branch-bundle';
 
 /**
  * Remote runners — dispatch a prompt to another machine's `vellum serve`.
@@ -57,7 +60,9 @@ export function registerRemoteHandlers(
   secrets: SecretStore,
   getWindow: () => BrowserWindow | null,
   /** This project's `origin` URL, or null — what a runner is compared with. */
-  localOrigin: () => Promise<string | null>
+  localOrigin: () => Promise<string | null>,
+  /** The open repository — where a runner task's branch is brought. */
+  workspaceRoot: () => string | null
 ): void {
   // Each task's status at the last look, so a finish between two looks is news.
   const seenStatus = new Map<string, string>();
@@ -313,4 +318,17 @@ export function registerRemoteHandlers(
   ipcMain.handle(IPC.Remote.TaskDiscard, async (_e, name: unknown, id: unknown): Promise<void> => {
     await runnerCall(await targetOf(name), taskPath(id, 'discard'), { method: 'POST' });
   });
+
+  ipcMain.handle(
+    IPC.Remote.TaskBring,
+    async (_e, name: unknown, id: unknown): Promise<{ branch: string; commits: number }> => {
+      const root = workspaceRoot();
+      if (!root) throw new Error('Open the repository the task worked on first — its branch is brought into that folder.');
+      const target = await targetOf(name);
+      const { branch, bytes } = await runnerBundle(target, taskPath(id, 'bundle'));
+      const local = runnerBranchName(target.runner.name, branch);
+      const { commits } = await importBranchBundle(root, bytes, `refs/heads/${branch}`, local);
+      return { branch: local, commits };
+    }
+  );
 }

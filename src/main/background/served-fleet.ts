@@ -4,7 +4,7 @@ import { taskSummary } from './manager';
 
 type FleetManager = Pick<
   BackgroundManager,
-  'list' | 'dispatch' | 'taskDiff' | 'abort' | 'openPRFor' | 'discardTask'
+  'list' | 'dispatch' | 'taskDiff' | 'taskBundle' | 'abort' | 'openPRFor' | 'discardTask'
 >;
 
 /**
@@ -34,6 +34,7 @@ export function servedFleet(manager: FleetManager, root: () => string | null): S
         })
       ),
     diff: (id) => manager.taskDiff(id),
+    bundle: (id) => manager.taskBundle(id),
     abort: (id) => {
       const live = manager.list().some((t) => t.id === id && (t.status === 'running' || t.status === 'pending'));
       manager.abort(id);

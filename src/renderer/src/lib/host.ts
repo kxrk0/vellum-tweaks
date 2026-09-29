@@ -517,6 +517,8 @@ export interface VellumCodeApi {
     taskTranscript(name: string, chatId: string): Promise<import('@shared/types').HistoryTurn[]>;
     /** Ask a runner what it is before saving it; rejects with why it cannot be used. */
     probe(payload: { name: string; url: string; token: string }): Promise<import('@shared/types').RunnerProbe>;
+    /** Fetch a finished task's branch from the runner into this repository. */
+    taskBring(name: string, id: string): Promise<{ branch: string; commits: number }>;
   };
   /** Welcome-screen suggested tasks (churn + git status templates). */
   suggestions: {

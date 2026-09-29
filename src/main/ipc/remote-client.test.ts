@@ -3,7 +3,16 @@ import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { ApiServer } from '../api-server/server';
 import { freePort } from '../api-server/free-port';
 import type { ServedFleet } from '../api-server/fleet-routes';
-import { fleetOf, newlyFinished, probeRunner, repositoryIdentity, runnerCall } from './remote-client';
+import {
+  fleetOf,
+  isTaskBranch,
+  newlyFinished,
+  probeRunner,
+  repositoryIdentity,
+  runnerBranchName,
+  runnerBundle,
+  runnerCall,
+} from './remote-client';
 
 vi.mock('electron', () => ({
   app: {
@@ -17,11 +26,15 @@ vi.mock('electron', () => ({
 
 const fleet: ServedFleet = {
   root: () => '/srv/app',
-  list: () => [{ id: 't1', prompt: 'Fix it', mode: 'agent', status: 'running', createdAt: 1, recentOutput: [] } as any],
+  list: () => [
+    { id: 't1', prompt: 'Fix it', mode: 'agent', status: 'running', createdAt: 1, recentOutput: [] } as any,
+    { id: 't2', prompt: 'Odd', mode: 'agent', status: 'completed', createdAt: 2, recentOutput: [] } as any,
+  ],
   dispatch: async () => {
     throw new Error('env.yaml setup was not run: /srv/app is not a trusted project.');
   },
   diff: async () => ({ branch: 'b', shortstat: '', diff: '' }),
+  bundle: async (id) => ({ branch: id === 't1' ? 'vellum/bg-t1' : '../../heads/main', bundle: Buffer.from('# v2 git bundle\n') }),
   abort: () => true,
   openPR: async () => 'https://github.com/o/r/pull/1',
   discard: async () => {},
@@ -66,7 +79,7 @@ describe('asking a runner', () => {
     expect(await fleetOf({ runner: { name: 'box', url }, token })).toEqual({
       runner: 'box',
       root: '/srv/app',
-      tasks: [expect.objectContaining({ id: 't1' })],
+      tasks: [expect.objectContaining({ id: 't1' }), expect.objectContaining({ id: 't2' })],
       failure: null,
     });
   });
@@ -89,6 +102,13 @@ describe('asking a runner', () => {
     const f = await fleetOf({ runner: { name: 'old', url: oldUrl }, token: oldToken });
     expect(f.tasks).toEqual([]);
     expect(f.failure).toMatch(/runs no tasks/);
+  });
+
+  it('downloads a task’s branch as bytes, and refuses a branch name that would leave its namespace', async () => {
+    const got = await runnerBundle({ runner: { name: 'box', url }, token: readToken }, '/v1/tasks/t1/bundle');
+    expect(got.branch).toBe('vellum/bg-t1');
+    expect(Buffer.from(got.bytes).toString()).toBe('# v2 git bundle\n');
+    await expect(runnerBundle({ runner: { name: 'box', url }, token }, '/v1/tasks/t2/bundle')).rejects.toThrow(/usable branch name/);
   });
 
   it('says the tunnel is down when nothing answers, without throwing out of the list', async () => {
@@ -157,6 +177,15 @@ describe('a runner task’s transcript', () => {
 
   it('says which chat the runner does not have', async () => {
     await expect(runnerCall(target, '/v1/chats/nope/turns')).rejects.toThrow('chat not found');
+  });
+});
+
+describe('where a runner task’s branch lands here', () => {
+  it('under runner/<name>/, never on a branch of the user’s own', () => {
+    expect(runnerBranchName('Build Box', 'vellum/bg-1a2b')).toBe('runner/build-box/bg-1a2b');
+    expect(runnerBranchName('..', 'fix')).toBe('runner/runner/fix');
+    expect(isTaskBranch('vellum/bg-1a2b')).toBe(true);
+    for (const bad of ['', '../main', 'a/../b', '-x', 'a b', 'x.lock', 'a//b']) expect(isTaskBranch(bad), bad).toBe(false);
   });
 });
 

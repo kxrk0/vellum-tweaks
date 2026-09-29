@@ -482,6 +482,32 @@ describe("a runner's fleet", () => {
     await expect(mgr.dispatch({ prompt: '', issue: 0 })).rejects.toThrow(/not an issue number/);
   }, 60_000);
 
+  it('hands a finished task\'s branch to another clone as a bundle, and refuses one that shares no history', async () => {
+    const { importBranchBundle } = await import('../git/branch-bundle');
+    const { mgr, settled } = fleet(writingModel('src/brought.ts', 'export const brought = 1;\n'), []);
+    const served = servedFleet(mgr, () => repo);
+    const sent = await served.dispatch({ prompt: 'Add brought' });
+    await expect(served.bundle(sent.id)).rejects.toThrow(/still running/);
+    await settled(sent.id);
+
+    const laptop = path.join(parent, 'laptop');
+    git(parent, 'clone', '-q', repo, laptop);
+    const { branch, bundle } = await served.bundle(sent.id);
+    const { commits } = await importBranchBundle(laptop, bundle, `refs/heads/${branch}`, 'runner/box/brought');
+    expect(commits).toBe(1);
+    expect(git(laptop, 'show', 'runner/box/brought:src/brought.ts')).toBe('export const brought = 1;');
+    // The laptop's own tree did not move.
+    expect(git(laptop, 'rev-parse', '--abbrev-ref', 'HEAD')).toBe('main');
+
+    const stranger = path.join(parent, 'stranger');
+    fs.mkdirSync(stranger);
+    git(stranger, 'init', '-q', '-b', 'main');
+    git(stranger, '-c', 'user.name=x', '-c', 'user.email=x@x.invalid', 'commit', '-q', '--allow-empty', '-m', 'other');
+    await expect(importBranchBundle(stranger, bundle, `refs/heads/${branch}`, 'runner/box/brought')).rejects.toThrow(
+      /does not have the commit the task started from/
+    );
+  }, 60_000);
+
   it('does not fall back to the checkout when no worktree can be made', async () => {
     const plain = path.join(parent, 'not-a-repo');
     fs.mkdirSync(plain);

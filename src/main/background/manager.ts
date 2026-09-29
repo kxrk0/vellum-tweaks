@@ -18,6 +18,7 @@ import { toolsForMode } from '../tools/registry';
 import { IPC } from '@shared/ipc-channels';
 import type { AcceptanceResult, BackgroundTaskStatus, BackgroundTaskSummary, TaskCheck } from '@shared/types';
 import type { GitService } from '../git/service';
+import { createBranchBundle } from '../git/branch-bundle';
 import { WorkspaceService } from '../workspace/service';
 import { logger } from '../core/logger';
 import { loadEnvManifest } from '../env-manifest/loader';
@@ -711,6 +712,20 @@ export class BackgroundManager {
       diff = `${diff.slice(0, DIFF_CAP)}${TASK_DIFF_TRUNCATED_NOTE}`;
     }
     return { branch: task.branch, shortstat: shortstat || 'no committed changes yet', diff };
+  }
+
+  /** A finished task's commits as a git bundle, for a machine that has no
+   *  other way to reach this worktree (a runner's desktop). */
+  async taskBundle(id: string): Promise<{ branch: string; bundle: Buffer }> {
+    const task = this.tasks.get(id);
+    if (!task) throw new Error(`No background task with id "${id}".`);
+    if (!task.branch) throw new Error(`Task ${id} was not run in an isolated worktree.`);
+    if (task.status === 'running' || task.status === 'pending') {
+      throw new Error('The task is still running — bring its branch over once it has finished.');
+    }
+    const workspaceRoot = this.agentDepsFactory().workspace.getRoot();
+    if (!workspaceRoot) throw new Error('No workspace open.');
+    return { branch: task.branch, bundle: await createBranchBundle(workspaceRoot, task.branch, diffBaseFor(task)) };
   }
 
   // ── Private helpers ────────────────────────────────────────────────────────

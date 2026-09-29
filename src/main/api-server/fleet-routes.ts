@@ -3,7 +3,7 @@ import type { BackgroundTaskSummary, RemoteTaskRequest } from '@shared/types';
 /**
  * The fleet a runner exposes over HTTP: tasks that run in worktrees on the
  * runner's own machine, so the work goes on while the laptop that sent it is
- * shut. Narrow on purpose — the routes need these seven, and the server must
+ * shut. Narrow on purpose — the routes need these eight, and the server must
  * not import the manager (and with it the agent) to type them.
  */
 export interface ServedFleet {
@@ -13,6 +13,8 @@ export interface ServedFleet {
   /** Rejects with a readable reason (a bad `done:` line, an unknown model). */
   dispatch(request: RemoteTaskRequest): Promise<BackgroundTaskSummary>;
   diff(id: string): Promise<{ branch: string; shortstat: string; diff: string }>;
+  /** The task's commits as a git bundle, so its branch can be fetched elsewhere. */
+  bundle(id: string): Promise<{ branch: string; bundle: Buffer }>;
   /** True when the task was pending or running. */
   abort(id: string): boolean;
   /** Pushes the task's branch and opens a pull request; resolves to its URL. */
@@ -20,6 +22,9 @@ export interface ServedFleet {
   /** Removes the task's worktree and branch; the row stays. */
   discard(id: string): Promise<void>;
 }
+
+/** `GET /v1/tasks/:id/bundle` answers bytes; the branch they carry rides here. */
+export const TASK_BRANCH_HEADER = 'x-vellum-branch';
 
 /** The same cap `/v1/chat/send` puts on a message: a brief is a message. */
 export const MAX_REMOTE_BRIEF_CHARS = 32 * 1024;

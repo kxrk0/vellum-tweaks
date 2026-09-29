@@ -1075,6 +1075,8 @@ export const api = {
       ipcRenderer.invoke(IPC.Remote.TaskTranscript, name, chatId),
     probe: (payload: { name: string; url: string; token: string }): Promise<import('@shared/types').RunnerProbe> =>
       ipcRenderer.invoke(IPC.Remote.Probe, payload),
+    taskBring: (name: string, id: string): Promise<{ branch: string; commits: number }> =>
+      ipcRenderer.invoke(IPC.Remote.TaskBring, name, id),
   },
 
   suggestions: {

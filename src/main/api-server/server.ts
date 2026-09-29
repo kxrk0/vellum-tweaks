@@ -13,7 +13,7 @@ import type { ApiServerStatus, HistoryTurn } from '@shared/types';
 import { historyTurnsOf } from '../persistence/history-turns';
 import { logger } from '../core/logger';
 import { SSE_HEADERS, SSE_HEARTBEAT, SSE_HEARTBEAT_MS, sseChunk } from './sse';
-import { parseRemoteTaskRequest, taskRoute } from './fleet-routes';
+import { TASK_BRANCH_HEADER, parseRemoteTaskRequest, taskRoute } from './fleet-routes';
 import type { ServedFleet } from './fleet-routes';
 
 /**
@@ -278,7 +278,7 @@ export class ApiServer {
       if (path === '/v1/events') return this.routeEvents(req, res);
       if (path === '/v1/tasks') return this.routeTasks(res);
       const task = taskRoute(path);
-      if (task?.action === 'diff') return this.routeTaskAction(res, task.id, 'diff');
+      if (task?.action === 'diff' || task?.action === 'bundle') return this.routeTaskAction(res, task.id, task.action);
       return this.respond(res, 404, { error: 'Not found', path });
     } catch (err) {
       logger.error('[api-server] handler threw:', err);
@@ -639,6 +639,17 @@ export class ApiServer {
       switch (action) {
         case 'diff':
           return this.respond(res, 200, await fleet.diff(id));
+        case 'bundle': {
+          const { branch, bundle } = await fleet.bundle(id);
+          res.writeHead(200, {
+            'Content-Type': 'application/x-git-bundle',
+            'Content-Length': bundle.length,
+            [TASK_BRANCH_HEADER]: branch,
+            ...this.corsHeaders(),
+          });
+          res.end(bundle);
+          return;
+        }
         case 'abort':
           return this.respond(res, 200, { aborted: fleet.abort(id) });
         case 'pr':

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { X, GitMerge, GitPullRequest } from 'lucide-react';
+import { X, GitBranch, GitMerge, GitPullRequest } from 'lucide-react';
 import { toast } from '@/lib/toast';
 import {
   numberHunkLines,
@@ -143,6 +143,32 @@ export function TaskDiffOverlay({
     }
   };
 
+  /**
+   * A runner task's branch, fetched into this repository so it can be run
+   * and reviewed here — without a push or a pull request. Checking it out is
+   * a second, offered step: the user's tree does not move on its own.
+   */
+  const [bringing, setBringing] = useState(false);
+  const bringHere = async (runner: string): Promise<void> => {
+    setBringing(true);
+    try {
+      const { branch } = await window.api.remote.taskBring(runner, data.taskId);
+      toast.success(tt('remote.broughtHere', { branch }), {
+        label: tt('remote.checkOut'),
+        onClick: () => {
+          window.api.git
+            .checkout(branch)
+            .then(() => toast.success(tt('ctxbar.switched', { branch })))
+            .catch((err: unknown) => toast.error(unwrapIpcError(err)));
+        },
+      });
+    } catch (err) {
+      toast.error(unwrapIpcError(err));
+    } finally {
+      setBringing(false);
+    }
+  };
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/60"
@@ -187,6 +213,18 @@ export function TaskDiffOverlay({
             >
               <GitPullRequest size={13} aria-hidden />
               {tt('prfix.push', { n: data.pullRequest })}
+            </button>
+          )}
+          {data.mergeable && data.runner && (
+            <button
+              type="button"
+              disabled={bringing}
+              onClick={() => void bringHere(data.runner!)}
+              title={tt('remote.bringHereHint')}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[var(--border)] px-3 py-1.5 text-[12px] font-medium text-text-secondary hover:text-text-primary disabled:opacity-40"
+            >
+              <GitBranch size={13} aria-hidden />
+              {tt('remote.bringHere')}
             </button>
           )}
           {data.mergeable && !data.runner && (

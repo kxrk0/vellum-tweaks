@@ -79,6 +79,7 @@ describe('the task routes', () => {
       return row;
     },
     diff: async () => ({ branch: 'vellum/bg-t1', shortstat: '1 file changed', diff: 'diff --git a/x b/x' }),
+    bundle: async () => ({ branch: 'vellum/bg-t1', bundle: Buffer.from('bundle bytes') }),
     abort: (id) => rows.some((r) => r.id === id && r.status === 'running'),
     openPR: async () => {
       throw new Error('The GitHub CLI (gh) is not installed, so the pull request could not be opened.');

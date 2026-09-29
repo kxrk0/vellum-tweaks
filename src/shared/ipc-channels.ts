@@ -780,7 +780,11 @@ export const IPC = {
     TaskTranscript: 'remote:task-transcript',
     /** invoke({ name, url, token }): RunnerProbe — asks a runner what it is
      *  before it is saved; rejects with the reason it cannot be used. */
-    Probe: 'remote:probe'
+    Probe: 'remote:probe',
+    /** invoke(name: string, id: string): { branch; commits } — fetches a
+     *  finished task's branch from the runner into this repository, under
+     *  `runner/<name>/`. */
+    TaskBring: 'remote:task-bring'
   },
 
   /**
