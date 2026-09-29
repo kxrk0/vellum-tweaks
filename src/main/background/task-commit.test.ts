@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { commitTaskWork, taskCommitBody, taskCommitSubject } from './task-commit';
+import { commitTaskWork, porcelainPaths, recordSetupFootprint, taskCommitBody, taskCommitSubject } from './task-commit';
 
 /** Against a real repository: what matters is what git ends up holding. */
 
@@ -48,6 +48,33 @@ describe('commitTaskWork', () => {
     expect(outcome.kind).toBe('failed');
     expect(outcome.kind === 'failed' && outcome.reason).toContain('lint failed');
     expect(fs.readFileSync(path.join(repo, 'a.txt'), 'utf8')).toBe('two\n');
+  });
+});
+
+describe('what setup left behind', () => {
+  it('stays out of the commit until the task itself changes it', async () => {
+    // env.yaml setup ran `npm install`: a new lockfile and a rewritten tracked file.
+    fs.writeFileSync(path.join(repo, 'package-lock.json'), '{"lockfileVersion":3}\n');
+    fs.writeFileSync(path.join(repo, 'a.txt'), 'rewritten by setup\n');
+    expect(await recordSetupFootprint(repo)).toBe(2);
+
+    fs.writeFileSync(path.join(repo, 'src.ts'), 'export const x = 1;\n');
+    expect(await commitTaskWork(repo, 'Add x', 'b')).toEqual({ kind: 'committed', files: 1 });
+    expect(git('show', '--name-only', '--format=', 'HEAD')).toBe('src.ts');
+    // Still on disk, still the setup's.
+    expect(git('status', '--porcelain')).toBe(' M a.txt\n?? package-lock.json'.trim());
+
+    // Nothing but setup's files left: that is a clean tree for the task.
+    expect(await commitTaskWork(repo, 's', 'b')).toEqual({ kind: 'clean' });
+
+    // The task changed the lockfile itself (it added a dependency): now it is the task's.
+    fs.writeFileSync(path.join(repo, 'package-lock.json'), '{"lockfileVersion":3,"packages":{"left-pad":{}}}\n');
+    expect(await commitTaskWork(repo, 'Add left-pad', 'b')).toEqual({ kind: 'committed', files: 1 });
+    expect(git('show', '--name-only', '--format=', 'HEAD')).toBe('package-lock.json');
+  });
+
+  it('reads git status paths, a rename by its new name', () => {
+    expect(porcelainPaths(' M a.txt\0?? new dir/b.txt\0R  moved.ts\0old.ts\0')).toEqual(['a.txt', 'new dir/b.txt', 'moved.ts']);
   });
 });
 

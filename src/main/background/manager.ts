@@ -49,7 +49,7 @@ import {
   prTaskMergeRefusal,
   pushPlanFor,
 } from './pr-task';
-import { commitTaskWork, taskCommitBody, taskCommitSubject } from './task-commit';
+import { commitTaskWork, recordSetupFootprint, taskCommitBody, taskCommitSubject } from './task-commit';
 import { taskPrBody, taskPrTitle } from './task-pr';
 import { issueBlock, issueSource, issueTaskTitle, issueViewArgs, parseIssue } from './issue-task';
 import { CHECK_FIELDS, checksOutputIsUsable, parseCheckRuns } from '../gh/check-parse';
@@ -1064,6 +1064,9 @@ export class BackgroundManager {
         return true;
       }
     }
+    // What setup wrote (a lockfile, generated code) is not the task's work.
+    const left = await recordSetupFootprint(task.worktreePath);
+    if (left > 0) task.recentOutput.push(`[setup] left ${left} file${left === 1 ? '' : 's'} changed; not committed unless the task changes them`);
     return false;
   }
 

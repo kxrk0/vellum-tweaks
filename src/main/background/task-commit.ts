@@ -1,4 +1,6 @@
 import { execFile } from 'node:child_process';
+import * as fs from 'node:fs/promises';
+import * as path from 'node:path';
 import { promisify } from 'node:util';
 
 const execFileAsync = promisify(execFile);
@@ -53,9 +55,83 @@ function gitFailure(err: unknown): string {
 }
 
 /**
- * Stage and commit everything the task left in `worktreePath`. Clean is not
- * an error — a task may have had nothing to change — and a failure says what
- * git said, so the row can show it and the worktree is kept.
+ * What `.vellum/env.yaml`'s setup left in a worktree before the task began:
+ * each changed or new file with the hash of its content then. A lockfile
+ * `npm install` wrote is the setup's, not the task's, and was committed as
+ * the task's work until this. Kept in the worktree's OWN git dir, so it
+ * outlives a restart, is shared by follow-ups, and goes with the worktree.
+ */
+const FOOTPRINT_FILE = 'vellum-setup-footprint.json';
+
+async function footprintPath(worktreePath: string): Promise<string> {
+  const { stdout } = await execFileAsync('git', ['rev-parse', '--absolute-git-dir'], { cwd: worktreePath, timeout: TASK_COMMIT_TIMEOUT_MS });
+  return path.join(stdout.trim(), FOOTPRINT_FILE);
+}
+
+/** Paths `git status -z` reports; a rename's first entry is its new name. */
+export function porcelainPaths(z: string): string[] {
+  const out: string[] = [];
+  const parts = z.split('\0');
+  for (let i = 0; i < parts.length; i++) {
+    const entry = parts[i]!;
+    if (entry.length < 4) continue;
+    out.push(entry.slice(3));
+    // `R`/`C` entries carry their source as the next field.
+    if (entry[0] === 'R' || entry[0] === 'C') i++;
+  }
+  return out;
+}
+
+/** Each path's content hash, or absent for one that is not a file now. */
+async function hashesOf(worktreePath: string, paths: string[]): Promise<Map<string, string>> {
+  const files: string[] = [];
+  for (const p of paths) {
+    const stat = await fs.stat(path.join(worktreePath, p)).catch(() => null);
+    if (stat?.isFile()) files.push(p);
+  }
+  if (files.length === 0) return new Map();
+  const child = execFileAsync('git', ['hash-object', '--stdin-paths'], { cwd: worktreePath, timeout: TASK_COMMIT_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 });
+  child.child.stdin?.end(files.join('\n') + '\n');
+  const hashes = (await child).stdout.split(/\r?\n/).filter(Boolean);
+  return new Map(files.map((f, i) => [f, hashes[i]!]));
+}
+
+async function dirtyPaths(worktreePath: string): Promise<string[]> {
+  const { stdout } = await execFileAsync('git', ['status', '--porcelain', '-z', '--untracked-files=all'], {
+    cwd: worktreePath,
+    timeout: TASK_COMMIT_TIMEOUT_MS,
+    maxBuffer: 16 * 1024 * 1024,
+  });
+  return porcelainPaths(stdout);
+}
+
+/** Called once setup has run and before the agent starts. Never throws: a
+ *  footprint that could not be taken means setup files may be committed,
+ *  which is what happened before it existed. */
+export async function recordSetupFootprint(worktreePath: string): Promise<number> {
+  try {
+    const hashes = await hashesOf(worktreePath, await dirtyPaths(worktreePath));
+    await fs.writeFile(await footprintPath(worktreePath), JSON.stringify(Object.fromEntries(hashes)));
+    return hashes.size;
+  } catch {
+    return 0;
+  }
+}
+
+async function readFootprint(worktreePath: string): Promise<Map<string, string>> {
+  try {
+    const raw: unknown = JSON.parse(await fs.readFile(await footprintPath(worktreePath), 'utf8'));
+    return new Map(Object.entries(raw as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === 'string'));
+  } catch {
+    return new Map();
+  }
+}
+
+/**
+ * Stage and commit everything the task left in `worktreePath` — except what
+ * setup left there and the task did not touch since. Clean is not an error —
+ * a task may have had nothing to change — and a failure says what git said,
+ * so the row can show it and the worktree is kept.
  */
 export async function commitTaskWork(
   worktreePath: string,
@@ -64,10 +140,15 @@ export async function commitTaskWork(
 ): Promise<TaskCommitOutcome> {
   const git = (args: string[]) => execFileAsync('git', args, { cwd: worktreePath, timeout: TASK_COMMIT_TIMEOUT_MS });
   try {
-    const { stdout } = await git(['status', '--porcelain']);
-    const files = stdout.split('\n').filter((l) => l.trim().length > 0).length;
+    const dirty = await dirtyPaths(worktreePath);
+    if (dirty.length === 0) return { kind: 'clean' };
+    const footprint = await readFootprint(worktreePath);
+    const now = footprint.size > 0 ? await hashesOf(worktreePath, dirty.filter((p) => footprint.has(p))) : new Map<string, string>();
+    const setupOnly = new Set([...now].filter(([p, h]) => footprint.get(p) === h).map(([p]) => p));
+    const files = dirty.filter((p) => !setupOnly.has(p)).length;
     if (files === 0) return { kind: 'clean' };
     await git(['add', '-A']);
+    if (setupOnly.size > 0) await git(['reset', '-q', '--', ...setupOnly]);
     await git(['commit', '-m', subject, '-m', body]);
     return { kind: 'committed', files };
   } catch (err) {
