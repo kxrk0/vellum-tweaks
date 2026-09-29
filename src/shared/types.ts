@@ -2373,7 +2373,10 @@ export interface PrivacySettings {
   redactSecrets: boolean;
   redactPii: boolean;
   redactFilePaths: boolean;
-  blockTelemetry: boolean;
+  /** Stop the updater asking the feed for a newer version. OFF by default:
+   *  the check is how fixes reach an install, and it sends nothing but the
+   *  request itself. */
+  blockUpdateChecks: boolean;
   allowedHosts: string[];
 }
 

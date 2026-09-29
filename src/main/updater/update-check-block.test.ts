@@ -1,10 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterAll } from 'vitest';
-import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { readFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { stripComments } from '@shared/strip-comments';
 
-const userData = mkdtempSync(join(tmpdir(), 'vlm-telemetry-'));
+const userData = mkdtempSync(join(tmpdir(), 'vlm-update-check-'));
 // `isPackaged` is true because the dev short-circuit sits BELOW the gate under
 // test; with it false every case would pass for the wrong reason.
 vi.mock('electron', () => ({
@@ -37,14 +37,13 @@ import { AutoUpdaterService } from './auto-updater';
 import { PrivacyManager } from '../privacy/privacy-manager';
 
 /**
- * A switch with a label in eleven languages and no consumer.
+ * The switch that stops the updater asking the feed.
  *
- * `PrivacySettings.blockTelemetry` defaults to TRUE, sits in Settings →
- * Privacy under `privtab.blockTelemetry` — "Block telemetry & auto-update
- * probes" — and is read by nothing in `src`. Meanwhile `AutoUpdaterService`
- * probes the update feed ten seconds after boot, every five minutes, on
- * resume, on unlock and on focus. The toggle a user flips to stop that was
- * wired to nothing at all.
+ * It began as `blockTelemetry`, a toggle wired to nothing. Wiring it to the
+ * updater (2026-09-21) kept its default — ON — so every v0.4.4 install that
+ * never opened Privacy stopped checking for updates and said "Checks
+ * blocked". It is `blockUpdateChecks` now, OFF by default, and a stored
+ * `blockTelemetry` is not read back: it was a default nobody chose.
  *
  * `OrgPolicy.disableTelemetry` is the same gap one tier up: its own doc says
  * "Disable telemetry/auto-update", it produces a `telemetry` lock entry, and
@@ -63,40 +62,56 @@ afterAll(() => {
   rmSync(userData, { recursive: true, force: true });
 });
 
-describe('PrivacyManager.blocksTelemetry', () => {
-  it('is on by default, the way the setting ships', () => {
-    expect(new PrivacyManager().blocksTelemetry()).toBe(true);
+describe('PrivacyManager.blocksUpdateChecks', () => {
+  it('is off by default: an install checks for fixes unless someone said not to', () => {
+    expect(new PrivacyManager().blocksUpdateChecks()).toBe(false);
+  });
+
+  it('does not read back the retired blockTelemetry an older build saved', async () => {
+    // The v0.4.4 regression: that default reached privacy.json as `true`.
+    writeFileSync(join(userData, 'privacy.json'), JSON.stringify({ localOnly: false, blockTelemetry: true }));
+    const p = new PrivacyManager();
+    await p.load();
+    expect(p.blocksUpdateChecks()).toBe(false);
+    expect(p.get()).not.toHaveProperty('blockTelemetry');
+  });
+
+  it('keeps a block the user did choose, across a restart', async () => {
+    await new PrivacyManager().save({ blockUpdateChecks: true });
+    const p = new PrivacyManager();
+    await p.load();
+    expect(p.blocksUpdateChecks()).toBe(true);
   });
 
   it('follows the user when no policy is loaded', async () => {
     const p = new PrivacyManager();
-    await p.save({ blockTelemetry: false });
-    expect(p.blocksTelemetry()).toBe(false);
-    await p.save({ blockTelemetry: true });
-    expect(p.blocksTelemetry()).toBe(true);
+    await p.save({ blockUpdateChecks: false });
+    expect(p.blocksUpdateChecks()).toBe(false);
+    await p.save({ blockUpdateChecks: true });
+    expect(p.blocksUpdateChecks()).toBe(true);
   });
 
   it('is forced on by an org policy that disables telemetry', async () => {
     const p = new PrivacyManager();
-    await p.save({ blockTelemetry: false });
+    await p.save({ blockUpdateChecks: false });
     p.applyOrgPolicy({ schemaVersion: '1', disableTelemetry: true });
-    expect(p.blocksTelemetry()).toBe(true);
+    expect(p.blocksUpdateChecks()).toBe(true);
   });
 
   it('leaves the user alone for a policy that says nothing about it', async () => {
     // An override is a forcing, not a default: a policy about plugins must
     // not switch a privacy setting the user deliberately turned off.
     const p = new PrivacyManager();
-    await p.save({ blockTelemetry: false });
+    await p.save({ blockUpdateChecks: false });
     p.applyOrgPolicy({ schemaVersion: '1', disablePluginInstall: true });
-    expect(p.blocksTelemetry()).toBe(false);
+    expect(p.blocksUpdateChecks()).toBe(false);
   });
 
   it('can only tighten — a policy never turns the block off', async () => {
     const p = new PrivacyManager();
-    await p.save({ blockTelemetry: true });
+    await p.save({ blockUpdateChecks: true });
     p.applyOrgPolicy({ schemaVersion: '1', disableTelemetry: false });
-    expect(p.blocksTelemetry()).toBe(true);
+    expect(p.blocksUpdateChecks()).toBe(true);
   });
 });
 
@@ -176,8 +191,8 @@ describe('the block reaches the surfaces', () => {
     const index = read('src', 'main', 'index.ts');
     const call = /updaterService\.init\(([^;]*?)\);/s.exec(index);
     expect(call, 'no updaterService.init call found').not.toBeNull();
-    expect(call![1], 'the updater is initialised without the telemetry block').toMatch(
-      /blocksTelemetry/
+    expect(call![1], 'the updater is initialised without the update-check block').toMatch(
+      /blocksUpdateChecks/
     );
   });
 

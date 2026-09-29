@@ -11,7 +11,7 @@ const DEFAULTS: PrivacySettings = {
   redactSecrets: true,
   redactPii: false,
   redactFilePaths: false,
-  blockTelemetry: true,
+  blockUpdateChecks: false,
   allowedHosts: [],
 };
 
@@ -30,7 +30,12 @@ export class PrivacyManager {
     const file = path.join(app.getPath('userData'), FILE);
     try {
       const raw = await fs.readFile(file, 'utf8');
-      this.settings = { ...DEFAULTS, ...JSON.parse(raw) as Partial<PrivacySettings> };
+      // `blockTelemetry` was this setting under a name that promised more,
+      // defaulted ON — so every install that never opened Privacy had
+      // stopped checking for updates (v0.4.4). It is not carried over: the
+      // value was a default nobody chose, not a decision.
+      const { blockTelemetry: _retired, ...stored } = JSON.parse(raw) as Partial<PrivacySettings> & { blockTelemetry?: unknown };
+      this.settings = { ...DEFAULTS, ...stored };
     } catch {
       // File missing or malformed — use defaults.
     }
@@ -55,7 +60,7 @@ export class PrivacyManager {
     if (policy?.forceRedactSecrets) overrides.redactSecrets = true;
     // The field's own doc is "Disable telemetry/auto-update", and the
     // only thing in this app that probes on a timer is the updater.
-    if (policy?.disableTelemetry) overrides.blockTelemetry = true;
+    if (policy?.disableTelemetry) overrides.blockUpdateChecks = true;
     this.policyOverrides = overrides;
     this.notify();
   }
@@ -74,17 +79,17 @@ export class PrivacyManager {
     this.notify();
   }
 
-  /** Returns true when the given host should be blocked from outbound requests. */
   /**
-   * Whether the app may reach out on its own behalf — today that means
-   * the auto-updater's feed probe, which runs ten seconds after boot and
-   * every five minutes after that. On by default, and an org policy can
-   * only force it ON: a policy must not switch a user's privacy setting
-   * off.
+   * Whether the updater may ask the feed for a newer version — ten seconds
+   * after boot and every five minutes after that. Off by default, because a
+   * block nobody chose is an install that never gets another fix; an org
+   * policy can only force it ON.
    */
-  blocksTelemetry(): boolean {
-    return this.get().blockTelemetry;
+  blocksUpdateChecks(): boolean {
+    return this.get().blockUpdateChecks;
   }
+
+  /** Returns true when the given host should be blocked from outbound requests. */
 
   shouldBlock(host: string): boolean {
     const effective = this.get();

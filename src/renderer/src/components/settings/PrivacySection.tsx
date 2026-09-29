@@ -78,7 +78,7 @@ export function PrivacySection() {
       redactSecrets: true,
       redactPii: false,
       redactFilePaths: false,
-      blockTelemetry: true,
+      blockUpdateChecks: false,
       allowedHosts: [],
     });
   };
@@ -130,12 +130,12 @@ export function PrivacySection() {
           />
         </SettingsPanel>
 
-        <SettingsPanel title={t('privtab.telemetry')} note={t('privtab.panelTelemetryNote')}>
+        <SettingsPanel title={t('privtab.updates')} note={t('privtab.panelUpdatesNote')}>
           <SettingsRow
             variant="toggle"
-            label={t('privtab.blockTelemetry')}
-            checked={settings.blockTelemetry}
-            onChange={() => toggle('blockTelemetry')}
+            label={t('privtab.blockUpdateChecks')}
+            checked={settings.blockUpdateChecks}
+            onChange={() => toggle('blockUpdateChecks')}
             lock={telemetryLock}
           />
         </SettingsPanel>

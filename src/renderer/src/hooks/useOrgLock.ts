@@ -30,7 +30,7 @@ import type { OrgPolicyLock } from '@shared/types';
  * are disabled and carry the reason.
  *
  * `telemetry` is wired since 2026-09-21: PrivacySection's row carries it,
- * `applyOrgPolicy` forces `blockTelemetry` on, and the auto-updater's
+ * `applyOrgPolicy` forces `blockUpdateChecks` on, and the auto-updater's
  * probe refuses with its own `blocked` state.
  *
  * All seven lock fields reach a control since 2026-09-21.
