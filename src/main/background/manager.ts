@@ -19,7 +19,7 @@ import { IPC } from '@shared/ipc-channels';
 import type { AcceptanceResult, BackgroundTaskStatus, BackgroundTaskSummary, TaskCheck, TaskUsage } from '@shared/types';
 import type { GitService } from '../git/service';
 import { createBranchBundle } from '../git/branch-bundle';
-import { extractFindings, reviewCommentBody, reviewDiffBlock, reviewPostArgs } from './pr-auto-review';
+import { extractFindings, reviewApiArgs, reviewCommentBody, reviewDiffBlock, reviewPayload, reviewPostArgs, rightSideLines } from './pr-auto-review';
 import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import { currentBranch, mergeConflicts, mergeInProgress } from './merge-preflight';
@@ -187,8 +187,8 @@ export interface BackgroundTask {
   usage?: TaskUsage;
   /** An unattended review of `pullRequest`: posts its findings, changes nothing. */
   reviewOnly?: boolean;
-  /** What the review posted: its finding count, or why it posted nothing. */
-  review?: { posted: number } | { skipped: string };
+  /** What the review posted: its finding count (and how many sat on a line), or why it posted nothing. */
+  review?: { posted: number; inline?: number } | { skipped: string };
   /** Pending because MAX_RUNNING_TASKS others run; it starts when one ends. */
   queued?: boolean;
   recentOutput: string[];
@@ -322,6 +322,8 @@ export class BackgroundManager {
   private readonly timeoutMs = 10 * 60 * 1000;
   /** Ready tasks waiting for a free slot, oldest first. */
   private waiting: Array<{ task: BackgroundTask; autoOpenPR: boolean }> = [];
+  /** The diff a review task was handed, kept to anchor its findings to lines. */
+  private reviewDiffs = new Map<string, string>();
   /** A task's dev server, started from its worktree to look at before landing it. */
   private previews = new Map<string, { sessionId: string; url: string }>();
   /** Internal subscribers (Pulse aggregator + future consumers). Renderer
@@ -1353,6 +1355,7 @@ export class BackgroundManager {
         maxBuffer: 64 * 1024 * 1024,
       });
       this.briefAddenda.set(task.id, reviewDiffBlock(n, stdout));
+      this.reviewDiffs.set(task.id, stdout);
       // Whoever pushed it wrote the code; it arrives as data.
       this.briefSources.set(task.id, `the diff of pull request #${n}`);
       task.recentOutput.push(`[github] read the diff of #${n}`);
@@ -1383,11 +1386,21 @@ export class BackgroundManager {
     } else {
       const head = (await execFileAsync('git', ['rev-parse', 'HEAD'], { cwd: task.worktreePath, timeout: GIT_NETWORK_TIMEOUT_MS })).stdout.trim();
       const bodyFile = path.join(os.tmpdir(), `vellum-review-${task.id}.md`);
+      const payload = reviewPayload(n, head, findings, rightSideLines(this.reviewDiffs.get(task.id) ?? ''));
       try {
-        await fs.writeFile(bodyFile, reviewCommentBody(n, head, findings));
-        await execFileAsync('gh', reviewPostArgs(n, bodyFile), { cwd: root, timeout: GIT_NETWORK_TIMEOUT_MS });
-        task.review = { posted: findings.length };
-        task.recentOutput.push(`[github] posted ${findings.length} finding(s) on #${n}`);
+        let inline = 0;
+        try {
+          // On the lines first; GitHub refuses the whole review for one stray anchor.
+          await fs.writeFile(bodyFile, JSON.stringify(payload));
+          await execFileAsync('gh', reviewApiArgs(n, bodyFile), { cwd: root, timeout: GIT_NETWORK_TIMEOUT_MS });
+          inline = payload.comments.length;
+        } catch (err) {
+          logger.warn(`[fleet] inline review on #${n} refused, posting it as one comment:`, err instanceof Error ? err.message : String(err));
+          await fs.writeFile(bodyFile, reviewCommentBody(n, head, findings));
+          await execFileAsync('gh', reviewPostArgs(n, bodyFile), { cwd: root, timeout: GIT_NETWORK_TIMEOUT_MS });
+        }
+        task.review = { posted: findings.length, ...(inline > 0 ? { inline } : {}) };
+        task.recentOutput.push(`[github] posted ${findings.length} finding(s) on #${n}${inline > 0 ? `, ${inline} on their lines` : ''}`);
       } catch (err) {
         const e = err as { stderr?: string; message?: string };
         const why = (e.stderr?.trim().split('\n').filter(Boolean).pop() || e.message || String(err)).trim();
@@ -1396,6 +1409,7 @@ export class BackgroundManager {
         await fs.rm(bodyFile, { force: true });
       }
     }
+    this.reviewDiffs.delete(task.id);
     if ('skipped' in task.review) task.recentOutput.push(`[github] nothing posted on #${n}: ${task.review.skipped}`);
     await this.discardTask(task.id).catch((err: unknown) =>
       logger.warn('BackgroundManager: review worktree cleanup failed:', err instanceof Error ? err.message : String(err))

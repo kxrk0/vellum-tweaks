@@ -60,3 +60,69 @@ export function reviewCommentBody(n: number, headSha: string, findings: readonly
 export function reviewPostArgs(n: number, bodyFile: string): string[] {
   return ['pr', 'review', String(n), '--comment', '--body-file', bodyFile];
 }
+
+/**
+ * Every `path:line` a review comment may sit on: the new side of each hunk,
+ * added and context lines both. GitHub refuses the WHOLE review when one
+ * comment points outside the diff, so only these become inline comments.
+ */
+export function rightSideLines(diff: string): Set<string> {
+  const out = new Set<string>();
+  let file: string | null = null;
+  let line = 0;
+  for (const raw of diff.split(/\r?\n/)) {
+    if (raw.startsWith('+++ ')) {
+      file = raw === '+++ /dev/null' ? null : raw.slice(4).replace(/^b\//, '');
+      continue;
+    }
+    const hunk = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(raw);
+    if (hunk) {
+      line = Number(hunk[1]);
+      continue;
+    }
+    if (!file || line === 0 || raw.startsWith('diff --git')) continue;
+    if (raw.startsWith('+') || raw.startsWith(' ')) {
+      out.add(`${file}:${line}`);
+      line++;
+    }
+  }
+  return out;
+}
+
+/** `[major] src/x.ts:12 — …` → where it points, when it points anywhere. */
+const FINDING_AT = /^\[?(?:blocker|major|minor)\]?\s+`?([^\s`:]+):(\d+)/i;
+
+export interface ReviewPayload {
+  commit_id: string;
+  event: 'COMMENT';
+  body: string;
+  comments: Array<{ path: string; line: number; side: 'RIGHT'; body: string }>;
+}
+
+/**
+ * One GitHub review: findings on a line the diff shows sit on that line; the
+ * rest, and any past the cap, are listed in its body. Still a COMMENT —
+ * never an approval or a change request.
+ */
+export function reviewPayload(n: number, headSha: string, findings: readonly string[], anchors: ReadonlySet<string>): ReviewPayload {
+  const shown = findings.slice(0, MAX_POSTED_FINDINGS);
+  const comments: ReviewPayload['comments'] = [];
+  const rest: string[] = [];
+  for (const f of shown) {
+    const at = FINDING_AT.exec(f);
+    if (at && anchors.has(`${at[1]}:${at[2]}`)) comments.push({ path: at[1]!, line: Number(at[2]), side: 'RIGHT', body: f });
+    else rest.push(f);
+  }
+  const body = [
+    `**Vellum review** of \`${headSha.slice(0, 7)}\` on #${n}${comments.length > 0 ? ` — ${comments.length} on the lines below` : ''}`,
+    ...(rest.length > 0 ? ['', ...rest.map((f) => `- ${f}`)] : []),
+    ...(findings.length > shown.length ? ['', `…and ${findings.length - shown.length} more.`] : []),
+    '',
+    '<sub>Posted by a Vellum automation that reviews each new push to this pull request.</sub>',
+  ].join('\n');
+  return { commit_id: headSha, event: 'COMMENT', body, comments };
+}
+
+export function reviewApiArgs(n: number, payloadFile: string): string[] {
+  return ['api', `repos/{owner}/{repo}/pulls/${n}/reviews`, '--method', 'POST', '--input', payloadFile];
+}
