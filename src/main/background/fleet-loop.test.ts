@@ -132,7 +132,14 @@ function fleet(
     new Promise<void>((resolve) => {
       const done = (): boolean => {
         const t = mgr.list().find((x) => x.id === id);
-        return !!t && t.status !== 'running' && t.status !== 'pending' && t.check?.status !== 'running';
+        return (
+          !!t &&
+          t.status !== 'running' &&
+          t.status !== 'pending' &&
+          t.check?.status !== 'running' &&
+          // The done-when commands run after the check; settled means they have too.
+          !t.acceptance?.some((r) => r.status === 'pending' || r.status === 'running')
+        );
       };
       if (done()) return resolve();
       const off = mgr.onChange(() => {
@@ -418,7 +425,6 @@ describe("a task's done-when commands", () => {
       acceptance: ['npm test', 'grep -q amount_minor csv.ts'],
     });
     await settled(task.id);
-    await new Promise((r) => setTimeout(r, 50));
     const done = mgr.list().find((t) => t.id === task.id)!;
     expect(ran).toEqual([
       ['npm test', 'Add the export'],
