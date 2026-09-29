@@ -13,6 +13,7 @@
 
 !include "nsDialogs.nsh"
 !include "LogicLib.nsh"
+!include "WordFunc.nsh"
 
 !ifndef HWND_BROADCAST
   !define HWND_BROADCAST 0xffff
@@ -31,6 +32,92 @@ Var VlmCbPath
 Var VlmStateDesktop
 Var VlmStateContext
 Var VlmStatePath
+
+; Rewrites the user PATH so $INSTDIR appears exactly once (_ADD 1) or not at
+; all (_ADD 0). Every existing copy is stripped first: installers up to 0.4.4
+; appended on each update, because electron-builder runs the old uninstaller
+; before an update and it cleared the "OnPath" marker the append relied on.
+; One user reached 47 copies (combined PATH 4111 characters); on the next
+; environment refresh Explorer dropped the whole user PATH, so everything
+; launched from it lost Python, npm, etc. At 1861 characters it kept it.
+!macro VlmSetInstDirOnUserPath _ADD
+  Push $R5
+  Push $R6
+  Push $R7
+  Push $R8
+  Push $R9
+
+  ClearErrors
+  ReadRegStr $R5 HKCU "Environment" "Path"
+  StrCpy $R9 "1"
+  ${If} ${Errors}
+    ; ReadRegStr fails both when Path is absent and when it is longer than
+    ; NSIS_MAX_STRLEN (8192 in electron-builder's NSIS 3.0.4.1). Writing back
+    ; in the second case would replace the user's PATH with our one entry.
+    StrCpy $R7 0
+    ${Do}
+      ClearErrors
+      EnumRegValue $R8 HKCU "Environment" $R7
+      ${If} ${Errors}
+      ${OrIf} $R8 == ""
+        ${ExitDo}
+      ${EndIf}
+      ${If} $R8 == "Path"
+        StrCpy $R9 "0"
+        ${ExitDo}
+      ${EndIf}
+      IntOp $R7 $R7 + 1
+    ${Loop}
+  ${EndIf}
+
+  ${If} $R9 == "0"
+    DetailPrint "User PATH is longer than ${NSIS_MAX_STRLEN} characters, left unchanged. Add $INSTDIR to PATH by hand to use the 'vellum' command."
+  ${Else}
+    ; Semicolon-wrapped so first and last entries match like the rest. Repeat
+    ; until stable: adjacent copies share a separator, so one pass leaves one.
+    StrCpy $R6 ";$R5;"
+    ${Do}
+      StrCpy $R7 $R6
+      ${WordReplace} $R7 ";$INSTDIR;" ";" "+" $R6
+    ${LoopUntil} $R6 == $R7
+    StrCpy $R6 $R6 "" 1
+    StrCpy $R6 $R6 -1
+
+    !if ${_ADD} == 1
+      ${Do}
+        StrCpy $R7 $R6 "" -1
+        ${If} $R7 != ";"
+          ${ExitDo}
+        ${EndIf}
+        StrCpy $R6 $R6 -1
+      ${Loop}
+      ${If} $R6 == ""
+        StrCpy $R6 "$INSTDIR"
+      ${Else}
+        StrCpy $R6 "$R6;$INSTDIR"
+      ${EndIf}
+    !endif
+
+    ${If} $R6 != $R5
+      ${If} $R6 == ""
+        DeleteRegValue HKCU "Environment" "Path"
+      ${Else}
+        WriteRegExpandStr HKCU "Environment" "Path" "$R6"
+      ${EndIf}
+      SendMessage ${HWND_BROADCAST} ${WM_WININICHANGE} 0 "STR:Environment" /TIMEOUT=3000
+    ${EndIf}
+  ${EndIf}
+
+  ; Marker from installers up to 0.4.4; nothing reads it any more.
+  DeleteRegValue HKCU "Software\VellumCode" "OnPath"
+  DeleteRegKey /ifempty HKCU "Software\VellumCode"
+
+  Pop $R9
+  Pop $R8
+  Pop $R7
+  Pop $R6
+  Pop $R5
+!macroend
 
 !macro customInit
   StrCpy $VlmStateDesktop ${BST_CHECKED}
@@ -124,17 +211,7 @@ FunctionEnd
     FileWrite $0 'start "" "%~dp0${APP_EXECUTABLE_FILENAME}" %*$\r$\n'
     FileClose $0
 
-    ReadRegStr $0 HKCU "Software\VellumCode" "OnPath"
-    ${If} $0 != "1"
-      ReadRegStr $1 HKCU "Environment" "Path"
-      ${If} $1 == ""
-        WriteRegExpandStr HKCU "Environment" "Path" "$INSTDIR"
-      ${Else}
-        WriteRegExpandStr HKCU "Environment" "Path" "$1;$INSTDIR"
-      ${EndIf}
-      WriteRegStr HKCU "Software\VellumCode" "OnPath" "1"
-      SendMessage ${HWND_BROADCAST} ${WM_WININICHANGE} 0 "STR:Environment" /TIMEOUT=3000
-    ${EndIf}
+    !insertmacro VlmSetInstDirOnUserPath 1
   ${EndIf}
 !macroend
 
@@ -142,7 +219,9 @@ FunctionEnd
   DeleteRegKey HKCU "Software\Classes\*\shell\VellumCode"
   DeleteRegKey HKCU "Software\Classes\Directory\shell\VellumCode"
   DeleteRegKey HKCU "Software\Classes\Directory\Background\shell\VellumCode"
-  DeleteRegValue HKCU "Software\VellumCode" "OnPath"
+  ; Also runs before an update; the new installer adds the entry back when
+  ; its PATH task is checked.
+  !insertmacro VlmSetInstDirOnUserPath 0
   Delete "$DESKTOP\${PRODUCT_NAME}.lnk"
   Delete "$INSTDIR\vellum.cmd"
 !macroend
