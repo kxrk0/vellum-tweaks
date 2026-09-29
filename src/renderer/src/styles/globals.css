@@ -11153,6 +11153,61 @@ textarea.vlm-settings-input {
   font-size: 12.5px;
   color: var(--text-tertiary);
 }
+/* A runner checked before it is saved (Settings → General → Runners). */
+.vlm-runner-check {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0 4px 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-faint);
+  border-radius: 8px;
+}
+.vlm-runner-check-line {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-tertiary);
+}
+.vlm-runner-check-line.is-error {
+  color: var(--danger);
+}
+.vlm-runner-check-line.is-warning {
+  color: var(--warning);
+}
+.vlm-runner-check-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 4px;
+}
+.vlm-runner-check-btn {
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--border-faint);
+  border-radius: 6px;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  transition: border-color 120ms ease, color 120ms ease;
+}
+.vlm-runner-check-btn:hover {
+  border-color: var(--border-default);
+  color: var(--text-primary);
+}
+.vlm-runner-check-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.vlm-runner-check-btn.is-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--bg-base);
+}
+@media (prefers-reduced-motion: reduce) {
+  .vlm-runner-check-btn {
+    transition: none;
+  }
+}
 /* Remote task transcript (RemoteTranscriptOverlay): the chat's reading
    register, quieter — prose as the chat draws it, each tool call one
    sentence that opens to its output. */

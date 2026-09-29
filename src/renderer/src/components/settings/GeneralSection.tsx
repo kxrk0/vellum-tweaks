@@ -9,6 +9,7 @@ import { toast } from '@/lib/toast';
 import { unwrapIpcError } from '@/lib/ipc-error';
 import { resetTour, FeatureTour } from '../onboarding/FeatureTour';
 import { LOCALES, pluralKey, t, useLocaleStore, useT } from '@/i18n';
+import { runnerProbeNotes } from '@/lib/runner-check';
 
 const LOCALSTORAGE_EXPORT_PREFIXES = ['vellum:', 'vellum.'];
 const SETTINGS_EXPORT_VERSION = 1 as const;
@@ -133,19 +134,48 @@ export function GeneralSection() {
   const [runnerName, setRunnerName] = useState('');
   const [runnerUrl, setRunnerUrl] = useState('');
   const [runnerToken, setRunnerToken] = useState('');
+  // What the runner answered before it is saved. A warning holds the save
+  // until the user says so; an error holds it until the fields change.
+  const [runnerCheck, setRunnerCheck] = useState<
+    | { state: 'checking' }
+    | { state: 'error'; message: string }
+    | { state: 'warn'; notes: string[] }
+    | null
+  >(null);
 
   useEffect(() => {
     void window.api.remote?.list?.().then(setRemoteRunners).catch(() => {});
   }, []);
 
-  const saveRunner = async (): Promise<void> => {
+  /** Asks the runner first; saves at once when nothing is wrong with it. */
+  const checkRunner = async (): Promise<void> => {
+    setRunnerCheck({ state: 'checking' });
+    let probe: import('@shared/types').RunnerProbe;
+    try {
+      probe = await window.api.remote.probe({ name: runnerName.trim(), url: runnerUrl.trim(), token: runnerToken.trim() });
+    } catch (err) {
+      setRunnerCheck({ state: 'error', message: unwrapIpcError(err) });
+      return;
+    }
+    const notes = runnerProbeNotes(probe);
+    if (notes.length > 0) {
+      setRunnerCheck({ state: 'warn', notes });
+      return;
+    }
+    await saveRunner(probe.root);
+  };
+
+  const saveRunner = async (root: string | null = null): Promise<void> => {
     try {
       await window.api.remote.save({
         name: runnerName.trim(),
         url: runnerUrl.trim(),
         token: runnerToken.trim(),
       });
-      toast.success(t('settings.runnerSaved', { name: runnerName.trim() }));
+      toast.success(
+        root ? t('settings.runnerSavedRoot', { name: runnerName.trim(), root }) : t('settings.runnerSaved', { name: runnerName.trim() })
+      );
+      setRunnerCheck(null);
       setRunnerName('');
       setRunnerUrl('');
       setRunnerToken('');
@@ -478,7 +508,10 @@ export function GeneralSection() {
               <input
                 type="text"
                 value={runnerName}
-                onChange={(e) => setRunnerName(e.target.value)}
+                onChange={(e) => {
+                  setRunnerName(e.target.value);
+                  setRunnerCheck(null);
+                }}
                 placeholder={tt('settings.runnerName')}
                 spellCheck={false}
                 className="h-7 w-20 rounded-md border border-border-faint bg-transparent px-2 font-mono text-[11.5px] text-text-secondary outline-none transition-colors focus:border-border-strong"
@@ -486,7 +519,10 @@ export function GeneralSection() {
               <input
                 type="text"
                 value={runnerUrl}
-                onChange={(e) => setRunnerUrl(e.target.value)}
+                onChange={(e) => {
+                  setRunnerUrl(e.target.value);
+                  setRunnerCheck(null);
+                }}
                 placeholder="http://127.0.0.1:3839"
                 spellCheck={false}
                 className="h-7 w-40 rounded-md border border-border-faint bg-transparent px-2 font-mono text-[11.5px] text-text-secondary outline-none transition-colors focus:border-border-strong"
@@ -494,16 +530,19 @@ export function GeneralSection() {
               <input
                 type="password"
                 value={runnerToken}
-                onChange={(e) => setRunnerToken(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter') void saveRunner(); }}
+                onChange={(e) => {
+                  setRunnerToken(e.target.value);
+                  setRunnerCheck(null);
+                }}
+                onKeyDown={(e) => { if (e.key === 'Enter') void checkRunner(); }}
                 placeholder={tt('settings.runnerToken')}
                 spellCheck={false}
                 className="h-7 w-28 rounded-md border border-border-faint bg-transparent px-2 font-mono text-[11.5px] text-text-secondary outline-none transition-colors focus:border-border-strong"
               />
               <button
                 type="button"
-                onClick={() => void saveRunner()}
-                disabled={!runnerName.trim() || !runnerUrl.trim() || !runnerToken.trim()}
+                onClick={() => void checkRunner()}
+                disabled={!runnerName.trim() || !runnerUrl.trim() || !runnerToken.trim() || runnerCheck?.state === 'checking'}
                 className="inline-flex h-7 items-center rounded-md border border-border-faint px-3 text-[11.5px] text-text-tertiary transition-colors hover:border-border-default hover:text-text-secondary disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 {tt('settings.docsAdd')}
@@ -511,6 +550,27 @@ export function GeneralSection() {
             </div>
           }
         />
+        {runnerCheck && (
+          <div className="vlm-runner-check" role={runnerCheck.state === 'checking' ? 'status' : 'alert'}>
+            {runnerCheck.state === 'checking' && <p className="vlm-runner-check-line">{tt('settings.runnerChecking')}</p>}
+            {runnerCheck.state === 'error' && <p className="vlm-runner-check-line is-error">{runnerCheck.message}</p>}
+            {runnerCheck.state === 'warn' && (
+              <>
+                {runnerCheck.notes.map((note) => (
+                  <p key={note} className="vlm-runner-check-line is-warning">{note}</p>
+                ))}
+                <div className="vlm-runner-check-actions">
+                  <button type="button" className="vlm-runner-check-btn" onClick={() => setRunnerCheck(null)}>
+                    {tt('common.cancel')}
+                  </button>
+                  <button type="button" className="vlm-runner-check-btn is-primary" onClick={() => void saveRunner()}>
+                    {tt('settings.runnerSaveAnyway')}
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        )}
         {remoteRunners.length > 0 && (
           <div className="flex flex-col gap-1 px-1 pb-1">
             {remoteRunners.map((r) => (

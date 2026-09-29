@@ -3,7 +3,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { ApiServer } from '../api-server/server';
 import { freePort } from '../api-server/free-port';
 import type { ServedFleet } from '../api-server/fleet-routes';
-import { fleetOf, newlyFinished, runnerCall } from './remote-client';
+import { fleetOf, newlyFinished, probeRunner, repositoryIdentity, runnerCall } from './remote-client';
 
 vi.mock('electron', () => ({
   app: {
@@ -157,5 +157,65 @@ describe('a runner task’s transcript', () => {
 
   it('says which chat the runner does not have', async () => {
     await expect(runnerCall(target, '/v1/chats/nope/turns')).rejects.toThrow('chat not found');
+  });
+});
+
+describe('which repository a remote names', () => {
+  it('reads the same repository through every spelling of its remote', () => {
+    const want = 'github.com/kxrk0/vellum-code';
+    expect(repositoryIdentity('git@github.com:kxrk0/vellum-code.git')).toBe(want);
+    expect(repositoryIdentity('https://github.com/kxrk0/vellum-code')).toBe(want);
+    expect(repositoryIdentity('https://someone@github.com/KXRK0/vellum-code.git/')).toBe(want);
+    expect(repositoryIdentity('ssh://git@github.com/kxrk0/vellum-code.git')).toBe(want);
+    expect(repositoryIdentity('C:\\repos\\app\\')).toBe('c:/repos/app');
+    expect(repositoryIdentity('')).toBeNull();
+  });
+});
+
+describe('asking a runner what it is before saving it', () => {
+  let server: ApiServer;
+  let url = '';
+  let token = '';
+  let readToken = '';
+
+  beforeAll(async () => {
+    server = new ApiServer({
+      chatPersistence: null,
+      workspace: { getRoot: () => '/srv/app' } as any,
+      git: {
+        for: () => ({
+          raw: async () => 'git@github.com:kxrk0/vellum-code.git\n',
+          status: async () => ({ current: 'main', modified: [], created: [], deleted: [], renamed: [], staged: [], not_added: [] }),
+        }),
+      } as any,
+      spend: null,
+      chatDispatcher: () => null,
+    });
+    const port = await freePort();
+    ({ token, readToken } = (await server.start(port)) as any);
+    url = `http://127.0.0.1:${port}`;
+  });
+  afterAll(async () => {
+    await server.stop();
+  });
+
+  it('says whether it serves this project, and which token it holds', async () => {
+    const probe = await probeRunner({ runner: { name: 'box', url }, token }, 'https://github.com/kxrk0/vellum-code');
+    expect(probe).toMatchObject({ scope: 'full', root: '/srv/app', sameRepository: true, version: 'test-1.0.0' });
+    // This host was given no fleet: it answers, and runs no tasks.
+    expect(probe.fleet).toBe(false);
+  });
+
+  it('tells a runner serving another repository, and a read-only token', async () => {
+    const probe = await probeRunner({ runner: { name: 'box', url }, token: readToken }, 'git@github.com:someone/else.git');
+    expect(probe).toMatchObject({ scope: 'read', sameRepository: false });
+  });
+
+  it('does not guess when this project has no origin', async () => {
+    expect((await probeRunner({ runner: { name: 'box', url }, token }, null)).sameRepository).toBeNull();
+  });
+
+  it('refuses a token the runner does not know, with the fix', async () => {
+    await expect(probeRunner({ runner: { name: 'box', url }, token: 'nope' }, null)).rejects.toThrow(/rejected the token/);
   });
 });

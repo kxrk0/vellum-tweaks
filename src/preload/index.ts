@@ -1073,6 +1073,8 @@ export const api = {
       ipcRenderer.invoke(IPC.Remote.TaskDiscard, name, id),
     taskTranscript: (name: string, chatId: string): Promise<import('@shared/types').HistoryTurn[]> =>
       ipcRenderer.invoke(IPC.Remote.TaskTranscript, name, chatId),
+    probe: (payload: { name: string; url: string; token: string }): Promise<import('@shared/types').RunnerProbe> =>
+      ipcRenderer.invoke(IPC.Remote.Probe, payload),
   },
 
   suggestions: {

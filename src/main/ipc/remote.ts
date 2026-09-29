@@ -8,6 +8,7 @@ import type {
   RemoteOutcome,
   RemoteRunner,
   RemoteTaskRequest,
+  RunnerProbe,
 } from '@shared/types';
 import { SseFrames, RemoteTurn } from './remote-events';
 import { normalizeRunnerUrl } from './remote-url';
@@ -17,6 +18,7 @@ import {
   RUNNER_TIMEOUT_MS,
   fleetOf,
   newlyFinished,
+  probeRunner,
   runnerCall,
   type RunnerTarget,
 } from './remote-client';
@@ -51,7 +53,12 @@ function taskPath(id: unknown, action: string): string {
   return `/v1/tasks/${encodeURIComponent(id)}/${action}`;
 }
 
-export function registerRemoteHandlers(secrets: SecretStore, getWindow: () => BrowserWindow | null): void {
+export function registerRemoteHandlers(
+  secrets: SecretStore,
+  getWindow: () => BrowserWindow | null,
+  /** This project's `origin` URL, or null — what a runner is compared with. */
+  localOrigin: () => Promise<string | null>
+): void {
   // Each task's status at the last look, so a finish between two looks is news.
   const seenStatus = new Map<string, string>();
   const targetOf = async (name: unknown): Promise<RunnerTarget> => {
@@ -64,6 +71,17 @@ export function registerRemoteHandlers(secrets: SecretStore, getWindow: () => Br
   };
 
   ipcMain.handle(IPC.Remote.List, (): RemoteRunner[] => runners());
+
+  ipcMain.handle(
+    IPC.Remote.Probe,
+    async (_e, payload: { name?: unknown; url?: unknown; token?: unknown }): Promise<RunnerProbe> => {
+      const name = typeof payload?.name === 'string' && payload.name.trim() ? payload.name.trim() : 'runner';
+      const token = typeof payload?.token === 'string' ? payload.token.trim() : '';
+      if (!token) throw new Error('Runner token is required.');
+      const url = normalizeRunnerUrl(typeof payload?.url === 'string' ? payload.url : '');
+      return probeRunner({ runner: { name, url }, token }, await localOrigin().catch(() => null));
+    }
+  );
 
   ipcMain.handle(
     IPC.Remote.Save,

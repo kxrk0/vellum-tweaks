@@ -777,7 +777,10 @@ export const IPC = {
     TaskDiscard: 'remote:task-discard',
     /** invoke(name: string, chatId: string): HistoryTurn[] — a task's
      *  transcript on that runner, as the desktop draws one. */
-    TaskTranscript: 'remote:task-transcript'
+    TaskTranscript: 'remote:task-transcript',
+    /** invoke({ name, url, token }): RunnerProbe — asks a runner what it is
+     *  before it is saved; rejects with the reason it cannot be used. */
+    Probe: 'remote:probe'
   },
 
   /**

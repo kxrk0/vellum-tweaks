@@ -1,4 +1,4 @@
-import type { BackgroundTaskSummary, RemoteFleet, RemoteRunner } from '@shared/types';
+import type { BackgroundTaskSummary, RemoteFleet, RemoteRunner, RunnerProbe } from '@shared/types';
 
 /**
  * One request to a runner's `vellum serve`, and the one place its failures
@@ -99,4 +99,64 @@ export async function fleetOf(target: RunnerTarget | { runner: RemoteRunner; fai
   } catch (err) {
     return { runner: name, root: null, tasks: [], failure: err instanceof Error ? err.message : String(err) };
   }
+}
+
+/**
+ * One repository's name, whichever way its remote is spelled: `git@host:o/r.git`,
+ * `https://user@host/o/r`, `ssh://git@host/o/r.git` all read `host/o/r`. Null
+ * for an empty URL. A local path is compared as itself.
+ */
+export function repositoryIdentity(url: string | null | undefined): string | null {
+  const raw = (url ?? '').trim();
+  if (!raw) return null;
+  const scp = /^[\w.-]+@([^:/]+):(.+)$/.exec(raw);
+  let host: string;
+  let pathPart: string;
+  if (scp) {
+    host = scp[1]!;
+    pathPart = scp[2]!;
+  } else {
+    try {
+      const u = new URL(raw);
+      if (!u.host) return raw.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+      host = u.host;
+      pathPart = u.pathname;
+    } catch {
+      return raw.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+    }
+  }
+  return `${host}/${pathPart.replace(/^\/+/, '').replace(/\/+$/, '').replace(/\.git$/, '')}`.toLowerCase();
+}
+
+/**
+ * What a runner is, asked before it is saved: reachable, the token it was
+ * given, whether it can run tasks, and whether it serves this project. Each
+ * failure throws with the one fix it needs; a runner that answers but serves
+ * another repository is not a failure — the caller decides.
+ */
+export async function probeRunner(target: RunnerTarget, localOrigin: string | null): Promise<RunnerProbe> {
+  const status = await runnerCall<{ version?: unknown }>(target, '/v1/status');
+  const { scope } = await runnerCall<{ scope?: unknown }>(target, '/v1/whoami');
+  if (scope !== 'full' && scope !== 'read') {
+    throw new Error(`Runner "${target.runner.name}" is an older \`vellum serve\` — update it to send it tasks.`);
+  }
+  let fleet = true;
+  try {
+    await runnerCall(target, '/v1/tasks');
+  } catch {
+    // An older runner, or one whose agent did not start: it answers, and runs no tasks.
+    fleet = false;
+  }
+  const ws = await runnerCall<{ root?: unknown; origin?: unknown }>(target, '/v1/workspace');
+  const origin = typeof ws.origin === 'string' ? ws.origin : null;
+  const theirs = repositoryIdentity(origin);
+  const ours = repositoryIdentity(localOrigin);
+  return {
+    version: typeof status.version === 'string' ? status.version : 'unknown',
+    scope,
+    fleet,
+    root: typeof ws.root === 'string' ? ws.root : null,
+    origin,
+    sameRepository: theirs && ours ? theirs === ours : null,
+  };
 }

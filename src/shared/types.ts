@@ -2892,6 +2892,19 @@ export interface RemoteTaskRequest {
   attemptGroup?: string;
 }
 
+/** What a runner answered before it was saved (ipc/remote-client.ts `probeRunner`). */
+export interface RunnerProbe {
+  version: string;
+  /** The token it was given: a read-only one can watch and never send work. */
+  scope: 'full' | 'read';
+  /** Whether it runs worktree tasks (`/v1/tasks`), or is an older or agentless server. */
+  fleet: boolean;
+  root: string | null;
+  origin: string | null;
+  /** Same repository as this project's `origin`; null when either has none. */
+  sameRepository: boolean | null;
+}
+
 /** One runner's fleet as the desktop shows it. `failure` is why it could not
  *  be asked, which is a different answer from an empty list. */
 export interface RemoteFleet {

@@ -25,7 +25,8 @@ import type { ServedFleet } from './fleet-routes';
  *
  * Routes:
  *   GET  /v1/status              → { ok, version, port, startedAt }
- *   GET  /v1/workspace           → { root, branch?, dirty? }
+ *   GET  /v1/workspace           → { root, branch?, dirty?, origin? }
+ *   GET  /v1/whoami              → { scope: 'full' | 'read' }            (v1.5)
  *   GET  /v1/chats               → ChatSession[]
  *   GET  /v1/chats/:id           → { session, messageCount }
  *   GET  /v1/spend               → SpendStatus
@@ -259,6 +260,9 @@ export class ApiServer {
       // method === 'GET' from here on.
       if (path === '/v1/status') return this.routeStatus(res);
       if (path === '/v1/workspace') return this.routeWorkspace(res);
+      // Which token the caller holds, so a client can say "read-only" when it
+      // is saved rather than on the first task it cannot start.
+      if (path === '/v1/whoami') return this.respond(res, 200, { scope: this.authScope(req) });
       if (path === '/v1/chats') return this.routeChats(res);
       const turnsMatch = /^\/v1\/chats\/([^/]+)\/turns$/.exec(path);
       if (turnsMatch) return this.routeChatTurns(res, decodeURIComponent(turnsMatch[1]!));
@@ -389,6 +393,13 @@ export class ApiServer {
     }
     let branch: string | null = null;
     let dirty: number | null = null;
+    // The repository this runner serves, so a client can tell it from its own.
+    let origin: string | null = null;
+    try {
+      origin = (await this.deps.git.for(root).raw(['remote', 'get-url', 'origin'])).trim() || null;
+    } catch {
+      // No origin remote, or not a repository.
+    }
     try {
       const status = await this.deps.git.for(root).status();
       branch = status.current ?? null;
@@ -402,7 +413,7 @@ export class ApiServer {
     } catch {
       // Not a git repo or git unavailable — leave as null.
     }
-    this.respond(res, 200, { root, branch, dirty });
+    this.respond(res, 200, { root, branch, dirty, origin });
   }
 
   private routeChats(res: http.ServerResponse): void {
