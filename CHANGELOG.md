@@ -1,3 +1,20 @@
+## v0.4.12 — 2026-09-30
+
+Six changes, most of them in fleet.
+
+**Fleet.** Write setup's footprint through a guarded, writable stdin. Preview a task's work running, before landing it. Apply only the files you choose from a task. Two more changes here.
+
+_One smaller change across automations; two internal changes._
+
+### Everything in this release
+
+- **fleet**: write setup's footprint through a guarded, writable stdin
+- **automations**: put a review's findings on the lines they are about
+- **fleet**: preview a task's work running, before landing it
+- **fleet**: apply only the files you choose from a task
+- **fleet**: run four tasks at once and queue the rest
+- **fleet**: keep what env.yaml setup wrote out of the task's commit
+
 ## v0.4.11 — 2026-09-30
 
 Five changes, most of them in fleet.
