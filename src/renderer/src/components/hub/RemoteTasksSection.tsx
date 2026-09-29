@@ -91,6 +91,7 @@ export function RemoteTasksSection() {
           ...(t.usage ? { usage: t.usage } : {}),
           runner,
           ...(t.acceptance ? { acceptance: t.acceptance } : {}),
+          ...(t.check ? { check: t.check } : {}),
         });
       }),
     [act]

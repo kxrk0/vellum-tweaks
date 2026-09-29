@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { buildCiFixPrompt, buildPrAutoReviewPrompt, buildPrMentionPrompt, buildPrReviewPrompt, buildPrFixPrompt, buildLocalReviewPrompt, isReviewableRef, REVIEW_RULES_PATH } from '@shared/pr-review-brief';
 import { buildConflictResolvePrompt } from '@shared/merge-conflict-brief';
+import { buildTaskFixPrompt } from '@shared/task-fix-brief';
 import { getAllTools } from './registry';
 
 /**
@@ -33,6 +34,7 @@ describe('the pull-request review brief', () => {
       buildPrAutoReviewPrompt(42),
       buildPrMentionPrompt(42, 'split the test file'),
       buildConflictResolvePrompt('main', ['src/a.ts']),
+      buildTaskFixPrompt({ status: 'fail', stage: 'tests', errorCount: 1 }, undefined)!,
     ].flatMap(namedTools);
     expect(named).toContain('attempt_completion');
     expect(named.filter((n) => !registered.has(n))).toEqual([]);

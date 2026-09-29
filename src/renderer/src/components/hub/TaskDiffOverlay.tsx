@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { X, FileDiff, GitBranch, GitMerge, GitPullRequest, MonitorPlay } from 'lucide-react';
+import { X, FileDiff, GitBranch, GitMerge, GitPullRequest, MonitorPlay, Wrench } from 'lucide-react';
 import { toast } from '@/lib/toast';
 import {
   numberHunkLines,
@@ -20,6 +20,7 @@ import type { AcceptanceResult, TaskCheck, TaskUsage } from '@shared/types';
 import { TaskUsageLine } from './TaskUsageLine';
 import { AcceptanceList } from './AcceptanceList';
 import { buildConflictResolvePrompt } from '@shared/merge-conflict-brief';
+import { buildTaskFixPrompt } from '@shared/task-fix-brief';
 import { useLayout } from '@/stores/layout';
 import { usePreview } from '@/stores/preview';
 
@@ -215,6 +216,40 @@ export function TaskDiffOverlay({
     }
   };
 
+  /**
+   * A red check or `done:` line goes back to the task that wrote the code,
+   * with what failed; the follow-up carries the same `done:` lines, so the
+   * harness measures it again.
+   */
+  const fixBrief = buildTaskFixPrompt(data.check, data.acceptance);
+  const [fixing, setFixing] = useState(false);
+  const fixRed = async (prompt: string): Promise<void> => {
+    setFixing(true);
+    const acceptance = data.acceptance?.map((r) => r.command);
+    try {
+      if (data.runner) {
+        await window.api.remote.sendTask(data.runner, { prompt, followUp: data.taskId, ...(acceptance?.length ? { acceptance } : {}) });
+        window.dispatchEvent(new CustomEvent('vellum:remote-fleet-changed'));
+      } else {
+        await window.api.background.dispatch({
+          prompt,
+          mode: 'agent',
+          isolate: false,
+          autoPr: false,
+          resumeTaskId: data.taskId,
+          ...(acceptance?.length ? { acceptance } : {}),
+        });
+      }
+      toast.success(tt('task.fixSent'));
+      window.dispatchEvent(new CustomEvent('vellum:open-tasks-panel'));
+      onClose();
+    } catch (err) {
+      toast.error(unwrapIpcError(err));
+    } finally {
+      setFixing(false);
+    }
+  };
+
   const merge = async (): Promise<void> => {
     if (!(await confirmMergeAgainstCheck(data.check))) return;
     try {
@@ -323,6 +358,18 @@ export function TaskDiffOverlay({
             >
               <GitPullRequest size={13} aria-hidden />
               {tt('prfix.push', { n: data.pullRequest })}
+            </button>
+          )}
+          {data.mergeable && fixBrief && (
+            <button
+              type="button"
+              disabled={fixing}
+              onClick={() => void fixRed(fixBrief)}
+              title={tt('task.fixHint')}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[var(--border)] px-3 py-1.5 text-[12px] font-medium text-text-secondary hover:text-text-primary disabled:opacity-40"
+            >
+              <Wrench size={13} aria-hidden />
+              {tt('task.fix')}
             </button>
           )}
           {data.mergeable && !data.runner && (

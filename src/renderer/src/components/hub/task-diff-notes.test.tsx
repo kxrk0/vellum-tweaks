@@ -143,6 +143,43 @@ describe('applying a task to your tree', () => {
   });
 });
 
+describe('a task whose work is red', () => {
+  it('sends what failed back to it, carrying its done-when lines to be run again', async () => {
+    (window as unknown as { api: unknown }).api = { background: { dispatch, merge: vi.fn(), openPR: vi.fn() } };
+    render(
+      <TaskDiffOverlay
+        data={{
+          taskId: 'task-1',
+          prompt: 'Add a CSV export',
+          branch: 'b',
+          shortstat: '',
+          diff: committed,
+          mergeable: true,
+          acceptance: [{ command: 'npm test', status: 'fail', exitCode: 1, tail: 'FAIL header row' }],
+        }}
+        onClose={() => {}}
+        onMerged={() => {}}
+      />
+    );
+    fireEvent.click(screen.getByText('Let it fix'));
+    await waitFor(() => expect(dispatch).toHaveBeenCalledTimes(1));
+    const req = dispatch.mock.calls[0]![0];
+    expect(req).toMatchObject({ resumeTaskId: 'task-1', acceptance: ['npm test'] });
+    expect(req.prompt).toContain('FAIL header row');
+  });
+
+  it('offers nothing to fix when it all passed', () => {
+    render(
+      <TaskDiffOverlay
+        data={{ taskId: 't', prompt: 'p', branch: 'b', shortstat: '', diff: committed, mergeable: true, check: { status: 'pass', stages: ['typecheck'] } }}
+        onClose={() => {}}
+        onMerged={() => {}}
+      />
+    );
+    expect(screen.queryByText('Let it fix')).toBeNull();
+  });
+});
+
 describe('previewing a task', () => {
   it('opens the task’s own dev server in the Browser tab, and not for a runner’s task', async () => {
     const { usePreview } = await import('@/stores/preview');
