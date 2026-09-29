@@ -429,7 +429,11 @@ export type ExternalOpenResult = { opened: true } | { opened: false; reason: str
 export type AutomationTrigger =
   | { kind: 'every'; minutes: number }
   | { kind: 'daily'; at: string }
-  | { kind: 'on-commit' };
+  | { kind: 'on-commit' }
+  /** Unanswered review feedback on one of the user's open pull requests. */
+  | { kind: 'pr-review' }
+  /** Failing checks on one of the user's open pull requests. */
+  | { kind: 'pr-checks' };
 
 /** The modes an automation may run in: the fleet runs it unattended, so
  *  design (a screenshot loop someone watches) is not one of them. */

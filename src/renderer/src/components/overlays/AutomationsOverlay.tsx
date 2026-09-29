@@ -7,7 +7,7 @@ import { toast } from '@/lib/toast';
 import { unwrapIpcError } from '@/lib/ipc-error';
 import { confirm } from '@/components/ConfirmDialog';
 import { formatLastRun, formatNextRun, triggerSentence } from '@/lib/automation-wording';
-import { useLocaleStore, useT } from '@/i18n';
+import { useLocaleStore, useT, type TranslationKey } from '@/i18n';
 
 /**
  * AutomationsOverlay — the bound project's automations: fleet tasks that run
@@ -35,7 +35,17 @@ interface FormState {
 }
 
 const BLANK_FORM: FormState = { name: '', prompt: '', kind: 'daily', minutes: 60, at: '09:00', mode: 'agent', enabled: true };
-const TRIGGER_KINDS: readonly TriggerKind[] = ['every', 'daily', 'on-commit'];
+const TRIGGER_KINDS: readonly TriggerKind[] = ['every', 'daily', 'on-commit', 'pr-review', 'pr-checks'];
+const KIND_LABEL: Record<TriggerKind, TranslationKey> = {
+  every: 'automations.kindEvery',
+  daily: 'automations.kindDaily',
+  'on-commit': 'automations.kindCommit',
+  'pr-review': 'automations.kindPrReview',
+  'pr-checks': 'automations.kindPrChecks',
+};
+/** A PR automation commits on the pull request's branch; main refuses any
+ *  other mode, so the form does not offer one. */
+const isPrKind = (k: TriggerKind): boolean => k === 'pr-review' || k === 'pr-checks';
 const MODES: readonly AutomationMode[] = ['agent', 'ask', 'debug'];
 /** Mirrors `MIN_INTERVAL_MINUTES` in main's schedule.ts, which is the check
  *  that decides; this only stops the spinner offering a value it refuses. */
@@ -56,7 +66,7 @@ function formFrom(a: AutomationView): FormState {
 
 function draftFrom(f: FormState): AutomationDraft {
   const trigger: AutomationTrigger =
-    f.kind === 'every' ? { kind: 'every', minutes: f.minutes } : f.kind === 'daily' ? { kind: 'daily', at: f.at } : { kind: 'on-commit' };
+    f.kind === 'every' ? { kind: 'every', minutes: f.minutes } : f.kind === 'daily' ? { kind: 'daily', at: f.at } : { kind: f.kind };
   return { ...(f.id ? { id: f.id } : {}), name: f.name, prompt: f.prompt, trigger, mode: f.mode, enabled: f.enabled };
 }
 
@@ -261,9 +271,9 @@ export function AutomationsOverlay() {
                   role="radio"
                   aria-checked={form.kind === kind}
                   className={`vlm-auto-choice${form.kind === kind ? ' is-on' : ''}`}
-                  onClick={() => patch({ kind })}
+                  onClick={() => patch(isPrKind(kind) ? { kind, mode: 'agent' } : { kind })}
                 >
-                  {kind === 'every' ? tt('automations.kindEvery') : kind === 'daily' ? tt('automations.kindDaily') : tt('automations.kindCommit')}
+                  {tt(KIND_LABEL[kind])}
                 </button>
               ))}
             </div>
@@ -295,7 +305,14 @@ export function AutomationsOverlay() {
               </div>
             )}
             {form.kind === 'on-commit' && <p className="vlm-auto-hint">{tt('automations.commitHint')}</p>}
+            {isPrKind(form.kind) && (
+              <p className="vlm-auto-hint">
+                {tt(form.kind === 'pr-checks' ? 'automations.prChecksHint' : 'automations.prReviewHint')}
+              </p>
+            )}
 
+            {!isPrKind(form.kind) && (
+            <>
             <span className="vlm-auto-field" id={`${ids}-mode`}>
               {tt('automations.formMode')}
             </span>
@@ -316,6 +333,8 @@ export function AutomationsOverlay() {
             <p className="vlm-auto-hint">
               {form.mode === 'ask' ? tt('automations.modeAskHint') : form.mode === 'debug' ? tt('automations.modeDebugHint') : tt('automations.modeAgentHint')}
             </p>
+            </>
+            )}
 
             {formError && (
               <p className="vlm-mcp-error vlm-auto-form-error" role="alert">

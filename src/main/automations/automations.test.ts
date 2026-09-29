@@ -5,9 +5,16 @@ import * as path from 'node:path';
 import { nextRunAt, nextRunFor, validateAutomationDraft, MIN_INTERVAL_MINUTES } from './schedule';
 import { AutomationStore } from './store';
 import { AutomationScheduler } from './scheduler';
+import { PR_POLL_MS, checksSignal, parsePrList, reviewSignal, type PullRequestWatch, type WatchedPr } from './pr-watch';
 import type { Automation } from '@shared/types';
 
 const HOUR = 3_600_000;
+/** A repository with no pull requests to watch. */
+const NO_PULL_REQUESTS: PullRequestWatch = {
+  openPullRequests: async () => [],
+  failingChecks: async () => [],
+  reviewFeedback: async () => null,
+};
 /** 2026-09-24 10:30 local — a fixed point every clock test starts from. */
 const T0 = new Date(2026, 8, 24, 10, 30, 0, 0).getTime();
 
@@ -113,6 +120,7 @@ describe('the scheduler', () => {
       },
       taskStatus: (id) => statuses[id],
       headOf: async () => head,
+      pullRequests: NO_PULL_REQUESTS,
       now: () => now,
     });
     s.setWorkspaceRoot('C:/repo');
@@ -196,6 +204,7 @@ describe('the scheduler', () => {
       dispatch: async () => ({ id: 't9', status: 'failed', error: 'Open a workspace before dispatching background tasks.' }),
       taskStatus: () => 'failed',
       headOf: async () => null,
+      pullRequests: NO_PULL_REQUESTS,
       now: () => now,
     });
     s.setWorkspaceRoot('C:/repo');
@@ -204,3 +213,140 @@ describe('the scheduler', () => {
     expect(s.list()[0]).toMatchObject({ lastError: 'Open a workspace before dispatching background tasks.', running: false });
   });
 });
+
+describe('what the PR watch reads', () => {
+  it('reads gh\'s list and keeps a fork apart', () => {
+    expect(
+      parsePrList('[{"number":7,"headRefOid":"abc","isCrossRepository":false},{"number":8,"headRefOid":"def","isCrossRepository":true},{"number":"x"}]')
+    ).toEqual([
+      { number: 7, headSha: 'abc', crossRepository: false },
+      { number: 8, headSha: 'def', crossRepository: true },
+    ]);
+    expect(parsePrList('not json')).toEqual([]);
+  });
+
+  it('keys red checks by head commit and a review by what it says', () => {
+    const pr: WatchedPr = { number: 7, headSha: 'abc1234567890', crossRepository: false };
+    expect(checksSignal(pr, [])).toBeNull();
+    expect(checksSignal(pr, ['unit'])).toMatchObject({ key: 'checks:abc1234567890', fixChecks: true });
+    expect(reviewSignal(pr, null)).toBeNull();
+    expect(reviewSignal(pr, 'fix a')!.key).toBe(reviewSignal(pr, 'fix a')!.key);
+    expect(reviewSignal(pr, 'fix a')!.key).not.toBe(reviewSignal(pr, 'fix b')!.key);
+  });
+});
+
+describe('PR automations', () => {
+  let dir: string;
+  let now: number;
+  let prs: WatchedPr[];
+  let failing: Record<number, string[]>;
+  let feedback: Record<number, string | null>;
+  let dispatched: Array<{ name: string; pr?: { number: number; fixChecks: boolean } }>;
+  let statuses: Record<string, string>;
+  let polls: number;
+
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vlm-prauto-'));
+    now = T0;
+    prs = [{ number: 12, headSha: 'aaa', crossRepository: false }];
+    failing = { 12: ['unit'] };
+    feedback = {};
+    dispatched = [];
+    statuses = {};
+    polls = 0;
+  });
+  afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  function scheduler(): AutomationScheduler {
+    const s = new AutomationScheduler({
+      store: new AutomationStore(path.join(dir, 'automations.json')),
+      dispatch: async (a, _context, pr) => {
+        dispatched.push({ name: a.name, ...(pr ? { pr } : {}) });
+        const id = `task-${dispatched.length}`;
+        statuses[id] = 'running';
+        return { id, status: 'running' };
+      },
+      taskStatus: (id) => statuses[id],
+      headOf: async () => null,
+      pullRequests: {
+        openPullRequests: async () => {
+          polls++;
+          return prs;
+        },
+        failingChecks: async (_root, n) => failing[n] ?? [],
+        reviewFeedback: async (_root, n) => feedback[n] ?? null,
+      },
+      now: () => now,
+    });
+    s.setWorkspaceRoot('C:/repo');
+    return s;
+  }
+  const watch = (name: string, kind: 'pr-checks' | 'pr-review') => ({ name, prompt: 'Keep it small.', mode: 'agent', trigger: { kind }, enabled: true });
+  const settle = () => Object.keys(statuses).forEach((id) => (statuses[id] = 'completed'));
+
+  it('fixes red checks once per head commit, and again after a new push', async () => {
+    const s = scheduler();
+    s.save(watch('ci', 'pr-checks'));
+    await s.tick();
+    expect(dispatched).toEqual([{ name: 'ci', pr: { number: 12, fixChecks: true } }]);
+
+    settle();
+    now += PR_POLL_MS;
+    await s.tick();
+    expect(dispatched).toHaveLength(1);
+
+    prs = [{ number: 12, headSha: 'bbb', crossRepository: false }];
+    now += PR_POLL_MS;
+    await s.tick();
+    expect(dispatched).toHaveLength(2);
+  });
+
+  it('asks GitHub at most once per poll window', async () => {
+    const s = scheduler();
+    s.save(watch('ci', 'pr-checks'));
+    await s.tick();
+    settle();
+    now += PR_POLL_MS - 1;
+    await s.tick();
+    expect(polls).toBe(1);
+  });
+
+  it('leaves a fork alone: its branch cannot be pushed to', async () => {
+    prs = [{ number: 12, headSha: 'aaa', crossRepository: true }];
+    const s = scheduler();
+    s.save(watch('ci', 'pr-checks'));
+    await s.tick();
+    expect(dispatched).toEqual([]);
+  });
+
+  it('answers review feedback once, and remembers it across a restart', async () => {
+    failing = {};
+    feedback = { 12: '- src/a.ts:3\n  @ana: rename this' };
+    const first = scheduler();
+    first.save(watch('reviews', 'pr-review'));
+    await first.tick();
+    expect(dispatched).toEqual([{ name: 'reviews', pr: { number: 12, fixChecks: false } }]);
+    settle();
+
+    now += PR_POLL_MS;
+    await scheduler().tick();
+    expect(dispatched).toHaveLength(1);
+  });
+
+  it('refuses a PR automation in any mode but agent', () => {
+    const s = scheduler();
+    expect(s.save({ ...watch('ask-only', 'pr-review'), mode: 'ask' })).toMatchObject({ ok: false, reason: /agent mode/ });
+  });
+
+  it('"Run now" looks now instead of waiting for the next window', async () => {
+    const s = scheduler();
+    const saved = s.save(watch('ci', 'pr-checks'));
+    failing = {};
+    await s.tick();
+    failing = { 12: ['lint'] };
+    await s.runNow(saved.ok ? saved.automation.id : '');
+    expect(polls).toBe(2);
+    expect(dispatched).toHaveLength(1);
+  });
+});
+

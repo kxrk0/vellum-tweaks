@@ -93,7 +93,9 @@ import { registerBackgroundHandlers } from './ipc/background';
 import { registerAutomationHandlers } from './ipc/automations';
 import { AutomationStore } from './automations/store';
 import { AutomationScheduler } from './automations/scheduler';
-import { automationBrief } from './automations/schedule';
+import { automationBrief, prAutomationBrief } from './automations/schedule';
+import { ghPullRequestWatch } from './automations/pr-watch';
+import { buildCiFixPrompt, buildPrFixPrompt } from '@shared/pr-review-brief';
 import { gitHeadOf } from './automations/git-head';
 import { registerRemoteHandlers } from './ipc/remote';
 import { registerSuggestionsHandlers } from './ipc/suggestions';
@@ -1085,15 +1087,32 @@ if (!gotLock) {
     const fleet = backgroundManagerInstance;
     const scheduler = new AutomationScheduler({
       store: automationStore,
-      dispatch: (a, context) =>
-        fleet.dispatch({
-          prompt: automationBrief(a, context),
-          mode: a.mode,
-          isolateInWorktree: a.mode !== 'ask',
-          autoOpenPR: false,
-        }),
+      dispatch: (a, context, pr) =>
+        pr
+          ? fleet.dispatch({
+              // A PR automation is `/fix-pr` or the red-CI fix, unattended:
+              // a worktree on the PR head, the reviewers' threads or the
+              // failing jobs' logs read into the brief at dispatch.
+              prompt: prAutomationBrief(
+                a,
+                context ?? '',
+                pr.fixChecks ? buildCiFixPrompt(pr.number) : buildPrFixPrompt(pr.number, null)
+              ),
+              mode: 'agent',
+              isolateInWorktree: true,
+              autoOpenPR: false,
+              pullRequest: pr.number,
+              ...(pr.fixChecks ? { fixChecks: true } : {}),
+            })
+          : fleet.dispatch({
+              prompt: automationBrief(a, context),
+              mode: a.mode,
+              isolateInWorktree: a.mode !== 'ask',
+              autoOpenPR: false,
+            }),
       taskStatus: (id) => fleet.list().find((task) => task.id === id)?.status,
       headOf: gitHeadOf,
+      pullRequests: ghPullRequestWatch,
       onChange: () => sendToWindow(IPC.Automations.Changed),
     });
     automationScheduler = scheduler;

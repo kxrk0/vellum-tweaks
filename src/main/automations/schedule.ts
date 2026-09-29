@@ -71,6 +71,10 @@ export function validateAutomationDraft(raw: unknown): DraftCheck {
   if (!mode) return { ok: false, reason: `An automation runs in ${MODES.join(', ')} mode.` };
   const trigger = checkTrigger(r.trigger);
   if (typeof trigger === 'string') return { ok: false, reason: trigger };
+  // A PR automation's whole job is a commit on the PR's branch.
+  if (isPullRequestTrigger(trigger) && mode !== 'agent') {
+    return { ok: false, reason: 'A pull request automation fixes code, so it runs in agent mode.' };
+  }
   const id = typeof r.id === 'string' && r.id ? r.id : undefined;
   return {
     ok: true,
@@ -94,7 +98,21 @@ function checkTrigger(raw: unknown): AutomationTrigger | string {
     return { kind: 'daily', at };
   }
   if (t.kind === 'on-commit') return { kind: 'on-commit' };
+  if (t.kind === 'pr-review') return { kind: 'pr-review' };
+  if (t.kind === 'pr-checks') return { kind: 'pr-checks' };
   return 'Choose when the automation runs.';
+}
+
+export function isPullRequestTrigger(t: AutomationTrigger): t is { kind: 'pr-review' } | { kind: 'pr-checks' } {
+  return t.kind === 'pr-review' || t.kind === 'pr-checks';
+}
+
+/**
+ * A PR automation's brief: the name first (the row's title), what fired it,
+ * the fix brief for that pull request, then the user's standing instructions.
+ */
+export function prAutomationBrief(a: Pick<Automation, 'name' | 'prompt'>, context: string, fixBrief: string): string {
+  return [a.name, '', context, '', fixBrief, '', 'Standing instructions for this automation:', a.prompt].join('\n');
 }
 
 /**

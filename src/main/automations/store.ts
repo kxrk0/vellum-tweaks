@@ -26,9 +26,12 @@ interface AutomationFile {
   version: 1;
   byWorkspace: Record<string, Automation[]>;
   runs: Record<string, AutomationRun>;
+  /** Per PR automation, per pull request: the signal key last handled, so
+   *  a red run or a review is acted on once — across restarts too. */
+  prSeen?: Record<string, Record<string, string>>;
 }
 
-const EMPTY: AutomationFile = { version: 1, byWorkspace: {}, runs: {} };
+const EMPTY: AutomationFile = { version: 1, byWorkspace: {}, runs: {}, prSeen: {} };
 
 export class AutomationStore {
   private data: AutomationFile = structuredClone(EMPTY);
@@ -61,7 +64,7 @@ export class AutomationStore {
           armedAt: typeof a.armedAt === 'number' ? a.armedAt : a.createdAt,
         }));
       }
-      this.data = { version: 1, byWorkspace, runs: parsed.runs ?? {} };
+      this.data = { version: 1, byWorkspace, runs: parsed.runs ?? {}, prSeen: parsed.prSeen ?? {} };
       return null;
     } catch (err) {
       return `${this.file} is not valid JSON: ${(err as Error).message}`;
@@ -98,12 +101,24 @@ export class AutomationStore {
     if (next.length === list.length) return false;
     this.data.byWorkspace[root] = next;
     delete this.data.runs[id];
+    delete this.data.prSeen?.[id];
     this.save();
     return true;
   }
 
   runOf(id: string): AutomationRun | undefined {
     return this.data.runs[id];
+  }
+
+  /** The signal key this automation last handled on pull request `n`. */
+  prSeenOf(id: string, n: number): string | undefined {
+    return this.data.prSeen?.[id]?.[String(n)];
+  }
+
+  markPrSeen(id: string, n: number, key: string): void {
+    const seen = (this.data.prSeen ??= {});
+    (seen[id] ??= {})[String(n)] = key;
+    this.save();
   }
 
   recordRun(id: string, run: AutomationRun): void {

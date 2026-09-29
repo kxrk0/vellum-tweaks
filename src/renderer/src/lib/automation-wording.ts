@@ -10,6 +10,8 @@ type Translate = (key: TranslationKey, vars?: Record<string, string | number>) =
 export function triggerSentence(trigger: AutomationTrigger, tt: Translate): string {
   if (trigger.kind === 'daily') return tt('automations.daily', { time: trigger.at });
   if (trigger.kind === 'on-commit') return tt('automations.onCommit');
+  if (trigger.kind === 'pr-review') return tt('automations.onPrReview');
+  if (trigger.kind === 'pr-checks') return tt('automations.onPrChecks');
   const { minutes } = trigger;
   if (minutes % 60 !== 0) return tt('automations.everyMinutes', { count: minutes });
   const hours = minutes / 60;

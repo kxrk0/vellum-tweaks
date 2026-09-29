@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { Automation, AutomationDraft, AutomationSaveResult, AutomationView } from '@shared/types';
 import type { AutomationStore } from './store';
-import { nextRunFor, validateAutomationDraft } from './schedule';
+import { isPullRequestTrigger, nextRunFor, validateAutomationDraft } from './schedule';
+import { checksSignal, PR_POLL_MS, reviewSignal, type PrSignal, type PullRequestWatch, type WatchedPr } from './pr-watch';
 
 /**
  * Runs the bound workspace's automations as fleet tasks.
@@ -24,12 +25,21 @@ export const TICK_MS = 30_000;
 
 export interface SchedulerDeps {
   store: AutomationStore;
-  /** Start the fleet task for a run; `context` says what triggered it. */
-  dispatch(a: Automation, context: string | null): Promise<{ id: string; status: string; error?: string }>;
+  /** Start the fleet task for a run; `context` says what triggered it, and
+   *  `pr` which pull request a PR automation fixes. */
+  dispatch(
+    a: Automation,
+    context: string | null,
+    pr?: { number: number; fixChecks: boolean }
+  ): Promise<{ id: string; status: string; error?: string }>;
   /** A fleet task's status, when the fleet still knows it. */
   taskStatus(taskId: string): string | undefined;
   /** The bound repository's branch and HEAD, or null when it is not one. */
   headOf(root: string): Promise<{ branch: string; sha: string } | null>;
+  /** The user's open pull requests and their state, for `pr-review` and
+   *  `pr-checks`. Required: a scheduler without it would list PR automations
+   *  that never fire. */
+  pullRequests: PullRequestWatch;
   now?: () => number;
   onChange?: () => void;
 }
@@ -42,6 +52,8 @@ export class AutomationScheduler {
   private lastHead: { root: string; branch: string; sha: string } | null = null;
   private dispatching = new Set<string>();
   private ticking = false;
+  /** When the pull requests were last asked about; 0 = ask on the next tick. */
+  private lastPrPoll = 0;
 
   constructor(private readonly deps: SchedulerDeps) {}
 
@@ -52,6 +64,7 @@ export class AutomationScheduler {
   setWorkspaceRoot(root: string | null): void {
     this.root = root;
     this.lastHead = null;
+    this.lastPrPoll = 0;
     this.deps.onChange?.();
   }
 
@@ -134,7 +147,13 @@ export class AutomationScheduler {
   async runNow(id: string): Promise<AutomationView | null> {
     const a = this.root ? this.deps.store.find(this.root, id) : undefined;
     if (!a) return null;
-    if (!this.isRunning(a)) await this.fire(a, null);
+    if (isPullRequestTrigger(a.trigger)) {
+      // "Run now" for a watcher means "look now", not "fix nothing".
+      this.lastPrPoll = 0;
+      await this.tick();
+    } else if (!this.isRunning(a)) {
+      await this.fire(a, null);
+    }
     return this.view(a);
   }
 
@@ -147,7 +166,7 @@ export class AutomationScheduler {
       const enabled = this.deps.store.forRoot(root).filter((a) => a.enabled);
       const now = this.now();
       for (const a of enabled) {
-        if (a.trigger.kind === 'on-commit' || this.isRunning(a)) continue;
+        if (a.trigger.kind === 'on-commit' || isPullRequestTrigger(a.trigger) || this.isRunning(a)) continue;
         const next = nextRunFor(a, this.deps.store.runOf(a.id)?.at);
         if (next !== null && next <= now) await this.fire(a, null);
       }
@@ -165,16 +184,58 @@ export class AutomationScheduler {
           }
         }
       }
+      const watching = enabled.filter((a) => isPullRequestTrigger(a.trigger));
+      if (watching.length > 0 && now - this.lastPrPoll >= PR_POLL_MS) {
+        this.lastPrPoll = now;
+        await this.pollPullRequests(root, watching);
+      }
     } finally {
       this.ticking = false;
     }
   }
 
-  private async fire(a: Automation, context: string | null): Promise<void> {
+  /**
+   * One look at the user's open pull requests. Each PR automation that is not
+   * already running takes the first pull request whose state it has not
+   * handled — one task per automation per poll, so a repository with ten red
+   * PRs does not start ten agents at once.
+   */
+  private async pollPullRequests(root: string, watching: Automation[]): Promise<void> {
+    const prs = await this.deps.pullRequests.openPullRequests(root);
+    if (!prs || this.root !== root) return;
+    const own = prs.filter((pr) => !pr.crossRepository);
+    // Asked once per poll however many automations read it.
+    const failing = new Map<number, Promise<string[] | null>>();
+    const feedback = new Map<number, Promise<string | null>>();
+    const signalFor = async (a: Automation, pr: WatchedPr): Promise<PrSignal | null> => {
+      if (a.trigger.kind === 'pr-checks') {
+        if (!failing.has(pr.number)) failing.set(pr.number, this.deps.pullRequests.failingChecks(root, pr.number));
+        const names = await failing.get(pr.number)!;
+        return names ? checksSignal(pr, names) : null;
+      }
+      if (!feedback.has(pr.number)) feedback.set(pr.number, this.deps.pullRequests.reviewFeedback(root, pr.number));
+      return reviewSignal(pr, await feedback.get(pr.number)!);
+    };
+    for (const a of watching) {
+      if (this.isRunning(a)) continue;
+      for (const pr of own) {
+        const signal = await signalFor(a, pr);
+        if (!signal || this.deps.store.prSeenOf(a.id, pr.number) === signal.key) continue;
+        // Marked before the dispatch: a task that fails to start is recorded
+        // on the row, and retrying it every five minutes would spend a
+        // worktree and a model call on each poll.
+        this.deps.store.markPrSeen(a.id, pr.number, signal.key);
+        await this.fire(a, signal.context, { number: signal.number, fixChecks: signal.fixChecks });
+        break;
+      }
+    }
+  }
+
+  private async fire(a: Automation, context: string | null, pr?: { number: number; fixChecks: boolean }): Promise<void> {
     this.dispatching.add(a.id);
     const at = this.now();
     try {
-      const task = await this.deps.dispatch(a, context);
+      const task = await this.deps.dispatch(a, context, pr);
       this.deps.store.recordRun(a.id, {
         at,
         taskId: task.id,
