@@ -19,6 +19,12 @@ import { registerAppSettingsHandlers } from './ipc/app-settings';
 if (is.dev) {
   app.setPath('userData', path.join(app.getPath('appData'), 'vellum-code-dev'));
 }
+// An end-to-end run can bring its own profile, so driving the app never writes
+// runners, keys or chats into the developer's. Honoured only beside
+// VELLUM_E2E, which the suite sets and a normal launch never does.
+if (process.env.VELLUM_E2E === '1' && process.env.VELLUM_E2E_USER_DATA) {
+  app.setPath('userData', process.env.VELLUM_E2E_USER_DATA);
+}
 
 // ── Hardware acceleration toggle ─────────────────────────────────────────────
 // Must run BEFORE app.whenReady() — Electron freezes the GPU policy at first
