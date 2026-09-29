@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
 import { RemoteTasksSection } from './RemoteTasksSection';
+import { useRemoteFleet } from '@/stores/remote-fleet';
 import type { BackgroundTaskSummary, RemoteFleet } from '@shared/types';
 
 const toasts = vi.hoisted(() => ({ error: [] as string[], success: [] as string[] }));
@@ -34,6 +35,7 @@ beforeEach(() => {
   calls.length = 0;
   toasts.error.length = 0;
   fleets = [];
+  useRemoteFleet.setState({ fleets: [] });
   (window as unknown as { api: unknown }).api = {
     remote: {
       fleets: async () => fleets,
@@ -41,7 +43,10 @@ beforeEach(() => {
         calls.push(`abort:${runner}:${id}`);
         return { aborted: true };
       },
-      taskDiff: async () => ({ branch: 'vellum/bg-t1', shortstat: '1 file changed', diff: '' }),
+      taskDiff: async (runner: string, id: string) => {
+        calls.push(`diff:${runner}:${id}`);
+        return { branch: 'vellum/bg-t1', shortstat: '1 file changed', diff: '' };
+      },
     },
   };
 });
@@ -79,5 +84,12 @@ describe('RemoteTasksSection', () => {
     fleets = [{ runner: 'box', root: '/srv/app', tasks: [task({ status: 'completed', discarded: true })], failure: null }];
     const { container } = render(<RemoteTasksSection />);
     await waitFor(() => expect(container.textContent).toBe(''));
+  });
+  it('opens the diff a Needs-you row asks for, from the runner that holds the task', async () => {
+    fleets = [{ runner: 'box', root: '/srv/app', tasks: [task({ status: 'completed' })], failure: null }];
+    render(<RemoteTasksSection />);
+    await screen.findByText('Fix the login bug');
+    window.dispatchEvent(new CustomEvent('vellum:open-remote-task', { detail: { runner: 'box', taskId: 't1' } }));
+    await waitFor(() => expect(calls).toEqual(['diff:box:t1']));
   });
 });

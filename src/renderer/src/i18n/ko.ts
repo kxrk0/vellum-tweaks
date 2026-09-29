@@ -243,6 +243,7 @@ export const ko: Record<TranslationKey, string> = {
   'acceptance.pending': '대기 중',
   'acceptance.notRun': '실행 안 됨: {reason}',
   'attention.unmet': '완료 조건 {total}개 중 {failing}개 실패',
+  'attention.remoteReady': '{runner}에서 완료: 풀 리퀘스트 열기',
   'findings.count.one': '발견 1건',
   'findings.count.many': '발견 {count}건',
   'findings.none': '발견 사항이 없습니다.',

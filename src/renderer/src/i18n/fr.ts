@@ -244,6 +244,7 @@ export const fr: Record<TranslationKey, string> = {
   'acceptance.pending': 'en attente',
   'acceptance.notRun': 'non exécutée : {reason}',
   'attention.unmet': '{failing} commandes de fin sur {total} échouent',
+  'attention.remoteReady': 'Terminée sur {runner} : ouvrez sa pull request',
   'findings.count.one': '1 constat',
   'findings.count.many': '{count} constats',
   'findings.none': 'Aucun constat.',

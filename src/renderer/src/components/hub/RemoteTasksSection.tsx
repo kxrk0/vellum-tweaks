@@ -4,9 +4,10 @@ import { toast } from '@/lib/toast';
 import { unwrapIpcError } from '@/lib/ipc-error';
 import { confirm } from '@/components/ConfirmDialog';
 import { useT } from '@/i18n';
+import { useRemoteFleet } from '@/stores/remote-fleet';
 import { TaskDiffOverlay, type TaskDiffData } from './TaskDiffOverlay';
 import { taskDotColor, taskElapsed } from './TasksSection';
-import type { BackgroundTaskSummary, RemoteFleet } from '@shared/types';
+import type { BackgroundTaskSummary } from '@shared/types';
 
 /**
  * RemoteTasksSection — the tasks running on other machines (`vellum serve`
@@ -26,7 +27,8 @@ const ROW_ACTION = `${ROW_ACTION_BASE} hover:text-text-secondary`;
 
 export function RemoteTasksSection() {
   const tt = useT();
-  const [fleets, setFleets] = useState<RemoteFleet[]>([]);
+  const fleets = useRemoteFleet((s) => s.fleets);
+  const setFleets = useRemoteFleet((s) => s.setFleets);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
   const [diffView, setDiffView] = useState<TaskDiffData | null>(null);
@@ -40,7 +42,7 @@ export function RemoteTasksSection() {
       // said once rather than toasted every poll.
       console.warn('[remote-fleet] could not list runners:', unwrapIpcError(err));
     }
-  }, []);
+  }, [setFleets]);
 
   useEffect(() => {
     void refresh();
@@ -70,20 +72,37 @@ export function RemoteTasksSection() {
     [refresh]
   );
 
-  const openDiff = (runner: string, t: BackgroundTaskSummary): void =>
-    void act(t, async () => {
-      const d = await window.api.remote.taskDiff(runner, t.id);
-      setDiffView({
-        taskId: t.id,
-        prompt: t.prompt,
-        branch: d.branch,
-        shortstat: d.shortstat,
-        diff: d.diff,
-        mergeable: t.status === 'completed' && !t.prUrl && !t.discarded,
-        runner,
-        ...(t.acceptance ? { acceptance: t.acceptance } : {}),
-      });
-    });
+  const openDiff = useCallback(
+    (runner: string, t: BackgroundTaskSummary): void =>
+      void act(t, async () => {
+        const d = await window.api.remote.taskDiff(runner, t.id);
+        setDiffView({
+          taskId: t.id,
+          prompt: t.prompt,
+          branch: d.branch,
+          shortstat: d.shortstat,
+          diff: d.diff,
+          mergeable: t.status === 'completed' && !t.prUrl && !t.discarded,
+          runner,
+          ...(t.acceptance ? { acceptance: t.acceptance } : {}),
+        });
+      }),
+    [act]
+  );
+
+  // "Needs you" opens a runner's task through this section, which owns the overlay.
+  useEffect(() => {
+    const onOpen = (e: Event): void => {
+      const { runner, taskId } = (e as CustomEvent<{ runner: string; taskId: string }>).detail;
+      const t = useRemoteFleet.getState().fleets.find((f) => f.runner === runner)?.tasks.find((x) => x.id === taskId);
+      if (!t) return;
+      // A task that failed before its worktree existed has only its reason to show.
+      if (!t.branch) toast.error(t.error ?? tt('attention.failed'));
+      else openDiff(runner, t);
+    };
+    window.addEventListener('vellum:open-remote-task', onOpen);
+    return () => window.removeEventListener('vellum:open-remote-task', onOpen);
+  }, [openDiff, tt]);
 
   const openPR = (runner: string, t: BackgroundTaskSummary): void =>
     void act(t, async () => {

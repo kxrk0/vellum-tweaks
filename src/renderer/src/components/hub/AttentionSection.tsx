@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertCircle, BookMarked, CircleCheck, Columns3, GitMerge, ListTree, MessageCircleQuestion, X } from 'lucide-react';
+import { AlertCircle, BookMarked, CircleCheck, Columns3, GitMerge, GitPullRequest, ListTree, MessageCircleQuestion, X } from 'lucide-react';
 import { useBackground } from '@/stores/background';
 import { useChat } from '@/stores/chat';
 import { useChatSessions } from '@/stores/chat-sessions';
 import { useAttention } from '@/stores/attention';
+import { useRemoteFleet } from '@/stores/remote-fleet';
 import { attentionItems, type AttentionItem } from '@/lib/attention';
 import type { PendingLessons } from '@shared/types';
 import { useT } from '@/i18n';
@@ -52,6 +53,8 @@ const ACTION: Record<AttentionItem['kind'], TranslationKey> = {
   attempts: 'attention.compare',
   'plan-ready': 'attention.merge',
   lessons: 'attention.review',
+  'remote-failed': 'attention.review',
+  'remote-ready': 'attention.review',
 };
 
 function Icon({ kind }: { kind: AttentionItem['kind'] }) {
@@ -63,7 +66,10 @@ function Icon({ kind }: { kind: AttentionItem['kind'] }) {
     case 'task-failed':
     case 'task-check-failed':
     case 'task-unmet':
+    case 'remote-failed':
       return <AlertCircle {...props} className="text-[var(--danger)]" />;
+    case 'remote-ready':
+      return <GitPullRequest {...props} />;
     case 'attempts':
       return <Columns3 {...props} />;
     case 'plan-ready':
@@ -83,6 +89,7 @@ export function AttentionSection() {
   const outcomes = useAttention((s) => s.outcomes);
   const sessions = useChatSessions((s) => s.sessions);
   const activeChatId = useChatSessions((s) => s.activeChatId);
+  const remoteFleets = useRemoteFleet((s) => s.fleets);
   const [dismissed, setDismissed] = useState(loadDismissed);
   const [lessons, setLessons] = useState<PendingLessons[]>([]);
 
@@ -99,8 +106,8 @@ export function AttentionSection() {
   }, []);
 
   const items = useMemo(
-    () => attentionItems({ tasks, outcomes, sessions, activeChatId, dismissed, lessons }),
-    [tasks, outcomes, sessions, activeChatId, dismissed, lessons]
+    () => attentionItems({ tasks, outcomes, sessions, activeChatId, dismissed, lessons, remoteFleets }),
+    [tasks, outcomes, sessions, activeChatId, dismissed, lessons, remoteFleets]
   );
 
   const act = useCallback((item: AttentionItem): void => {
@@ -121,6 +128,10 @@ export function AttentionSection() {
         return;
       case 'task-failed':
         window.dispatchEvent(new CustomEvent('vellum:open-task-log', { detail: { taskId: item.taskId } }));
+        return;
+      case 'remote-failed':
+      case 'remote-ready':
+        window.dispatchEvent(new CustomEvent('vellum:open-remote-task', { detail: { runner: item.runner, taskId: item.taskId } }));
         return;
       default:
         window.dispatchEvent(new CustomEvent('vellum:open-task-diff', { detail: { taskId: item.taskId } }));
@@ -152,7 +163,12 @@ export function AttentionSection() {
         return item.detail || tt('attention.asked');
       case 'session-failed':
       case 'task-failed':
+      case 'remote-failed':
         return item.detail || tt('attention.failed');
+      case 'remote-ready':
+        return item.failing > 0
+          ? tt('attention.unmet', { failing: item.failing, total: item.total })
+          : tt('attention.remoteReady', { runner: item.runner });
       case 'task-check-failed':
         return tt('attention.checksFail');
       case 'task-unmet':

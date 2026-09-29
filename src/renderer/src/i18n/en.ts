@@ -251,6 +251,7 @@ export const en = {
   'acceptance.pending': 'waiting',
   'acceptance.notRun': 'not run: {reason}',
   'attention.unmet': '{failing} of {total} done-when commands fail',
+  'attention.remoteReady': 'Done on {runner}: open its pull request',
   'findings.count.one': '1 finding',
   'findings.count.many': '{count} findings',
   'findings.none': 'No findings.',

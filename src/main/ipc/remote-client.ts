@@ -62,6 +62,32 @@ export async function runnerCall<T>(
   return body as T;
 }
 
+const LIVE: ReadonlySet<string> = new Set(['pending', 'running']);
+
+/**
+ * The tasks that were live at the last look and are not now: what earns an
+ * OS notification, since a runner has no way to tell this machine itself.
+ * `seen` is the caller's memory of the last look, updated in place. A task
+ * first seen already finished is not news — it ended before this app asked.
+ */
+export function newlyFinished(
+  seen: Map<string, string>,
+  fleets: readonly RemoteFleet[]
+): Array<{ runner: string; task: BackgroundTaskSummary }> {
+  const out: Array<{ runner: string; task: BackgroundTaskSummary }> = [];
+  for (const fleet of fleets) {
+    // A runner that could not be read says nothing about its tasks.
+    if (fleet.failure) continue;
+    for (const task of fleet.tasks) {
+      const key = `${fleet.runner}\u0000${task.id}`;
+      const before = seen.get(key);
+      if (before !== undefined && LIVE.has(before) && !LIVE.has(task.status)) out.push({ runner: fleet.runner, task });
+      seen.set(key, task.status);
+    }
+  }
+  return out;
+}
+
 /** One runner's fleet, or why it could not be read — never a throw, so one
  *  runner that is down does not hide the others. */
 export async function fleetOf(target: RunnerTarget | { runner: RemoteRunner; failure: string }): Promise<RemoteFleet> {

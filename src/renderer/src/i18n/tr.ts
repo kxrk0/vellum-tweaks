@@ -244,6 +244,7 @@ export const tr: Record<TranslationKey, string> = {
   'acceptance.pending': 'bekliyor',
   'acceptance.notRun': 'koşulmadı: {reason}',
   'attention.unmet': '{total} bitti komutundan {failing} başarısız',
+  'attention.remoteReady': '{runner} üzerinde bitti: pull request’ini aç',
   'findings.count.one': '1 bulgu',
   'findings.count.many': '{count} bulgu',
   'findings.none': 'Bulgu yok.',

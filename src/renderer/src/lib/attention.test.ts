@@ -123,3 +123,44 @@ describe('lessons in the attention list', () => {
     ]);
   });
 });
+
+describe('a runner’s tasks', () => {
+  const fleet = (tasks: BackgroundTaskSummary[], failure: string | null = null) => ({
+    runner: 'box',
+    root: '/srv/app',
+    tasks,
+    failure,
+  });
+
+  it('wait on the user until their work comes back as a pull request or is set aside', () => {
+    expect(
+      kinds(
+        input({
+          remoteFleets: [
+            fleet([
+              task('r-ready'),
+              task('r-failed', { status: 'failed', error: 'no credit' }),
+              task('r-pr', { prUrl: 'https://github.com/o/r/pull/1' }),
+              task('r-gone', { discarded: true }),
+              task('r-live', { status: 'running' }),
+            ]),
+          ],
+        })
+      )
+    ).toEqual(['remote-failed:r-failed', 'remote-ready:r-ready']);
+  });
+
+  it('say when their own done-lines fail, and are keyed by runner so two machines never collide', () => {
+    const items = attentionItems(
+      input({
+        remoteFleets: [
+          fleet([task('t1', { acceptance: [{ command: 'npm test', status: 'fail', exitCode: 1 }] })]),
+          { runner: 'other', root: null, tasks: [task('t1')], failure: null },
+        ],
+      })
+    );
+    expect(items.map((i) => i.key).sort()).toEqual(['remote-ready:box:t1', 'remote-ready:other:t1']);
+    const box = items.find((i) => i.key === 'remote-ready:box:t1');
+    expect(box && 'failing' in box ? box.failing : -1).toBe(1);
+  });
+});

@@ -1,4 +1,4 @@
-import type { BackgroundTaskSummary, ChatSession, PendingLessons } from '@shared/types';
+import type { BackgroundTaskSummary, ChatSession, PendingLessons, RemoteFleet } from '@shared/types';
 import type { SessionOutcome } from '@/stores/attention';
 import { attemptsSettled, keptAttempt } from './attempts';
 
@@ -23,7 +23,9 @@ export type AttentionItem =
   | { key: string; kind: 'task-ready'; taskId: string; title: string; pullRequest?: number; at: number }
   | { key: string; kind: 'session-finished'; chatId: string; title: string; at: number }
   | { key: string; kind: 'plan-ready'; planId: string; title: string; count: number; at: number }
-  | { key: string; kind: 'lessons'; taskId: string; title: string; count: number; at: number };
+  | { key: string; kind: 'lessons'; taskId: string; title: string; count: number; at: number }
+  | { key: string; kind: 'remote-failed'; runner: string; taskId: string; title: string; detail: string; at: number }
+  | { key: string; kind: 'remote-ready'; runner: string; taskId: string; title: string; failing: number; total: number; at: number };
 
 const RANK: Record<AttentionItem['kind'], number> = {
   question: 0,
@@ -35,6 +37,8 @@ const RANK: Record<AttentionItem['kind'], number> = {
   'task-ready': 2,
   'plan-ready': 2,
   lessons: 3,
+  'remote-failed': 1,
+  'remote-ready': 2,
   'session-finished': 3,
 };
 
@@ -46,6 +50,8 @@ export interface AttentionInput {
   dismissed: ReadonlySet<string>;
   /** Lessons landed tasks proposed for the project brain. */
   lessons?: readonly PendingLessons[];
+  /** Every runner's tasks as of the last poll. */
+  remoteFleets?: readonly RemoteFleet[];
 }
 
 function isLive(t: BackgroundTaskSummary): boolean {
@@ -131,6 +137,23 @@ export function attentionItems(input: AttentionInput): AttentionItem[] {
     }
     const at = Math.max(...lanes.map((t) => t.endedAt ?? t.createdAt));
     items.push({ key: `attempts:${group}`, kind: 'attempts', group, title: lanes[0]!.prompt, count: lanes.length, at });
+  }
+
+  // A runner's task waits on the user until its work comes back as a pull
+  // request or is set aside; its branch lives on that machine, so there is
+  // no merge to wait for here.
+  for (const fleet of input.remoteFleets ?? []) {
+    for (const t of fleet.tasks) {
+      if (isLive(t) || t.discarded || t.landed || t.prUrl) continue;
+      const at = t.endedAt ?? t.createdAt;
+      const base = { runner: fleet.runner, taskId: t.id, title: t.prompt, at };
+      if (t.status === 'failed') {
+        items.push({ key: `remote-failed:${fleet.runner}:${t.id}`, kind: 'remote-failed', ...base, detail: t.error ?? '' });
+      } else if (t.status === 'completed' && t.branch) {
+        const failing = t.acceptance?.filter((r) => r.status === 'fail').length ?? 0;
+        items.push({ key: `remote-ready:${fleet.runner}:${t.id}`, kind: 'remote-ready', ...base, failing, total: t.acceptance?.length ?? 0 });
+      }
+    }
   }
 
   for (const l of input.lessons ?? []) {

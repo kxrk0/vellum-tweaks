@@ -3,7 +3,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { ApiServer } from '../api-server/server';
 import { freePort } from '../api-server/free-port';
 import type { ServedFleet } from '../api-server/fleet-routes';
-import { fleetOf, runnerCall } from './remote-client';
+import { fleetOf, newlyFinished, runnerCall } from './remote-client';
 
 vi.mock('electron', () => ({
   app: {
@@ -95,5 +95,26 @@ describe('asking a runner', () => {
     const closed = `http://127.0.0.1:${await freePort()}`;
     const f = await fleetOf({ runner: { name: 'gone', url: closed }, token });
     expect(f.failure).toMatch(/Could not reach .* is the tunnel up/);
+  });
+});
+
+describe('a remote task that finished between two looks', () => {
+  const look = (status: string, failure: string | null = null) => [
+    { runner: 'box', root: null, failure, tasks: [{ id: 't1', prompt: 'Fix it', mode: 'agent', status, createdAt: 1 } as any] },
+  ];
+
+  it('is news once, and only when it was live at the last look', () => {
+    const seen = new Map<string, string>();
+    expect(newlyFinished(seen, look('running'))).toEqual([]);
+    expect(newlyFinished(seen, look('completed')).map((f) => f.task.id)).toEqual(['t1']);
+    expect(newlyFinished(seen, look('completed'))).toEqual([]);
+  });
+
+  it('is not news when this app first saw it already finished, or could not read the runner', () => {
+    const seen = new Map<string, string>();
+    expect(newlyFinished(seen, look('failed'))).toEqual([]);
+    const live = new Map<string, string>();
+    newlyFinished(live, look('running'));
+    expect(newlyFinished(live, look('completed', 'Could not reach the runner'))).toEqual([]);
   });
 });

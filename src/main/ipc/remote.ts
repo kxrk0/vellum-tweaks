@@ -1,4 +1,5 @@
 import { ipcMain } from 'electron';
+import type { BrowserWindow } from 'electron';
 import { IPC } from '@shared/ipc-channels';
 import type {
   BackgroundTaskSummary,
@@ -14,12 +15,14 @@ import {
   RUNNER_PR_TIMEOUT_MS,
   RUNNER_TIMEOUT_MS,
   fleetOf,
+  newlyFinished,
   runnerCall,
   type RunnerTarget,
 } from './remote-client';
 import type { SecretStore } from '../secrets';
 import { loadAppSettingsSync, saveAppSettings } from '../settings/app-settings';
 import { logger } from '../core/logger';
+import { notifyUser } from '../core/notify';
 
 /**
  * Remote runners — dispatch a prompt to another machine's `vellum serve`.
@@ -47,7 +50,9 @@ function taskPath(id: unknown, action: string): string {
   return `/v1/tasks/${encodeURIComponent(id)}/${action}`;
 }
 
-export function registerRemoteHandlers(secrets: SecretStore): void {
+export function registerRemoteHandlers(secrets: SecretStore, getWindow: () => BrowserWindow | null): void {
+  // Each task's status at the last look, so a finish between two looks is news.
+  const seenStatus = new Map<string, string>();
   const targetOf = async (name: unknown): Promise<RunnerTarget> => {
     const n = typeof name === 'string' ? name : '';
     const runner = runners().find((r) => r.name === n);
@@ -217,8 +222,8 @@ export function registerRemoteHandlers(secrets: SecretStore): void {
    * work goes on while this one is shut. Every runner is asked at once and
    * one that is down reports its failure beside the others' tasks.
    */
-  ipcMain.handle(IPC.Remote.Fleets, async (): Promise<RemoteFleet[]> =>
-    Promise.all(
+  ipcMain.handle(IPC.Remote.Fleets, async (): Promise<RemoteFleet[]> => {
+    const fleets = await Promise.all(
       runners().map(async (runner) => {
         try {
           return await fleetOf(await targetOf(runner.name));
@@ -226,8 +231,16 @@ export function registerRemoteHandlers(secrets: SecretStore): void {
           return fleetOf({ runner, failure: err instanceof Error ? err.message : String(err) });
         }
       })
-    )
-  );
+    );
+    for (const { runner, task } of newlyFinished(seenStatus, fleets)) {
+      notifyUser(
+        getWindow(),
+        task.status === 'failed' ? `Task failed on ${runner}` : `Task finished on ${runner}`,
+        task.prompt
+      );
+    }
+    return fleets;
+  });
 
   ipcMain.handle(
     IPC.Remote.SendTask,

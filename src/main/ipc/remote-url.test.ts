@@ -106,7 +106,7 @@ describe('the Save handler uses it', () => {
     saved.patches.length = 0;
     vi.mocked(secrets.setKey).mockClear();
     vi.mocked(secrets.deleteKey).mockClear();
-    registerRemoteHandlers(secrets);
+    registerRemoteHandlers(secrets, () => null);
   });
 
   it('stores the normalised URL, not what was typed', async () => {

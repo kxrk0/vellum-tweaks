@@ -243,6 +243,7 @@ export const zh: Record<TranslationKey, string> = {
   'acceptance.pending': '等待中',
   'acceptance.notRun': '未运行：{reason}',
   'attention.unmet': '{total} 条完成条件中有 {failing} 条失败',
+  'attention.remoteReady': '已在 {runner} 完成:打开其拉取请求',
   'findings.count.one': '1 个问题',
   'findings.count.many': '{count} 个问题',
   'findings.none': '没有发现问题。',

@@ -1177,7 +1177,7 @@ if (!gotLock) {
       _prevOnWorkspaceChangedForAutomations(root);
       scheduler.setWorkspaceRoot(root || null);
     };
-    registerRemoteHandlers(store);
+    registerRemoteHandlers(store, () => mainWindow);
     registerSuggestionsHandlers(gitService, workspace);
 
     // Terminal AI — Phase 38. NL-to-shell command + error explainer.

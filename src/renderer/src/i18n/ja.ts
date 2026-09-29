@@ -243,6 +243,7 @@ export const ja: Record<TranslationKey, string> = {
   'acceptance.pending': '待機中',
   'acceptance.notRun': '未実行: {reason}',
   'attention.unmet': '完了条件 {total} 件中 {failing} 件が失敗',
+  'attention.remoteReady': '{runner} で完了: プルリクエストを開く',
   'findings.count.one': '指摘 1 件',
   'findings.count.many': '指摘 {count} 件',
   'findings.none': '指摘はありません。',

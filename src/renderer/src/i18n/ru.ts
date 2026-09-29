@@ -244,6 +244,7 @@ export const ru: Record<TranslationKey, string> = {
   'acceptance.pending': 'ожидает',
   'acceptance.notRun': 'не запускалась: {reason}',
   'attention.unmet': 'Не проходят {failing} из {total} команд готовности',
+  'attention.remoteReady': 'Готово на {runner}: откройте pull request',
   'findings.count.one': '1 замечание',
   'findings.count.many': 'Замечаний: {count}',
   'findings.none': 'Замечаний нет.',
