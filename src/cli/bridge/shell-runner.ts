@@ -415,7 +415,13 @@ export function createShellRunner(defaultCwd: string): ShellRunner {
       });
 
       return new Promise<BackgroundStart>((resolve) => {
+        let settled = false;
         const done = (): void => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(t);
+          child.stdout?.off('data', onOutput);
+          child.stderr?.off('data', onOutput);
           const newUrls = this.getDevServers().filter((u) => !urlsBefore.has(u));
           resolve({
             id,
@@ -424,12 +430,20 @@ export function createShellRunner(defaultCwd: string): ShellRunner {
             running: session.running,
           });
         };
+        // A dev server that printed its address is up: the window is a
+        // ceiling, as it is for the desktop's PTY runner, not a wait.
+        const onOutput = (): void => {
+          if (this.getDevServers().some((u) => !urlsBefore.has(u))) done();
+        };
+        // Registered after appendBg's listeners, so the URL is already recorded.
+        child.stdout?.on('data', onOutput);
+        child.stderr?.on('data', onOutput);
         const t = setTimeout(done, settleMs);
         t.unref?.();
         // A process that dies inside the settle window has already told us
         // everything it is going to — waiting out the rest of the window only
         // delays the error.
-        child.once('close', () => { clearTimeout(t); done(); });
+        child.once('close', done);
       });
     },
 

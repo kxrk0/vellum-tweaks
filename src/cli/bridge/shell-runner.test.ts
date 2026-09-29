@@ -156,6 +156,19 @@ describe('shell-runner background', () => {
     expect(Date.now() - t0).toBeLessThan(9000);
   }, 15000);
 
+  // A dev server that printed its address is up: the window is a ceiling,
+  // as it is on the desktop's PTY runner. It waited the whole window here.
+  it('returns as soon as a new server address appears, and keeps the process running', async () => {
+    const runner = createShellRunner(process.cwd());
+    const t0 = Date.now();
+    const started = await runner.startBackground(printThenBlock('http://127.0.0.1:8125'), undefined, 10000);
+    track(runner, started.id);
+
+    expect(started.newUrls).toEqual(['http://localhost:8125']);
+    expect(started.running).toBe(true);
+    expect(Date.now() - t0).toBeLessThan(9000);
+  }, 15000);
+
   it('tails a live session and answers null for an id it never started', async () => {
     const runner = createShellRunner(process.cwd());
     const started = await runner.startBackground(printThenBlock('tail-me'), undefined, 1500);
