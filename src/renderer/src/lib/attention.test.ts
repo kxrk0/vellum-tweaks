@@ -163,4 +163,15 @@ describe('a runner’s tasks', () => {
     const box = items.find((i) => i.key === 'remote-ready:box:t1');
     expect(box && 'failing' in box ? box.failing : -1).toBe(1);
   });
+  it('wait as one choice when they are attempts at the same brief', () => {
+    const items = attentionItems(
+      input({
+        remoteFleets: [
+          fleet([task('a1', { attemptGroup: 'g' }), task('a2', { attemptGroup: 'g', status: 'failed' })]),
+          fleet([task('b1', { attemptGroup: 'h' }), task('b2', { attemptGroup: 'h', status: 'running' })]),
+        ],
+      })
+    );
+    expect(items.map((i) => i.key)).toEqual(['remote-attempts:box:g']);
+  });
 });

@@ -179,6 +179,7 @@ export const ru: Record<TranslationKey, string> = {
   'attempts.keep': 'Оставить эту',
   'attempts.setAside': 'Отложить',
   'attempts.kept': '{branch} оставлена. Остальные попытки отложены.',
+  'attempts.keptRemote': 'Открыт pull request для {branch} на {runner}, остальные попытки отложены.',
   'attempts.setAsideFailed': 'Не удалось отложить {ids}: {why}',
   'attempts.footnote': 'Оставленная попытка сливается в вашу ветку, worktree остальных удаляются.',
   'attempts.waiting': 'Оставить можно, когда все попытки завершены и проверены.',

@@ -2888,6 +2888,8 @@ export interface RemoteTaskRequest {
   /** A finished task on the same runner to continue in its worktree and
    *  branch — how review notes go back to the code they are about. */
   followUp?: string;
+  /** One of N attempts at the same brief on that runner (`/attempts --on`). */
+  attemptGroup?: string;
 }
 
 /** One runner's fleet as the desktop shows it. `failure` is why it could not

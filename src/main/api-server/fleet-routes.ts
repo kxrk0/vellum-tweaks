@@ -25,6 +25,8 @@ export interface ServedFleet {
 export const MAX_REMOTE_BRIEF_CHARS = 32 * 1024;
 
 const REMOTE_TASK_MODES: ReadonlySet<string> = new Set(['ask', 'agent', 'debug']);
+/** An attempt group is an id the desktop minted (a UUID); anything else is refused. */
+const ATTEMPT_GROUP = /^[\w-]{1,64}$/;
 
 export type RemoteTaskParse = { ok: true; request: RemoteTaskRequest } | { ok: false; error: string };
 
@@ -63,6 +65,12 @@ export function parseRemoteTaskRequest(raw: unknown): RemoteTaskParse {
       return { ok: false, error: 'followUp must be a task id' };
     }
     request.followUp = body.followUp.trim();
+  }
+  if (body.attemptGroup !== undefined) {
+    if (typeof body.attemptGroup !== 'string' || !ATTEMPT_GROUP.test(body.attemptGroup)) {
+      return { ok: false, error: 'attemptGroup must be an id of letters, digits and dashes' };
+    }
+    request.attemptGroup = body.attemptGroup;
   }
   return { ok: true, request };
 }

@@ -178,6 +178,7 @@ export const ko: Record<TranslationKey, string> = {
   'attempts.keep': '이것을 채택',
   'attempts.setAside': '보류',
   'attempts.kept': '{branch}을(를) 채택했습니다. 다른 시도는 보류했습니다.',
+  'attempts.keptRemote': '{runner}에서 {branch}의 풀 리퀘스트를 열고 나머지 시도는 정리했습니다.',
   'attempts.setAsideFailed': '{ids}을(를) 보류할 수 없습니다: {why}',
   'attempts.footnote': '하나를 채택하면 브랜치에 병합되고 다른 시도의 워크트리는 삭제됩니다.',
   'attempts.waiting': '모든 시도가 끝나고 검사를 마치면 채택할 수 있습니다.',

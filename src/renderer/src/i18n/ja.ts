@@ -178,6 +178,7 @@ export const ja: Record<TranslationKey, string> = {
   'attempts.keep': 'これを採用',
   'attempts.setAside': '保留にする',
   'attempts.kept': '{branch} を採用しました。他の試行は保留にしました。',
+  'attempts.keptRemote': '{runner} で {branch} のプルリクエストを開き、他の試行は取り除きました。',
   'attempts.setAsideFailed': '{ids} を保留にできませんでした: {why}',
   'attempts.footnote': '1 つを採用するとブランチにマージされ、他の試行のワークツリーは削除されます。',
   'attempts.waiting': 'すべての試行が完了してチェックされると採用できます。',

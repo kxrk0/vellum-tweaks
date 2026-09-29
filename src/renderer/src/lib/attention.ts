@@ -25,7 +25,8 @@ export type AttentionItem =
   | { key: string; kind: 'plan-ready'; planId: string; title: string; count: number; at: number }
   | { key: string; kind: 'lessons'; taskId: string; title: string; count: number; at: number }
   | { key: string; kind: 'remote-failed'; runner: string; taskId: string; title: string; detail: string; at: number }
-  | { key: string; kind: 'remote-ready'; runner: string; taskId: string; title: string; failing: number; total: number; at: number };
+  | { key: string; kind: 'remote-ready'; runner: string; taskId: string; title: string; failing: number; total: number; at: number }
+  | { key: string; kind: 'remote-attempts'; runner: string; group: string; title: string; count: number; at: number };
 
 const RANK: Record<AttentionItem['kind'], number> = {
   question: 0,
@@ -39,6 +40,7 @@ const RANK: Record<AttentionItem['kind'], number> = {
   lessons: 3,
   'remote-failed': 1,
   'remote-ready': 2,
+  'remote-attempts': 2,
   'session-finished': 3,
 };
 
@@ -143,7 +145,12 @@ export function attentionItems(input: AttentionInput): AttentionItem[] {
   // request or is set aside; its branch lives on that machine, so there is
   // no merge to wait for here.
   for (const fleet of input.remoteFleets ?? []) {
+    const lanes = new Map<string, BackgroundTaskSummary[]>();
     for (const t of fleet.tasks) {
+      if (t.attemptGroup) {
+        lanes.set(t.attemptGroup, [...(lanes.get(t.attemptGroup) ?? []), t]);
+        continue;
+      }
       if (isLive(t) || t.discarded || t.landed || t.prUrl) continue;
       const at = t.endedAt ?? t.createdAt;
       const base = { runner: fleet.runner, taskId: t.id, title: t.prompt, at };
@@ -153,6 +160,12 @@ export function attentionItems(input: AttentionInput): AttentionItem[] {
         const failing = t.acceptance?.filter((r) => r.status === 'fail').length ?? 0;
         items.push({ key: `remote-ready:${fleet.runner}:${t.id}`, kind: 'remote-ready', ...base, failing, total: t.acceptance?.length ?? 0 });
       }
+    }
+    // A runner's attempts wait as one choice, as this machine's do.
+    for (const [group, members] of lanes) {
+      if (!attemptsSettled(members) || keptAttempt(members) || !members.some((t) => t.status === 'completed' && !t.discarded)) continue;
+      const at = Math.max(...members.map((t) => t.endedAt ?? t.createdAt));
+      items.push({ key: `remote-attempts:${fleet.runner}:${group}`, kind: 'remote-attempts', runner: fleet.runner, group, title: members[0]!.prompt, count: members.length, at });
     }
   }
 

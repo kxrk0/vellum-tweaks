@@ -30,6 +30,7 @@ export function servedFleet(manager: FleetManager, root: () => string | null): S
           ...(request.model ? { model: request.model } : {}),
           // Adopts that task's worktree, so isolation is the source's.
           ...(request.followUp ? { resumeTaskId: request.followUp } : {}),
+          ...(request.attemptGroup ? { attemptGroup: request.attemptGroup } : {}),
         })
       ),
     diff: (id) => manager.taskDiff(id),

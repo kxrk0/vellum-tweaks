@@ -179,6 +179,7 @@ export const pt: Record<TranslationKey, string> = {
   'attempts.keep': 'Manter esta',
   'attempts.setAside': 'Deixar de lado',
   'attempts.kept': '{branch} mantida. As outras tentativas foram deixadas de lado.',
+  'attempts.keptRemote': 'Pull request de {branch} aberto em {runner}; as outras tentativas foram deixadas de lado.',
   'attempts.setAsideFailed': 'Não foi possível deixar de lado {ids}: {why}',
   'attempts.footnote': 'Manter uma faz o merge dela no seu branch e remove os worktrees das outras tentativas.',
   'attempts.waiting': 'Manter fica disponível quando todas as tentativas terminam e são verificadas.',

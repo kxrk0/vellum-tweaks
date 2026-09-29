@@ -178,6 +178,7 @@ export const zh: Record<TranslationKey, string> = {
   'attempts.keep': '保留这个',
   'attempts.setAside': '搁置',
   'attempts.kept': '已保留 {branch}，其他尝试已搁置。',
+  'attempts.keptRemote': '已在 {runner} 上为 {branch} 打开拉取请求,其他尝试已移除。',
   'attempts.setAsideFailed': '无法搁置 {ids}：{why}',
   'attempts.footnote': '保留一个会将其合并到你的分支，并删除其他尝试的工作树。',
   'attempts.waiting': '所有尝试完成并检查后即可保留。',

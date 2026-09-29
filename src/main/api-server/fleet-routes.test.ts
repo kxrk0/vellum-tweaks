@@ -44,6 +44,8 @@ describe('a POST /v1/tasks body', () => {
     expect(parseRemoteTaskRequest({ prompt: 'p', model: '' })).toEqual({ ok: false, error: expect.stringMatching(/^model/) });
     expect(parseRemoteTaskRequest({ prompt: 'p', followUp: ' t1 ' })).toEqual({ ok: true, request: { prompt: 'p', followUp: 't1' } });
     expect(parseRemoteTaskRequest({ prompt: 'p', followUp: 3 })).toEqual({ ok: false, error: expect.stringMatching(/^followUp/) });
+    expect(parseRemoteTaskRequest({ prompt: 'p', attemptGroup: 'a1b2-c3' })).toEqual({ ok: true, request: { prompt: 'p', attemptGroup: 'a1b2-c3' } });
+    expect(parseRemoteTaskRequest({ prompt: 'p', attemptGroup: '../x' })).toEqual({ ok: false, error: expect.stringMatching(/^attemptGroup/) });
   });
 });
 

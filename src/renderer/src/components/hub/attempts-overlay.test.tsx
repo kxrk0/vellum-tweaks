@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { act, render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
 import { AttemptsOverlay } from './AttemptsOverlay';
 import { useBackground } from '@/stores/background';
+import { useRemoteFleet } from '@/stores/remote-fleet';
 import type { BackgroundTaskSummary } from '@shared/types';
 
 const toasts = vi.hoisted(() => ({ error: [] as string[], success: [] as string[] }));
@@ -97,5 +98,34 @@ describe('AttemptsOverlay', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Set aside' }));
     await waitFor(() => expect(calls.filter((c) => c === 'discard:a1')).toHaveLength(2));
     expect(calls.filter((c) => c.startsWith('merge:'))).toEqual(['merge:a2']);
+  });
+});
+
+describe('AttemptsOverlay on a runner', () => {
+  it('keeps a lane by opening its pull request there, then sets the others aside there', async () => {
+    const remoteCalls: string[] = [];
+    (window as unknown as { api: Record<string, unknown> }).api = {
+      ...(window as unknown as { api: Record<string, unknown> }).api,
+      remote: {
+        taskDiff: async () => ({ branch: 'b', diff: '', shortstat: ' 1 file changed, 2 insertions(+)' }),
+        taskOpenPr: async (runner: string, id: string) => {
+          remoteCalls.push(`pr:${runner}:${id}`);
+          return 'https://github.com/o/r/pull/9';
+        },
+        taskDiscard: async (runner: string, id: string) => void remoteCalls.push(`discard:${runner}:${id}`),
+      },
+    };
+    const open = window.open;
+    window.open = (() => null) as typeof window.open;
+    useRemoteFleet.setState({ fleets: [{ runner: 'box', root: '/srv/app', failure: null, tasks: [lane('r1'), lane('r2')] }] });
+    try {
+      render(<AttemptsOverlay group="g" runner="box" onClose={() => {}} onViewDiff={() => {}} />);
+      fireEvent.click(keepButtons()[1]!);
+      await waitFor(() => expect(remoteCalls).toHaveLength(2));
+      expect(remoteCalls).toEqual(['pr:box:r2', 'discard:box:r1']);
+      expect(calls).toEqual([]);
+    } finally {
+      window.open = open;
+    }
   });
 });

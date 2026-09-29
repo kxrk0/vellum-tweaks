@@ -179,6 +179,7 @@ export const it: Record<TranslationKey, string> = {
   'attempts.keep': 'Tieni questo',
   'attempts.setAside': 'Metti da parte',
   'attempts.kept': '{branch} tenuto. Gli altri tentativi sono stati messi da parte.',
+  'attempts.keptRemote': 'Aperta la pull request per {branch} su {runner}; gli altri tentativi sono stati messi da parte.',
   'attempts.setAsideFailed': 'Impossibile mettere da parte {ids}: {why}',
   'attempts.footnote': 'Tenerne uno lo unisce al tuo branch e rimuove i worktree degli altri tentativi.',
   'attempts.waiting': 'Tieni è disponibile quando ogni tentativo è finito ed è stato controllato.',

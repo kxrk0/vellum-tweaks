@@ -179,6 +179,7 @@ export const de: Record<TranslationKey, string> = {
   'attempts.keep': 'Diesen behalten',
   'attempts.setAside': 'Beiseitelegen',
   'attempts.kept': '{branch} behalten. Die anderen Versuche wurden beiseitegelegt.',
+  'attempts.keptRemote': 'Pull Request für {branch} auf {runner} geöffnet, die anderen Versuche beiseitegelegt.',
   'attempts.setAsideFailed': '{ids} konnte nicht beiseitegelegt werden: {why}',
   'attempts.footnote': 'Einen zu behalten merged ihn in deinen Branch und entfernt die Worktrees der anderen Versuche.',
   'attempts.waiting': 'Behalten ist möglich, sobald jeder Versuch fertig und geprüft ist.',

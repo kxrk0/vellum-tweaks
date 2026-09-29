@@ -186,6 +186,7 @@ export const en = {
   'attempts.keep': 'Keep this',
   'attempts.setAside': 'Set aside',
   'attempts.kept': 'Kept {branch}. The other attempts were set aside.',
+  'attempts.keptRemote': 'Opened the pull request for {branch} on {runner} and set the other attempts aside.',
   'attempts.setAsideFailed': 'Could not set aside {ids}: {why}',
   'attempts.footnote': 'Keeping one merges it into your branch and removes the other attempts’ worktrees.',
   'attempts.waiting': 'Keep is offered once every attempt has finished and been checked.',

@@ -55,6 +55,7 @@ const ACTION: Record<AttentionItem['kind'], TranslationKey> = {
   lessons: 'attention.review',
   'remote-failed': 'attention.review',
   'remote-ready': 'attention.review',
+  'remote-attempts': 'attention.compare',
 };
 
 function Icon({ kind }: { kind: AttentionItem['kind'] }) {
@@ -71,6 +72,7 @@ function Icon({ kind }: { kind: AttentionItem['kind'] }) {
     case 'remote-ready':
       return <GitPullRequest {...props} />;
     case 'attempts':
+    case 'remote-attempts':
       return <Columns3 {...props} />;
     case 'plan-ready':
       return <ListTree {...props} />;
@@ -129,6 +131,9 @@ export function AttentionSection() {
       case 'task-failed':
         window.dispatchEvent(new CustomEvent('vellum:open-task-log', { detail: { taskId: item.taskId } }));
         return;
+      case 'remote-attempts':
+        window.dispatchEvent(new CustomEvent('vellum:open-remote-attempts', { detail: { runner: item.runner, group: item.group } }));
+        return;
       case 'remote-failed':
       case 'remote-ready':
         window.dispatchEvent(new CustomEvent('vellum:open-remote-task', { detail: { runner: item.runner, taskId: item.taskId } }));
@@ -174,6 +179,7 @@ export function AttentionSection() {
       case 'task-unmet':
         return tt('attention.unmet', { failing: item.failing, total: item.total });
       case 'attempts':
+      case 'remote-attempts':
         return tt('attention.choose', { count: item.count });
       case 'plan-ready':
         return tt('attention.planReady', { count: item.count });

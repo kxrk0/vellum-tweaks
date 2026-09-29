@@ -8,6 +8,7 @@ import { acceptanceRefusal, splitAcceptance } from '@shared/acceptance';
  *   /attempts 3 Add a CSV export
  *   /attempts --models gpt-oss:120b,qwen3-coder Add a CSV export
  *   /attempts 4 --models a,b Add a CSV export     (models cycle: a b a b)
+ *   /attempts --on box 3 Add a CSV export          (every lane on runner `box`)
  *   done: npx vitest run src/export               (checked on every lane)
  */
 
@@ -17,10 +18,10 @@ export const MAX_ATTEMPTS = 4;
 export const MIN_ATTEMPTS = 2;
 
 export type AttemptsPlan =
-  | { ok: true; brief: string; models: Array<string | null>; acceptance: string[] }
+  | { ok: true; brief: string; models: Array<string | null>; acceptance: string[]; runner: string | null }
   | { ok: false; error: string };
 
-export const ATTEMPTS_USAGE = 'Usage: /attempts <2-4> [--models a,b] <task>';
+export const ATTEMPTS_USAGE = 'Usage: /attempts <2-4> [--models a,b] [--on <runner>] <task>';
 
 /**
  * Dispatch every attempt of a plan as one group. All or nothing: a model the
@@ -33,6 +34,9 @@ export async function dispatchAttempts(
   mode: 'agent' | 'design',
   knownModels: readonly string[] | null
 ): Promise<string> {
+  // Every lane on one runner: Keep there opens a pull request, which a lane
+  // on this machine does not — a mixed group would have no one meaning of Keep.
+  if (plan.runner) return dispatchRemoteAttempts(plan, plan.runner, mode);
   if (knownModels) {
     const unknown = plan.models.find((m) => m !== null && !knownModels.includes(m));
     if (unknown) throw new Error(`The provider has no model "${unknown}". Pick one it lists in the model picker.`);
@@ -67,19 +71,48 @@ export async function dispatchAttempts(
   return attemptGroup;
 }
 
+/** The same attempts on a runner: its provider decides which models exist,
+ *  and a model it does not list is refused there, before any lane starts. */
+async function dispatchRemoteAttempts(
+  plan: Extract<AttemptsPlan, { ok: true }>,
+  runner: string,
+  mode: 'agent' | 'design'
+): Promise<string> {
+  if (mode === 'design') throw new Error('Design mode runs on this machine only: a runner has no browser to look with.');
+  const attemptGroup = crypto.randomUUID();
+  const started: string[] = [];
+  try {
+    for (const model of plan.models) {
+      const task = await window.api.remote.sendTask(runner, {
+        prompt: plan.brief,
+        attemptGroup,
+        ...(model ? { model } : {}),
+        ...(plan.acceptance.length ? { acceptance: plan.acceptance } : {}),
+      });
+      started.push(task.id);
+    }
+  } catch (err) {
+    await Promise.all(started.map((id) => window.api.remote.taskAbort(runner, id).catch(() => undefined)));
+    throw err;
+  }
+  return attemptGroup;
+}
+
 export function parseAttemptsArgs(raw: string): AttemptsPlan {
   let rest = raw.trim();
   let count: number | null = null;
   let models: string[] = [];
+  let runner: string | null = null;
 
   const lead = /^(\d+)\s+/.exec(rest);
   if (lead) {
     count = Number(lead[1]);
     rest = rest.slice(lead[0].length);
   }
-  const flag = /^--models\s+(\S+)\s*/.exec(rest);
-  if (flag) {
-    models = flag[1]!.split(',').map((m) => m.trim()).filter(Boolean);
+  // Flags in either order, before the brief.
+  for (let flag = /^--(models|on)\s+(\S+)\s*/.exec(rest); flag; flag = /^--(models|on)\s+(\S+)\s*/.exec(rest)) {
+    if (flag[1] === 'models') models = flag[2]!.split(',').map((m) => m.trim()).filter(Boolean);
+    else runner = flag[2]!;
     rest = rest.slice(flag[0].length);
   }
   // The same bar on every lane is what makes the lanes comparable.
@@ -97,12 +130,16 @@ export function parseAttemptsArgs(raw: string): AttemptsPlan {
     ok: true,
     brief,
     acceptance,
+    runner,
     // No models named: every attempt runs on the chat's own model (null).
     models: Array.from({ length: n }, (_, i) => (models.length ? models[i % models.length]! : null)),
   };
 }
 
-type AttemptLike = Pick<BackgroundTaskSummary, 'id' | 'status' | 'createdAt' | 'attemptGroup' | 'discarded' | 'check' | 'landed' | 'acceptance'>;
+type AttemptLike = Pick<
+  BackgroundTaskSummary,
+  'id' | 'status' | 'createdAt' | 'attemptGroup' | 'discarded' | 'check' | 'landed' | 'acceptance' | 'prUrl'
+>;
 
 /** Every attempt has stopped and its check and `done:` commands have
  *  answered: only then is the comparison a fair one, and only then is Keep
@@ -117,11 +154,13 @@ export function attemptsSettled(group: readonly AttemptLike[]): boolean {
   );
 }
 
-/** The attempt that was kept: the one whose work was merged. Known from the
- *  moment the merge lands, before the other lanes are set aside — so a lane
- *  that could not be set aside is offered again, never a second Keep. */
+/** The attempt that was kept: the one whose work was merged, or — for a
+ *  runner's lanes, whose branches live on that machine — the one whose pull
+ *  request was opened. Known from that moment, before the other lanes are set
+ *  aside, so a lane that could not be set aside is offered again, never a
+ *  second Keep. */
 export function keptAttempt<T extends AttemptLike>(group: readonly T[]): T | null {
-  return group.find((t) => t.landed === 'merged') ?? null;
+  return group.find((t) => t.landed === 'merged' || !!t.prUrl) ?? null;
 }
 
 export type TaskListItem<T> =

@@ -4,7 +4,7 @@ import { attemptsSettled, foldAttempts, keptAttempt, parseAttemptsArgs, parseSho
 
 describe('parseAttemptsArgs', () => {
   it('runs N attempts on the chat\'s own model', () => {
-    expect(parseAttemptsArgs('3 Add a CSV export')).toEqual({ ok: true, brief: 'Add a CSV export', models: [null, null, null], acceptance: [] });
+    expect(parseAttemptsArgs('3 Add a CSV export')).toEqual({ ok: true, brief: 'Add a CSV export', models: [null, null, null], acceptance: [], runner: null });
   });
 
   it('takes the count from the models when none is given', () => {
@@ -13,6 +13,7 @@ describe('parseAttemptsArgs', () => {
       brief: 'Add it',
       models: ['gpt-oss:120b', 'qwen3-coder'],
       acceptance: [],
+      runner: null,
     });
   });
 
@@ -92,5 +93,23 @@ describe('foldAttempts with a task plan', () => {
       { ...task('s1'), planId: 'p' },
     ]);
     expect(items.map((i) => i.kind + (i.kind === 'plan' ? `:${i.tasks.length}` : ''))).toEqual(['task', 'plan:2', 'task']);
+  });
+});
+
+describe('attempts on a runner', () => {
+  it('reads --on beside --models, in either order, before the brief', () => {
+    expect(parseAttemptsArgs('--on box 3 Add a CSV export')).toMatchObject({ ok: false });
+    expect(parseAttemptsArgs('3 --on box Add a CSV export')).toMatchObject({ ok: true, runner: 'box', brief: 'Add a CSV export', models: [null, null, null] });
+    expect(parseAttemptsArgs('2 --models a,b --on box Fix it')).toMatchObject({ ok: true, runner: 'box', models: ['a', 'b'] });
+    expect(parseAttemptsArgs('2 --on box --models a,b Fix it')).toMatchObject({ ok: true, runner: 'box', models: ['a', 'b'] });
+    expect(parseAttemptsArgs('2 Fix it')).toMatchObject({ ok: true, runner: null });
+  });
+
+  it('knows the kept lane by its pull request, since its branch lives on the runner', () => {
+    const lanes = [
+      { id: 'r1', status: 'completed', createdAt: 1, attemptGroup: 'g' },
+      { id: 'r2', status: 'completed', createdAt: 2, attemptGroup: 'g', prUrl: 'https://github.com/o/r/pull/3' },
+    ] as const;
+    expect(keptAttempt(lanes as never)?.id).toBe('r2');
   });
 });

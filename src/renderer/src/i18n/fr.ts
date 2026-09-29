@@ -179,6 +179,7 @@ export const fr: Record<TranslationKey, string> = {
   'attempts.keep': 'Garder celle-ci',
   'attempts.setAside': 'Mettre de côté',
   'attempts.kept': '{branch} conservée. Les autres tentatives ont été mises de côté.',
+  'attempts.keptRemote': 'Pull request ouverte pour {branch} sur {runner} ; les autres tentatives sont écartées.',
   'attempts.setAsideFailed': 'Impossible de mettre de côté {ids} : {why}',
   'attempts.footnote': 'En garder une la fusionne dans ta branche et supprime les worktrees des autres tentatives.',
   'attempts.waiting': 'Garder est proposé une fois chaque tentative terminée et vérifiée.',

@@ -1082,8 +1082,14 @@ const attemptsCommand: SlashCommand = {
     try {
       await dispatchAttempts(plan, mode === 'design' ? 'design' : 'agent', catalogue ? catalogue.map((m) => m.id) : null);
       clearDraft();
-      toast('success', `${plan.models.length} attempts started, each in its own worktree. Compare them from Tasks.`);
-      window.dispatchEvent(new CustomEvent('vellum:open-tasks-panel'));
+      toast(
+        'success',
+        plan.runner
+          ? `${plan.models.length} attempts started on "${plan.runner}", each in its own worktree. Compare them from its group in the sidebar.`
+          : `${plan.models.length} attempts started, each in its own worktree. Compare them from Tasks.`
+      );
+      if (plan.runner) window.dispatchEvent(new CustomEvent('vellum:remote-fleet-changed'));
+      else window.dispatchEvent(new CustomEvent('vellum:open-tasks-panel'));
     } catch (err) {
       toast('error', unwrapIpcError(err));
     }

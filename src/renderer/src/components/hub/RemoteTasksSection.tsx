@@ -7,6 +7,8 @@ import { useT } from '@/i18n';
 import { useRemoteFleet } from '@/stores/remote-fleet';
 import { TaskDiffOverlay, type TaskDiffData } from './TaskDiffOverlay';
 import { RemoteTranscriptOverlay } from './RemoteTranscriptOverlay';
+import { AttemptsOverlay } from './AttemptsOverlay';
+import { attemptsSettled, foldAttempts, keptAttempt } from '@/lib/attempts';
 import { taskDotColor, taskElapsed } from './TasksSection';
 import type { BackgroundTaskSummary } from '@shared/types';
 
@@ -34,6 +36,7 @@ export function RemoteTasksSection() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [diffView, setDiffView] = useState<TaskDiffData | null>(null);
   const [transcript, setTranscript] = useState<{ runner: string; taskId: string; chatId: string } | null>(null);
+  const [attempts, setAttempts] = useState<{ runner: string; group: string } | null>(null);
 
   const refresh = useCallback(async () => {
     if (document.hidden) return;
@@ -102,8 +105,13 @@ export function RemoteTasksSection() {
       if (!t.branch) toast.error(t.error ?? tt('attention.failed'));
       else openDiff(runner, t);
     };
+    const onAttempts = (e: Event): void => setAttempts((e as CustomEvent<{ runner: string; group: string }>).detail);
     window.addEventListener('vellum:open-remote-task', onOpen);
-    return () => window.removeEventListener('vellum:open-remote-task', onOpen);
+    window.addEventListener('vellum:open-remote-attempts', onAttempts);
+    return () => {
+      window.removeEventListener('vellum:open-remote-task', onOpen);
+      window.removeEventListener('vellum:open-remote-attempts', onAttempts);
+    };
   }, [openDiff, tt]);
 
   const openPR = (runner: string, t: BackgroundTaskSummary): void =>
@@ -157,7 +165,38 @@ export function RemoteTasksSection() {
                     <span className="vlm-hub-chat-title text-text-muted">{fleet.failure}</span>
                   </div>
                 )}
-                {tasks.slice(0, 12).map((t) => {
+                {foldAttempts(tasks).slice(0, 12).map((item) => {
+                  if (item.kind === 'attempts') {
+                    const live = !attemptsSettled(item.tasks);
+                    const status = live ? 'running' : keptAttempt(item.tasks) || item.tasks.some((x) => x.status === 'completed') ? 'completed' : 'failed';
+                    const open = (): void => setAttempts({ runner: fleet.runner, group: item.group });
+                    return (
+                      <div
+                        key={item.group}
+                        role="button"
+                        tabIndex={0}
+                        className="group/task vlm-hub-chat-row cursor-pointer"
+                        onClick={open}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            open();
+                          }
+                        }}
+                        title={tt('attempts.compare')}
+                      >
+                        <span
+                          aria-hidden
+                          className={`h-1.5 w-1.5 shrink-0 rounded-full ${live ? 'animate-pulse' : ''}`}
+                          style={{ background: taskDotColor(status) }}
+                        />
+                        <span className="vlm-hub-chat-title">{item.tasks[0]!.prompt}</span>
+                        <span className="vlm-hub-chat-time">{tt('attempts.count', { count: item.tasks.length })}</span>
+                      </div>
+                    );
+                  }
+                  if (item.kind !== 'task') return null;
+                  const t = item.task;
                   const live = t.status === 'running' || t.status === 'pending';
                   const tail = (t.recentOutput ?? []).slice(-3).join('\n');
                   return (
@@ -257,6 +296,15 @@ export function RemoteTasksSection() {
         );
       })}
       {transcript && <RemoteTranscriptOverlay {...transcript} onClose={() => setTranscript(null)} />}
+      {/* The diff opens IN PLACE of the comparison, as it does for local attempts. */}
+      {attempts && !diffView && (
+        <AttemptsOverlay
+          group={attempts.group}
+          runner={attempts.runner}
+          onClose={() => setAttempts(null)}
+          onViewDiff={(t) => openDiff(attempts.runner, t)}
+        />
+      )}
       {diffView && (
         <TaskDiffOverlay data={diffView} onClose={() => setDiffView(null)} onMerged={() => setDiffView(null)} />
       )}

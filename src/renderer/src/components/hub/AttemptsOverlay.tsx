@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { X } from 'lucide-react';
 import { useBackground } from '@/stores/background';
+import { useRemoteFleet } from '@/stores/remote-fleet';
 import { toast } from '@/lib/toast';
 import { unwrapIpcError } from '@/lib/ipc-error';
 import { confirmMergeAgainstCheck, taskCheckSentence } from '@/lib/task-check';
@@ -17,6 +18,8 @@ import type { BackgroundTaskSummary } from '@shared/types';
  * project's checks say, how big is the change, and what did it say it did.
  * Keep merges that lane and sets the others aside (worktree and branch gone).
  * Keep waits until every lane has settled, so no lane loses by being slow.
+ * On a runner (`runner`) the lanes' branches live on that machine: Keep opens
+ * the kept lane's pull request there and sets the others aside there.
  */
 
 const STATUS_KEY: Record<BackgroundTaskSummary['status'], TranslationKey> = {
@@ -42,18 +45,25 @@ function elapsed(t: BackgroundTaskSummary): string {
 
 export function AttemptsOverlay({
   group,
+  runner,
   onClose,
   onViewDiff,
 }: {
   group: string;
+  /** The runner every lane ran on; absent for this machine's fleet. */
+  runner?: string;
   onClose: () => void;
   onViewDiff: (task: BackgroundTaskSummary) => void;
 }) {
   const tt = useT();
-  const tasks = useBackground((s) => s.tasks);
+  const localTasks = useBackground((s) => s.tasks);
+  const remoteTasks = useRemoteFleet((s) => (runner ? s.fleets.find((f) => f.runner === runner)?.tasks : undefined));
   const lanes = useMemo(
-    () => tasks.filter((t) => t.attemptGroup === group).sort((a, b) => a.createdAt - b.createdAt),
-    [tasks, group]
+    () =>
+      (runner ? (remoteTasks ?? []) : localTasks)
+        .filter((t) => t.attemptGroup === group)
+        .sort((a, b) => a.createdAt - b.createdAt),
+    [runner, remoteTasks, localTasks, group]
   );
   const [stats, setStats] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -75,8 +85,7 @@ export function AttemptsOverlay({
   useEffect(() => {
     for (const id of finishedIds.split(',').filter(Boolean)) {
       if (stats[id] !== undefined) continue;
-      window.api.background
-        .diff(id)
+      (runner ? window.api.remote.taskDiff(runner, id) : window.api.background.diff(id))
         .then((d) => setStats((s) => ({ ...s, [id]: d.shortstat })))
         .catch((err) => toast.error(unwrapIpcError(err)));
     }
@@ -90,7 +99,10 @@ export function AttemptsOverlay({
   const brief = lanes[0]!.prompt;
 
   const setAside = async (others: BackgroundTaskSummary[]): Promise<void> => {
-    const results = await Promise.allSettled(others.map((t) => window.api.background.discard(t.id)));
+    const results = await Promise.allSettled(
+      others.map((t) => (runner ? window.api.remote.taskDiscard(runner, t.id) : window.api.background.discard(t.id)))
+    );
+    if (runner) window.dispatchEvent(new CustomEvent('vellum:remote-fleet-changed'));
     const failed = results.flatMap((r, i) => (r.status === 'rejected' ? [[others[i]!, r.reason] as const] : []));
     if (failed.length > 0) {
       toast.error(
@@ -106,9 +118,17 @@ export function AttemptsOverlay({
     if (!(await confirmMergeAgainstCheck(winner.check))) return;
     setBusy(true);
     try {
-      await window.api.background.merge(winner.id);
-      await setAside(lanes.filter((t) => t.id !== winner.id && !t.discarded));
-      toast.success(tt('attempts.kept', { branch: winner.branch ?? winner.id.slice(0, 8) }));
+      const branch = winner.branch ?? winner.id.slice(0, 8);
+      if (runner) {
+        const url = await window.api.remote.taskOpenPr(runner, winner.id);
+        await setAside(lanes.filter((t) => t.id !== winner.id && !t.discarded));
+        toast.success(tt('attempts.keptRemote', { branch, runner }));
+        window.open(url, '_blank');
+      } else {
+        await window.api.background.merge(winner.id);
+        await setAside(lanes.filter((t) => t.id !== winner.id && !t.discarded));
+        toast.success(tt('attempts.kept', { branch }));
+      }
     } catch (err) {
       toast.error(unwrapIpcError(err));
     } finally {

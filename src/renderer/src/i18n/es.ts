@@ -179,6 +179,7 @@ export const es: Record<TranslationKey, string> = {
   'attempts.keep': 'Conservar este',
   'attempts.setAside': 'Apartar',
   'attempts.kept': 'Conservado {branch}. Los otros intentos se apartaron.',
+  'attempts.keptRemote': 'Se abrió el pull request de {branch} en {runner} y se apartaron los demás intentos.',
   'attempts.setAsideFailed': 'No se pudo apartar {ids}: {why}',
   'attempts.footnote': 'Conservar uno lo fusiona en tu rama y elimina los worktrees de los demás intentos.',
   'attempts.waiting': 'Conservar se ofrece cuando todos los intentos han terminado y se han comprobado.',

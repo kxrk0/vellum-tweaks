@@ -179,6 +179,7 @@ export const tr: Record<TranslationKey, string> = {
   'attempts.keep': 'Bunu tut',
   'attempts.setAside': 'Kenara koy',
   'attempts.kept': '{branch} tutuldu. Diğer denemeler kenara kondu.',
+  'attempts.keptRemote': '{runner} üzerinde {branch} için pull request açıldı, diğer denemeler kaldırıldı.',
   'attempts.setAsideFailed': '{ids} kenara konamadı: {why}',
   'attempts.footnote': 'Birini tutmak onu dalına merge eder ve diğer denemelerin worktree’lerini siler.',
   'attempts.waiting': 'Tut, her deneme bitip kontrol edildiğinde açılır.',
