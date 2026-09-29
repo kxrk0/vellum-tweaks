@@ -178,6 +178,8 @@ export const zh: Record<TranslationKey, string> = {
   'task.fix': '让它修复',
   'task.fixHint': '把失败的内容退回给任务:它在同一个 worktree 中修复,并重新运行 done-when 行',
   'task.fixSent': '已连同失败内容退回给任务。它在同一个 worktree 中继续。',
+  'task.retry': '重试',
+  'task.retried': '已作为新任务在新的 worktree 中重新发起。',
   'task.applied.one': '已将 1 个文件应用到你的工作树(未提交)。',
   'task.applied.many': '已将 {count} 个文件应用到你的工作树(未提交)。',
   'task.openChanges': '打开 Changes',

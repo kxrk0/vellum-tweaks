@@ -179,6 +179,8 @@ export const ru: Record<TranslationKey, string> = {
   'task.fix': 'Пусть исправит',
   'task.fixHint': 'Вернуть задаче то, что упало: она исправит это в том же worktree, и её строки done-when запустятся снова',
   'task.fixSent': 'Возвращено задаче вместе с тем, что упало. Она продолжает в том же worktree.',
+  'task.retry': 'Повторить',
+  'task.retried': 'Запущена снова как новая задача, в чистом worktree.',
   'task.applied.one': '1 файл применён к вашему дереву, без коммита.',
   'task.applied.many': 'Файлов применено к вашему дереву: {count}, без коммита.',
   'task.openChanges': 'Открыть Changes',

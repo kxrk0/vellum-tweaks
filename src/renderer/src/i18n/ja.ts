@@ -178,6 +178,8 @@ export const ja: Record<TranslationKey, string> = {
   'task.fix': '修正させる',
   'task.fixHint': '失敗した内容をタスクに戻します。同じ worktree で修正し、done-when の行を再実行します',
   'task.fixSent': '失敗した内容とともにタスクに戻しました。同じ worktree で続行します。',
+  'task.retry': '再試行',
+  'task.retried': '新しいタスクとして、新しい worktree で再実行しました。',
   'task.applied.one': '1 ファイルを作業ツリーに適用しました(未コミット)。',
   'task.applied.many': '{count} ファイルを作業ツリーに適用しました(未コミット)。',
   'task.openChanges': 'Changes を開く',

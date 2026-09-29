@@ -178,6 +178,8 @@ export const ko: Record<TranslationKey, string> = {
   'task.fix': '고치게 하기',
   'task.fixHint': '실패한 내용을 작업에 돌려보냅니다. 같은 worktree에서 고치고 done-when 줄을 다시 실행합니다',
   'task.fixSent': '실패한 내용과 함께 작업으로 돌려보냈습니다. 같은 worktree에서 계속합니다.',
+  'task.retry': '다시 시도',
+  'task.retried': '새 작업으로, 새 worktree에서 다시 요청했습니다.',
   'task.applied.one': '파일 1개를 작업 트리에 적용했습니다(커밋 안 됨).',
   'task.applied.many': '파일 {count}개를 작업 트리에 적용했습니다(커밋 안 됨).',
   'task.openChanges': 'Changes 열기',

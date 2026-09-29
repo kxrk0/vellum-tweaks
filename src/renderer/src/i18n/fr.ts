@@ -179,6 +179,8 @@ export const fr: Record<TranslationKey, string> = {
   'task.fix': 'La laisser corriger',
   'task.fixHint': 'Renvoie à la tâche ce qui a échoué : elle le corrige dans le même worktree, et ses lignes done-when tournent à nouveau',
   'task.fixSent': 'Renvoyée à la tâche avec ce qui a échoué. Elle continue dans le même worktree.',
+  'task.retry': 'Réessayer',
+  'task.retried': 'Relancée comme une nouvelle tâche, dans un worktree neuf.',
   'task.applied.one': '1 fichier appliqué à votre arbre, sans commit.',
   'task.applied.many': '{count} fichiers appliqués à votre arbre, sans commit.',
   'task.openChanges': 'Ouvrir Changes',

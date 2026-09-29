@@ -179,6 +179,8 @@ export const tr: Record<TranslationKey, string> = {
   'task.fix': 'Düzeltsin',
   'task.fixHint': 'Düşeni göreve geri gönder: aynı worktree’de düzeltir, done-when satırları yeniden koşar',
   'task.fixSent': 'Düşen şeyle birlikte göreve geri gönderildi. Aynı worktree’de devam ediyor.',
+  'task.retry': 'Yeniden dene',
+  'task.retried': 'Yeni bir görev olarak, temiz bir worktree’de yeniden istendi.',
   'task.applied.one': '1 dosya ağacına uygulandı, commit’siz.',
   'task.applied.many': '{count} dosya ağacına uygulandı, commit’siz.',
   'task.openChanges': 'Changes’i aç',

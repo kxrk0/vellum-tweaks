@@ -647,6 +647,8 @@ export const IPC = {
     Apply: 'background:apply',
     /** invoke(id: string, text: string): void — a note to a running task, read at its next step. */
     Tell: 'background:tell',
+    /** invoke(id: string): BackgroundTaskSummary — a failed or stopped task, asked for again. */
+    Retry: 'background:retry',
     /** invoke(id: string): { url } — start the task's dev server in its worktree. */
     Preview: 'background:preview',
     /** invoke(id: string): void — stop it. */

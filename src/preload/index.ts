@@ -1102,6 +1102,7 @@ export const api = {
     /** invoke(id): void — merge worktree branch into the current branch. */
     apply: (id: string, files?: string[]): Promise<{ files: number }> => ipcRenderer.invoke(IPC.Background.Apply, id, files),
     tell: (id: string, text: string): Promise<void> => ipcRenderer.invoke(IPC.Background.Tell, id, text),
+    retry: (id: string): Promise<import('@shared/types').BackgroundTaskSummary> => ipcRenderer.invoke(IPC.Background.Retry, id),
     preview: (id: string): Promise<{ url: string }> => ipcRenderer.invoke(IPC.Background.Preview, id),
     stopPreview: (id: string): Promise<void> => ipcRenderer.invoke(IPC.Background.StopPreview, id),
     merge: (id: string): Promise<void> =>

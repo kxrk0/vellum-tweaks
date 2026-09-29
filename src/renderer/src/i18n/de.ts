@@ -179,6 +179,8 @@ export const de: Record<TranslationKey, string> = {
   'task.fix': 'Beheben lassen',
   'task.fixHint': 'Das Fehlgeschlagene an die Aufgabe zurückgeben: Sie behebt es im selben Worktree, und ihre done-when-Zeilen laufen erneut',
   'task.fixSent': 'Mit dem Fehlgeschlagenen an die Aufgabe zurückgegeben. Sie macht im selben Worktree weiter.',
+  'task.retry': 'Erneut versuchen',
+  'task.retried': 'Als neue Aufgabe in einem frischen Worktree erneut gestartet.',
   'task.applied.one': '1 Datei auf deinen Baum angewendet, ungecommittet.',
   'task.applied.many': '{count} Dateien auf deinen Baum angewendet, ungecommittet.',
   'task.openChanges': 'Changes öffnen',

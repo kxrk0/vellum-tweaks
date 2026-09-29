@@ -445,6 +445,32 @@ describe('the fleet loop, end to end', () => {
     expect(started).toBe(MAX_RUNNING_TASKS + 1);
   }, 120_000);
 
+  it('retries a failed task the way it was asked, and keeps the failure as a record', async () => {
+    const working = writingModel('src/again.ts', 'export const again = 1;\n');
+    let calls = 0;
+    const flaky = {
+      ...working,
+      stream(req: unknown, key: string) {
+        if (calls++ === 0) throw Object.assign(new Error('402 you have reached your monthly usage limit'), { status: 402 });
+        return (working.stream as (r: unknown, k: string) => AsyncIterable<StreamChunk>)(req, key);
+      },
+    } as unknown as Provider;
+    const { mgr, settled } = fleet(flaky, [], async () => ({ id: 't', code: 0, output: 'ok' }));
+    const first = await mgr.dispatch({ prompt: 'Add again', isolateInWorktree: true, acceptance: ['npm test'] });
+    await settled(first.id);
+    expect(mgr.list().find((t) => t.id === first.id)!.status).toBe('failed');
+
+    const next = await mgr.retryTask(first.id);
+    await settled(next.id);
+    const row = mgr.list().find((t) => t.id === next.id)!;
+    expect(row.status, row.error).toBe('completed');
+    expect(row.prompt).toBe('Add again');
+    expect(row.acceptance).toEqual([{ command: 'npm test', status: 'pass', exitCode: 0 }]);
+    expect(row.worktreePath).not.toBe(mgr.list().find((t) => t.id === first.id)!.worktreePath);
+    expect(mgr.list().find((t) => t.id === first.id)!.retried).toBe(true);
+    await expect(mgr.retryTask(next.id)).rejects.toThrow(/Only a failed or stopped task/);
+  }, 60_000);
+
   it('will not start a merge on top of one of yours, nor undo it', async () => {
     const { mgr, settled } = fleet(writingModel('src/hello.ts', 'export const hello = 1;\n'), []);
     const task = await mgr.dispatch({ prompt: 'Add a hello module', isolateInWorktree: true });

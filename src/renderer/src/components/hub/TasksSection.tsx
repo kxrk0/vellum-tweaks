@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronRight, CornerUpLeft, FileText, GitMerge, GitPullRequest, Terminal, X } from 'lucide-react';
+import { ChevronRight, CornerUpLeft, FileText, GitMerge, GitPullRequest, RotateCcw, Terminal, X } from 'lucide-react';
 import { useBackground } from '@/stores/background';
 import { useChat } from '@/stores/chat';
 import { useChatSessions } from '@/stores/chat-sessions';
@@ -141,6 +141,18 @@ export function TasksSection() {
       window.removeEventListener('vellum:open-task-log', onLog);
     };
   }, [openDiff]);
+
+  const retry = useCallback(async (t: BackgroundTaskSummary) => {
+    setBusyId(t.id);
+    try {
+      await window.api.background.retry(t.id);
+      toast.success(tt('task.retried'));
+    } catch (err) {
+      toast.error(unwrapIpcError(err));
+    } finally {
+      setBusyId(null);
+    }
+  }, [tt]);
 
   const abort = useCallback(async (t: BackgroundTaskSummary) => {
     setBusyId(t.id);
@@ -355,6 +367,18 @@ export function TasksSection() {
                     aria-label={tt('hub.taskMerge')}
                   >
                     <GitMerge size={11} />
+                  </button>
+                )}
+                {(t.status === 'failed' || t.status === 'aborted') && !t.retried && (
+                  <button
+                    type="button"
+                    disabled={busyId !== null}
+                    onClick={(e) => { e.stopPropagation(); void retry(t); }}
+                    className="hidden shrink-0 rounded p-0.5 text-text-muted hover:bg-[var(--bg-elevated)] hover:text-text-secondary group-hover/task:inline-grid disabled:opacity-40"
+                    title={tt('task.retry')}
+                    aria-label={tt('task.retry')}
+                  >
+                    <RotateCcw size={11} />
                   </button>
                 )}
                 {live && (

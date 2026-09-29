@@ -186,6 +186,8 @@ export const en = {
   'task.fix': 'Let it fix',
   'task.fixHint': 'Send what failed back to the task: it fixes it in the same worktree, and its done-when lines run again',
   'task.fixSent': 'Sent back to the task with what failed. It continues in the same worktree.',
+  'task.retry': 'Try again',
+  'task.retried': 'Asked again as a new task, in a fresh worktree.',
   'task.applied.one': 'Applied 1 file to your tree, uncommitted.',
   'task.applied.many': 'Applied {count} files to your tree, uncommitted.',
   'task.openChanges': 'Open Changes',

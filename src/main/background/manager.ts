@@ -191,6 +191,8 @@ export interface BackgroundTask {
   review?: { posted: number; inline?: number } | { skipped: string };
   /** Pending because MAX_RUNNING_TASKS others run; it starts when one ends. */
   queued?: boolean;
+  /** Retried as a new task: this one no longer waits on anyone. */
+  retried?: boolean;
   recentOutput: string[];
   agent?: Agent;
 }
@@ -235,6 +237,7 @@ export function taskSummary(t: BackgroundTask): BackgroundTaskSummary {
     ...(t.reviewOnly ? { reviewOnly: true } : {}),
     ...(t.review ? { review: t.review } : {}),
     ...(t.queued && t.status === 'pending' ? { queued: true } : {}),
+    ...(t.retried ? { retried: true } : {}),
     recentOutput: t.recentOutput,
     error: t.error,
   };
@@ -324,6 +327,9 @@ export class BackgroundManager {
   private waiting: Array<{ task: BackgroundTask; autoOpenPR: boolean }> = [];
   /** The diff a review task was handed, kept to anchor its findings to lines. */
   private reviewDiffs = new Map<string, string>();
+  /** How each task was asked for, so Retry asks the same way. In memory: a
+   *  task restored after a restart is retried from its own fields. */
+  private dispatched = new Map<string, DispatchOpts>();
   /** A task's dev server, started from its worktree to look at before landing it. */
   private previews = new Map<string, { sessionId: string; url: string }>();
   /** Internal subscribers (Pulse aggregator + future consumers). Renderer
@@ -530,6 +536,7 @@ export class BackgroundManager {
       // Key not initialised yet or persistence down — run transcript-less.
     }
     this.tasks.set(id, task);
+    this.dispatched.set(id, opts);
     this.broadcastUpdate();
 
     // Follow-up: adopt the finished task's worktree + branch so the new run
@@ -816,6 +823,37 @@ export class BackgroundManager {
     if (!running) return;
     this.previews.delete(id);
     this.agentDepsFactory().terminal.stopBackground?.(running.sessionId);
+  }
+
+  /**
+   * A failed or stopped task, asked for again: the same brief, mode and
+   * target (pull request, issue, model, done-when), in a fresh worktree.
+   * The old row stays — its log and any half-done worktree are the record of
+   * what went wrong — and leaves Needs you.
+   */
+  async retryTask(id: string): Promise<BackgroundTask> {
+    const task = this.tasks.get(id);
+    if (!task) throw new Error(`No background task with id "${id}".`);
+    if (task.status !== 'failed' && task.status !== 'aborted') throw new Error(`Only a failed or stopped task is retried (this one is ${task.status}).`);
+    const asked = this.dispatched.get(id);
+    const again: DispatchOpts = asked
+      ? { ...asked, resumeTaskId: undefined, attemptGroup: undefined, planId: undefined, planNode: undefined }
+      : {
+          prompt: task.issue ? '' : task.prompt,
+          mode: task.mode,
+          isolateInWorktree: !!task.branch || task.mode !== 'ask',
+          ...(task.pullRequest ? { pullRequest: task.pullRequest } : {}),
+          ...(task.fixChecks ? { fixChecks: true } : {}),
+          ...(task.reviewOnly ? { reviewOnly: true } : {}),
+          ...(task.issue ? { issue: task.issue } : {}),
+          ...(task.model ? { model: task.model } : {}),
+          ...(task.acceptance ? { acceptance: task.acceptance.map((r) => r.command) } : {}),
+        };
+    const next = await this.dispatch(again);
+    task.retried = true;
+    task.recentOutput.push(`[retry] asked again as ${next.id.slice(0, 8)}`);
+    this.broadcastUpdate();
+    return next;
   }
 
   /**

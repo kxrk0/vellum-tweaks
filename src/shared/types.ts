@@ -406,6 +406,8 @@ export interface BackgroundTaskSummary {
   review?: { posted: number; inline?: number } | { skipped: string };
   /** Waiting for a free slot: the fleet runs a few tasks at once. */
   queued?: boolean;
+  /** Asked for again as a new task; this row is the record of the failure. */
+  retried?: boolean;
 }
 
 /** A task's model requests, as its agent reported them. `inputTokens` is

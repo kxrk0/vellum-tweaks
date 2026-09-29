@@ -33,6 +33,20 @@ describe('the task log', () => {
     await waitFor(() => expect(box.value).toBe(''));
   });
 
+  it('offers a failed task a retry, and a retried one none', async () => {
+    const retry = vi.fn().mockResolvedValue({ id: 't2' });
+    (window as unknown as { api: unknown }).api = { background: { tell, retry } };
+    useBackground.setState({ tasks: [row('failed')] } as never);
+    const { unmount } = render(<TaskLogOverlay taskId="t1" onClose={() => {}} />);
+    fireEvent.click(screen.getByText('Try again'));
+    await waitFor(() => expect(retry).toHaveBeenCalledWith('t1'));
+    unmount();
+
+    useBackground.setState({ tasks: [{ ...row('failed'), retried: true }] } as never);
+    render(<TaskLogOverlay taskId="t1" onClose={() => {}} />);
+    expect(screen.queryByText('Try again')).toBeNull();
+  });
+
   it('offers no note box once the task has finished', () => {
     useBackground.setState({ tasks: [row('completed')] } as never);
     render(<TaskLogOverlay taskId="t1" onClose={() => {}} />);

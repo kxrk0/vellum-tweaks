@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import { RotateCcw, X } from 'lucide-react';
 import { useBackground } from '@/stores/background';
 import { useT } from '@/i18n';
 import { toast } from '@/lib/toast';
@@ -77,6 +77,24 @@ export function TaskLogOverlay({
           <div className="min-w-0 flex-1 truncate text-[13.5px] text-text-primary" title={task?.prompt}>
             {task?.prompt ?? taskId}
           </div>
+          {task && (task.status === 'failed' || task.status === 'aborted') && !task.retried && (
+            <button
+              type="button"
+              onClick={() => {
+                window.api.background
+                  .retry(taskId)
+                  .then(() => {
+                    toast.success(tt('task.retried'));
+                    onClose();
+                  })
+                  .catch((err: unknown) => toast.error(unwrapIpcError(err)));
+              }}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[var(--border)] px-3 py-1.5 text-[12px] font-medium text-text-secondary hover:text-text-primary"
+            >
+              <RotateCcw size={13} aria-hidden />
+              {tt('task.retry')}
+            </button>
+          )}
           <button
             type="button"
             onClick={onClose}

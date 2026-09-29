@@ -108,7 +108,7 @@ export function attentionItems(input: AttentionInput): AttentionItem[] {
       groups.set(t.attemptGroup, [...(groups.get(t.attemptGroup) ?? []), t]);
       continue;
     }
-    if (isLive(t) || t.discarded || t.landed) continue;
+    if (isLive(t) || t.discarded || t.landed || t.retried) continue;
     // A review's work is on GitHub; only a failed one waits here.
     if (t.reviewOnly && t.status !== 'failed') continue;
     const at = t.endedAt ?? t.createdAt;

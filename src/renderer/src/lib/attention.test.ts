@@ -99,6 +99,11 @@ describe('attentionItems', () => {
     ).toEqual(['session-failed:c2', 'task-ready:t1']);
   });
 
+  it('drops a failure once it was retried: the new task is what waits now', () => {
+    const items = attentionItems(input({ tasks: [task('old', { status: 'failed', error: 'boom', retried: true }), task('new')] }));
+    expect(items.map((i) => ('taskId' in i ? i.taskId : ''))).toEqual(['new']);
+  });
+
   it('leaves a finished review out — its work is on GitHub — but not a failed one', () => {
     const items = attentionItems(
       input({

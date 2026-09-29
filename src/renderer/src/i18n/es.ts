@@ -179,6 +179,8 @@ export const es: Record<TranslationKey, string> = {
   'task.fix': 'Que lo arregle',
   'task.fixHint': 'Devuelve a la tarea lo que falló: lo arregla en el mismo worktree y sus líneas done-when se ejecutan de nuevo',
   'task.fixSent': 'Devuelta a la tarea con lo que falló. Sigue en el mismo worktree.',
+  'task.retry': 'Reintentar',
+  'task.retried': 'Pedida de nuevo como una tarea nueva, en un worktree limpio.',
   'task.applied.one': '1 archivo aplicado a tu árbol, sin commit.',
   'task.applied.many': '{count} archivos aplicados a tu árbol, sin commit.',
   'task.openChanges': 'Abrir Changes',
