@@ -81,11 +81,25 @@ describe('the action tells the truth about what it can do', () => {
 
 describe('the release panel says only what is known', () => {
   it('renders an honest line rather than invented highlights', () => {
-    // The thing that derives highlights from a release does not exist yet. A
-    // fabricated changelog would be worse than a blank one.
+    // Notes the feed did not carry: a fabricated changelog would be worse
+    // than a blank one.
     setState({ status: 'available', info });
     render(<UpdateCard />);
     expect(screen.getByText(/published with the update/i)).toBeInTheDocument();
+  });
+
+  it("reads its rows from the release notes the feed carried, through the download", () => {
+    // The v0.4.4 card said "published with the update" while latest.yml held
+    // the notes: nothing read them (user screenshot 2026-09-29).
+    const releaseNotes = '### Everything in this release\n\n- **fleet**: done-when commands, run by the harness';
+    setState({ status: 'available', info: { ...info, releaseNotes } });
+    const { rerender } = render(<UpdateCard />);
+    expect(screen.getByText('Done-when commands, run by the harness')).toBeInTheDocument();
+    // `downloading` carries no info; the rows must not blink out.
+    setState({ status: 'downloading', progress: { percent: 12 } as never });
+    rerender(<UpdateCard />);
+    expect(screen.getByText('Done-when commands, run by the harness')).toBeInTheDocument();
+    expect(screen.queryByText(/published with the update/i)).toBeNull();
   });
 
   it('renders highlights when it has them, leading with the first', () => {

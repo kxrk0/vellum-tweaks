@@ -58,7 +58,22 @@ const component = params.get('c') ?? 'update';
 const stateName = params.get('s') ?? 'downloaded';
 const percent = Number(params.get('p') ?? '46');
 
-const info = { version: '0.4.3', releaseDate: new Date().toISOString() } as never;
+// The notes as the v0.4.4 feed carried them (publish-release.mjs writes them).
+const info = {
+  version: '0.4.4',
+  releaseDate: new Date().toISOString(),
+  releaseNotes: [
+    '335 changes, most of them in cli and hooks.',
+    '',
+    '### Everything in this release',
+    '',
+    '- **fleet**: done-when commands, run by the harness when a task finishes',
+    '- **hub**: "Needs you" lists what waits on the user across chats and tasks',
+    "- **fleet**: fix a pull request's red CI from its failing job logs",
+    '- **fleet**: /attempts runs one brief in parallel worktrees and keeps one',
+    "- **changes**: the noted hunk's focus ring still carried the global halo",
+  ].join('\n'),
+} as never;
 
 const UPDATE_STATES: Record<string, UpdateState> = {
   available: { status: 'available', info },

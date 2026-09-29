@@ -4,9 +4,11 @@ import { Box, ChevronRight, Clock, Check, X, ArrowUpRight } from 'lucide-react';
 import { useUpdater } from '@/stores/updater';
 import { useT } from '@/i18n';
 import { toast } from '@/lib/toast';
+import { releaseHighlights } from '@/lib/release-highlights';
 
 /**
- * The update announcement, bottom right.
+ * The update announcement, bottom right (user call 2026-09-29; it sat bottom
+ * left before).
  *
  * Replaces the pill that lived in the sidebar account row: an update is an
  * event, not a permanent piece of chrome, and a 13px glyph beside an email
@@ -46,11 +48,12 @@ const HIGHLIGHT_MARK = {
 } as const;
 
 /**
- * Highlights are EMPTY until the thing that derives them from a release
- * exists. The panel keeps its shape and says the truth instead of showing
+ * Highlights come from the release notes the feed carries
+ * (`releaseHighlights`); `highlights` overrides them for the bench and tests.
+ * Notes without a list leave the panel saying the truth instead of showing
  * invented rows — a fabricated changelog is worse than an honest blank.
  */
-export function UpdateCard({ highlights = [] }: { highlights?: ReleaseHighlight[] }) {
+export function UpdateCard({ highlights: given }: { highlights?: ReleaseHighlight[] }) {
   const tt = useT();
   const state = useUpdater((s) => s.state);
   const subscribe = useUpdater((s) => s.subscribe);
@@ -108,10 +111,14 @@ export function UpdateCard({ highlights = [] }: { highlights?: ReleaseHighlight[
    * and the panel lost its version chip. Caught by photographing the state.
    */
   const knownVersion = useRef('');
+  // The notes ride on the same `info`, so they are held across the download too.
+  const knownNotes = useRef<string | undefined>(undefined);
   if (state.status === 'available' || state.status === 'downloaded') {
     knownVersion.current = state.info.version;
+    if (state.info.releaseNotes) knownNotes.current = state.info.releaseNotes;
   }
   const version = knownVersion.current;
+  const highlights = given ?? releaseHighlights(knownNotes.current);
 
   // Dismissal is per version: hiding 0.4.3 must not hide 0.4.4 six weeks later.
   useEffect(() => {
@@ -188,7 +195,9 @@ export function UpdateCard({ highlights = [] }: { highlights?: ReleaseHighlight[
                 <span className="vlm-update-mark">
                   <Mark className="h-[13px] w-[13px]" strokeWidth={1.9} />
                 </span>
-                <span className="vlm-update-label">{h.label}</span>
+                <span className="vlm-update-label" title={h.label}>
+                  {h.label}
+                </span>
                 {h.count !== undefined && <span className="vlm-update-count">{h.count}</span>}
               </div>
             );

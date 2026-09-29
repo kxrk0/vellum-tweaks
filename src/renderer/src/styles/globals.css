@@ -17104,7 +17104,7 @@ body { user-select: none; }
    ========================================================================== */
 .vlm-update-card {
   position: fixed;
-  left: 24px;
+  right: 24px;
   bottom: 24px;
   z-index: 60;
   width: 352px;
