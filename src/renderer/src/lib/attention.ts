@@ -1,0 +1,103 @@
+import type { BackgroundTaskSummary, ChatSession } from '@shared/types';
+import type { SessionOutcome } from '@/stores/attention';
+import { attemptsSettled, keptAttempt } from './attempts';
+
+/**
+ * What is waiting on the user, across every chat and fleet task, as one list
+ * with one action each. It is derived, never stored: each item disappears
+ * the moment the thing it points at stops waiting (the chat is opened, the
+ * task is merged, pushed or set aside), and "Dismiss" is the only way to
+ * drop one that is still waiting.
+ *
+ * Ranked by what blocks work: a chat stopped on a question first, then
+ * anything that failed, then choices and reviews, then results to read.
+ */
+
+export type AttentionItem =
+  | { key: string; kind: 'question'; chatId: string; title: string; detail: string; at: number }
+  | { key: string; kind: 'session-failed'; chatId: string; title: string; detail: string; at: number }
+  | { key: string; kind: 'task-failed'; taskId: string; title: string; detail: string; at: number }
+  | { key: string; kind: 'task-check-failed'; taskId: string; title: string; at: number }
+  | { key: string; kind: 'attempts'; group: string; title: string; count: number; at: number }
+  | { key: string; kind: 'task-ready'; taskId: string; title: string; pullRequest?: number; at: number }
+  | { key: string; kind: 'session-finished'; chatId: string; title: string; at: number };
+
+const RANK: Record<AttentionItem['kind'], number> = {
+  question: 0,
+  'session-failed': 1,
+  'task-failed': 1,
+  'task-check-failed': 1,
+  attempts: 2,
+  'task-ready': 2,
+  'session-finished': 3,
+};
+
+export interface AttentionInput {
+  tasks: readonly BackgroundTaskSummary[];
+  outcomes: Readonly<Record<string, SessionOutcome>>;
+  sessions: readonly ChatSession[];
+  activeChatId: string | null;
+  dismissed: ReadonlySet<string>;
+}
+
+function isLive(t: BackgroundTaskSummary): boolean {
+  return t.status === 'running' || t.status === 'pending' || t.check?.status === 'running';
+}
+
+export function attentionItems(input: AttentionInput): AttentionItem[] {
+  const items: AttentionItem[] = [];
+  const taskChats = new Set(input.tasks.flatMap((t) => (t.chatId ? [t.chatId] : [])));
+  const titleOf = new Map(input.sessions.map((s) => [s.id, s.title]));
+
+  for (const [chatId, outcome] of Object.entries(input.outcomes)) {
+    // A task's transcript chat is the task's business: the task row says it.
+    if (chatId === input.activeChatId || taskChats.has(chatId)) continue;
+    const title = titleOf.get(chatId);
+    if (title === undefined) continue;
+    if (outcome.kind === 'asked') {
+      items.push({ key: `question:${chatId}`, kind: 'question', chatId, title, detail: outcome.question, at: outcome.at });
+    } else if (outcome.kind === 'failed') {
+      items.push({ key: `session-failed:${chatId}`, kind: 'session-failed', chatId, title, detail: outcome.message, at: outcome.at });
+    } else {
+      items.push({ key: `session-finished:${chatId}`, kind: 'session-finished', chatId, title, at: outcome.at });
+    }
+  }
+
+  const groups = new Map<string, BackgroundTaskSummary[]>();
+  for (const t of input.tasks) {
+    if (t.attemptGroup) {
+      groups.set(t.attemptGroup, [...(groups.get(t.attemptGroup) ?? []), t]);
+      continue;
+    }
+    if (isLive(t) || t.discarded || t.landed) continue;
+    const at = t.endedAt ?? t.createdAt;
+    if (t.status === 'failed') {
+      items.push({ key: `task-failed:${t.id}`, kind: 'task-failed', taskId: t.id, title: t.prompt, detail: t.error ?? '', at });
+    } else if (t.status === 'completed' && t.branch) {
+      // A task that ran in your own tree has nothing left to land.
+      items.push(
+        t.check?.status === 'fail'
+          ? { key: `task-check-failed:${t.id}`, kind: 'task-check-failed', taskId: t.id, title: t.prompt, at }
+          : {
+              key: `task-ready:${t.id}`,
+              kind: 'task-ready',
+              taskId: t.id,
+              title: t.prompt,
+              ...(t.pullRequest ? { pullRequest: t.pullRequest } : {}),
+              at,
+            }
+      );
+    }
+  }
+  for (const [group, lanes] of groups) {
+    if (!attemptsSettled(lanes) || keptAttempt(lanes) || !lanes.some((t) => t.status === 'completed' && !t.discarded)) {
+      continue;
+    }
+    const at = Math.max(...lanes.map((t) => t.endedAt ?? t.createdAt));
+    items.push({ key: `attempts:${group}`, kind: 'attempts', group, title: lanes[0]!.prompt, count: lanes.length, at });
+  }
+
+  return items
+    .filter((i) => !input.dismissed.has(i.key))
+    .sort((a, b) => RANK[a.kind] - RANK[b.kind] || b.at - a.at);
+}

@@ -95,7 +95,7 @@ export function parseAttemptsArgs(raw: string): AttemptsPlan {
   };
 }
 
-type AttemptLike = Pick<BackgroundTaskSummary, 'id' | 'status' | 'createdAt' | 'attemptGroup' | 'discarded' | 'check'>;
+type AttemptLike = Pick<BackgroundTaskSummary, 'id' | 'status' | 'createdAt' | 'attemptGroup' | 'discarded' | 'check' | 'landed'>;
 
 /** Every attempt has stopped and its check has answered: only then is the
  *  comparison a fair one, and only then is Keep offered. */
@@ -105,12 +105,11 @@ export function attemptsSettled(group: readonly AttemptLike[]): boolean {
   );
 }
 
-/** The attempt that was kept: the one completed attempt left standing once
- *  every other one has been set aside. */
+/** The attempt that was kept: the one whose work was merged. Known from the
+ *  moment the merge lands, before the other lanes are set aside — so a lane
+ *  that could not be set aside is offered again, never a second Keep. */
 export function keptAttempt<T extends AttemptLike>(group: readonly T[]): T | null {
-  const standing = group.filter((t) => !t.discarded);
-  if (standing.length !== 1 || standing.length === group.length) return null;
-  return standing[0]!.status === 'completed' ? standing[0]! : null;
+  return group.find((t) => t.landed === 'merged') ?? null;
 }
 
 export type TaskListItem<T> = { kind: 'task'; task: T } | { kind: 'attempts'; group: string; tasks: T[] };

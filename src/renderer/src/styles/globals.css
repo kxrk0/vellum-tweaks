@@ -8677,6 +8677,71 @@ textarea.vlm-settings-input {
   font-variant-numeric: tabular-nums;
 }
 
+/* "Needs you": the rail's rows with a second line, because each item is
+   there for a reason and the reason is the thing to read. The icon is the
+   kind; colour only on a failure. The action is a word on the right, in the
+   muted ink until the row is hovered — the whole row is the button. */
+.vlm-attention-count {
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+.vlm-attention-row { position: relative; display: flex; align-items: center; }
+.vlm-attention-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 6px 10px 7px 8px;
+  border-radius: 8px;
+  text-align: left;
+  color: var(--text-secondary);
+  transition: background 160ms var(--ease-out-soft), color 160ms var(--ease-out-soft);
+}
+.vlm-attention-main:hover { background: var(--bg-elevated); color: var(--text-primary); }
+.vlm-attention-icon { display: grid; flex: none; place-items: center; height: 18px; color: var(--text-tertiary); }
+.vlm-attention-title,
+.vlm-attention-sentence {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent 100%);
+  mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent 100%);
+}
+.vlm-attention-title { font-size: 13px; line-height: 18px; }
+.vlm-attention-sentence { font-size: 11.5px; line-height: 16px; color: var(--text-tertiary); }
+.vlm-attention-action {
+  flex: none;
+  padding-left: 6px;
+  font-size: 11.5px;
+  line-height: 18px;
+  color: var(--text-muted);
+}
+.vlm-attention-main:hover .vlm-attention-action,
+.vlm-attention-main:focus-visible .vlm-attention-action { color: var(--text-primary); }
+/* Dismiss sits under the action word, on the reason's line, and only while
+   the row is hovered or focused: a second target that is always visible
+   doubles every row's noise. */
+.vlm-attention-dismiss {
+  position: absolute;
+  bottom: 5px;
+  right: 6px;
+  display: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  color: var(--text-muted);
+  background: var(--bg-elevated);
+}
+.vlm-attention-row:hover .vlm-attention-dismiss,
+.vlm-attention-row:focus-within .vlm-attention-dismiss { display: grid; }
+.vlm-attention-dismiss:hover { color: var(--text-primary); }
+@media (prefers-reduced-motion: reduce) {
+  .vlm-attention-main { transition: none; }
+}
+
 /* "No chats yet" belongs to the project above it, so it starts where that
    project's NAME starts — 8px of row padding plus the folder mark and its
    gap (measured off the reference: glyph at 15, label at 37). Flush left it

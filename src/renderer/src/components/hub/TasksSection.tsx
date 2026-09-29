@@ -119,6 +119,26 @@ export function TasksSection() {
     }
   }, []);
 
+  // The attention list acts on a task through this section, which owns the
+  // overlays — one diff, one comparison, one log open at a time.
+  useEffect(() => {
+    const onDiff = (e: Event): void => {
+      const id = (e as CustomEvent<{ taskId: string }>).detail.taskId;
+      const t = useBackground.getState().tasks.find((x) => x.id === id);
+      if (t) void openDiff(t);
+    };
+    const onAttempts = (e: Event): void => setAttemptsGroup((e as CustomEvent<{ group: string }>).detail.group);
+    const onLog = (e: Event): void => setLogTaskId((e as CustomEvent<{ taskId: string }>).detail.taskId);
+    window.addEventListener('vellum:open-task-diff', onDiff);
+    window.addEventListener('vellum:open-attempts', onAttempts);
+    window.addEventListener('vellum:open-task-log', onLog);
+    return () => {
+      window.removeEventListener('vellum:open-task-diff', onDiff);
+      window.removeEventListener('vellum:open-attempts', onAttempts);
+      window.removeEventListener('vellum:open-task-log', onLog);
+    };
+  }, [openDiff]);
+
   const abort = useCallback(async (t: BackgroundTaskSummary) => {
     setBusyId(t.id);
     try {

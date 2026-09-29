@@ -32,6 +32,9 @@ const lane = (id: string, over: Partial<BackgroundTaskSummary> = {}): Background
   ...over,
 });
 
+const patchTask = (id: string, over: Partial<BackgroundTaskSummary>): void =>
+  useBackground.setState((s) => ({ tasks: s.tasks.map((t) => (t.id === id ? { ...t, ...over } : t)) }));
+
 beforeEach(() => {
   calls.length = 0;
   toasts.error.length = 0;
@@ -40,10 +43,15 @@ beforeEach(() => {
   (window as unknown as { api: unknown }).api = {
     background: {
       diff: async () => ({ branch: 'b', diff: '', shortstat: ' 1 file changed, 2 insertions(+)' }),
-      merge: async (id: string) => void calls.push(`merge:${id}`),
+      // Main answers each of these with a broadcast; the store is where it lands.
+      merge: async (id: string) => {
+        calls.push(`merge:${id}`);
+        patchTask(id, { landed: 'merged' });
+      },
       discard: async (id: string) => {
         calls.push(`discard:${id}`);
         if (id === failDiscard) throw new Error('worktree is locked');
+        patchTask(id, { discarded: true });
       },
     },
   };

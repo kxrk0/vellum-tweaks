@@ -214,6 +214,9 @@ describe('attempts at the same brief', () => {
     const loser = mgr.list().find((t) => t.id === b.id)!;
     expect(loser.discarded).toBe(true);
     expect(loser.worktreePath).toBeUndefined();
+    // Where each lane's work went is on the row, for the attention list.
+    expect(mgr.list().find((t) => t.id === a.id)!.landed).toBe('merged');
+    expect(loser.landed).toBeUndefined();
   });
 
   it('refuses a model the provider does not list, before a worktree is cut', async () => {

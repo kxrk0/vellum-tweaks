@@ -172,6 +172,11 @@ export function migrate(db: Database.Database): void {
   if (bgCols.length > 0 && !bgCols.some((c) => c.name === 'discarded')) {
     db.exec(`ALTER TABLE background_tasks ADD COLUMN discarded INTEGER`);
   }
+  // ...and whether its work was merged or pushed, so a restart does not
+  // bring every landed task back as waiting on the user.
+  if (bgCols.length > 0 && !bgCols.some((c) => c.name === 'landed')) {
+    db.exec(`ALTER TABLE background_tasks ADD COLUMN landed TEXT`);
+  }
 
   // Migrate the old project-less sentinel to an empty workspace id. Early
   // builds stored standalone chats under 'no-workspace' — a truthy string that

@@ -21,6 +21,9 @@ import { registerBuiltInCommands } from './lib/command-bootstrap';
 import { AnnotatedDiff } from './components/hub/AnnotatedDiff';
 import { TaskDiffOverlay } from './components/hub/TaskDiffOverlay';
 import { AttemptsOverlay } from './components/hub/AttemptsOverlay';
+import { AttentionSection } from './components/hub/AttentionSection';
+import { useAttention } from './stores/attention';
+import { useChatSessions } from './stores/chat-sessions';
 import { useBackground } from './stores/background';
 import { TASK_DIFF_UNCOMMITTED_MARKER } from '@shared/hunk-split';
 import { useReviewNotes } from './stores/review-notes';
@@ -336,6 +339,9 @@ function Bench() {
   if (component === 'attempts') {
     return <AttemptsBench />;
   }
+  if (component === 'attention') {
+    return <AttentionBench />;
+  }
   if (component === 'quickfile') {
     return <QuickFileBench />;
   }
@@ -573,7 +579,7 @@ function AttemptsBench() {
   const lane = (id: string, over: object) => ({ id, prompt, mode: 'agent', attemptGroup: 'g1', createdAt: now - 9 * MIN, startedAt: now - 9 * MIN, branch: `vellum/csv-export-${id}`, ...over });
   const kept = stateName === 'kept';
   const tasks = [
-    lane('a1', { status: 'completed', endedAt: now - 4 * MIN, check: { status: 'pass', stages: ['typecheck', 'tests'] }, recentOutput: ['Added src/export/csv.ts with a quoted-field writer and a test for payees with commas in them.'] }),
+    lane('a1', { status: 'completed', ...(kept ? { landed: 'merged' } : {}), endedAt: now - 4 * MIN, check: { status: 'pass', stages: ['typecheck', 'tests'] }, recentOutput: ['Added src/export/csv.ts with a quoted-field writer and a test for payees with commas in them.'] }),
     lane('a2', { model: 'qwen3-coder', status: stateName === 'live' ? 'running' : 'completed', ...(stateName === 'live' ? {} : { endedAt: now - 2 * MIN, check: { status: 'fail', stage: 'tests', errorCount: 2 } }), recentOutput: ['Wrote the exporter; two tests fail on the header row order.'], discarded: kept }),
     lane('a3', { model: 'kimi-k2', status: 'failed', endedAt: now - 6 * MIN, error: 'The provider refused the request: rate limited for 60 s.', discarded: kept }),
   ];
@@ -585,6 +591,40 @@ function AttemptsBench() {
     },
   };
   return <AttemptsOverlay group="g1" onClose={() => {}} onViewDiff={() => {}} />;
+}
+
+/** The sidebar's "Needs you" with one item of every kind. */
+function AttentionBench() {
+  const now = Date.now();
+  const MIN = 60_000;
+  const chat = (id: string, title: string) => ({ id, title, workspaceId: 'w', created: now, updated: now, messageCount: 4, archived: false });
+  useChatSessions.setState({
+    sessions: [chat('c1', 'Move the ledger to cursor pagination'), chat('c2', 'Why is the nightly import slow?'), chat('c3', 'Draft the release notes')],
+    activeChatId: null,
+  } as never);
+  useAttention.setState({
+    outcomes: {
+      c1: { kind: 'asked', at: now - 2 * MIN, question: 'Keep the offset parameter as a deprecated alias, or remove it now?' },
+      c2: { kind: 'failed', at: now - 9 * MIN, message: 'The provider refused the request: rate limited for 60 s.' },
+      c3: { kind: 'finished', at: now - 30 * MIN },
+    },
+  });
+  const task = (id: string, prompt: string, over: object) => ({ id, prompt, mode: 'agent', status: 'completed', createdAt: now - 20 * MIN, endedAt: now - 5 * MIN, branch: `vellum/${id}`, ...over });
+  useBackground.setState({
+    tasks: [
+      task('t1', 'Add a CSV export for the accountant', { check: { status: 'fail', stage: 'tests', errorCount: 2 } }),
+      task('t2', 'Fix the failing CI checks on pull request #41.', { pullRequest: 41, check: { status: 'pass', stages: ['typecheck'] } }),
+      task('a1', 'Rewrite the rate limiter as a token bucket', { attemptGroup: 'g' }),
+      task('a2', 'Rewrite the rate limiter as a token bucket', { attemptGroup: 'g', model: 'qwen3-coder' }),
+    ],
+  } as never);
+  return (
+    <div className="vlm-hub-sidebar" style={{ width: 280, height: '100vh' }}>
+      <div className="vlm-hub-sidebar-scroll">
+        <AttentionSection />
+      </div>
+    </div>
+  );
 }
 
 /** `s=list` (default), `s=empty`, `s=form`. */

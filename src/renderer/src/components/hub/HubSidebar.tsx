@@ -25,6 +25,7 @@ import { host } from '@/lib/host';
 import { BrandMark } from '@/components/BrandMark';
 import { ProjectsSection, openSession } from './ProjectsSection';
 import { TasksSection } from './TasksSection';
+import { AttentionSection } from './AttentionSection';
 import { ChatRowList } from './ChatRowList';
 import { useT } from '@/i18n';
 import { addProjectFromFolder } from '@/lib/add-project';
@@ -240,6 +241,7 @@ export function HubSidebar() {
       </div>
 
       <div className="vlm-hub-sidebar-scroll">
+        <AttentionSection />
         <ProjectsSection onNewProject={() => void handleAddProject()} />
         <TasksSection />
         <ChatsSection onNewChat={handleNewChat} />

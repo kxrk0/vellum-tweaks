@@ -35,6 +35,7 @@ const task = (id: string, over: Record<string, unknown> = {}) =>
     createdAt: number;
     attemptGroup?: string;
     discarded?: boolean;
+    landed?: 'merged' | 'pushed';
     check?: { status: 'running' } | { status: 'pass'; stages: [] };
   };
 
@@ -56,12 +57,12 @@ describe('attemptsSettled / keptAttempt', () => {
     expect(attemptsSettled([task('a1'), task('a2', { status: 'failed' })])).toBe(true);
   });
 
-  it('names the kept attempt only once every other one is set aside', () => {
+  it('names the kept attempt by its merge, not by what is left standing', () => {
     expect(keptAttempt([task('a1'), task('a2')])).toBeNull();
-    expect(keptAttempt([task('a1'), task('a2', { discarded: true }), task('a3')])).toBeNull();
-    expect(keptAttempt([task('a1'), task('a2', { discarded: true })])?.id).toBe('a1');
-    // A failed attempt left standing was never kept: nothing was merged.
+    // Set aside alone is not kept: a lone failed survivor merged nothing.
     expect(keptAttempt([task('a1', { status: 'failed' }), task('a2', { discarded: true })])).toBeNull();
+    // Merged is kept, even while a loser is still waiting to be set aside.
+    expect(keptAttempt([task('a1'), task('a2', { landed: 'merged' }), task('a3')])?.id).toBe('a2');
   });
 });
 

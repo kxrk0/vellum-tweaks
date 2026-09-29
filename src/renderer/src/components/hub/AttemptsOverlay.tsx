@@ -56,9 +56,6 @@ export function AttemptsOverlay({
   );
   const [stats, setStats] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
-  // Merged in this sitting while a loser could not be set aside yet: the
-  // kept lane is known before the store can derive it.
-  const [mergedId, setMergedId] = useState<string | null>(null);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
@@ -88,7 +85,7 @@ export function AttemptsOverlay({
 
   if (lanes.length === 0) return null;
   const settled = attemptsSettled(lanes);
-  const keptId = keptAttempt(lanes)?.id ?? mergedId;
+  const keptId = keptAttempt(lanes)?.id ?? null;
   const brief = lanes[0]!.prompt;
 
   const setAside = async (others: BackgroundTaskSummary[]): Promise<void> => {
@@ -109,7 +106,6 @@ export function AttemptsOverlay({
     setBusy(true);
     try {
       await window.api.background.merge(winner.id);
-      setMergedId(winner.id);
       await setAside(lanes.filter((t) => t.id !== winner.id && !t.discarded));
       toast.success(tt('attempts.kept', { branch: winner.branch ?? winner.id.slice(0, 8) }));
     } catch (err) {

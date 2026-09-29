@@ -384,6 +384,9 @@ export interface BackgroundTaskSummary {
   model?: string;
   /** The attempt was set aside: its worktree and branch are gone. */
   discarded?: boolean;
+  /** Where the task's work went: merged into the user's branch, or pushed
+   *  to the pull request it fixes. Absent while it is still waiting on them. */
+  landed?: 'merged' | 'pushed';
 }
 
 /**

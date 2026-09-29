@@ -1,0 +1,87 @@
+// @vitest-environment node
+import { describe, it, expect } from 'vitest';
+import { attentionItems, type AttentionInput } from './attention';
+import type { BackgroundTaskSummary, ChatSession } from '@shared/types';
+
+const session = (id: string, title: string): ChatSession =>
+  ({ id, title, workspaceId: 'w', created: 0, updated: 0, messageCount: 1, archived: false }) as ChatSession;
+
+const task = (id: string, over: Partial<BackgroundTaskSummary> = {}): BackgroundTaskSummary => ({
+  id,
+  prompt: `brief ${id}`,
+  mode: 'agent',
+  status: 'completed',
+  createdAt: 1,
+  endedAt: 10,
+  branch: `vellum/${id}`,
+  ...over,
+});
+
+const input = (over: Partial<AttentionInput>): AttentionInput => ({
+  tasks: [],
+  outcomes: {},
+  sessions: [],
+  activeChatId: null,
+  dismissed: new Set(),
+  ...over,
+});
+
+const kinds = (i: AttentionInput) => attentionItems(i).map((x) => `${x.kind}:${'taskId' in x ? x.taskId : 'chatId' in x ? x.chatId : x.group}`);
+
+describe('attentionItems', () => {
+  it('ranks a question first, then failures, then choices and reviews, then results', () => {
+    expect(
+      kinds(
+        input({
+          sessions: [session('c1', 'Refactor'), session('c2', 'Docs')],
+          outcomes: { c1: { kind: 'finished', at: 50 }, c2: { kind: 'asked', at: 5, question: 'Which API?' } },
+          tasks: [task('t1'), task('t2', { status: 'failed', error: 'boom' }), task('t3', { check: { status: 'fail', stage: 'tests', errorCount: 1 } })],
+        })
+      )
+    ).toEqual(['question:c2', 'task-failed:t2', 'task-check-failed:t3', 'task-ready:t1', 'session-finished:c1']);
+  });
+
+  it('drops a task once its work landed or was set aside, and one still running or being checked', () => {
+    expect(
+      kinds(
+        input({
+          tasks: [
+            task('merged', { landed: 'merged' }),
+            task('pushed', { landed: 'pushed', pullRequest: 4 }),
+            task('aside', { discarded: true }),
+            task('live', { status: 'running' }),
+            task('checking', { check: { status: 'running' } }),
+            // Ran in your own tree: nothing left to land.
+            task('inplace', { branch: undefined }),
+            task('stopped', { status: 'aborted' }),
+          ],
+        })
+      )
+    ).toEqual([]);
+  });
+
+  it('folds attempts into one choice, only once all have settled and none was kept', () => {
+    const lanes = [task('a1', { attemptGroup: 'g' }), task('a2', { attemptGroup: 'g' })];
+    expect(kinds(input({ tasks: lanes }))).toEqual(['attempts:g']);
+    expect(kinds(input({ tasks: [lanes[0]!, { ...lanes[1]!, status: 'running' }] }))).toEqual([]);
+    expect(kinds(input({ tasks: [{ ...lanes[0]!, landed: 'merged' }, lanes[1]!] }))).toEqual([]);
+  });
+
+  it('leaves out the chat on screen, a task transcript chat, and anything dismissed', () => {
+    expect(
+      kinds(
+        input({
+          sessions: [session('c1', 'A'), session('c2', 'B'), session('tchat', 'task transcript')],
+          outcomes: {
+            c1: { kind: 'finished', at: 1 },
+            c2: { kind: 'failed', at: 1, message: 'rate limited' },
+            tchat: { kind: 'finished', at: 1 },
+          },
+          activeChatId: 'c1',
+          tasks: [task('t1', { chatId: 'tchat' }), task('t2')],
+          dismissed: new Set(['task-ready:t2']),
+        })
+      )
+    ).toEqual(['session-failed:c2', 'task-ready:t1']);
+  });
+});

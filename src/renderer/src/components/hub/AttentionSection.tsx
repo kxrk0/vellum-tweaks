@@ -1,0 +1,169 @@
+import { useCallback, useMemo, useState } from 'react';
+import { AlertCircle, CircleCheck, Columns3, GitMerge, MessageCircleQuestion, X } from 'lucide-react';
+import { useBackground } from '@/stores/background';
+import { useChat } from '@/stores/chat';
+import { useChatSessions } from '@/stores/chat-sessions';
+import { useAttention } from '@/stores/attention';
+import { attentionItems, type AttentionItem } from '@/lib/attention';
+import { useT } from '@/i18n';
+import type { TranslationKey } from '@/i18n/en';
+import { openSession } from './ProjectsSection';
+
+/**
+ * "Needs you" — the one place that answers what is waiting on the user
+ * across every chat and fleet task: a chat stopped on a question, a task
+ * whose checks failed, attempts to choose between, work to review, results
+ * nobody has read. One row each, one action each; the row goes when the
+ * thing stops waiting. Renders nothing when nothing waits.
+ */
+
+/** Dismissals are this viewer's own, and a convenience: losing them only
+ *  brings a row back. */
+const DISMISSED_KEY = 'vlm-attention-dismissed';
+/** Keys of things long gone are not worth keeping forever. */
+const MAX_DISMISSED = 200;
+
+function loadDismissed(): Set<string> {
+  try {
+    const raw: unknown = JSON.parse(localStorage.getItem(DISMISSED_KEY) ?? '[]');
+    return new Set(Array.isArray(raw) ? raw.filter((k): k is string => typeof k === 'string') : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function saveDismissed(keys: Set<string>): void {
+  try {
+    localStorage.setItem(DISMISSED_KEY, JSON.stringify([...keys].slice(-MAX_DISMISSED)));
+  } catch {
+    // Storage refused (private window, quota): the dismissal lasts this session.
+  }
+}
+
+const ACTION: Record<AttentionItem['kind'], TranslationKey> = {
+  question: 'attention.answer',
+  'session-failed': 'attention.open',
+  'session-finished': 'attention.open',
+  'task-failed': 'attention.openLog',
+  'task-check-failed': 'attention.review',
+  'task-ready': 'attention.review',
+  attempts: 'attention.compare',
+};
+
+function Icon({ kind }: { kind: AttentionItem['kind'] }) {
+  const props = { size: 12, strokeWidth: 2, 'aria-hidden': true as const };
+  switch (kind) {
+    case 'question':
+      return <MessageCircleQuestion {...props} />;
+    case 'session-failed':
+    case 'task-failed':
+    case 'task-check-failed':
+      return <AlertCircle {...props} className="text-[var(--danger)]" />;
+    case 'attempts':
+      return <Columns3 {...props} />;
+    case 'task-ready':
+      return <GitMerge {...props} />;
+    default:
+      return <CircleCheck {...props} />;
+  }
+}
+
+export function AttentionSection() {
+  const tt = useT();
+  const tasks = useBackground((s) => s.tasks);
+  const outcomes = useAttention((s) => s.outcomes);
+  const sessions = useChatSessions((s) => s.sessions);
+  const activeChatId = useChatSessions((s) => s.activeChatId);
+  const [dismissed, setDismissed] = useState(loadDismissed);
+
+  const items = useMemo(
+    () => attentionItems({ tasks, outcomes, sessions, activeChatId, dismissed }),
+    [tasks, outcomes, sessions, activeChatId, dismissed]
+  );
+
+  const act = useCallback((item: AttentionItem): void => {
+    switch (item.kind) {
+      case 'question':
+      case 'session-failed':
+      case 'session-finished':
+        void openSession(item.chatId, useChat.getState().loadTurns, useChatSessions.getState().setActiveChatId);
+        return;
+      case 'attempts':
+        window.dispatchEvent(new CustomEvent('vellum:open-attempts', { detail: { group: item.group } }));
+        return;
+      case 'task-failed':
+        window.dispatchEvent(new CustomEvent('vellum:open-task-log', { detail: { taskId: item.taskId } }));
+        return;
+      default:
+        window.dispatchEvent(new CustomEvent('vellum:open-task-diff', { detail: { taskId: item.taskId } }));
+    }
+  }, []);
+
+  const dismiss = useCallback((item: AttentionItem): void => {
+    if ('chatId' in item) {
+      useAttention.getState().forget(item.chatId);
+      return;
+    }
+    setDismissed((prev) => {
+      const next = new Set(prev).add(item.key);
+      saveDismissed(next);
+      return next;
+    });
+  }, []);
+
+  if (items.length === 0) return null;
+
+  const sentence = (item: AttentionItem): string => {
+    switch (item.kind) {
+      case 'question':
+        return item.detail || tt('attention.asked');
+      case 'session-failed':
+      case 'task-failed':
+        return item.detail || tt('attention.failed');
+      case 'task-check-failed':
+        return tt('attention.checksFail');
+      case 'attempts':
+        return tt('attention.choose', { count: item.count });
+      case 'task-ready':
+        return item.pullRequest !== undefined ? tt('attention.readyPush', { n: item.pullRequest }) : tt('attention.readyMerge');
+      default:
+        return tt('attention.finished');
+    }
+  };
+
+  return (
+    <section className="vlm-hub-section vlm-attention" aria-labelledby="vlm-attention-label">
+      <div className="vlm-hub-section-header">
+        <span id="vlm-attention-label" className="vlm-hub-section-label">
+          {tt('attention.title')}
+        </span>
+        <span className="vlm-attention-count">{items.length}</span>
+      </div>
+      <ul className="flex flex-col px-1">
+        {items.map((item) => (
+          <li key={item.key} className="group/attn vlm-attention-row">
+            <button type="button" className="vlm-attention-main" onClick={() => act(item)}>
+              <span className="vlm-attention-icon">
+                <Icon kind={item.kind} />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="vlm-attention-title">{item.title}</span>
+                <span className="vlm-attention-sentence">{sentence(item)}</span>
+              </span>
+              <span className="vlm-attention-action">{tt(ACTION[item.kind])}</span>
+            </button>
+            <button
+              type="button"
+              className="vlm-attention-dismiss"
+              onClick={() => dismiss(item)}
+              aria-label={tt('attention.dismiss')}
+              title={tt('attention.dismiss')}
+            >
+              <X size={11} aria-hidden />
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}

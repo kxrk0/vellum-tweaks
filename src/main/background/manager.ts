@@ -152,6 +152,8 @@ export interface BackgroundTask {
   model?: string;
   /** Set aside after another attempt was kept: worktree and branch removed. */
   discarded?: boolean;
+  /** Merged by `mergeTask`, or pushed by `pushToPullRequest`. */
+  landed?: 'merged' | 'pushed';
   recentOutput: string[];
   agent?: Agent;
 }
@@ -175,6 +177,7 @@ export function taskSummary(t: BackgroundTask): BackgroundTaskSummary {
     ...(t.attemptGroup ? { attemptGroup: t.attemptGroup } : {}),
     ...(t.model ? { model: t.model } : {}),
     ...(t.discarded ? { discarded: true } : {}),
+    ...(t.landed ? { landed: t.landed } : {}),
     recentOutput: t.recentOutput,
     error: t.error,
   };
@@ -290,6 +293,7 @@ export class BackgroundManager {
           attemptGroup: (r.attempt_group as string | null) ?? undefined,
           model: (r.model as string | null) ?? undefined,
           discarded: r.discarded ? true : undefined,
+          landed: r.landed === 'merged' || r.landed === 'pushed' ? r.landed : undefined,
           recentOutput: (() => {
             try {
               const parsed: unknown = JSON.parse(String(r.recent_output ?? '[]'));
@@ -316,8 +320,8 @@ export class BackgroundManager {
       getDb()
         .prepare(
           `INSERT OR REPLACE INTO background_tasks
-           (id, prompt, mode, status, worktree_path, branch, created_at, started_at, ended_at, result, error, pr_url, recent_output, chat_id, pull_request, check_json, attempt_group, model, discarded)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+           (id, prompt, mode, status, worktree_path, branch, created_at, started_at, ended_at, result, error, pr_url, recent_output, chat_id, pull_request, check_json, attempt_group, model, discarded, landed)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .run(
           t.id,
@@ -338,7 +342,8 @@ export class BackgroundManager {
           t.check && t.check.status !== 'running' ? JSON.stringify(t.check) : null,
           t.attemptGroup ?? null,
           t.model ?? null,
-          t.discarded ? 1 : null
+          t.discarded ? 1 : null,
+          t.landed ?? null
         );
     } catch {
       // Best-effort — see class note.
@@ -550,6 +555,8 @@ export class BackgroundManager {
     const git = this.gitService.for(workspaceRoot);
     await git.fetch();
     await git.merge([task.branch]);
+    task.landed = 'merged';
+    this.broadcastUpdate();
 
     // The worktree's job is done once its branch is merged. Remove it so
     // isolated tasks don't leave a growing pile of sibling checkouts + stale
@@ -1008,6 +1015,8 @@ export class BackgroundManager {
           : `Pushing to pull request #${n} failed: ${msg}`
       );
     }
+    task.landed = 'pushed';
+    this.broadcastUpdate();
     return { branch: plan.target };
   }
 

@@ -12,6 +12,7 @@ import { useLayout } from '@/stores/layout';
 import { bootstrapBackground } from '@/stores/background';
 import { bootstrapSubagents } from '@/stores/subagents';
 import { useChatSessions } from '@/stores/chat-sessions';
+import { useAttention } from './stores/attention';
 import { isBackgroundEvent } from '@/lib/event-route';
 import { useContextStore } from '@/stores/context';
 import { useProjects } from '@/stores/projects';
@@ -506,11 +507,20 @@ export function App() {
             const activeId = useChatSessions.getState().activeChatId;
             if (isBackgroundEvent(msg.chatId, activeId)) {
               const sessions = useChatSessions.getState();
+              const attention = useAttention.getState();
               if (e.type === 'turn-started') {
                 sessions.setRunning(msg.chatId, true);
                 sessions.resetLiveTail(msg.chatId);
+                attention.noteTurnStarted(msg.chatId);
               } else if ((e.type === 'turn-end' && e.final !== false) || e.type === 'error' || e.type === 'aborted') {
                 sessions.setRunning(msg.chatId, false);
+                // What the chat is waiting on, for the attention list.
+                if (e.type === 'error') attention.noteFailed(msg.chatId, e.message);
+                else if (e.type === 'aborted') attention.forget(msg.chatId);
+                else attention.noteTurnEnded(msg.chatId);
+              } else if (e.type === 'tool-execute-start' && e.name === 'ask_followup_question') {
+                const question = e.input['question'];
+                attention.noteQuestion(msg.chatId, typeof question === 'string' ? question : '');
               } else if (e.type === 'text-delta') {
                 // Feed the sidebar hover preview — the background chat's
                 // last streamed words, so the dot answers "doing what?".
