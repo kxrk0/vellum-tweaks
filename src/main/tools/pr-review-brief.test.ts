@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildPrReviewPrompt, buildPrFixPrompt, buildLocalReviewPrompt, isReviewableRef, REVIEW_RULES_PATH } from '@shared/pr-review-brief';
+import { buildCiFixPrompt, buildPrReviewPrompt, buildPrFixPrompt, buildLocalReviewPrompt, isReviewableRef, REVIEW_RULES_PATH } from '@shared/pr-review-brief';
 import { getAllTools } from './registry';
 
 /**
@@ -82,6 +82,25 @@ describe('the pull-request fix brief', () => {
     const brief = buildPrFixPrompt(7, findings);
     expect(brief).toContain('git commit');
     expect(brief).toMatch(/Do not push/);
+  });
+});
+
+describe('the red-CI fix brief', () => {
+  const registered = new Set(getAllTools().map((t) => t.definition.name));
+
+  it('names only tools the registry has, and titles the task by its PR', () => {
+    const brief = buildCiFixPrompt(7);
+    expect(brief.split('\n')[0]).toBe('Fix the failing CI checks on pull request #7.');
+    expect(namedTools(brief).filter((n) => !registered.has(n))).toEqual([]);
+  });
+
+  it('fixes the cause rather than the check, commits, and leaves pushing to the user', () => {
+    const brief = buildCiFixPrompt(7);
+    expect(brief).toMatch(/never the check/);
+    expect(brief).toContain('git commit');
+    expect(brief).toMatch(/Do not push/);
+    // Without the logs block the model is told where they are.
+    expect(brief).toContain('gh run view --job');
   });
 });
 

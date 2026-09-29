@@ -114,3 +114,27 @@ export function buildPrFixPrompt(prNumber: number, findings: string | null): str
     '6. Finish with `attempt_completion`: what you fixed (one line per commit), what you did not fix and why, and whether the checks pass.',
   ].join('\n');
 }
+
+/**
+ * The brief for a fleet task that fixes a pull request's red CI. Same
+ * worktree and push rules as `/fix-pr`; the evidence is the failing checks'
+ * logs, which main fetches at dispatch and appends as a `<ci-log>` block
+ * (background/pr-task.ts), so the model starts from the error, not from a
+ * search for it.
+ */
+export function buildCiFixPrompt(prNumber: number): string {
+  const n = String(prNumber);
+  return [
+    // First line = the fleet row's title and the archived chat's.
+    `Fix the failing CI checks on pull request #${n}.`,
+    '',
+    `You are in an isolated git worktree checked out at the head of GitHub pull request #${n}, on a branch of your own. Every GitHub step runs through \`execute_command\` with the \`gh\` CLI.`,
+    '',
+    `1. Read the failing checks' logs in the \`<ci-log>\` blocks after this brief. When none follows, read them yourself: \`gh pr checks ${n}\`, then \`gh run view --job <job id> --log-failed\` for each failing one.`,
+    '2. Find the cause in the code, not in the log: read the files the error names before you change them. Fix the cause, never the check — do not skip, disable or loosen a test, a lint rule or a type to make it pass.',
+    "3. Run the same command the failing check runs, here, and make it pass. When it cannot run here (a service, a secret, another OS), say so and say what you checked instead.",
+    '4. Commit each fix on its own with `git commit`, the message naming the check it fixes.',
+    '5. Do not push, do not open a pull request, and do not touch any branch but this one. The user pushes the finished task to the pull request from its row.',
+    '6. Finish with `attempt_completion`: each check, what failed and what you changed, and whether it passes here now.',
+  ].join('\n');
+}

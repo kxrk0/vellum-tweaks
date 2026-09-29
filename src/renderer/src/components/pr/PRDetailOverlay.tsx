@@ -12,7 +12,8 @@ import type {
   GhPR, GhPRFile, GhPRReviewComment, GhCheckRun
 } from '@shared/types';
 import { sortChecks, checkDuration } from '@/lib/pr-checks';
-import { t, type TranslationKey } from '@/i18n';
+import { pluralKey, t, type TranslationKey } from '@/i18n';
+import { startCiFix } from '@/lib/pr-fix';
 import { startPrReview } from '@/lib/pr-review';
 
 // Typed accessor for the contextBridge api — avoids importing the Electron
@@ -160,6 +161,7 @@ export function PRDetailOverlay(): ReactElement | null {
   const [prDetail, setPrDetail] = useState<GhPR | null>(null);
   const [checks, setChecks] = useState<GhCheckRun[] | null>(null);
   const [checksError, setChecksError] = useState('');
+  const [ciFixing, setCiFixing] = useState(false);
   const [loadingDetail, setLoadingDetail] = useState(false);
 
   const pr = prs.find((p) => p.number === activePrNumber) ?? null;
@@ -423,7 +425,31 @@ export function PRDetailOverlay(): ReactElement | null {
                   {t('prdetail.noChecks')}
                 </div>
               ) : (
-                sortChecks(checks).map((run) => <CheckRow key={run.name} run={run} />)
+                <>
+                  {/* Red CI is one press from a fix: a worktree on the PR head
+                      whose brief carries the failing jobs' logs. */}
+                  {checks.some((c) => c.bucket === 'fail') && activePrNumber !== null && (
+                    <div className="vlm-ci-fix-bar" role="status">
+                      <span className="min-w-0 flex-1">
+                        {t(pluralKey('prdetail.ciFailing', checks.filter((c) => c.bucket === 'fail').length), {
+                          count: checks.filter((c) => c.bucket === 'fail').length,
+                        })}
+                      </span>
+                      <button
+                        type="button"
+                        className="vlm-rail-open-btn"
+                        disabled={ciFixing}
+                        onClick={() => {
+                          setCiFixing(true);
+                          void startCiFix(activePrNumber).finally(() => setCiFixing(false));
+                        }}
+                      >
+                        {t('prdetail.ciFix')}
+                      </button>
+                    </div>
+                  )}
+                  {sortChecks(checks).map((run) => <CheckRow key={run.name} run={run} />)}
+                </>
               )}
             </div>
           )}

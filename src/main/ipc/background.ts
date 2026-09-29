@@ -19,6 +19,7 @@ export function registerBackgroundHandlers(manager: BackgroundManager): void {
         autoOpenPR: req.autoPr,
         resumeTaskId: req.resumeTaskId,
         ...(req.pullRequest !== undefined ? { pullRequest: req.pullRequest } : {}),
+        ...(req.fixChecks ? { fixChecks: true } : {}),
         ...(req.attemptGroup ? { attemptGroup: req.attemptGroup } : {}),
         ...(req.model ? { model: req.model } : {}),
       });

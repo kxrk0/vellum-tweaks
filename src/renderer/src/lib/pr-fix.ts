@@ -1,4 +1,4 @@
-import { buildPrFixPrompt } from '@shared/pr-review-brief';
+import { buildCiFixPrompt, buildPrFixPrompt } from '@shared/pr-review-brief';
 import type { BackgroundTaskSummary } from '@shared/types';
 import type { Turn } from '../stores/chat';
 import { useChat } from '../stores/chat';
@@ -60,6 +60,34 @@ export async function startPrFix(prNumber: number): Promise<void> {
   }
   toast.success(findings ? t('prfix.started', { n: prNumber }) : t('prfix.startedBlind', { n: prNumber }));
   window.dispatchEvent(new CustomEvent('vellum:open-tasks-panel'));
+}
+
+/**
+ * Dispatch the fleet task that fixes `prNumber`'s failing CI checks, in a
+ * worktree on its head. Main reads the failing jobs' logs into the brief.
+ */
+export async function startCiFix(prNumber: number): Promise<boolean> {
+  let task: BackgroundTaskSummary;
+  try {
+    task = await window.api.background.dispatch({
+      prompt: buildCiFixPrompt(prNumber),
+      mode: 'agent',
+      isolate: true,
+      autoPr: false,
+      pullRequest: prNumber,
+      fixChecks: true,
+    });
+  } catch (err) {
+    toast.error(unwrapIpcError(err));
+    return false;
+  }
+  if (task.status === 'failed') {
+    toast.error(task.error ?? t('prfix.failed', { n: prNumber }));
+    return false;
+  }
+  toast.success(t('prfix.ciStarted', { n: prNumber }));
+  window.dispatchEvent(new CustomEvent('vellum:open-tasks-panel'));
+  return true;
 }
 
 /**

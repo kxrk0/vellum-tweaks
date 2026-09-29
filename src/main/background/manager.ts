@@ -32,6 +32,11 @@ import {
   isPullRequestNumber,
   prFeedbackArgs,
   prFeedbackBlock,
+  failingChecks,
+  ciLogArgs,
+  clipCiLog,
+  ciLogsBlock,
+  MAX_CI_JOBS,
   prFetchArgs,
   prHeadRef,
   prTaskMergeRefusal,
@@ -39,6 +44,7 @@ import {
 } from './pr-task';
 import { commitTaskWork, taskCommitBody, taskCommitSubject } from './task-commit';
 import { taskPrBody, taskPrTitle } from './task-pr';
+import { CHECK_FIELDS, checksOutputIsUsable, parseCheckRuns } from '../gh/check-parse';
 
 const execFileAsync = promisify(execFile);
 const execAsync = promisify(exec);
@@ -136,6 +142,8 @@ export interface BackgroundTask {
   prUrl?: string;
   /** The pull request this task fixes (`/fix-pr`); see pr-task.ts. */
   pullRequest?: number;
+  /** A PR task that fixes the PR's failing CI rather than its review. */
+  fixChecks?: boolean;
   /** What the project's own checks said in the worktree once it finished. */
   check?: TaskCheck;
   /** One of N attempts at the same brief (`/attempts`). */
@@ -204,6 +212,8 @@ export interface DispatchOpts {
   /** Fix this pull request: the worktree is cut from its head (pr-task.ts).
    *  Implies isolation, and never falls back to the main tree. */
   pullRequest?: number;
+  /** With `pullRequest`: its failing checks' logs go into the brief. */
+  fixChecks?: boolean;
   /** One of N attempts at the same brief; see `BackgroundTask.attemptGroup`. */
   attemptGroup?: string;
   /** A model of the active provider to run on instead of the dispatcher's. */
@@ -373,6 +383,7 @@ export class BackgroundManager {
       createdAt: Date.now(),
       recentOutput: [],
       ...(opts.pullRequest ? { pullRequest: opts.pullRequest } : {}),
+      ...(opts.pullRequest && opts.fixChecks ? { fixChecks: true } : {}),
       ...(opts.attemptGroup ? { attemptGroup: opts.attemptGroup } : {}),
       ...(opts.model ? { model: opts.model } : {}),
     };
@@ -453,7 +464,8 @@ export class BackgroundManager {
         this.broadcastUpdate();
         return task;
       }
-      await this.attachPullRequestFeedback(task, task.pullRequest);
+      if (task.fixChecks) await this.attachFailingCheckLogs(task, task.pullRequest);
+      else await this.attachPullRequestFeedback(task, task.pullRequest);
     } else if (opts.isolateInWorktree) {
       // Attempt worktree creation if requested.
       await this.tryCreateWorktree(task, slug, opts.branch);
@@ -882,6 +894,58 @@ export class BackgroundManager {
       if (e.killed) return `fetching it from origin took longer than ${GIT_NETWORK_TIMEOUT_MS / 1000}s.`;
       return (e.stderr?.trim().split('\n').pop() || e.message || String(err)).trim();
     }
+  }
+
+  /**
+   * The failing checks' logs, onto the task's brief (pr-task.ts). `gh pr
+   * checks` exits 1 when a check failed — the very case this is for — so its
+   * stdout is read off the rejection. The task runs without the logs when gh
+   * cannot answer; the brief tells the model to read them itself.
+   */
+  private async attachFailingCheckLogs(task: BackgroundTask, n: number): Promise<void> {
+    if (!task.worktreePath) return;
+    const cwd = task.worktreePath;
+    const gh = (args: string[]) =>
+      execFileAsync('gh', args, { cwd, timeout: GIT_NETWORK_TIMEOUT_MS, maxBuffer: 32 * 1024 * 1024 });
+    const why = (err: unknown): string => {
+      const e = err as { killed?: boolean; stderr?: string; message?: string };
+      return e.killed
+        ? `gh took longer than ${GIT_NETWORK_TIMEOUT_MS / 1000}s`
+        : (e.stderr?.trim().split('\n').filter(Boolean).pop() || e.message || String(err)).trim();
+    };
+    let stdout: string;
+    try {
+      stdout = (await gh(['pr', 'checks', String(n), '--json', CHECK_FIELDS])).stdout;
+    } catch (err) {
+      const partial = (err as { stdout?: string }).stdout;
+      if (!checksOutputIsUsable(partial)) {
+        task.recentOutput.push(`[github] could not read the checks on #${n}: ${why(err)}`);
+        return;
+      }
+      stdout = partial!;
+    }
+    const failing = failingChecks(parseCheckRuns(stdout));
+    if (failing.length === 0) {
+      task.recentOutput.push(`[github] no check is failing on #${n} now`);
+      return;
+    }
+    const entries = await Promise.all(
+      failing.slice(0, MAX_CI_JOBS).map(async (check) => {
+        if (!('jobId' in check)) {
+          return { name: check.name, log: null, note: `not a GitHub Actions job, so gh cannot read its log (${check.description || check.link || 'no link'})` };
+        }
+        try {
+          return { name: check.name, log: clipCiLog((await gh(ciLogArgs(check.jobId))).stdout) || null };
+        } catch (err) {
+          return { name: check.name, log: null, note: `its log could not be read: ${why(err)}` };
+        }
+      })
+    );
+    if (failing.length > MAX_CI_JOBS) {
+      entries.push({ name: `${failing.length - MAX_CI_JOBS} more`, log: null, note: `failing too: ${failing.slice(MAX_CI_JOBS).map((c) => c.name).join(', ')}` });
+    }
+    this.briefAddenda.set(task.id, ciLogsBlock(entries));
+    task.recentOutput.push(`[github] read ${entries.filter((e) => e.log).length} failing check log(s) on #${n}`);
   }
 
   /**

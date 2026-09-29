@@ -468,6 +468,9 @@ export interface BackgroundDispatchRequest {
   resumeTaskId?: string;
   /** Fix this pull request: the worktree is cut from its head. */
   pullRequest?: number;
+  /** With `pullRequest`: fix its failing CI checks, whose logs ride in the
+   *  brief, rather than its review findings. */
+  fixChecks?: boolean;
   /** One of N attempts at the same task, each in its own worktree; the
    *  group id ties them together for comparison. */
   attemptGroup?: string;

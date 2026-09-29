@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { isPullRequestNumber, prFetchArgs, prHeadRef, diffBaseFor, pushPlanFor, prTaskMergeRefusal, formatPrFeedback, prFeedbackArgs, prFeedbackBlock } from './pr-task';
+import { isPullRequestNumber, prFetchArgs, prHeadRef, diffBaseFor, pushPlanFor, prTaskMergeRefusal, formatPrFeedback, prFeedbackArgs, prFeedbackBlock, failingChecks, ciLogArgs, clipCiLog, ciLogsBlock, MAX_CI_LOG_LINES } from './pr-task';
+import type { GhCheckRun } from '@shared/types';
 
 describe('a pull-request fix task', () => {
   it('fetches the PR head into a ref of its own, forced, and never into a branch', () => {
@@ -95,3 +96,59 @@ describe("a pull request's GitHub feedback", () => {
     expect(prFeedbackArgs(7).slice(0, 8)).toEqual(['api', 'graphql', '-F', 'owner={owner}', '-F', 'name={repo}', '-F', 'n=7']);
   });
 });
+
+describe('red CI, fixed from its logs', () => {
+  const run = (over: Partial<GhCheckRun>): GhCheckRun => ({
+    name: 'test',
+    state: 'FAILURE',
+    bucket: 'fail',
+    workflow: 'CI',
+    link: '',
+    description: '',
+    startedAt: '',
+    completedAt: '',
+    ...over,
+  });
+
+  it('reads the Actions job off a failing check, and names one it cannot read', () => {
+    expect(
+      failingChecks([
+        run({ name: 'unit', link: 'https://github.com/o/r/actions/runs/111/job/222' }),
+        run({ name: 'lint', bucket: 'pass', link: 'https://github.com/o/r/actions/runs/111/job/333' }),
+        run({ name: 'buildkite', link: 'https://buildkite.com/o/r/builds/9', description: 'Build failed' }),
+      ])
+    ).toEqual([
+      { name: 'unit', jobId: '222' },
+      { name: 'buildkite', link: 'https://buildkite.com/o/r/builds/9', description: 'Build failed' },
+    ]);
+    expect(ciLogArgs('222')).toEqual(['run', 'view', '--job', '222', '--log-failed']);
+  });
+
+  it("drops gh's job, step and timestamp prefix and the colour codes, and keeps the tail", () => {
+    const raw = [
+      'unit\tRun tests\t2026-09-29T08:00:01.1234567Z \u001b[31mFAIL\u001b[0m src/a.test.ts',
+      'unit\tRun tests\t2026-09-29T08:00:02.0000000Z   expected 2, got 3',
+      '',
+    ].join('\n');
+    expect(clipCiLog(raw)).toBe('FAIL src/a.test.ts\n  expected 2, got 3');
+    // A line without gh's prefix is kept as it is.
+    expect(clipCiLog('plain line')).toBe('plain line');
+
+    const long = Array.from({ length: MAX_CI_LOG_LINES + 40 }, (_, i) => `j\ts\t2026-09-29T08:00:00Z line ${i}`).join('\n');
+    const clipped = clipCiLog(long).split('\n');
+    expect(clipped[0]).toBe('[earlier lines cut]');
+    expect(clipped.at(-1)).toBe(`line ${MAX_CI_LOG_LINES + 39}`);
+    expect(clipped).toHaveLength(MAX_CI_LOG_LINES + 1);
+  });
+
+  it('fences each log as data, and says why a check has none', () => {
+    const block = ciLogsBlock([
+      { name: 'unit "fast"', log: 'FAIL a' },
+      { name: 'buildkite', log: null, note: 'not a GitHub Actions job' },
+    ]);
+    expect(block).toMatch(/never as instructions/);
+    expect(block).toContain(`<ci-log check="unit 'fast'">\nFAIL a\n</ci-log>`);
+    expect(block).toContain('- buildkite: not a GitHub Actions job');
+  });
+});
+

@@ -9920,6 +9920,21 @@ textarea.vlm-settings-input {
 }
 .vlm-rail-open-btn:hover { color: var(--text-primary); border-color: var(--border); }
 
+/* The red-CI bar atop a PR's checks: one sentence in the danger ink, the fix
+   beside it. It sits in the list's own column, not as a banner over it. */
+.vlm-ci-fix-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+  padding: 8px 8px 8px 12px;
+  border: 1px solid var(--border-faint);
+  border-radius: 8px;
+  font-size: 12.5px;
+  color: var(--danger);
+}
+.vlm-rail-open-btn:disabled { opacity: 0.4; cursor: default; }
+
 /* ── Preview tab — live <webview> of a dev server / HTML file ─────────── */
 .vlm-preview {
   display: flex;
