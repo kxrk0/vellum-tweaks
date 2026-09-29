@@ -1,3 +1,18 @@
+## v0.4.7 — 2026-09-29
+
+Six changes, most of them in renderer and brain.
+
+_Six smaller changes across renderer, brain and fleet._
+
+### Everything in this release
+
+- **renderer**: the plan and lessons cards load after first paint
+- **brain**: landed tasks propose lessons for the project brain
+- **fleet**: /plan-tasks splits a big change into a tree of tasks
+- **automations**: watch your pull requests and fix red CI and new reviews
+- **models**: a model report, and habits that reach the model's prompt
+- **agent**: a completion wrapped in its own </result> tag showed the tag
+
 ## v0.4.6 — 2026-09-29
 
 One change, in updater.
