@@ -1,3 +1,14 @@
+## v0.4.5 — 2026-09-29
+
+Two changes, most of them in updater and installer.
+
+_Two smaller changes across updater and installer; one internal change._
+
+### Everything in this release
+
+- **updater**: the card reads its release notes and sits bottom right
+- **installer**: add the install dir to PATH once, remove it on uninstall
+
 ## v0.4.4 — 2026-09-29
 
 335 changes, most of them in cli and hooks.
