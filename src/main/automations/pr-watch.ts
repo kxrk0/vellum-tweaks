@@ -21,6 +21,8 @@ const execFileAsync = promisify(execFile);
 export const PR_POLL_MS = 5 * 60_000;
 /** More open PRs than this and the poll is a crawl. */
 export const MAX_WATCHED_PRS = 30;
+/** GitHub's own page limit: the newest request is near the end of a busy thread. */
+export const MAX_COMMENTS_READ = 100;
 
 export interface WatchedPr {
   number: number;
@@ -36,6 +38,8 @@ export interface PrSignal {
   /** What fired it, in the brief's words. */
   context: string;
   fixChecks: boolean;
+  /** A `pr-mention` signal: what the user's comment asked for. */
+  mention?: string;
 }
 
 export function openPrListArgs(): string[] {
@@ -79,11 +83,62 @@ export function reviewSignal(pr: WatchedPr, feedback: string | null): PrSignal |
   };
 }
 
+export interface PrComment {
+  id: string;
+  author: string;
+  body: string;
+}
+
+/** `@vellum`, on its own word, anywhere in a comment. */
+const MENTION = /(^|\s)@vellum\b[:,]?\s*/i;
+
+/**
+ * The newest comment by `viewer` — the person gh is signed in as — that
+ * mentions @vellum, as a signal carrying what it asked. Only their own: on a
+ * public repository anyone can comment, and a stranger's `@vellum` is an
+ * instruction nobody here gave. One key per comment, so an edit to an old
+ * comment is not a new request and a new comment is.
+ */
+export function mentionSignal(pr: WatchedPr, comments: readonly PrComment[], viewer: string | null): PrSignal | null {
+  if (!viewer) return null;
+  const mine = comments.filter((c) => c.author.toLowerCase() === viewer.toLowerCase() && MENTION.test(c.body));
+  const newest = mine.at(-1);
+  if (!newest) return null;
+  const ask = newest.body.slice(newest.body.search(MENTION)).replace(MENTION, '').trim();
+  if (!ask) return null;
+  return {
+    number: pr.number,
+    key: `mention:${newest.id}`,
+    context: `Triggered by your @vellum comment on pull request #${pr.number}.`,
+    fixChecks: false,
+    mention: ask,
+  };
+}
+
+/** Conversation and review comments, oldest first, as `gh api` returns them. */
+export function parsePrComments(stdout: string): PrComment[] {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(stdout);
+  } catch {
+    return [];
+  }
+  return (Array.isArray(raw) ? raw : []).flatMap((c): PrComment[] => {
+    const o = c as { id?: unknown; body?: unknown; user?: { login?: unknown } };
+    if ((typeof o?.id !== 'number' && typeof o?.id !== 'string') || typeof o.body !== 'string' || typeof o.user?.login !== 'string') return [];
+    return [{ id: String(o.id), author: o.user.login, body: o.body }];
+  });
+}
+
 export interface PullRequestWatch {
   /** Null when gh could not answer — not "no pull requests". */
   openPullRequests(root: string): Promise<WatchedPr[] | null>;
   failingChecks(root: string, n: number): Promise<string[] | null>;
   reviewFeedback(root: string, n: number): Promise<string | null>;
+  /** Its conversation and review comments; null when gh could not answer. */
+  comments(root: string, n: number): Promise<PrComment[] | null>;
+  /** Who gh is signed in as; null when it is not. */
+  viewer(root: string): Promise<string | null>;
 }
 
 /** The gh-backed watch the desktop uses. Every call is bounded. */
@@ -114,6 +169,30 @@ export const ghPullRequestWatch: PullRequestWatch = {
     try {
       const { stdout } = await execFileAsync('gh', prFeedbackArgs(n), { cwd: root, timeout: GIT_NETWORK_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 });
       return formatPrFeedback(JSON.parse(stdout));
+    } catch {
+      return null;
+    }
+  },
+  async comments(root, n) {
+    try {
+      const read = async (kind: 'issues' | 'pulls'): Promise<PrComment[]> =>
+        parsePrComments(
+          (await execFileAsync('gh', ['api', `repos/{owner}/{repo}/${kind}/${n}/comments?per_page=${MAX_COMMENTS_READ}`], {
+            cwd: root,
+            timeout: GIT_NETWORK_TIMEOUT_MS,
+            maxBuffer: 16 * 1024 * 1024,
+          })).stdout
+        );
+      const [conversation, review] = await Promise.all([read('issues'), read('pulls')]);
+      // Review comments carry their own id space; prefixed, so the two never collide.
+      return [...conversation, ...review.map((c) => ({ ...c, id: `r${c.id}` }))];
+    } catch {
+      return null;
+    }
+  },
+  async viewer(root) {
+    try {
+      return (await execFileAsync('gh', ['api', 'user', '--jq', '.login'], { cwd: root, timeout: GIT_NETWORK_TIMEOUT_MS })).stdout.trim() || null;
     } catch {
       return null;
     }

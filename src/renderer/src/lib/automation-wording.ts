@@ -12,6 +12,7 @@ export function triggerSentence(trigger: AutomationTrigger, tt: Translate): stri
   if (trigger.kind === 'on-commit') return tt('automations.onCommit');
   if (trigger.kind === 'pr-review') return tt('automations.onPrReview');
   if (trigger.kind === 'pr-checks') return tt('automations.onPrChecks');
+  if (trigger.kind === 'pr-mention') return tt('automations.onPrMention');
   if (trigger.kind === 'issue-label') return tt('automations.onIssueLabel', { label: trigger.label });
   const { minutes } = trigger;
   if (minutes % 60 !== 0) return tt('automations.everyMinutes', { count: minutes });

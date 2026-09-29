@@ -112,7 +112,7 @@ import { oneShotCompletion } from './agent/one-shot';
 /** A few sentences of JSON; a lesson pass is small and must not hang a landing. */
 const LESSONS_MAX_TOKENS = 1_200;
 const LESSONS_TIMEOUT_MS = 90_000;
-import { buildCiFixPrompt, buildPrFixPrompt } from '@shared/pr-review-brief';
+import { buildCiFixPrompt, buildPrFixPrompt, buildPrMentionPrompt } from '@shared/pr-review-brief';
 import { gitHeadOf } from './automations/git-head';
 import { registerRemoteHandlers } from './ipc/remote';
 import { registerSuggestionsHandlers } from './ipc/suggestions';
@@ -1166,7 +1166,11 @@ if (!gotLock) {
               prompt: prAutomationBrief(
                 a,
                 context ?? '',
-                pr.fixChecks ? buildCiFixPrompt(pr.number) : buildPrFixPrompt(pr.number, null)
+                pr.mention
+                  ? buildPrMentionPrompt(pr.number, pr.mention)
+                  : pr.fixChecks
+                    ? buildCiFixPrompt(pr.number)
+                    : buildPrFixPrompt(pr.number, null)
               ),
               mode: 'agent',
               isolateInWorktree: true,

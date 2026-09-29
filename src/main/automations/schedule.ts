@@ -102,6 +102,7 @@ function checkTrigger(raw: unknown): AutomationTrigger | string {
   if (t.kind === 'on-commit') return { kind: 'on-commit' };
   if (t.kind === 'pr-review') return { kind: 'pr-review' };
   if (t.kind === 'pr-checks') return { kind: 'pr-checks' };
+  if (t.kind === 'pr-mention') return { kind: 'pr-mention' };
   if (t.kind === 'issue-label') {
     const label = typeof t.label === 'string' ? t.label.trim() : '';
     if (!label) return 'Name the label that marks an issue for the agent.';
@@ -111,8 +112,10 @@ function checkTrigger(raw: unknown): AutomationTrigger | string {
   return 'Choose when the automation runs.';
 }
 
-export function isPullRequestTrigger(t: AutomationTrigger): t is { kind: 'pr-review' } | { kind: 'pr-checks' } {
-  return t.kind === 'pr-review' || t.kind === 'pr-checks';
+export function isPullRequestTrigger(
+  t: AutomationTrigger
+): t is { kind: 'pr-review' } | { kind: 'pr-checks' } | { kind: 'pr-mention' } {
+  return t.kind === 'pr-review' || t.kind === 'pr-checks' || t.kind === 'pr-mention';
 }
 
 /** Fired by what GitHub says, polled — not by a clock or a commit. */

@@ -39,18 +39,20 @@ interface FormState {
 /** What an issue watcher offers first: a label that says whose the issue is. */
 const DEFAULT_ISSUE_LABEL = 'vellum';
 const BLANK_FORM: FormState = { name: '', prompt: '', kind: 'daily', minutes: 60, at: '09:00', label: DEFAULT_ISSUE_LABEL, mode: 'agent', enabled: true };
-const TRIGGER_KINDS: readonly TriggerKind[] = ['every', 'daily', 'on-commit', 'pr-review', 'pr-checks', 'issue-label'];
+const TRIGGER_KINDS: readonly TriggerKind[] = ['every', 'daily', 'on-commit', 'pr-review', 'pr-checks', 'pr-mention', 'issue-label'];
 const KIND_LABEL: Record<TriggerKind, TranslationKey> = {
   every: 'automations.kindEvery',
   daily: 'automations.kindDaily',
   'on-commit': 'automations.kindCommit',
   'pr-review': 'automations.kindPrReview',
   'pr-checks': 'automations.kindPrChecks',
+  'pr-mention': 'automations.kindPrMention',
   'issue-label': 'automations.kindIssues',
 };
 /** A PR or issue automation fixes code; main refuses any other mode, so the
  *  form does not offer one. */
-const isWatchKind = (k: TriggerKind): boolean => k === 'pr-review' || k === 'pr-checks' || k === 'issue-label';
+const isWatchKind = (k: TriggerKind): boolean =>
+  k === 'pr-review' || k === 'pr-checks' || k === 'pr-mention' || k === 'issue-label';
 const MODES: readonly AutomationMode[] = ['agent', 'ask', 'debug'];
 /** Mirrors `MIN_INTERVAL_MINUTES` in main's schedule.ts, which is the check
  *  that decides; this only stops the spinner offering a value it refuses. */
@@ -334,9 +336,15 @@ export function AutomationsOverlay() {
                 <p className="vlm-auto-hint">{tt('automations.issueHint', { label: form.label.trim() || DEFAULT_ISSUE_LABEL })}</p>
               </>
             )}
-            {(form.kind === 'pr-review' || form.kind === 'pr-checks') && (
+            {(form.kind === 'pr-review' || form.kind === 'pr-checks' || form.kind === 'pr-mention') && (
               <p className="vlm-auto-hint">
-                {tt(form.kind === 'pr-checks' ? 'automations.prChecksHint' : 'automations.prReviewHint')}
+                {tt(
+                  form.kind === 'pr-checks'
+                    ? 'automations.prChecksHint'
+                    : form.kind === 'pr-mention'
+                      ? 'automations.prMentionHint'
+                      : 'automations.prReviewHint'
+                )}
               </p>
             )}
 

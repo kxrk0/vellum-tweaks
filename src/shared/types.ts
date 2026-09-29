@@ -439,6 +439,8 @@ export type AutomationTrigger =
   | { kind: 'pr-review' }
   /** Failing checks on one of the user's open pull requests. */
   | { kind: 'pr-checks' }
+  /** The user's own `@vellum <request>` comment on one of their open pull requests. */
+  | { kind: 'pr-mention' }
   /** An open issue carrying this label: each one is fixed once, by a task
    *  whose pull request closes it. */
   | { kind: 'issue-label'; label: string };

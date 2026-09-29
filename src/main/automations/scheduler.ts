@@ -3,7 +3,7 @@ import type { Automation, AutomationDraft, AutomationSaveResult, AutomationView 
 import type { AutomationStore } from './store';
 import { isPullRequestTrigger, isWatchTrigger, nextRunFor, validateAutomationDraft } from './schedule';
 import type { IssueWatch } from './issue-watch';
-import { checksSignal, PR_POLL_MS, reviewSignal, type PrSignal, type PullRequestWatch, type WatchedPr } from './pr-watch';
+import { checksSignal, mentionSignal, PR_POLL_MS, reviewSignal, type PrComment, type PrSignal, type PullRequestWatch, type WatchedPr } from './pr-watch';
 
 /**
  * Runs the bound workspace's automations as fleet tasks.
@@ -34,7 +34,7 @@ export interface SchedulerDeps {
   dispatch(
     a: Automation,
     context: string | null,
-    pr?: { number: number; fixChecks: boolean },
+    pr?: { number: number; fixChecks: boolean; mention?: string },
     /** The labelled issue an `issue-label` automation fixes. */
     issue?: number
   ): Promise<{ id: string; status: string; error?: string }>;
@@ -225,7 +225,15 @@ export class AutomationScheduler {
     // Asked once per poll however many automations read it.
     const failing = new Map<number, Promise<string[] | null>>();
     const feedback = new Map<number, Promise<string | null>>();
+    const comments = new Map<number, Promise<PrComment[] | null>>();
+    let viewer: Promise<string | null> | null = null;
     const signalFor = async (a: Automation, pr: WatchedPr): Promise<PrSignal | null> => {
+      if (a.trigger.kind === 'pr-mention') {
+        viewer ??= this.deps.pullRequests.viewer(root);
+        if (!comments.has(pr.number)) comments.set(pr.number, this.deps.pullRequests.comments(root, pr.number));
+        const list = await comments.get(pr.number)!;
+        return list ? mentionSignal(pr, list, await viewer) : null;
+      }
       if (a.trigger.kind === 'pr-checks') {
         if (!failing.has(pr.number)) failing.set(pr.number, this.deps.pullRequests.failingChecks(root, pr.number));
         const names = await failing.get(pr.number)!;
@@ -243,7 +251,11 @@ export class AutomationScheduler {
         // on the row, and retrying it every five minutes would spend a
         // worktree and a model call on each poll.
         this.deps.store.markPrSeen(a.id, pr.number, signal.key);
-        await this.fire(a, signal.context, { number: signal.number, fixChecks: signal.fixChecks });
+        await this.fire(a, signal.context, {
+          number: signal.number,
+          fixChecks: signal.fixChecks,
+          ...(signal.mention ? { mention: signal.mention } : {}),
+        });
         break;
       }
     }
@@ -275,7 +287,7 @@ export class AutomationScheduler {
   private async fire(
     a: Automation,
     context: string | null,
-    pr?: { number: number; fixChecks: boolean },
+    pr?: { number: number; fixChecks: boolean; mention?: string },
     issue?: number
   ): Promise<void> {
     this.dispatching.add(a.id);
