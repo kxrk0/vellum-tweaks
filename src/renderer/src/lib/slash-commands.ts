@@ -1130,15 +1130,20 @@ const planTasksCommand: SlashCommand = {
 const continueBgCommand: SlashCommand = {
   id: 'continue-bg',
   label: '/continue-bg',
-  description: 'Continue this conversation as a background worktree task (usage: /continue-bg <instruction>)',
+  description:
+    'Continue this conversation as a background worktree task, here or on a runner (usage: /continue-bg [--on <runner>] <instruction>)',
   args: [{ name: 'instruction', description: 'What the background task should do next', required: true }],
   visible: true,
   aliases: ['handoff-bg'],
   async handler({ rawArgs, clearDraft }) {
+    // `--on <runner>` continues it on another machine — Codex's "continue in
+    // the cloud": the work goes on with this one shut.
+    const on = /^--on\s+(\S+)\s+/.exec(rawArgs.trim());
+    const runner = on ? on[1]! : null;
     // `done:` lines are the task's bar, run by the harness — not prose for it.
-    const { brief: instruction, commands: acceptance } = splitAcceptance(rawArgs);
+    const { brief: instruction, commands: acceptance } = splitAcceptance(on ? rawArgs.trim().slice(on[0].length) : rawArgs);
     if (!instruction) {
-      toast('error', 'Usage: /continue-bg <instruction>');
+      toast('error', 'Usage: /continue-bg [--on <runner>] <instruction>');
       return;
     }
     clearDraft();
@@ -1160,6 +1165,24 @@ const continueBgCommand: SlashCommand = {
       ? `Context from the originating conversation (most recent last):\n${parts.join('\n---\n')}\n\n`
       : '';
     const dispatchMode = mode === 'design' ? 'design' : 'agent';
+    if (runner) {
+      if (dispatchMode === 'design') {
+        toast('error', 'Design mode runs on this machine only: a runner has no browser to look with.');
+        return;
+      }
+      toast('info', `Sending to "${runner}"…`);
+      try {
+        await window.api.remote.sendTask(runner, {
+          prompt: `${context}Task: ${instruction}`,
+          ...(acceptance.length ? { acceptance } : {}),
+        });
+        toast('success', `Conversation handed off to "${runner}"; it runs there in its own worktree.`);
+        window.dispatchEvent(new CustomEvent('vellum:remote-fleet-changed'));
+      } catch (err) {
+        toast('error', unwrapIpcError(err));
+      }
+      return;
+    }
     try {
       await window.api.background.dispatch({
         prompt: `${context}Task: ${instruction}`,
