@@ -1,3 +1,13 @@
+## v0.4.6 — 2026-09-29
+
+One change, in updater.
+
+_One smaller change across updater._
+
+### Everything in this release
+
+- **updater**: a privacy default no one chose stopped every update check
+
 ## v0.4.5 — 2026-09-29
 
 Two changes, most of them in updater and installer.
