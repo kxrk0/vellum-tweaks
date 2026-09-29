@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import { promisify } from 'node:util';
+import { guardPipes } from '../core/watch-guard';
 
 const execFileAsync = promisify(execFile);
 
@@ -91,8 +92,13 @@ async function hashesOf(worktreePath: string, paths: string[]): Promise<Map<stri
   }
   if (files.length === 0) return new Map();
   const child = execFileAsync('git', ['hash-object', '--stdin-paths'], { cwd: worktreePath, timeout: TASK_COMMIT_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 });
-  child.child.stdin?.end(files.join('\n') + '\n');
+  const stdin = guardPipes(child.child, 'git hash-object').stdin;
+  if (stdin?.writable) {
+    stdin.end(files.join('\n') + '\n');
+  }
   const hashes = (await child).stdout.split(/\r?\n/).filter(Boolean);
+  // A pipe that broke answers for fewer paths than it was given: no footprint beats a wrong one.
+  if (hashes.length !== files.length) throw new Error(`git hash-object answered for ${hashes.length} of ${files.length} files`);
   return new Map(files.map((f, i) => [f, hashes[i]!]));
 }
 
@@ -143,7 +149,11 @@ export async function commitTaskWork(
     const dirty = await dirtyPaths(worktreePath);
     if (dirty.length === 0) return { kind: 'clean' };
     const footprint = await readFootprint(worktreePath);
-    const now = footprint.size > 0 ? await hashesOf(worktreePath, dirty.filter((p) => footprint.has(p))) : new Map<string, string>();
+    // Hashing that fails commits everything, as before the footprint existed.
+    const now =
+      footprint.size > 0
+        ? await hashesOf(worktreePath, dirty.filter((p) => footprint.has(p))).catch(() => new Map<string, string>())
+        : new Map<string, string>();
     const setupOnly = new Set([...now].filter(([p, h]) => footprint.get(p) === h).map(([p]) => p));
     const files = dirty.filter((p) => !setupOnly.has(p)).length;
     if (files === 0) return { kind: 'clean' };
