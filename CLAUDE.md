@@ -390,7 +390,7 @@ Monaco IDE surfaces; neither directory exists.
 - Remote fleet: `vellum serve` runs a `BackgroundManager` behind `/v1/tasks`
   (`api-server/fleet-routes.ts`, `background/served-fleet.ts`,
   `cli/sub-commands/serve-fleet.ts`) — worktree or nothing (`requireWorktree`),
-  tools through `cliTools`, no checker, untrusted `env.yaml` setup refused
+  tools through `cliTools`, checked by `VerificationRunner.checkIn`, untrusted `env.yaml` setup refused
   (`vellum trust add`). The desktop polls it (`IPC.Remote.Fleets`,
   `RemoteTasksSection`); work returns as a PR, review notes as a `followUp`, and a task's transcript reads through `GET /v1/chats/:id/turns` (`persistence/history-turns.ts`, the builder GetHistory uses too).
   `ipc/remote-client.ts` is the one request helper. …→ log

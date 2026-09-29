@@ -180,6 +180,14 @@ describe('vellum serve hands them over', () => {
     expect(src).toMatch(/createServeFleet\(agent\.agentDeps,\s*git\)/);
   });
 
+  it('checks a finished task the desktop’s way, not by leaving the checker out', () => {
+    // An absent checker is not an error: the rows simply claim no check, which
+    // is what a runner's tasks did until this was wired.
+    const fleet = stripComments(fs.readFileSync(path.join(__dirname, 'serve-fleet.ts'), 'utf8'));
+    expect(fleet).toMatch(/verify\.checkIn\(/);
+    expect(fleet).toMatch(/new managerMod\.BackgroundManager\(\s*headlessWindow,\s*git,\s*agentDeps,\s*checker,/);
+  });
+
   it('binds that store to this run’s workspace', () => {
     // A singleton the agent bridge may or may not have bound: a runner
     // whose provider will not start still serves its read routes.

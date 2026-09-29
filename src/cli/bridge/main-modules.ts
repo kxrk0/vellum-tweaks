@@ -64,6 +64,8 @@ const MAIN_MODULES = {
   'telemetry/tool-metrics.ts': () => import('../../main/telemetry/tool-metrics'),
   'tools/output-store.ts': () => import('../../main/tools/output-store'),
   'tools/registry.ts': () => import('../../main/tools/registry'),
+  'verify/runner.ts': () => import('../../main/verify/runner'),
+  'verify/targeted.ts': () => import('../../main/verify/targeted'),
   'workspace/service.ts': () => import('../../main/workspace/service'),
 } as const;
 
