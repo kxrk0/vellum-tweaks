@@ -66,6 +66,7 @@ describe('the task routes', () => {
   let token = '';
   let readToken = '';
   const sent: RemoteTaskRequest[] = [];
+  const told: string[] = [];
   let rows: BackgroundTaskSummary[] = [];
 
   const fleet: ServedFleet = {
@@ -81,6 +82,10 @@ describe('the task routes', () => {
     diff: async () => ({ branch: 'vellum/bg-t1', shortstat: '1 file changed', diff: 'diff --git a/x b/x' }),
     bundle: async () => ({ branch: 'vellum/bg-t1', bundle: Buffer.from('bundle bytes') }),
     abort: (id) => rows.some((r) => r.id === id && r.status === 'running'),
+    tell: (id, text) => {
+      if (!rows.some((r) => r.id === id && r.status === 'running')) throw new Error('The task is not running — send it a follow-up instead.');
+      told.push(text);
+    },
     openPR: async () => {
       throw new Error('The GitHub CLI (gh) is not installed, so the pull request could not be opened.');
     },
@@ -165,6 +170,19 @@ describe('the task routes', () => {
       body: { error: expect.stringMatching(/gh\) is not installed/) },
     });
     expect(await call('POST', '/v1/tasks/t1/discard')).toEqual({ status: 200, body: { discarded: true } });
+  });
+
+  it('passes a note to a running task, and says why when it cannot', async () => {
+    rows = [summary({ id: 'live', status: 'running' }), summary({ id: 'done', status: 'completed' })];
+    expect(await call('POST', '/v1/tasks/live/tell', { text: 'Skip the snapshot test.' })).toEqual({ status: 200, body: { told: true } });
+    expect(told).toEqual(['Skip the snapshot test.']);
+    expect(await call('POST', '/v1/tasks/done/tell', { text: 'x' })).toEqual({
+      status: 409,
+      body: { error: expect.stringMatching(/not running/) },
+    });
+    expect((await call('POST', '/v1/tasks/live/tell', { note: 'x' })).status).toBe(400);
+    expect((await call('POST', '/v1/tasks/live/tell', { text: 'x' }, readToken)).status).toBe(403);
+    expect((await call('POST', '/v1/tasks/nowhere/tell', { text: 'x' })).status).toBe(404);
   });
 
   it('tells a task this runner never had from one it cannot act on', async () => {

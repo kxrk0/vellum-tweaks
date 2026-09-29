@@ -185,6 +185,10 @@ export interface BackgroundTask {
 
 /** The one summary of a task the renderer is sent — by the IPC list and by
  *  the update broadcast alike, which used to build it twice. */
+/** A note to a running task, not a second brief: the same cap a runner puts
+ *  on a message it forwards. */
+export const MAX_TASK_NOTE_CHARS = 8 * 1024;
+
 export function taskSummary(t: BackgroundTask): BackgroundTaskSummary {
   return {
     id: t.id,
@@ -681,6 +685,28 @@ export class BackgroundManager {
         );
       }
     }
+  }
+
+  /**
+   * A note to a task while it works — Cursor's background-agent follow-up.
+   * It rides the agent's steering queue: read at the next step, or at once
+   * when the model is mid-stream. The log shows it where it was said.
+   */
+  tellTask(id: string, text: string): void {
+    const task = this.tasks.get(id);
+    if (!task) throw new Error(`No background task with id "${id}".`);
+    const note = text.trim();
+    if (!note) throw new Error('Write what the task should know.');
+    if (note.length > MAX_TASK_NOTE_CHARS) {
+      throw new Error(`A note to a running task is at most ${MAX_TASK_NOTE_CHARS / 1024} KB — send a follow-up for a new brief.`);
+    }
+    if (task.status !== 'running' || !task.agent) throw new Error('The task is not running — send it a follow-up instead.');
+    if (!task.agent.enqueueUserInput(note)) throw new Error('The task is between turns — try again in a moment.');
+    const line = `\n› ${note}\n`;
+    task.recentOutput.push(line);
+    if (task.recentOutput.length > 50) task.recentOutput.shift();
+    if (!this.mainWindow.isDestroyed()) this.mainWindow.webContents.send(IPC.Background.Output, { id: task.id, line });
+    this.broadcastUpdate();
   }
 
   /**

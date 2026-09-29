@@ -20,8 +20,9 @@ import type { HistoryTurn } from '@shared/types';
  * the view stays pinned to the newest line only if the reader was already
  * there — scrolling up to read an earlier step is not undone by the next poll.
  *
- * Under it, a note to the task: sent as a follow-up in the same worktree and
- * branch once the task has finished, the way review notes go back to it.
+ * Under it, a note to the task: while it runs, read at its next step (the
+ * runner's steering queue); once it has finished, a follow-up in the same
+ * worktree and branch, the way review notes go back to it.
  */
 
 /** A task's steps take seconds; this is a glance's delay on a loopback tunnel. */
@@ -62,6 +63,8 @@ export function RemoteTranscriptOverlay({
   const tt = useT();
   const task = useRemoteFleet((s) => s.fleets.find((f) => f.runner === runner)?.tasks.find((t) => t.id === taskId));
   const live = task?.status === 'running' || task?.status === 'pending';
+  // A pending task has no turn to steer and no finished work to follow up.
+  const pending = task?.status === 'pending';
   const [history, setHistory] = useState<HistoryTurn[] | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -71,9 +74,15 @@ export function RemoteTranscriptOverlay({
 
   const sendNote = async (): Promise<void> => {
     const text = note.trim();
-    if (!text || live) return;
+    if (!text || pending) return;
     setSending(true);
     try {
+      if (live) {
+        await window.api.remote.taskTell(runner, taskId, text);
+        setNote('');
+        toast.success(tt('task.tellSent'));
+        return;
+      }
       await window.api.remote.sendTask(runner, { prompt: text, followUp: taskId });
       toast.success(tt('remote.followUpSent', { runner }));
       window.dispatchEvent(new CustomEvent('vellum:remote-fleet-changed'));
@@ -193,11 +202,11 @@ export function RemoteTranscriptOverlay({
             className="vlm-rtx-note-input"
             value={note}
             onChange={(e) => setNote(e.target.value)}
-            disabled={live || sending}
-            placeholder={live ? tt('remote.followUpWait') : tt('remote.followUpPlaceholder')}
+            disabled={pending || sending}
+            placeholder={pending ? tt('remote.followUpWait') : live ? tt('task.tellPlaceholder') : tt('remote.followUpPlaceholder')}
             aria-label={tt('remote.followUpPlaceholder')}
           />
-          <button type="submit" className="vlm-rtx-note-send" disabled={live || sending || !note.trim()}>
+          <button type="submit" className="vlm-rtx-note-send" disabled={pending || sending || !note.trim()}>
             {tt('remote.followUpSend')}
           </button>
         </form>

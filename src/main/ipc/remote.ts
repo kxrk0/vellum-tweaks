@@ -334,6 +334,11 @@ export function registerRemoteHandlers(
     }
   );
 
+  ipcMain.handle(IPC.Remote.TaskTell, async (_e, name: unknown, id: unknown, text: unknown): Promise<void> => {
+    if (typeof text !== 'string' || !text.trim()) throw new Error('Write what the task should know.');
+    await runnerCall(await targetOf(name), taskPath(id, 'tell'), { method: 'POST', body: { text } });
+  });
+
   ipcMain.handle(IPC.Remote.TaskApply, async (_e, name: unknown, id: unknown): Promise<{ files: number }> => {
     const root = workspaceRoot();
     if (!root) throw new Error('Open the repository the task worked on first — its changes are written into that folder.');

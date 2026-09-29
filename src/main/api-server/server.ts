@@ -249,6 +249,7 @@ export class ApiServer {
         if (path === '/v1/chat/abort') return this.routeChatAbort(res);
         if (path === '/v1/tasks') return this.routeTaskDispatch(req, res);
         const task = taskRoute(path);
+        if (task?.action === 'tell') return this.routeTaskTell(req, res, task.id);
         if (task) return this.routeTaskAction(res, task.id, task.action);
         const runMatch = path.match(/^\/v1\/recipes\/([^/]+)\/run$/);
         if (runMatch) return this.routeRecipeRun(res, decodeURIComponent(runMatch[1]!));
@@ -623,6 +624,26 @@ export class ApiServer {
       this.respond(res, 202, { task: await fleet.dispatch(parsed.request) });
     } catch (err) {
       this.respond(res, 400, { error: err instanceof Error ? err.message : String(err) });
+    }
+  }
+
+  /** `POST /v1/tasks/:id/tell` `{ text }` — a note to a running task. */
+  private async routeTaskTell(req: http.IncomingMessage, res: http.ServerResponse, id: string): Promise<void> {
+    const fleet = this.deps.fleet?.();
+    if (!fleet) return this.respond(res, 503, { error: 'no fleet on this host' });
+    if (!fleet.list().some((t) => t.id === id)) return this.respond(res, 404, { error: 'no such task on this runner', id });
+    let text: unknown;
+    try {
+      text = (JSON.parse(await readJsonBody(req, 64 * 1024)) as { text?: unknown }).text;
+    } catch (err) {
+      return this.respond(res, 400, { error: 'body must be JSON with a text field', message: err instanceof Error ? err.message : String(err) });
+    }
+    if (typeof text !== 'string') return this.respond(res, 400, { error: 'text field required (string)' });
+    try {
+      fleet.tell(id, text);
+      this.respond(res, 200, { told: true });
+    } catch (err) {
+      this.respond(res, 409, { error: err instanceof Error ? err.message : String(err) });
     }
   }
 

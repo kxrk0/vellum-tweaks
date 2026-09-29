@@ -46,6 +46,9 @@ beforeEach(() => {
         sent.push({ runner, req });
         return { id: 't2' };
       },
+      taskTell: async (runner: string, id: string, text: string) => {
+        sent.push({ runner, req: { tell: id, text } });
+      },
     },
   };
 });
@@ -78,9 +81,21 @@ describe('RemoteTranscriptOverlay', () => {
     expect(closed).toBe(true);
   });
 
-  it('holds the note while the task still runs', async () => {
+  it('tells a running task at its next step, and stays open to watch it', async () => {
     useRemoteFleet.setState({
       fleets: [{ runner: 'box', root: null, failure: null, tasks: [{ id: 't1', prompt: 'Fix the login bug', mode: 'agent', status: 'running', createdAt: 1, chatId: 'ch1' }] }],
+    });
+    let closed = false;
+    render(<RemoteTranscriptOverlay runner="box" taskId="t1" chatId="ch1" onClose={() => (closed = true)} />);
+    fireEvent.change(screen.getByLabelText('Tell it what to do next…'), { target: { value: 'Skip the snapshot tests.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(sent).toEqual([{ runner: 'box', req: { tell: 't1', text: 'Skip the snapshot tests.' } }]));
+    expect(closed).toBe(false);
+  });
+
+  it('holds the note while the task has not started', () => {
+    useRemoteFleet.setState({
+      fleets: [{ runner: 'box', root: null, failure: null, tasks: [{ id: 't1', prompt: 'Fix the login bug', mode: 'agent', status: 'pending', createdAt: 1, chatId: 'ch1' }] }],
     });
     render(<RemoteTranscriptOverlay runner="box" taskId="t1" chatId="ch1" onClose={() => {}} />);
     expect((screen.getByLabelText('Tell it what to do next…') as HTMLInputElement).disabled).toBe(true);

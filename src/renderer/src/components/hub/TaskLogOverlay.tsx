@@ -1,13 +1,18 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { useBackground } from '@/stores/background';
 import { useT } from '@/i18n';
+import { toast } from '@/lib/toast';
+import { unwrapIpcError } from '@/lib/ipc-error';
 
 /**
  * TaskLogOverlay — live tail of a background task's streamed output.
  * Subscribes to the background store (which already folds `background:output`
  * broadcasts into `recentOutput`, capped at 50 lines by the manager), so the
  * pane streams while the task runs with no IPC wiring of its own.
+ *
+ * While it runs, a note box under the log talks to it: the note rides the
+ * agent's steering queue and shows in the log where it was said.
  */
 export function TaskLogOverlay({
   taskId,
@@ -37,6 +42,22 @@ export function TaskLogOverlay({
   }, [lines.length]);
 
   const live = task && (task.status === 'running' || task.status === 'pending');
+  const [note, setNote] = useState('');
+  const [sending, setSending] = useState(false);
+  const tell = async (): Promise<void> => {
+    const text = note.trim();
+    if (!text) return;
+    setSending(true);
+    try {
+      await window.api.background.tell(taskId, text);
+      setNote('');
+      toast.success(tt('task.tellSent'));
+    } catch (err) {
+      toast.error(unwrapIpcError(err));
+    } finally {
+      setSending(false);
+    }
+  };
 
   return (
     <div
@@ -71,6 +92,27 @@ export function TaskLogOverlay({
         >
           {lines.length > 0 ? lines.join('\n') : tt('hub.taskLogEmpty')}
         </pre>
+        {task?.status === 'running' && (
+          <form
+            className="vlm-rtx-note-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void tell();
+            }}
+          >
+            <input
+              className="vlm-rtx-note-input"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              disabled={sending}
+              placeholder={tt('task.tellPlaceholder')}
+              aria-label={tt('task.tellPlaceholder')}
+            />
+            <button type="submit" className="vlm-rtx-note-send" disabled={sending || !note.trim()}>
+              {tt('remote.followUpSend')}
+            </button>
+          </form>
+        )}
       </div>
     </div>
   );

@@ -521,6 +521,8 @@ export interface VellumCodeApi {
     taskBring(name: string, id: string): Promise<{ branch: string; commits: number }>;
     /** Write a finished task's changes into this repository's tree, uncommitted. */
     taskApply(name: string, id: string): Promise<{ files: number }>;
+    /** A note to a task running on that runner, read at its next step. */
+    taskTell(name: string, id: string, text: string): Promise<void>;
   };
   /** Welcome-screen suggested tasks (churn + git status templates). */
   suggestions: {
@@ -533,6 +535,8 @@ export interface VellumCodeApi {
     abort(id: string): Promise<void>;
     /** Write the task's changes into the working tree, uncommitted. */
     apply(id: string): Promise<{ files: number }>;
+    /** A note to a running task, read at its next step. */
+    tell(id: string, text: string): Promise<void>;
     merge(id: string): Promise<void>;
     diff(id: string): Promise<{ branch: string; shortstat: string; diff: string }>;
     /** Open a PR from a finished task's branch; returns the URL. */

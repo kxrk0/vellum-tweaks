@@ -39,6 +39,8 @@ export function registerBackgroundHandlers(manager: BackgroundManager): void {
 
   ipcMain.handle(IPC.Background.Apply, (_e, id: string): Promise<{ files: number }> => manager.applyTask(id));
 
+  ipcMain.handle(IPC.Background.Tell, (_e, id: string, text: string): void => manager.tellTask(id, text));
+
   ipcMain.handle(IPC.Background.Discard, (_e, id: string): Promise<void> => manager.discardTask(id));
 
   ipcMain.handle(IPC.Background.PushToPr, (_e, id: string): Promise<{ branch: string }> =>

@@ -36,6 +36,7 @@ const fleet: ServedFleet = {
   diff: async () => ({ branch: 'b', shortstat: '', diff: '' }),
   bundle: async (id) => ({ branch: id === 't1' ? 'vellum/bg-t1' : '../../heads/main', bundle: Buffer.from('# v2 git bundle\n') }),
   abort: () => true,
+  tell: () => {},
   openPR: async () => 'https://github.com/o/r/pull/1',
   discard: async () => {},
 };

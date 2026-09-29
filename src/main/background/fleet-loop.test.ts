@@ -241,6 +241,60 @@ describe('the fleet loop, end to end', () => {
     expect(mgr.list().find((t) => t.id === task.id)!.landed).toBeUndefined();
   }, 60_000);
 
+  it('hands a note to a running task at its next step, and shows it in the log', async () => {
+    const requests: string[] = [];
+    const turns = [
+      [
+        { type: 'message-start' },
+        { type: 'tool-use-start', id: 'c1', name: 'execute_command' },
+        { type: 'tool-use-stop', id: 'c1', finalInput: { command: 'npm test' } },
+        { type: 'message-stop', stopReason: 'tool_use', usage: { inputTokens: 1, outputTokens: 1 } },
+      ],
+      [
+        { type: 'message-start' },
+        { type: 'text-delta', text: 'Skipped it.' },
+        { type: 'message-stop', stopReason: 'end_turn', usage: { inputTokens: 1, outputTokens: 1 } },
+      ],
+    ];
+    let i = 0;
+    const provider = {
+      id: 'anthropic',
+      displayName: 'Scripted',
+      models: [],
+      stream(req: { messages: unknown }) {
+        requests.push(JSON.stringify(req.messages));
+        const chunks = turns[i++] ?? turns[1]!;
+        return {
+          async *[Symbol.asyncIterator]() {
+            for (const c of chunks) yield c;
+          },
+        };
+      },
+    } as unknown as Provider;
+    let release!: () => void;
+    const testsRunning = new Promise<void>((r) => (release = r));
+    let started!: () => void;
+    const commandStarted = new Promise<void>((r) => (started = r));
+    const { mgr, settled } = fleet(provider, [], async () => {
+      started();
+      await testsRunning;
+      return { id: 't', code: 0, output: 'ok' };
+    });
+
+    const task = await mgr.dispatch({ prompt: 'Run the tests', isolateInWorktree: true });
+    await commandStarted;
+    mgr.tellTask(task.id, 'Skip the flaky snapshot test.');
+    release();
+    await settled(task.id);
+
+    expect(requests).toHaveLength(2);
+    expect(requests[0]).not.toContain('Skip the flaky snapshot test.');
+    expect(requests[1]).toContain('Skip the flaky snapshot test.');
+    const row = mgr.list().find((t) => t.id === task.id)!;
+    expect(row.recentOutput.join('')).toContain('› Skip the flaky snapshot test.');
+    expect(() => mgr.tellTask(task.id, 'too late')).toThrow(/not running — send it a follow-up/);
+  }, 60_000);
+
   it('will not start a merge on top of one of yours, nor undo it', async () => {
     const { mgr, settled } = fleet(writingModel('src/hello.ts', 'export const hello = 1;\n'), []);
     const task = await mgr.dispatch({ prompt: 'Add a hello module', isolateInWorktree: true });

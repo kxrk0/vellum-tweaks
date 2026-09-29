@@ -4,7 +4,7 @@ import { taskSummary } from './manager';
 
 type FleetManager = Pick<
   BackgroundManager,
-  'list' | 'dispatch' | 'taskDiff' | 'taskBundle' | 'abort' | 'openPRFor' | 'discardTask'
+  'list' | 'dispatch' | 'taskDiff' | 'taskBundle' | 'abort' | 'tellTask' | 'openPRFor' | 'discardTask'
 >;
 
 /**
@@ -40,6 +40,7 @@ export function servedFleet(manager: FleetManager, root: () => string | null): S
       manager.abort(id);
       return live;
     },
+    tell: (id, text) => manager.tellTask(id, text),
     openPR: (id) => manager.openPRFor(id),
     discard: (id) => manager.discardTask(id),
   };
