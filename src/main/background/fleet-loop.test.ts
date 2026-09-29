@@ -410,3 +410,25 @@ describe('a task plan', () => {
   });
 });
 
+
+describe('a task whose turn failed', () => {
+  it('is failed with the provider\'s reason, rather than reported done', async () => {
+    // Found live: a runner whose account was out of credit marked the task
+    // `completed` with an empty diff, because the agent reports a provider
+    // failure as an `error` event and `sendMessage` still resolves.
+    const refusing = {
+      ...writingModel('x.md', 'x\n'),
+      stream() {
+        throw Object.assign(new Error('402 you have reached your monthly usage limit'), { status: 402 });
+      },
+    } as unknown as Provider;
+    const { mgr, settled } = fleet(refusing, []);
+
+    const sent = await mgr.dispatch({ prompt: 'Add x', isolateInWorktree: true, acceptance: ['git status'] });
+    await settled(sent.id);
+    const row = mgr.list().find((t) => t.id === sent.id)!;
+    expect(row.status).toBe('failed');
+    expect(row.error).toMatch(/monthly usage limit/);
+    expect(row.acceptance?.[0]?.status).toBe('not-run');
+  }, 60_000);
+});

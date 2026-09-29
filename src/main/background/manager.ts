@@ -696,7 +696,15 @@ export class BackgroundManager {
     }
 
     let completionResult: string | undefined;
+    // The failure that ended the turn. `sendMessage` resolves after a
+    // provider refusal, a stuck tool or the wall clock — the agent reports
+    // each as an `error` event — so without this a task that did nothing
+    // was marked completed. Cleared by anything the model does afterwards:
+    // one error (a failed auto-compaction) is reported and the loop goes on.
+    let turnError: string | undefined;
     agent.on((e) => {
+      if (e.type === 'error') turnError = e.message;
+      else if (e.type === 'text-delta' || e.type === 'tool-execute-start') turnError = undefined;
       if (e.type === 'tool-execute-end' && e.name === 'attempt_completion' && !e.isError) {
         completionResult = e.result;
       }
@@ -746,6 +754,16 @@ export class BackgroundManager {
         task.endedAt = Date.now();
         if (task.acceptance) task.acceptance = notRun(task.acceptance, 'the task was stopped');
         this.broadcastUpdate();
+        return;
+      }
+
+      if (turnError !== undefined) {
+        task.status = 'failed';
+        task.error = turnError;
+        task.endedAt = Date.now();
+        if (task.acceptance) task.acceptance = notRun(task.acceptance, 'the task failed');
+        this.broadcastUpdate();
+        notifyUser(this.mainWindow, 'Background task failed', task.prompt);
         return;
       }
 
