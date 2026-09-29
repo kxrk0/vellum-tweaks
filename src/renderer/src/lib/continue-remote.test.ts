@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { slashCommands } from './slash-commands';
 import { useChat } from '@/stores/chat';
@@ -19,7 +20,7 @@ async function run(rawArgs: string): Promise<void> {
 beforeEach(() => {
   sendTask.mockReset().mockResolvedValue({ id: 't1', status: 'running' });
   dispatch.mockReset().mockResolvedValue({ id: 'l1', status: 'running' });
-  (window as unknown as { api: unknown }).api = { remote: { sendTask }, background: { dispatch } };
+  vi.stubGlobal('window', Object.assign(new EventTarget(), { api: { remote: { sendTask }, background: { dispatch } } }));
   useChat.setState({
     mode: 'agent',
     turns: [
