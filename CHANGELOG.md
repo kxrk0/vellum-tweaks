@@ -1,3 +1,20 @@
+## v0.4.10 — 2026-09-30
+
+Six changes, most of them in remote.
+
+**Remote.** Say a set-aside task's branch is gone, not that it never had one. Bring a runner task's branch into this repository. /continue-bg --on hands a conversation to a runner. Two more changes here.
+
+_One smaller change across automations; three internal changes._
+
+### Everything in this release
+
+- **remote**: say a set-aside task's branch is gone, not that it never had one
+- **remote**: bring a runner task's branch into this repository
+- **automations**: an @vellum comment on your own PR starts the change it asks for
+- **remote**: /continue-bg --on hands a conversation to a runner
+- **remote**: tell a finished remote task what to do next, from its transcript
+- **remote**: check a runner before saving it, and say what it serves
+
 ## v0.4.9 — 2026-09-30
 
 Eight changes, most of them in remote.
