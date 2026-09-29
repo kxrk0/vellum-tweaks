@@ -278,7 +278,7 @@ describe('PR automations', () => {
   let failing: Record<number, string[]>;
   let feedback: Record<number, string | null>;
   let comments: Record<number, PrComment[]>;
-  let dispatched: Array<{ name: string; pr?: { number: number; fixChecks: boolean; mention?: string } }>;
+  let dispatched: Array<{ name: string; pr?: { number: number; fixChecks: boolean; mention?: string; review?: true } }>;
   let statuses: Record<string, string>;
   let polls: number;
 
@@ -322,7 +322,7 @@ describe('PR automations', () => {
     s.setWorkspaceRoot('C:/repo');
     return s;
   }
-  const watch = (name: string, kind: 'pr-checks' | 'pr-review' | 'pr-mention') => ({ name, prompt: 'Keep it small.', mode: 'agent', trigger: { kind }, enabled: true });
+  const watch = (name: string, kind: 'pr-checks' | 'pr-review' | 'pr-mention' | 'pr-auto-review') => ({ name, prompt: 'Keep it small.', mode: 'agent', trigger: { kind }, enabled: true });
   const settle = () => Object.keys(statuses).forEach((id) => (statuses[id] = 'completed'));
 
   it('fixes red checks once per head commit, and again after a new push', async () => {
@@ -391,6 +391,25 @@ describe('PR automations', () => {
     now += PR_POLL_MS;
     await s.tick();
     expect(dispatched.at(-1)!.pr!.mention).toBe('and log it');
+  });
+
+  it('reviews each new push once, a fork\'s included, and asks for a review rather than a fix', async () => {
+    failing = {};
+    prs = [{ number: 12, headSha: 'aaa', crossRepository: true }];
+    const s = scheduler();
+    s.save(watch('bugbot', 'pr-auto-review'));
+    await s.tick();
+    expect(dispatched).toEqual([{ name: 'bugbot', pr: { number: 12, fixChecks: false, review: true } }]);
+    settle();
+
+    now += PR_POLL_MS;
+    await s.tick();
+    expect(dispatched).toHaveLength(1);
+
+    prs = [{ number: 12, headSha: 'bbb', crossRepository: true }];
+    now += PR_POLL_MS;
+    await s.tick();
+    expect(dispatched).toHaveLength(2);
   });
 
   it('refuses a PR automation in any mode but agent', () => {

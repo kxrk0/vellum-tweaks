@@ -109,6 +109,8 @@ export function attentionItems(input: AttentionInput): AttentionItem[] {
       continue;
     }
     if (isLive(t) || t.discarded || t.landed) continue;
+    // A review's work is on GitHub; only a failed one waits here.
+    if (t.reviewOnly && t.status !== 'failed') continue;
     const at = t.endedAt ?? t.createdAt;
     if (t.status === 'failed') {
       items.push({ key: `task-failed:${t.id}`, kind: 'task-failed', taskId: t.id, title: t.prompt, detail: t.error ?? '', at });

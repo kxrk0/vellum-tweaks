@@ -99,6 +99,18 @@ describe('attentionItems', () => {
     ).toEqual(['session-failed:c2', 'task-ready:t1']);
   });
 
+  it('leaves a finished review out — its work is on GitHub — but not a failed one', () => {
+    const items = attentionItems(
+      input({
+        tasks: [
+          task('r1', { reviewOnly: true, pullRequest: 7, review: { posted: 3 } }),
+          task('r2', { reviewOnly: true, pullRequest: 8, status: 'failed', error: 'gh is not signed in' }),
+        ],
+      })
+    );
+    expect(items.map((i) => `${i.kind}:${'taskId' in i ? i.taskId : ''}`)).toEqual(['task-failed:r2']);
+  });
+
   it('says a task that would conflict is blocked on that, whatever its checks say', () => {
     const items = attentionItems(
       input({

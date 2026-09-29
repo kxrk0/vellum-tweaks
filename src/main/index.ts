@@ -112,7 +112,7 @@ import { oneShotCompletion } from './agent/one-shot';
 /** A few sentences of JSON; a lesson pass is small and must not hang a landing. */
 const LESSONS_MAX_TOKENS = 1_200;
 const LESSONS_TIMEOUT_MS = 90_000;
-import { buildCiFixPrompt, buildPrFixPrompt, buildPrMentionPrompt } from '@shared/pr-review-brief';
+import { buildCiFixPrompt, buildPrAutoReviewPrompt, buildPrFixPrompt, buildPrMentionPrompt } from '@shared/pr-review-brief';
 import { gitHeadOf } from './automations/git-head';
 import { registerRemoteHandlers } from './ipc/remote';
 import { registerSuggestionsHandlers } from './ipc/suggestions';
@@ -1157,6 +1157,17 @@ if (!gotLock) {
               isolateInWorktree: true,
               autoOpenPR: false,
               issue,
+            })
+          : pr?.review
+          ? fleet.dispatch({
+              // Read-only whatever the automation's mode: the harness, not
+              // the model, posts what it found (pr-auto-review.ts).
+              prompt: prAutomationBrief(a, context ?? '', buildPrAutoReviewPrompt(pr.number)),
+              mode: 'ask',
+              isolateInWorktree: true,
+              autoOpenPR: false,
+              pullRequest: pr.number,
+              reviewOnly: true,
             })
           : pr
           ? fleet.dispatch({

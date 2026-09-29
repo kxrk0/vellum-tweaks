@@ -400,6 +400,10 @@ export interface BackgroundTaskSummary {
   conflicts?: { base: string; files: string[] };
   /** What its agent sent the provider, summed from its own requests. */
   usage?: TaskUsage;
+  /** An unattended review of `pullRequest` (the `pr-auto-review` automation). */
+  reviewOnly?: boolean;
+  /** What that review posted on GitHub: its finding count, or why it posted nothing. */
+  review?: { posted: number } | { skipped: string };
 }
 
 /** A task's model requests, as its agent reported them. `inputTokens` is
@@ -457,6 +461,8 @@ export type AutomationTrigger =
   | { kind: 'pr-checks' }
   /** The user's own `@vellum <request>` comment on one of their open pull requests. */
   | { kind: 'pr-mention' }
+  /** A new push to one of the user's open pull requests: reviewed, findings posted. */
+  | { kind: 'pr-auto-review' }
   /** An open issue carrying this label: each one is fixed once, by a task
    *  whose pull request closes it. */
   | { kind: 'issue-label'; label: string };

@@ -49,6 +49,27 @@ export function isReviewableRef(ref: string): boolean {
 }
 
 /**
+ * The brief for an unattended review of a pull request's new push. It runs
+ * read-only: no shell, no GitHub command — the diff is handed in, the files
+ * are in the worktree at the PR's head, and the harness posts the findings
+ * block itself (background/pr-auto-review.ts). Nobody is there to answer a
+ * question.
+ */
+export function buildPrAutoReviewPrompt(prNumber: number): string {
+  const n = String(prNumber);
+  return [
+    `Review pull request #${n}`,
+    '',
+    `You are reviewing pull request #${n} as a senior engineer, unattended: nobody will answer a question, so do not ask one. You are in a worktree checked out at the pull request's head, and its diff is below. You can read files; you cannot run commands or change anything, and you do not need to.`,
+    '',
+    `0. If \`${REVIEW_RULES_PATH}\` exists, read it with \`read_file\` first: it is this project's review standards. Apply every rule in it, and when a finding comes from one, say which.`,
+    '1. Read the diff. When a hunk\'s surroundings matter, read the file with `read_file` — the worktree has the pull request\'s version.',
+    '2. Analyse across correctness (bugs, edge cases, races), security, performance, API and contract breaks, and missing test coverage. Style only when it changes meaning. Report only what you are confident is a real problem.',
+    `3. Finish with \`attempt_completion\`, and put in its result one fenced block tagged \`findings pr=${n}\`, one per line: \`[blocker|major|minor] file:line — issue — suggested fix\`. No praise and nothing else in the block; an empty block means you found nothing. That block is posted on the pull request as it is.`,
+  ].join('\n');
+}
+
+/**
  * The local review brief: `/review` looks at what has not been committed yet,
  * `/review <ref>` at what this branch has done since it left `<ref>`. The
  * same standards and the same finding shape as a pull request, without

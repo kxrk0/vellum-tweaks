@@ -19,6 +19,9 @@ import { IPC } from '@shared/ipc-channels';
 import type { AcceptanceResult, BackgroundTaskStatus, BackgroundTaskSummary, TaskCheck, TaskUsage } from '@shared/types';
 import type { GitService } from '../git/service';
 import { createBranchBundle } from '../git/branch-bundle';
+import { extractFindings, reviewCommentBody, reviewDiffBlock, reviewPostArgs } from './pr-auto-review';
+import * as fs from 'node:fs/promises';
+import * as os from 'node:os';
 import { currentBranch, mergeConflicts, mergeInProgress } from './merge-preflight';
 import { applyToTree } from './apply-to-tree';
 import { WorkspaceService } from '../workspace/service';
@@ -181,6 +184,10 @@ export interface BackgroundTask {
   conflicts?: { base: string; files: string[] };
   /** Its agent's requests, summed from `token-usage` events. */
   usage?: TaskUsage;
+  /** An unattended review of `pullRequest`: posts its findings, changes nothing. */
+  reviewOnly?: boolean;
+  /** What the review posted: its finding count, or why it posted nothing. */
+  review?: { posted: number } | { skipped: string };
   recentOutput: string[];
   agent?: Agent;
 }
@@ -190,6 +197,8 @@ export interface BackgroundTask {
 /** A note to a running task, not a second brief: the same cap a runner puts
  *  on a message it forwards. */
 export const MAX_TASK_NOTE_CHARS = 8 * 1024;
+/** A review's prose kept to find its findings block in. */
+const MAX_REVIEW_TEXT_CHARS = 512 * 1024;
 
 export function taskSummary(t: BackgroundTask): BackgroundTaskSummary {
   return {
@@ -214,6 +223,8 @@ export function taskSummary(t: BackgroundTask): BackgroundTaskSummary {
     ...(t.issue ? { issue: t.issue } : {}),
     ...(t.conflicts ? { conflicts: t.conflicts } : {}),
     ...(t.usage ? { usage: t.usage } : {}),
+    ...(t.reviewOnly ? { reviewOnly: true } : {}),
+    ...(t.review ? { review: t.review } : {}),
     recentOutput: t.recentOutput,
     error: t.error,
   };
@@ -282,6 +293,9 @@ export interface DispatchOpts {
   /** Fix this GitHub issue (issue-task.ts). Implies isolation, and never
    *  falls back to the main tree; `prompt` is extra instructions. */
   issue?: number;
+  /** With `pullRequest`: review it, read-only, and post the findings on it
+   *  (pr-auto-review.ts) instead of fixing it. */
+  reviewOnly?: boolean;
 }
 
 export class BackgroundManager {
@@ -479,6 +493,7 @@ export class BackgroundManager {
       ...(opts.attemptGroup ? { attemptGroup: opts.attemptGroup } : {}),
       ...(opts.model ? { model: opts.model } : {}),
       ...(opts.issue ? { issue: opts.issue } : {}),
+      ...(opts.pullRequest && opts.reviewOnly ? { reviewOnly: true } : {}),
     };
     // Full transcript: give the task its own ARCHIVED chat so its agent
     // persists real history — reviewable from the task row, invisible in
@@ -555,12 +570,24 @@ export class BackgroundManager {
         this.broadcastUpdate();
         return task;
       }
-      if (await this.runManifestSetup(task)) {
-        this.broadcastUpdate();
-        return task;
+      if (task.reviewOnly) {
+        // A review runs nothing, so it needs no setup; it needs the diff.
+        const unread = await this.attachPullRequestDiff(task, task.pullRequest);
+        if (unread) {
+          task.status = 'failed';
+          task.error = `Could not read the diff of pull request #${task.pullRequest}: ${unread}`;
+          task.endedAt = Date.now();
+          this.broadcastUpdate();
+          return task;
+        }
+      } else {
+        if (await this.runManifestSetup(task)) {
+          this.broadcastUpdate();
+          return task;
+        }
+        if (task.fixChecks) await this.attachFailingCheckLogs(task, task.pullRequest);
+        else await this.attachPullRequestFeedback(task, task.pullRequest);
       }
-      if (task.fixChecks) await this.attachFailingCheckLogs(task, task.pullRequest);
-      else await this.attachPullRequestFeedback(task, task.pullRequest);
     } else if (opts.isolateInWorktree || task.issue) {
       // Attempt worktree creation if requested.
       await this.tryCreateWorktree(task, slug, opts.branch);
@@ -868,7 +895,11 @@ export class BackgroundManager {
     // was marked completed. Cleared by anything the model does afterwards:
     // one error (a failed auto-compaction) is reported and the loop goes on.
     let turnError: string | undefined;
+    // A review's findings may be in its prose rather than its completion;
+    // only a review keeps the whole text to look.
+    let spoken = '';
     agent.on((e) => {
+      if (task.reviewOnly && e.type === 'text-delta' && spoken.length < MAX_REVIEW_TEXT_CHARS) spoken += e.text;
       if (e.type === 'token-usage') {
         const u = task.usage ?? { requests: 0, inputTokens: 0, outputTokens: 0, model: deps.model };
         task.usage = { requests: u.requests + 1, inputTokens: u.inputTokens + e.inputTokens, outputTokens: u.outputTokens + e.outputTokens, model: u.model };
@@ -942,6 +973,12 @@ export class BackgroundManager {
       task.status = 'completed';
       task.result = completionResult;
       task.endedAt = Date.now();
+      if (task.reviewOnly) {
+        await this.postReview(task, [spoken, completionResult ?? '']);
+        this.broadcastUpdate();
+        notifyUser(this.mainWindow, 'Pull request reviewed', task.prompt);
+        return;
+      }
       // Marked before the commit, not after it: the commit broadcasts, and a
       // row reading "completed, no check" in that gap let Merge through
       // without the question a failing check asks (fleet-loop.test.ts).
@@ -1213,6 +1250,66 @@ export class BackgroundManager {
    * runs without it when gh cannot answer — it still has the chat's review or
    * reviews first — and the log says why it had to.
    */
+  /** The PR's diff into a review's brief, as data. Null when read, else why not. */
+  private async attachPullRequestDiff(task: BackgroundTask, n: number): Promise<string | null> {
+    const root = this.agentDepsFactory().workspace.getRoot();
+    if (!root) return 'no workspace is open.';
+    try {
+      const { stdout } = await execFileAsync('gh', ['pr', 'diff', String(n)], {
+        cwd: root,
+        timeout: GIT_NETWORK_TIMEOUT_MS,
+        maxBuffer: 64 * 1024 * 1024,
+      });
+      this.briefAddenda.set(task.id, reviewDiffBlock(n, stdout));
+      // Whoever pushed it wrote the code; it arrives as data.
+      this.briefSources.set(task.id, `the diff of pull request #${n}`);
+      task.recentOutput.push(`[github] read the diff of #${n}`);
+      return null;
+    } catch (err) {
+      const e = err as { killed?: boolean; stderr?: string; message?: string };
+      return e.killed
+        ? `gh took longer than ${GIT_NETWORK_TIMEOUT_MS / 1000}s`
+        : (e.stderr?.trim().split('\n').filter(Boolean).pop() || e.message || String(err)).trim();
+    }
+  }
+
+  /**
+   * Post a finished review's findings block on its pull request, as one
+   * `--comment` review. Nothing when the block is empty or missing — the row
+   * says which. The worktree is read-only work and goes afterwards.
+   */
+  private async postReview(task: BackgroundTask, texts: string[]): Promise<void> {
+    const n = task.pullRequest!;
+    const findings = extractFindings(texts);
+    const root = this.agentDepsFactory().workspace.getRoot();
+    if (findings === null) {
+      task.review = { skipped: 'it ended without a findings block' };
+    } else if (findings.length === 0) {
+      task.review = { skipped: 'it found nothing' };
+    } else if (!root || !task.worktreePath) {
+      task.review = { skipped: 'the workspace closed before it could post' };
+    } else {
+      const head = (await execFileAsync('git', ['rev-parse', 'HEAD'], { cwd: task.worktreePath, timeout: GIT_NETWORK_TIMEOUT_MS })).stdout.trim();
+      const bodyFile = path.join(os.tmpdir(), `vellum-review-${task.id}.md`);
+      try {
+        await fs.writeFile(bodyFile, reviewCommentBody(n, head, findings));
+        await execFileAsync('gh', reviewPostArgs(n, bodyFile), { cwd: root, timeout: GIT_NETWORK_TIMEOUT_MS });
+        task.review = { posted: findings.length };
+        task.recentOutput.push(`[github] posted ${findings.length} finding(s) on #${n}`);
+      } catch (err) {
+        const e = err as { stderr?: string; message?: string };
+        const why = (e.stderr?.trim().split('\n').filter(Boolean).pop() || e.message || String(err)).trim();
+        task.review = { skipped: `gh could not post it: ${why}` };
+      } finally {
+        await fs.rm(bodyFile, { force: true });
+      }
+    }
+    if ('skipped' in task.review) task.recentOutput.push(`[github] nothing posted on #${n}: ${task.review.skipped}`);
+    await this.discardTask(task.id).catch((err: unknown) =>
+      logger.warn('BackgroundManager: review worktree cleanup failed:', err instanceof Error ? err.message : String(err))
+    );
+  }
+
   private async attachPullRequestFeedback(task: BackgroundTask, n: number): Promise<void> {
     if (!task.worktreePath) return;
     try {

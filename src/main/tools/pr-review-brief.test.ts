@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { buildCiFixPrompt, buildPrReviewPrompt, buildPrFixPrompt, buildLocalReviewPrompt, isReviewableRef, REVIEW_RULES_PATH } from '@shared/pr-review-brief';
+import { buildCiFixPrompt, buildPrAutoReviewPrompt, buildPrMentionPrompt, buildPrReviewPrompt, buildPrFixPrompt, buildLocalReviewPrompt, isReviewableRef, REVIEW_RULES_PATH } from '@shared/pr-review-brief';
+import { buildConflictResolvePrompt } from '@shared/merge-conflict-brief';
 import { getAllTools } from './registry';
 
 /**
@@ -24,6 +25,16 @@ describe('the pull-request review brief', () => {
   it('names only tools the registry has', () => {
     const named = namedTools(buildPrReviewPrompt(42));
     expect(named.length).toBeGreaterThan(0);
+    expect(named.filter((n) => !registered.has(n))).toEqual([]);
+  });
+
+  it('holds the unattended briefs to the same registry', () => {
+    const named = [
+      buildPrAutoReviewPrompt(42),
+      buildPrMentionPrompt(42, 'split the test file'),
+      buildConflictResolvePrompt('main', ['src/a.ts']),
+    ].flatMap(namedTools);
+    expect(named).toContain('attempt_completion');
     expect(named.filter((n) => !registered.has(n))).toEqual([]);
   });
 

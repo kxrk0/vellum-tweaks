@@ -40,6 +40,19 @@ export interface PrSignal {
   fixChecks: boolean;
   /** A `pr-mention` signal: what the user's comment asked for. */
   mention?: string;
+  /** A `pr-auto-review` signal: review it, do not change it. */
+  review?: true;
+}
+
+/** Each head commit is reviewed once: a new push is a new review. */
+export function autoReviewSignal(pr: WatchedPr): PrSignal {
+  return {
+    number: pr.number,
+    key: `autoreview:${pr.headSha}`,
+    context: `Triggered by a new push to pull request #${pr.number} (${pr.headSha.slice(0, 7)}).`,
+    fixChecks: false,
+    review: true,
+  };
 }
 
 export function openPrListArgs(): string[] {
