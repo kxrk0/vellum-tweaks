@@ -438,7 +438,10 @@ export type AutomationTrigger =
   /** Unanswered review feedback on one of the user's open pull requests. */
   | { kind: 'pr-review' }
   /** Failing checks on one of the user's open pull requests. */
-  | { kind: 'pr-checks' };
+  | { kind: 'pr-checks' }
+  /** An open issue carrying this label: each one is fixed once, by a task
+   *  whose pull request closes it. */
+  | { kind: 'issue-label'; label: string };
 
 /** The modes an automation may run in: the fleet runs it unattended, so
  *  design (a screenshot loop someone watches) is not one of them. */

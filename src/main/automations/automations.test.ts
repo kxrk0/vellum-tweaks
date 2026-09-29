@@ -6,6 +6,7 @@ import { nextRunAt, nextRunFor, validateAutomationDraft, MIN_INTERVAL_MINUTES } 
 import { AutomationStore } from './store';
 import { AutomationScheduler } from './scheduler';
 import { PR_POLL_MS, checksSignal, parsePrList, reviewSignal, type PullRequestWatch, type WatchedPr } from './pr-watch';
+import { labelledIssueArgs, parseIssueNumbers, type IssueWatch } from './issue-watch';
 import type { Automation } from '@shared/types';
 
 const HOUR = 3_600_000;
@@ -15,6 +16,8 @@ const NO_PULL_REQUESTS: PullRequestWatch = {
   failingChecks: async () => [],
   reviewFeedback: async () => null,
 };
+/** A repository with no labelled issues. */
+const NO_ISSUES: IssueWatch = { labelledIssues: async () => [] };
 /** 2026-09-24 10:30 local — a fixed point every clock test starts from. */
 const T0 = new Date(2026, 8, 24, 10, 30, 0, 0).getTime();
 
@@ -121,6 +124,7 @@ describe('the scheduler', () => {
       taskStatus: (id) => statuses[id],
       headOf: async () => head,
       pullRequests: NO_PULL_REQUESTS,
+      issues: NO_ISSUES,
       now: () => now,
     });
     s.setWorkspaceRoot('C:/repo');
@@ -205,6 +209,7 @@ describe('the scheduler', () => {
       taskStatus: () => 'failed',
       headOf: async () => null,
       pullRequests: NO_PULL_REQUESTS,
+      issues: NO_ISSUES,
       now: () => now,
     });
     s.setWorkspaceRoot('C:/repo');
@@ -276,6 +281,7 @@ describe('PR automations', () => {
         failingChecks: async (_root, n) => failing[n] ?? [],
         reviewFeedback: async (_root, n) => feedback[n] ?? null,
       },
+      issues: NO_ISSUES,
       now: () => now,
     });
     s.setWorkspaceRoot('C:/repo');
@@ -350,3 +356,95 @@ describe('PR automations', () => {
   });
 });
 
+
+describe('an automation on labelled issues', () => {
+  let dir: string;
+  let now: number;
+  let labelled: number[] | null;
+  let asked: string[];
+  let dispatched: Array<{ name: string; issue?: number; context: string | null }>;
+  let statuses: Record<string, string>;
+
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vlm-issueauto-'));
+    now = T0;
+    labelled = [9, 4];
+    asked = [];
+    dispatched = [];
+    statuses = {};
+  });
+  afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  function scheduler(): AutomationScheduler {
+    const s = new AutomationScheduler({
+      store: new AutomationStore(path.join(dir, 'automations.json')),
+      dispatch: async (a, context, _pr, issue) => {
+        dispatched.push({ name: a.name, context, ...(issue ? { issue } : {}) });
+        const id = `task-${dispatched.length}`;
+        statuses[id] = 'running';
+        return { id, status: 'running' };
+      },
+      taskStatus: (id) => statuses[id],
+      headOf: async () => null,
+      pullRequests: NO_PULL_REQUESTS,
+      issues: {
+        labelledIssues: async (_root, label) => {
+          asked.push(label);
+          return labelled === null ? null : [...labelled].sort((x, y) => x - y);
+        },
+      },
+      now: () => now,
+    });
+    s.setWorkspaceRoot('C:/repo');
+    return s;
+  }
+  const watch = (label: string) => ({ name: 'triage', prompt: 'Keep it small.', mode: 'agent', trigger: { kind: 'issue-label', label }, enabled: true });
+  const settle = () => Object.keys(statuses).forEach((id) => (statuses[id] = 'completed'));
+
+  it('takes the oldest labelled issue, one per poll, each exactly once', async () => {
+    const s = scheduler();
+    s.save(watch('vellum'));
+    await s.tick();
+    expect(dispatched).toEqual([{ name: 'triage', issue: 4, context: 'Triggered by issue #4, labelled vellum.' }]);
+
+    settle();
+    now += PR_POLL_MS;
+    await s.tick();
+    settle();
+    now += PR_POLL_MS;
+    await s.tick();
+    expect(dispatched.map((d) => d.issue)).toEqual([4, 9]);
+    expect(asked).toEqual(['vellum', 'vellum', 'vellum']);
+  });
+
+  it('waits for its running task, and is not a clock', async () => {
+    const s = scheduler();
+    s.save(watch('vellum'));
+    await s.tick();
+    now += PR_POLL_MS;
+    await s.tick();
+    expect(dispatched).toHaveLength(1);
+    now += 30 * 24 * HOUR;
+    labelled = [];
+    settle();
+    await s.tick();
+    expect(dispatched).toHaveLength(1);
+  });
+
+  it('does nothing when gh cannot answer, and refuses a bad label or another mode', async () => {
+    labelled = null;
+    const s = scheduler();
+    s.save(watch('vellum'));
+    await s.tick();
+    expect(dispatched).toEqual([]);
+    expect(s.save(watch('  '))).toMatchObject({ ok: false, reason: /label/ });
+    expect(s.save(watch('a,b'))).toMatchObject({ ok: false, reason: /one name/ });
+    expect(s.save({ ...watch('vellum'), mode: 'ask' })).toMatchObject({ ok: false, reason: /agent mode/ });
+  });
+
+  it('asks gh for open issues with the label, oldest first', () => {
+    expect(labelledIssueArgs('vellum')).toEqual(['issue', 'list', '--label', 'vellum', '--state', 'open', '--json', 'number', '--limit', '30']);
+    expect(parseIssueNumbers('[{"number":12},{"number":3},{"number":"x"}]')).toEqual([3, 12]);
+    expect(parseIssueNumbers('nope')).toEqual([]);
+  });
+});

@@ -18,6 +18,8 @@ export const MAX_INTERVAL_MINUTES = 7 * 24 * 60;
 export const MAX_NAME_CHARS = 80;
 /** The brief a fleet task gets; a pasted document belongs in a file it reads. */
 export const MAX_PROMPT_CHARS = 8_000;
+/** A GitHub label's own limit. */
+export const MAX_LABEL_CHARS = 50;
 
 const MODES: readonly AutomationMode[] = ['agent', 'ask', 'debug'];
 const HH_MM = /^([01]\d|2[0-3]):([0-5]\d)$/;
@@ -71,9 +73,9 @@ export function validateAutomationDraft(raw: unknown): DraftCheck {
   if (!mode) return { ok: false, reason: `An automation runs in ${MODES.join(', ')} mode.` };
   const trigger = checkTrigger(r.trigger);
   if (typeof trigger === 'string') return { ok: false, reason: trigger };
-  // A PR automation's whole job is a commit on the PR's branch.
-  if (isPullRequestTrigger(trigger) && mode !== 'agent') {
-    return { ok: false, reason: 'A pull request automation fixes code, so it runs in agent mode.' };
+  // A PR or issue automation's whole job is a commit that fixes something.
+  if (isWatchTrigger(trigger) && mode !== 'agent') {
+    return { ok: false, reason: 'A pull request or issue automation fixes code, so it runs in agent mode.' };
   }
   const id = typeof r.id === 'string' && r.id ? r.id : undefined;
   return {
@@ -100,11 +102,22 @@ function checkTrigger(raw: unknown): AutomationTrigger | string {
   if (t.kind === 'on-commit') return { kind: 'on-commit' };
   if (t.kind === 'pr-review') return { kind: 'pr-review' };
   if (t.kind === 'pr-checks') return { kind: 'pr-checks' };
+  if (t.kind === 'issue-label') {
+    const label = typeof t.label === 'string' ? t.label.trim() : '';
+    if (!label) return 'Name the label that marks an issue for the agent.';
+    if (label.length > MAX_LABEL_CHARS || /[,\n]/.test(label)) return `A label is one name of at most ${MAX_LABEL_CHARS} characters.`;
+    return { kind: 'issue-label', label };
+  }
   return 'Choose when the automation runs.';
 }
 
 export function isPullRequestTrigger(t: AutomationTrigger): t is { kind: 'pr-review' } | { kind: 'pr-checks' } {
   return t.kind === 'pr-review' || t.kind === 'pr-checks';
+}
+
+/** Fired by what GitHub says, polled — not by a clock or a commit. */
+export function isWatchTrigger(t: AutomationTrigger): boolean {
+  return isPullRequestTrigger(t) || t.kind === 'issue-label';
 }
 
 /**

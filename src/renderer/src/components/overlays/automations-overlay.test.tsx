@@ -91,6 +91,21 @@ describe('AutomationsOverlay', () => {
     expect(saved[0]).toEqual({ name: 'Hourly', prompt: 'Check the build.', trigger: { kind: 'every', minutes: 60 }, mode: 'agent', enabled: true });
   });
 
+  it('sends an issue watcher with its label, in agent mode, and names the label on the row', async () => {
+    items = [];
+    open();
+    await screen.findByText(/No automations for this project yet/);
+    fireEvent.click(screen.getAllByRole('button', { name: 'New automation' })[0]!);
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Triage' } });
+    fireEvent.change(screen.getByLabelText('What it does'), { target: { value: 'Keep fixes small.' } });
+    fireEvent.click(screen.getByRole('radio', { name: 'On labelled issues' }));
+    expect((screen.getByLabelText('Label') as HTMLInputElement).value).toBe('vellum');
+    fireEvent.change(screen.getByLabelText('Label'), { target: { value: 'agent-ok' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save automation' }));
+    await waitFor(() => expect(saved).toHaveLength(1));
+    expect(saved[0]).toEqual({ name: 'Triage', prompt: 'Keep fixes small.', trigger: { kind: 'issue-label', label: 'agent-ok' }, mode: 'agent', enabled: true });
+  });
+
   it('asks for a project before offering to make one', async () => {
     useChat.setState({ workspaceRoot: null });
     open();

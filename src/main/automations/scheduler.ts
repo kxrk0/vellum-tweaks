@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { Automation, AutomationDraft, AutomationSaveResult, AutomationView } from '@shared/types';
 import type { AutomationStore } from './store';
-import { isPullRequestTrigger, nextRunFor, validateAutomationDraft } from './schedule';
+import { isPullRequestTrigger, isWatchTrigger, nextRunFor, validateAutomationDraft } from './schedule';
+import type { IssueWatch } from './issue-watch';
 import { checksSignal, PR_POLL_MS, reviewSignal, type PrSignal, type PullRequestWatch, type WatchedPr } from './pr-watch';
 
 /**
@@ -23,6 +24,9 @@ import { checksSignal, PR_POLL_MS, reviewSignal, type PrSignal, type PullRequest
  *  nothing. `on-commit` asks git once per tick while one is enabled. */
 export const TICK_MS = 30_000;
 
+/** What an issue's entry in the seen-memory says: handled, once. */
+const ISSUE_SEEN = 'issue';
+
 export interface SchedulerDeps {
   store: AutomationStore;
   /** Start the fleet task for a run; `context` says what triggered it, and
@@ -30,7 +34,9 @@ export interface SchedulerDeps {
   dispatch(
     a: Automation,
     context: string | null,
-    pr?: { number: number; fixChecks: boolean }
+    pr?: { number: number; fixChecks: boolean },
+    /** The labelled issue an `issue-label` automation fixes. */
+    issue?: number
   ): Promise<{ id: string; status: string; error?: string }>;
   /** A fleet task's status, when the fleet still knows it. */
   taskStatus(taskId: string): string | undefined;
@@ -40,6 +46,9 @@ export interface SchedulerDeps {
    *  `pr-checks`. Required: a scheduler without it would list PR automations
    *  that never fire. */
   pullRequests: PullRequestWatch;
+  /** The repository's labelled issues, for `issue-label`. Required for the
+   *  same reason. */
+  issues: IssueWatch;
   now?: () => number;
   onChange?: () => void;
 }
@@ -54,6 +63,8 @@ export class AutomationScheduler {
   private ticking = false;
   /** When the pull requests were last asked about; 0 = ask on the next tick. */
   private lastPrPoll = 0;
+  /** When the labelled issues were last asked about; 0 = ask on the next tick. */
+  private lastIssuePoll = 0;
 
   constructor(private readonly deps: SchedulerDeps) {}
 
@@ -65,6 +76,7 @@ export class AutomationScheduler {
     this.root = root;
     this.lastHead = null;
     this.lastPrPoll = 0;
+    this.lastIssuePoll = 0;
     this.deps.onChange?.();
   }
 
@@ -147,9 +159,10 @@ export class AutomationScheduler {
   async runNow(id: string): Promise<AutomationView | null> {
     const a = this.root ? this.deps.store.find(this.root, id) : undefined;
     if (!a) return null;
-    if (isPullRequestTrigger(a.trigger)) {
+    if (isWatchTrigger(a.trigger)) {
       // "Run now" for a watcher means "look now", not "fix nothing".
       this.lastPrPoll = 0;
+      this.lastIssuePoll = 0;
       await this.tick();
     } else if (!this.isRunning(a)) {
       await this.fire(a, null);
@@ -166,7 +179,7 @@ export class AutomationScheduler {
       const enabled = this.deps.store.forRoot(root).filter((a) => a.enabled);
       const now = this.now();
       for (const a of enabled) {
-        if (a.trigger.kind === 'on-commit' || isPullRequestTrigger(a.trigger) || this.isRunning(a)) continue;
+        if (a.trigger.kind === 'on-commit' || isWatchTrigger(a.trigger) || this.isRunning(a)) continue;
         const next = nextRunFor(a, this.deps.store.runOf(a.id)?.at);
         if (next !== null && next <= now) await this.fire(a, null);
       }
@@ -188,6 +201,11 @@ export class AutomationScheduler {
       if (watching.length > 0 && now - this.lastPrPoll >= PR_POLL_MS) {
         this.lastPrPoll = now;
         await this.pollPullRequests(root, watching);
+      }
+      const issueWatchers = enabled.filter((a) => a.trigger.kind === 'issue-label');
+      if (issueWatchers.length > 0 && now - this.lastIssuePoll >= PR_POLL_MS) {
+        this.lastIssuePoll = now;
+        await this.pollIssues(root, issueWatchers);
       }
     } finally {
       this.ticking = false;
@@ -231,11 +249,39 @@ export class AutomationScheduler {
     }
   }
 
-  private async fire(a: Automation, context: string | null, pr?: { number: number; fixChecks: boolean }): Promise<void> {
+  /**
+   * One look at each watched label. Each automation takes the oldest
+   * labelled issue it has not handled — one task per automation per poll.
+   * Issues and pull requests share a repository's number sequence, so the
+   * PR memory holds these too without a collision.
+   */
+  private async pollIssues(root: string, watching: Automation[]): Promise<void> {
+    const byLabel = new Map<string, Promise<number[] | null>>();
+    for (const a of watching) {
+      if (a.trigger.kind !== 'issue-label' || this.isRunning(a)) continue;
+      const label = a.trigger.label;
+      if (!byLabel.has(label)) byLabel.set(label, this.deps.issues.labelledIssues(root, label));
+      const issues = await byLabel.get(label)!;
+      if (!issues || this.root !== root) continue;
+      const next = issues.find((n) => this.deps.store.prSeenOf(a.id, n) !== ISSUE_SEEN);
+      if (next === undefined) continue;
+      // Marked before the dispatch, as a PR is: a task that fails to start is
+      // on the row, not retried on every poll.
+      this.deps.store.markPrSeen(a.id, next, ISSUE_SEEN);
+      await this.fire(a, `Triggered by issue #${next}, labelled ${label}.`, undefined, next);
+    }
+  }
+
+  private async fire(
+    a: Automation,
+    context: string | null,
+    pr?: { number: number; fixChecks: boolean },
+    issue?: number
+  ): Promise<void> {
     this.dispatching.add(a.id);
     const at = this.now();
     try {
-      const task = await this.deps.dispatch(a, context, pr);
+      const task = await this.deps.dispatch(a, context, pr, issue);
       this.deps.store.recordRun(a.id, {
         at,
         taskId: task.id,

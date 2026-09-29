@@ -30,26 +30,33 @@ interface FormState {
   kind: TriggerKind;
   minutes: number;
   at: string;
+  /** The label an `issue-label` automation watches. */
+  label: string;
   mode: AutomationMode;
   enabled: boolean;
 }
 
-const BLANK_FORM: FormState = { name: '', prompt: '', kind: 'daily', minutes: 60, at: '09:00', mode: 'agent', enabled: true };
-const TRIGGER_KINDS: readonly TriggerKind[] = ['every', 'daily', 'on-commit', 'pr-review', 'pr-checks'];
+/** What an issue watcher offers first: a label that says whose the issue is. */
+const DEFAULT_ISSUE_LABEL = 'vellum';
+const BLANK_FORM: FormState = { name: '', prompt: '', kind: 'daily', minutes: 60, at: '09:00', label: DEFAULT_ISSUE_LABEL, mode: 'agent', enabled: true };
+const TRIGGER_KINDS: readonly TriggerKind[] = ['every', 'daily', 'on-commit', 'pr-review', 'pr-checks', 'issue-label'];
 const KIND_LABEL: Record<TriggerKind, TranslationKey> = {
   every: 'automations.kindEvery',
   daily: 'automations.kindDaily',
   'on-commit': 'automations.kindCommit',
   'pr-review': 'automations.kindPrReview',
   'pr-checks': 'automations.kindPrChecks',
+  'issue-label': 'automations.kindIssues',
 };
-/** A PR automation commits on the pull request's branch; main refuses any
- *  other mode, so the form does not offer one. */
-const isPrKind = (k: TriggerKind): boolean => k === 'pr-review' || k === 'pr-checks';
+/** A PR or issue automation fixes code; main refuses any other mode, so the
+ *  form does not offer one. */
+const isWatchKind = (k: TriggerKind): boolean => k === 'pr-review' || k === 'pr-checks' || k === 'issue-label';
 const MODES: readonly AutomationMode[] = ['agent', 'ask', 'debug'];
 /** Mirrors `MIN_INTERVAL_MINUTES` in main's schedule.ts, which is the check
  *  that decides; this only stops the spinner offering a value it refuses. */
 const MIN_MINUTES = 15;
+/** Mirrors `MAX_LABEL_CHARS` in main's schedule.ts, GitHub's own limit. */
+const MAX_LABEL_CHARS = 50;
 
 function formFrom(a: AutomationView): FormState {
   return {
@@ -59,6 +66,7 @@ function formFrom(a: AutomationView): FormState {
     kind: a.trigger.kind,
     minutes: a.trigger.kind === 'every' ? a.trigger.minutes : 60,
     at: a.trigger.kind === 'daily' ? a.trigger.at : '09:00',
+    label: a.trigger.kind === 'issue-label' ? a.trigger.label : DEFAULT_ISSUE_LABEL,
     mode: a.mode,
     enabled: a.enabled,
   };
@@ -66,7 +74,13 @@ function formFrom(a: AutomationView): FormState {
 
 function draftFrom(f: FormState): AutomationDraft {
   const trigger: AutomationTrigger =
-    f.kind === 'every' ? { kind: 'every', minutes: f.minutes } : f.kind === 'daily' ? { kind: 'daily', at: f.at } : { kind: f.kind };
+    f.kind === 'every'
+      ? { kind: 'every', minutes: f.minutes }
+      : f.kind === 'daily'
+        ? { kind: 'daily', at: f.at }
+        : f.kind === 'issue-label'
+          ? { kind: 'issue-label', label: f.label }
+          : { kind: f.kind };
   return { ...(f.id ? { id: f.id } : {}), name: f.name, prompt: f.prompt, trigger, mode: f.mode, enabled: f.enabled };
 }
 
@@ -271,7 +285,7 @@ export function AutomationsOverlay() {
                   role="radio"
                   aria-checked={form.kind === kind}
                   className={`vlm-auto-choice${form.kind === kind ? ' is-on' : ''}`}
-                  onClick={() => patch(isPrKind(kind) ? { kind, mode: 'agent' } : { kind })}
+                  onClick={() => patch(isWatchKind(kind) ? { kind, mode: 'agent' } : { kind })}
                 >
                   {tt(KIND_LABEL[kind])}
                 </button>
@@ -305,13 +319,28 @@ export function AutomationsOverlay() {
               </div>
             )}
             {form.kind === 'on-commit' && <p className="vlm-auto-hint">{tt('automations.commitHint')}</p>}
-            {isPrKind(form.kind) && (
+            {form.kind === 'issue-label' && (
+              <>
+                <div className="vlm-auto-inline">
+                  <label htmlFor={`${ids}-label`}>{tt('automations.formLabel')}</label>
+                  <input
+                    id={`${ids}-label`}
+                    className="vlm-auto-input vlm-auto-short"
+                    value={form.label}
+                    maxLength={MAX_LABEL_CHARS}
+                    onChange={(e) => patch({ label: e.target.value })}
+                  />
+                </div>
+                <p className="vlm-auto-hint">{tt('automations.issueHint', { label: form.label.trim() || DEFAULT_ISSUE_LABEL })}</p>
+              </>
+            )}
+            {(form.kind === 'pr-review' || form.kind === 'pr-checks') && (
               <p className="vlm-auto-hint">
                 {tt(form.kind === 'pr-checks' ? 'automations.prChecksHint' : 'automations.prReviewHint')}
               </p>
             )}
 
-            {!isPrKind(form.kind) && (
+            {!isWatchKind(form.kind) && (
             <>
             <span className="vlm-auto-field" id={`${ids}-mode`}>
               {tt('automations.formMode')}

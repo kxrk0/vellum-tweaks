@@ -97,6 +97,7 @@ import { AutomationStore } from './automations/store';
 import { AutomationScheduler } from './automations/scheduler';
 import { automationBrief, prAutomationBrief } from './automations/schedule';
 import { ghPullRequestWatch } from './automations/pr-watch';
+import { ghIssueWatch } from './automations/issue-watch';
 import { TaskPlanRunner, TaskPlanStore } from './background/task-plans';
 import { registerTaskPlanHandlers } from './ipc/task-plans';
 import { LessonHarvester } from './brain/lesson-harvester';
@@ -1140,8 +1141,18 @@ if (!gotLock) {
     const fleet = backgroundManagerInstance;
     const scheduler = new AutomationScheduler({
       store: automationStore,
-      dispatch: (a, context, pr) =>
-        pr
+      dispatch: (a, context, pr, issue) =>
+        issue
+          ? fleet.dispatch({
+              // The issue itself is read into the brief at dispatch; the
+              // automation's name, trigger and standing instructions ride along.
+              prompt: automationBrief(a, context),
+              mode: 'agent',
+              isolateInWorktree: true,
+              autoOpenPR: false,
+              issue,
+            })
+          : pr
           ? fleet.dispatch({
               // A PR automation is `/fix-pr` or the red-CI fix, unattended:
               // a worktree on the PR head, the reviewers' threads or the
@@ -1166,6 +1177,7 @@ if (!gotLock) {
       taskStatus: (id) => fleet.list().find((task) => task.id === id)?.status,
       headOf: gitHeadOf,
       pullRequests: ghPullRequestWatch,
+      issues: ghIssueWatch,
       onChange: () => sendToWindow(IPC.Automations.Changed),
     });
     automationScheduler = scheduler;
