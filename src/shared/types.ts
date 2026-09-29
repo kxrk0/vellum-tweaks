@@ -658,6 +658,35 @@ export type ToolDisplay =
  * renderer's error row reads it. Anything else (an abort, an unknown shape)
  * carries no kind and is shown as the message it is.
  */
+/**
+ * What the harness had to repair in a model's output (main/telemetry/
+ * model-habits.ts). A value, so the renderer's labels and main's prompt lines
+ * are both keyed on one list.
+ */
+export const REPAIR_KINDS = [
+  /** A closing tool's argument wrapped in its own XML tag (`…</result>`). */
+  'tag-wrapped-args',
+  /** A tool call typed in the text in the chat template's syntax. */
+  'typed-tool-call',
+  /** attempt_completion's JSON written into the reply instead of called. */
+  'completion-leak',
+  /** A tool's argument object written into the reply; nothing ran. */
+  'arg-leak',
+  /** Reply text AND attempt_completion in one message: the answer twice. */
+  'said-twice',
+  /** Output cut at the length limit and continued by the harness. */
+  'cut-off',
+] as const;
+export type RepairKind = (typeof REPAIR_KINDS)[number];
+
+/** One model's repair record on this machine, for the model report. */
+export interface ModelHabitRow {
+  model: string;
+  turns: number;
+  /** Every kind with a count, commonest first. */
+  repairs: Array<{ kind: RepairKind; count: number; rate: number; inPrompt: boolean }>;
+}
+
 export const PROVIDER_ERROR_KINDS = [
   'auth',
   'billing',

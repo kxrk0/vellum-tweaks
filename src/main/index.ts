@@ -147,6 +147,7 @@ import { registerPrivacyHandlers } from './ipc/privacy';
 import { LLMAuditLog } from './privacy/llm-audit-log';
 import { ToolMetricsStore } from './telemetry/tool-metrics';
 import { registerLLMAuditHandlers } from './ipc/llm-audit';
+import { registerModelReportHandlers } from './ipc/model-report';
 import { PluginHost } from './plugins/plugin-host';
 import { setPluginTools } from './tools/registry';
 import { buildPluginTool } from './tools/plugin-tool-builder';
@@ -522,6 +523,7 @@ if (!gotLock) {
     registerModelsHandlers(store);
     registerCrashHandlers(crashReporter);
     registerLLMAuditHandlers(llmAuditLog);
+    registerModelReportHandlers(toolMetrics);
 
     // Org policy IPC — registered early so the renderer can query on mount.
     registerOrgPolicyHandlers(orgPolicyLoader, (ch, p) => sendToWindow(ch, p));

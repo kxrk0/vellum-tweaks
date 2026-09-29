@@ -62,7 +62,7 @@ Standard Electron split:
   `nodeIntegration: false`, `contextIsolation: true`, `sandbox: true`,
   `webSecurity: true`. The renderer reaches main **exclusively** through
   `window.api.*`. 1.7 K lines, mirrors the IPC namespaces.
-- **`src/shared/`** — `ipc-channels.ts` (the `IPC` constant: 71
+- **`src/shared/`** — `ipc-channels.ts` (the `IPC` constant: 72
   top-level namespaces × N channels each) and `types.ts` (~3.0 K lines
   of DTOs shared across the boundary). Path alias `@shared/*`.
 - **`src/renderer/src/`** — React 19 + Tailwind + Zustand. Aliases
@@ -277,7 +277,7 @@ replay through those sets, so a chat from before this change still renders.
 - `shared/audit-digest.ts` — `digestRequests`, what `/requests` prints. Model failure rates only rank at `MIN_CALLS_FOR_RATE = 8` calls (smaller samples are kept, unranked, `rated: false`). Walls are real `errorShape`s only; `kinds` is the classification on its own axis; `shapeless` is a count with its newest timestamp. …→ log
 - `spend/spend-manager.ts` — `SpendManager`. Daily + monthly token budgets, optional USD pricing table per model, warn at 80%, block at 100%. `SpendLimitError` thrown by `assertNotBlocked()`. Reads the audit log for usage rollups; `dailySeries(days)` powers `/spark`. The accessor is `status()` — there is no `getStatus`.
 - `pulse/aggregator.ts` — `PulseAggregator`. Session info, spend, git status, LSP diagnostics, audit totals (last hour), background tasks, subagents, served ON DEMAND through `IPC.Pulse.GetSnapshot` with a 1.5s cache. It does not broadcast. …→ log
-- `telemetry/tool-metrics.ts` — `ToolMetricsStore`, per-workspace AND per-model, JSON in userData. Records duration, error, error kind, and the size of the result the model received (post-trim). `hints()` turns a ≥30% FAULT rate (at ≥ `MIN_CALLS_FOR_HINT` = 8 calls) into a system-prompt line naming the failure shape. On load, `pruneVanished` drops workspaces whose directory is gone (`statSync` with `throwIfNoEntry: false` — a failed check keeps the entry) after `mergeSpellings`. …→ log
+- `telemetry/tool-metrics.ts` — `ToolMetricsStore`, per-workspace AND per-model, JSON in userData. Records duration, error, error kind, and the size of the result the model received (post-trim). `hints()` turns a ≥30% FAULT rate (at ≥ `MIN_CALLS_FOR_HINT` = 8 calls) into a system-prompt line naming the failure shape. On load, `pruneVanished` drops workspaces whose directory is gone (`statSync` with `throwIfNoEntry: false` — a failed check keeps the entry) after `mergeSpellings`. It also keeps each model's HABITS (`telemetry/model-habits.ts`, per model, not per workspace): the repairs the harness made to its output, counted against its turns; a habit in one turn in eight earns that model a prompt line through `hints()`, and Settings → Providers shows the record (`ModelReportPanel`). …→ log
 - `audit/exporter.ts` — `AuditExporter` — full session export (markdown / JSON), includes every tool call + diff approval.
 
 ### Indexing + semantic search
@@ -427,7 +427,7 @@ Monaco IDE surfaces; neither directory exists.
   against the stub. …→ log
 
 ### IPC
-- `ipc/*.ts` — one file per top-level namespace. 62 files mirror the 71 namespaces in `shared/ipc-channels.ts` — the count is every non-test file in the directory, so it includes the helpers that live beside their handlers (`remote-events.ts`, `remote-url.ts`) rather than registrars alone. Each exports `registerXHandlers(deps...)`; `main/index.ts` calls them in order.
+- `ipc/*.ts` — one file per top-level namespace. 63 files mirror the 72 namespaces in `shared/ipc-channels.ts` — the count is every non-test file in the directory, so it includes the helpers that live beside their handlers (`remote-events.ts`, `remote-url.ts`) rather than registrars alone. Each exports `registerXHandlers(deps...)`; `main/index.ts` calls them in order.
 - `ipc/chat.ts` — biggest one (~2.5 K lines). Single source of truth for the chat lifecycle: `SendMessage`, `SendRichMessage`, `Abort`, `Reset`, `ChangeMode`, `ChangeModel`, `EditAndResubmit`, `Fork`, `GetAIAuthorshipForFile`, all of `IPC.ChatSessions.*` including `SendTo`, the auto-titler, memory-suggestion extraction, the @terminal / @codebase / auto-context expanders, and the `getChatDispatcher()` module-level singleton the HTTP API uses to route POST `/v1/chat/send` through the same pipeline as IPC. …→ log
 
 ### Parallel sessions (in ipc/chat.ts)
@@ -667,7 +667,7 @@ Decision flows through `PermissionEngine.decide(tool, input)` → result drives 
 ### The boot race, and why an early invoke waits
 
 `main/index.ts` calls `createWindow()` and then keeps registering, with awaits
-in between: **58 of the 58 `register*Handlers` groups run AFTER the window
+in between: **59 of the 59 `register*Handlers` groups run AFTER the window
 opens.** First paint comes first on purpose, so the renderer can ask before a
 handler exists.
 

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { ModelReportPanel } from './settings/ModelReportPanel';
 import {
   ArrowUpRight,
   Check,
@@ -291,6 +292,9 @@ function ProvidersTab() {
             workspacePath={workspacePath}
           />
         ))}
+      </div>
+      <div className="mt-3">
+        <ModelReportPanel />
       </div>
     </SettingsSection>
   );

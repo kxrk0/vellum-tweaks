@@ -22,6 +22,7 @@ import { AnnotatedDiff } from './components/hub/AnnotatedDiff';
 import { TaskDiffOverlay } from './components/hub/TaskDiffOverlay';
 import { AttemptsOverlay } from './components/hub/AttemptsOverlay';
 import { AttentionSection } from './components/hub/AttentionSection';
+import { ModelReportPanel } from './components/settings/ModelReportPanel';
 import { useAttention } from './stores/attention';
 import { useChatSessions } from './stores/chat-sessions';
 import { useBackground } from './stores/background';
@@ -364,6 +365,9 @@ function Bench() {
   if (component === 'attention') {
     return <AttentionBench />;
   }
+  if (component === 'modelreport') {
+    return <ModelReportBench />;
+  }
   if (component === 'quickfile') {
     return <QuickFileBench />;
   }
@@ -613,6 +617,34 @@ function AttemptsBench() {
     },
   };
   return <AttemptsOverlay group="g1" onClose={() => {}} onViewDiff={() => {}} />;
+}
+
+/** Settings → Providers' model report, over this machine's real mix of models. */
+function ModelReportBench() {
+  const req = (model: string, provider: string, n: number, failed: number) =>
+    Array.from({ length: n }, (_, i) => ({ id: `${model}-${i}`, ts: Date.now() - i * 60_000, provider, model, status: i < failed ? 'error' : 'ok', inputTokens: 1, outputTokens: 1 }));
+  (window as unknown as { api: unknown }).api = {
+    modelReport: {
+      habits: async () => [
+        { model: 'deepseek-flash', turns: 64, repairs: [
+          { kind: 'said-twice', count: 14, rate: 14 / 64, inPrompt: true },
+          { kind: 'tag-wrapped-args', count: 9, rate: 9 / 64, inPrompt: true },
+          { kind: 'cut-off', count: 2, rate: 2 / 64, inPrompt: false },
+        ] },
+        { model: 'gpt-oss:120b', turns: 212, repairs: [
+          { kind: 'completion-leak', count: 11, rate: 11 / 212, inPrompt: false },
+          { kind: 'arg-leak', count: 3, rate: 3 / 212, inPrompt: false },
+        ] },
+        { model: 'qwen3-coder', turns: 30, repairs: [] },
+      ],
+    },
+    llmAudit: { list: async () => [...req('gpt-oss:120b', 'ollama', 240, 9), ...req('deepseek-flash', 'deepseek', 70, 6), ...req('qwen3-coder', 'ollama', 31, 0), ...req('kimi-k2', 'openrouter', 3, 1)] },
+  };
+  return (
+    <div style={{ width: 640, margin: '24px auto' }}>
+      <ModelReportPanel />
+    </div>
+  );
 }
 
 /** The sidebar's "Needs you" with one item of every kind. */

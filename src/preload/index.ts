@@ -104,6 +104,7 @@ import type {
   PrivacySettings,
   RedactionResult,
   AuditLLMRequest,
+  ModelHabitRow,
   InstalledPlugin,
   PluginCommandContribution,
   MarketplaceListing,
@@ -1444,6 +1445,10 @@ export const api = {
    * LLM audit log — privacy-focused record of every outbound LLM request.
    * Only metadata + sha256 of prompt content is stored — never prompt text.
    */
+  modelReport: {
+    /** invoke(): ModelHabitRow[] — what the harness repaired, per model. */
+    habits: (): Promise<ModelHabitRow[]> => ipcRenderer.invoke(IPC.ModelReport.Habits),
+  },
   llmAudit: {
     /** invoke(opts?): AuditLLMRequest[] — most recent first. */
     list: (opts?: { limit?: number; sinceTs?: number }): Promise<AuditLLMRequest[]> =>

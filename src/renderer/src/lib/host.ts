@@ -100,6 +100,7 @@ import type {
   PrivacySettings,
   RedactionResult,
   AuditLLMRequest,
+  ModelHabitRow,
   InstalledPlugin,
   PluginCommandContribution,
   MarketplaceListing,
@@ -653,6 +654,9 @@ export interface VellumCodeApi {
     testRedact(text: string): Promise<RedactionResult>;
   };
   /** LLM audit log — privacy-focused record of every outbound LLM request. */
+  modelReport: {
+    habits(): Promise<ModelHabitRow[]>;
+  };
   llmAudit: {
     list(opts?: { limit?: number; sinceTs?: number }): Promise<AuditLLMRequest[]>;
     clear(): Promise<void>;

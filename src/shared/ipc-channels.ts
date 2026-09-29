@@ -929,6 +929,10 @@ export const IPC = {
    * prompt content. Renderer can list, clear, export, and subscribe to live
    * updates via the Recorded broadcast.
    */
+  ModelReport: {
+    /** invoke(): ModelHabitRow[] — what the harness repaired, per model. */
+    Habits: 'model-report:habits',
+  },
   LLMAudit: {
     /** invoke(opts?: { limit?: number; sinceTs?: number }): AuditLLMRequest[] */
     List: 'llm-audit:list',

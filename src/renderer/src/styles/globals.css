@@ -2259,6 +2259,52 @@ textarea.vlm-settings-input {
 }
 .vlm-settings-panel + .vlm-settings-panel { margin-top: 10px; }
 
+/* The model report: one block per model, the name in the primary ink and the
+   request count beside it; each repair a quiet line under it. The one mark
+   is "in its instructions" — the habit that now changes what the model reads. */
+.vlm-model-report { display: flex; flex-direction: column; }
+.vlm-model-report-row { padding: 10px 0; }
+.vlm-model-report-row + .vlm-model-report-row { border-top: 1px solid var(--border-faint); }
+.vlm-model-report-head { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.vlm-model-report-name {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 450;
+  color: var(--text-primary);
+}
+.vlm-model-report-meta,
+.vlm-model-report-rate {
+  flex: none;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+.vlm-model-report-habits { display: flex; flex-direction: column; gap: 3px; margin-top: 6px; }
+.vlm-model-report-habits li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+.vlm-model-report-habits li.is-in-prompt { color: var(--text-secondary); }
+.vlm-model-report-chip {
+  flex: none;
+  padding: 0 6px;
+  border: 1px solid var(--border-default);
+  border-radius: 999px;
+  font-size: 10.5px;
+  line-height: 16px;
+  color: var(--text-secondary);
+}
+.vlm-model-report-clean,
+.vlm-model-report-empty { margin-top: 4px; font-size: 12px; color: var(--text-muted); }
+.vlm-model-report-empty.is-failed { color: var(--danger); }
+
 .vlm-settings-panel-head {
   display: flex;
   align-items: center;

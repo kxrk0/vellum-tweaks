@@ -30,7 +30,7 @@ describe('unwrapClosingToolArgs', () => {
   });
 });
 
-function completingProvider(result: string): Provider {
+function completingProvider(result: string, text = ''): Provider {
   return {
     id: 'anthropic',
     displayName: 'Stub',
@@ -40,6 +40,7 @@ function completingProvider(result: string): Provider {
         async *[Symbol.asyncIterator](): AsyncIterator<StreamChunk> {
           const chunks = [
             { type: 'message-start' },
+            ...(text ? [{ type: 'text-delta', text }] : []),
             { type: 'tool-use-start', id: 'c1', name: 'attempt_completion' },
             { type: 'tool-use-stop', id: 'c1', finalInput: { result } },
             { type: 'message-stop', stopReason: 'tool_use', usage: { inputTokens: 1, outputTokens: 1 } },
@@ -50,6 +51,46 @@ function completingProvider(result: string): Provider {
     },
   } as unknown as Provider;
 }
+
+function agentWith(provider: Provider, habits: { turns: string[]; repairs: string[] }): Agent {
+  return new Agent({
+    provider,
+    apiKey: 'test',
+    model: 'deepseek-flash',
+    mode: MODES.agent,
+    tools: [attemptCompletionTool],
+    workspace: { getRoot: () => null, resolvePath: (x: string) => x, getAllFiles: async () => [] } as never,
+    mainWindow: null,
+    diffQueue: { request: async () => ({ id: 'd', accept: true, content: '' }) } as never,
+    terminal: { run: async () => ({ id: 't', code: 0, output: '' }) } as never,
+    toolMetrics: {
+      record: () => {},
+      recordTurn: (m: string) => void habits.turns.push(m),
+      recordRepair: (m: string, kind: string) => void habits.repairs.push(`${m}:${kind}`),
+    },
+  });
+}
+
+describe('each repair is counted against the model that needed it', () => {
+  it('counts the unwrapped tag and the turn', async () => {
+    const habits = { turns: [] as string[], repairs: [] as string[] };
+    await agentWith(completingProvider('Hazırım.</result>'), habits).sendMessage('naber');
+    expect(habits.turns).toEqual(['deepseek-flash']);
+    expect(habits.repairs).toEqual(['deepseek-flash:tag-wrapped-args']);
+  });
+
+  it('counts an answer written as reply text and as the completion', async () => {
+    const habits = { turns: [] as string[], repairs: [] as string[] };
+    await agentWith(completingProvider('Hazırım.', 'İyidir, buradayım.'), habits).sendMessage('naber');
+    expect(habits.repairs).toEqual(['deepseek-flash:said-twice']);
+  });
+
+  it('counts nothing for a clean completion', async () => {
+    const habits = { turns: [] as string[], repairs: [] as string[] };
+    await agentWith(completingProvider('Hazırım.'), habits).sendMessage('naber');
+    expect(habits.repairs).toEqual([]);
+  });
+});
 
 describe('a closing tag in the completion, on the wire', () => {
   it('reaches neither the screen nor the history', async () => {

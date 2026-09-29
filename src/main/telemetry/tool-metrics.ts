@@ -2,6 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { logger } from '../core/logger';
 import { canonicalRoot } from '../workspace/canonical-root';
+import { habitLines, habitRows, parseHabitFile, type HabitFile, type RepairKind } from './model-habits';
+import type { ModelHabitRow } from '@shared/types';
 
 /**
  * ToolMetricsStore — per-workspace tool reliability counters. Every tool
@@ -163,6 +165,8 @@ interface PersistedShape {
   byWorkspace?: MetricsFile;
   byModel?: ByModelFile;
   faults?: FaultFile;
+  /** Per model, across workspaces: what the harness repaired (model-habits.ts). */
+  habits?: HabitFile;
 }
 
 /** The bucket for a chat with no folder bound. Not a path, never pruned. */
@@ -338,6 +342,7 @@ export class ToolMetricsStore {
   private data: MetricsFile = {};
   private byModel: ByModelFile = {};
   private faults: FaultFile = {};
+  private habits: HabitFile = {};
   private flushTimer: NodeJS.Timeout | null = null;
 
   constructor(private readonly filePath: string) {
@@ -350,6 +355,7 @@ export class ToolMetricsStore {
         this.data = shaped.byWorkspace ?? {};
         this.byModel = shaped.byModel ?? {};
         this.faults = shaped.faults ?? {};
+        this.habits = parseHabitFile(shaped.habits);
       } else {
         this.data = (raw as MetricsFile) ?? {};
       }
@@ -385,6 +391,26 @@ export class ToolMetricsStore {
       this.byModel = {};
       this.faults = {};
     }
+  }
+
+  /** One model response — the denominator every habit rate is read against. */
+  recordTurn(model: string): void {
+    if (!model) return;
+    (this.habits[model] ??= { turns: 0, repairs: {} }).turns++;
+    this.scheduleFlush();
+  }
+
+  /** The harness had to repair this model's output (model-habits.ts). */
+  recordRepair(model: string, kind: RepairKind): void {
+    if (!model) return;
+    const r = (this.habits[model] ??= { turns: 0, repairs: {} });
+    r.repairs[kind] = (r.repairs[kind] ?? 0) + 1;
+    this.scheduleFlush();
+  }
+
+  /** Every model's repair record, for the model report. */
+  habitSnapshot(): ModelHabitRow[] {
+    return habitRows(this.habits);
   }
 
   /**
@@ -523,9 +549,12 @@ export class ToolMetricsStore {
    * which is the best prior available for a tool it has not tried here yet.
    */
   hints(workspaceRoot: string | null, model?: string): string[] {
+    // A model's own habits follow it into every workspace, including one
+    // with no tool history yet.
+    const habits = model ? habitLines(this.habits[model]) : [];
     const ws = wsKey(workspaceRoot);
     const bucket = this.data[ws];
-    if (!bucket) return [];
+    if (!bucket) return habits;
     const mine = model ? this.byModel[`${ws}${MODEL_SEP}${model}`] : undefined;
 
     /** This model's own record of the tool when it has one, else the pooled one. */
@@ -599,7 +628,7 @@ export class ToolMetricsStore {
         `\`${heaviest.tool}\` averages ${k}k tokens per call ${heaviest.where} — ${NARROWER[heaviest.tool]}.`
       );
     }
-    return lines;
+    return [...lines, ...habits];
   }
 
   /** Top rows for the Pulse dashboard, busiest first. */
@@ -655,6 +684,7 @@ export class ToolMetricsStore {
         byWorkspace: this.data,
         byModel: this.byModel,
         faults: this.faults,
+        habits: this.habits,
       };
       fs.writeFileSync(this.filePath, JSON.stringify(shaped));
     } catch {

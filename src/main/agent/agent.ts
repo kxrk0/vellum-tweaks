@@ -80,6 +80,7 @@ import { validateToolInput, repairNearMissFields } from '../tools/validate-input
 import { isTransientToolError } from '../tools/transient-error';
 import { streamWithRetry, MidStreamError, isRetryableProviderError, isBillingProviderError } from '../providers/retry';
 import { salvageCompletionLeak, unwrapClosingToolArgs } from './completion-leak';
+import type { RepairKind } from '../telemetry/model-habits';
 import { stripToolArgLeak } from './tool-arg-leak';
 import { trailingTemplateTokens, stripTemplateTokens } from './template-token';
 import { extractTextualToolCalls } from './textual-tool-call';
@@ -254,6 +255,10 @@ export interface AgentDeps {
     ): void;
     /** What it failed WITH. Optional: the CLI builds a thinner store. */
     recordFault?(workspaceRoot: string | null, tool: string, text: string): void;
+    /** One model response, and each repair the harness made to it
+     *  (telemetry/model-habits.ts). */
+    recordTurn?(model: string): void;
+    recordRepair?(model: string, kind: RepairKind): void;
   };
   /** Adaptive per-workspace tool hints, injected into the system prompt. */
   /** @param model the model about to read them — its own record outranks the pooled one. */
@@ -581,6 +586,11 @@ export class Agent {
    * site cannot forget to register with it.
    */
   private announcedCalls = new Set<string>();
+
+  /** A repair the harness made to this model's output, for its habit record. */
+  private noteRepair(kind: RepairKind): void {
+    this.deps.toolMetrics?.recordRepair?.(this.deps.model, kind);
+  }
 
   private emit(e: AgentEvent): void {
     if (e.type === 'tool-use-start') this.announcedCalls.add(e.id);
@@ -1206,6 +1216,7 @@ export class Agent {
         ) {
           this.maxTokensContinues++;
           this.segmentsThisRun++;
+          if (stopReason === 'max_tokens') this.noteRepair('cut-off');
           // A segment that actually said something refunds its round: the
           // answer is arriving in pieces, which is progress, not a loop.
           if (this.lastTurnVisibleOutput) this.maxTokensContinues = 0;
@@ -2004,6 +2015,7 @@ export class Agent {
       if (toolUses.length === 0 && textParts.length > 0 && lastStopReason === 'end_turn') {
         const salvage = salvageCompletionLeak(textParts.join(''));
         if (salvage) {
+          this.noteRepair('completion-leak');
           textParts.length = 0;
           if (salvage.rebuilt) textParts.push(salvage.rebuilt);
           this.emit({ type: 'text-replace-tail', find: salvage.find, replace: salvage.replace });
@@ -2019,12 +2031,14 @@ export class Agent {
         const known = new Set(this.deps.tools.map((t) => t.definition.name));
         const typed = extractTextualToolCalls(textParts.join(''), known);
         if (typed) {
+          this.noteRepair('typed-tool-call');
           textParts.length = 0;
           if (typed.kept) textParts.push(typed.kept);
           this.emit({ type: 'text-replace-tail', find: typed.find, replace: typed.replace });
           typed.calls.forEach((call, i) => {
             const id = `typed-${Date.now().toString(36)}-${i}`;
             const input = unwrapClosingToolArgs(call.name, call.input);
+            if (input !== call.input) this.noteRepair('tag-wrapped-args');
             toolUses.push({ id, name: call.name, input });
             this.emit({ type: 'tool-use-start', id, name: call.name });
             this.emit({ type: 'tool-use-stop', id, finalInput: input });
@@ -2043,6 +2057,7 @@ export class Agent {
         const joined = textParts.join('');
         const { kept, leak } = stripToolArgLeak(joined);
         if (leak) {
+          this.noteRepair('arg-leak');
           textParts.length = 0;
           if (kept) textParts.push(kept);
           this.emit({ type: 'text-replace-tail', find: leak, replace: '' });
@@ -2140,6 +2155,16 @@ export class Agent {
 
       // Fire-and-forget audit record — never blocks the agent loop.
       recordAudit();
+      this.deps.toolMetrics?.recordTurn?.(this.deps.model);
+      // The answer written as reply text AND as the completion's result: the
+      // user reads it twice (deepseek-flash, 2026-09-29). Counted, not cut —
+      // the two are often worded differently and neither is safe to drop.
+      if (
+        toolUses.some((tu) => tu.name === 'attempt_completion') &&
+        textParts.join('').trim().length > 0
+      ) {
+        this.noteRepair('said-twice');
+      }
 
       // Fire-and-forget snapshot capture after every assistant turn.
       // Failures are non-fatal — log and continue the agent loop.
@@ -2467,6 +2492,7 @@ export class Agent {
         // form that reaches history, the transcript and the renderer alike.
         const tu = bufs.toolUses.find((t) => t.id === chunk.id);
         const finalInput = tu ? unwrapClosingToolArgs(tu.name, chunk.finalInput) : chunk.finalInput;
+        if (finalInput !== chunk.finalInput) this.noteRepair('tag-wrapped-args');
         if (tu) tu.input = finalInput;
         this.emit({
           type: 'tool-use-stop',
