@@ -31,6 +31,7 @@ import { logger } from '../core/logger';
 import { notifyUser } from '../core/notify';
 import { importBranchBundle } from '../git/branch-bundle';
 import { applyToTree } from '../background/apply-to-tree';
+import { filesArg } from './background';
 
 /**
  * Remote runners — dispatch a prompt to another machine's `vellum serve`.
@@ -339,13 +340,14 @@ export function registerRemoteHandlers(
     await runnerCall(await targetOf(name), taskPath(id, 'tell'), { method: 'POST', body: { text } });
   });
 
-  ipcMain.handle(IPC.Remote.TaskApply, async (_e, name: unknown, id: unknown): Promise<{ files: number }> => {
+  ipcMain.handle(IPC.Remote.TaskApply, async (_e, name: unknown, id: unknown, only?: unknown): Promise<{ files: number }> => {
+    const files = filesArg(only);
     const root = workspaceRoot();
     if (!root) throw new Error('Open the repository the task worked on first — its changes are written into that folder.');
     const target = await targetOf(name);
     const { branch, bytes } = await runnerBundle(target, taskPath(id, 'bundle'));
     const scratch = runnerScratchRef(target.runner.name, branch);
     await importBranchBundle(root, bytes, `refs/heads/${branch}`, scratch, { force: true });
-    return applyToTree(root, scratch);
+    return { files: (await applyToTree(root, scratch, files)).files };
   });
 }

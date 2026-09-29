@@ -169,6 +169,8 @@ export const ru: Record<TranslationKey, string> = {
   'task.resolveSent': 'Возвращено задаче: она сольёт {base} в своём worktree и разрешит конфликты там.',
   'task.apply': 'Применить к моему дереву',
   'task.applyHint': 'Записывает изменения в рабочее дерево без коммита — проверьте в Changes и закоммитьте сами',
+  'task.applySome': 'Применить {count} из {total} файлов',
+  'task.applyPick': 'Применить {path} к вашему дереву',
   'task.applied.one': '1 файл применён к вашему дереву, без коммита.',
   'task.applied.many': 'Файлов применено к вашему дереву: {count}, без коммита.',
   'task.openChanges': 'Открыть Changes',

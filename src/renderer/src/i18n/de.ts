@@ -169,6 +169,8 @@ export const de: Record<TranslationKey, string> = {
   'task.resolveSent': 'Zurück an die Aufgabe: Sie führt {base} in ihrem eigenen Worktree zusammen und löst die Konflikte dort.',
   'task.apply': 'Auf meinen Baum anwenden',
   'task.applyHint': 'Schreibt die Änderungen ungecommittet in deinen Arbeitsbaum, zum Prüfen in Changes und selbst Committen',
+  'task.applySome': '{count} von {total} Dateien anwenden',
+  'task.applyPick': '{path} auf deinen Baum anwenden',
   'task.applied.one': '1 Datei auf deinen Baum angewendet, ungecommittet.',
   'task.applied.many': '{count} Dateien auf deinen Baum angewendet, ungecommittet.',
   'task.openChanges': 'Changes öffnen',

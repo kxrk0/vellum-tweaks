@@ -3,6 +3,13 @@ import { IPC } from '@shared/ipc-channels';
 import { taskSummary as toSummary, type BackgroundManager } from '../background/manager';
 import type { BackgroundTaskSummary, BackgroundDispatchRequest } from '@shared/types';
 
+/** A renderer-sent file list, or none for the whole change. */
+export function filesArg(only: unknown): string[] | undefined {
+  if (only === undefined) return undefined;
+  if (!Array.isArray(only) || !only.every((p) => typeof p === 'string')) throw new Error('Files to apply must be a list of paths.');
+  return only;
+}
+
 export function registerBackgroundHandlers(manager: BackgroundManager): void {
   ipcMain.handle(IPC.Background.List, (): BackgroundTaskSummary[] => {
     return manager.list().map(toSummary);
@@ -37,7 +44,9 @@ export function registerBackgroundHandlers(manager: BackgroundManager): void {
     await manager.mergeTask(id);
   });
 
-  ipcMain.handle(IPC.Background.Apply, (_e, id: string): Promise<{ files: number }> => manager.applyTask(id));
+  ipcMain.handle(IPC.Background.Apply, (_e, id: string, only?: unknown): Promise<{ files: number }> =>
+    manager.applyTask(id, filesArg(only))
+  );
 
   ipcMain.handle(IPC.Background.Tell, (_e, id: string, text: string): void => manager.tellTask(id, text));
 

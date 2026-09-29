@@ -176,6 +176,8 @@ export const en = {
   'task.resolveSent': 'Sent back to the task: it merges {base} in its own worktree and resolves the conflicts there.',
   'task.apply': 'Apply to my tree',
   'task.applyHint': 'Write its changes into your working tree, uncommitted, to review in Changes and commit yourself',
+  'task.applySome': 'Apply {count} of {total} files',
+  'task.applyPick': 'Apply {path} to your tree',
   'task.applied.one': 'Applied 1 file to your tree, uncommitted.',
   'task.applied.many': 'Applied {count} files to your tree, uncommitted.',
   'task.openChanges': 'Open Changes',

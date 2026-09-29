@@ -106,13 +106,29 @@ describe('applying a task to your tree', () => {
     const base = { taskId: 'task-1', prompt: 'Add a CSV export', branch: 'vellum/csv-export', shortstat: '', diff: committed, mergeable: true };
     const { unmount } = render(<TaskDiffOverlay data={base} onClose={() => {}} onMerged={() => {}} />);
     fireEvent.click(screen.getByText('Apply to my tree'));
-    await waitFor(() => expect(apply).toHaveBeenCalledWith('task-1'));
+    // The whole change names no files.
+    await waitFor(() => expect(apply).toHaveBeenCalledWith('task-1', undefined));
     unmount();
 
     render(<TaskDiffOverlay data={{ ...base, runner: 'box' }} onClose={() => {}} onMerged={() => {}} />);
     fireEvent.click(screen.getByText('Apply to my tree'));
-    await waitFor(() => expect(taskApply).toHaveBeenCalledWith('box', 'task-1'));
+    await waitFor(() => expect(taskApply).toHaveBeenCalledWith('box', 'task-1', undefined));
     expect(apply).toHaveBeenCalledTimes(1);
+  });
+
+  it('applies only the files left checked', async () => {
+    const apply = vi.fn().mockResolvedValue({ files: 1 });
+    (window as unknown as { api: unknown }).api = { background: { dispatch, apply, merge: vi.fn(), openPR: vi.fn() } };
+    render(
+      <TaskDiffOverlay
+        data={{ taskId: 'task-1', prompt: 'p', branch: 'b', shortstat: '', diff: `${committed}\n${uncommitted}`, mergeable: true }}
+        onClose={() => {}}
+        onMerged={() => {}}
+      />
+    );
+    fireEvent.click(screen.getByLabelText('Apply src/rows.ts to your tree'));
+    fireEvent.click(screen.getByText('Apply 1 of 2 files'));
+    await waitFor(() => expect(apply).toHaveBeenCalledWith('task-1', ['src/export.ts']));
   });
 
   it('is not offered while merging would conflict', () => {

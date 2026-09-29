@@ -168,6 +168,8 @@ export const ko: Record<TranslationKey, string> = {
   'task.resolveSent': '작업으로 돌려보냈습니다. 자신의 worktree에서 {base}를 병합하고 그곳에서 충돌을 해결합니다.',
   'task.apply': '내 작업 트리에 적용',
   'task.applyHint': '변경 사항을 커밋 없이 작업 트리에 씁니다. Changes에서 검토하고 직접 커밋하세요',
+  'task.applySome': '{total}개 중 {count}개 파일 적용',
+  'task.applyPick': '{path}을(를) 작업 트리에 적용',
   'task.applied.one': '파일 1개를 작업 트리에 적용했습니다(커밋 안 됨).',
   'task.applied.many': '파일 {count}개를 작업 트리에 적용했습니다(커밋 안 됨).',
   'task.openChanges': 'Changes 열기',

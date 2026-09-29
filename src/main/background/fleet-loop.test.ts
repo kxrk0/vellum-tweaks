@@ -239,6 +239,49 @@ describe('the fleet loop, end to end', () => {
     expect(fs.existsSync(row.worktreePath!)).toBe(true);
   }, 60_000);
 
+  it('applies only the files you chose, and leaves the task to land the rest', async () => {
+    const turns = [
+      [
+        { type: 'message-start' },
+        { type: 'tool-use-start', id: 'w1', name: 'write_to_file' },
+        { type: 'tool-use-stop', id: 'w1', finalInput: { path: 'keep.ts', content: 'export const keep = 1;\n' } },
+        { type: 'tool-use-start', id: 'w2', name: 'write_to_file' },
+        { type: 'tool-use-stop', id: 'w2', finalInput: { path: 'skip.ts', content: 'export const skip = 1;\n' } },
+        { type: 'message-stop', stopReason: 'tool_use', usage: { inputTokens: 1, outputTokens: 1 } },
+      ],
+      [
+        { type: 'message-start' },
+        { type: 'text-delta', text: 'Added both.' },
+        { type: 'message-stop', stopReason: 'end_turn', usage: { inputTokens: 1, outputTokens: 1 } },
+      ],
+    ];
+    let i = 0;
+    const provider = {
+      id: 'anthropic',
+      displayName: 'Scripted',
+      models: [],
+      stream() {
+        const chunks = turns[i++] ?? turns[1]!;
+        return {
+          async *[Symbol.asyncIterator]() {
+            for (const c of chunks) yield c;
+          },
+        };
+      },
+    } as unknown as Provider;
+    const { mgr, settled } = fleet(provider, []);
+    const task = await mgr.dispatch({ prompt: 'Add two modules', isolateInWorktree: true });
+    await settled(task.id);
+
+    await expect(mgr.applyTask(task.id, [':(exclude)keep.ts'])).rejects.toThrow(/did not change :\(exclude\)keep\.ts/);
+    await expect(mgr.applyTask(task.id, ['README.md'])).rejects.toThrow(/did not change README\.md/);
+    expect(await mgr.applyTask(task.id, ['keep.ts'])).toEqual({ files: 1 });
+    expect(fs.existsSync(path.join(repo, 'keep.ts'))).toBe(true);
+    expect(fs.existsSync(path.join(repo, 'skip.ts'))).toBe(false);
+    // A part is not the whole: it still waits to be landed.
+    expect(mgr.list().find((t) => t.id === task.id)!.landed).toBeUndefined();
+  }, 60_000);
+
   it('refuses to apply what would not apply cleanly, and writes nothing', async () => {
     const { mgr, settled } = fleet(writingModel('notes.md', 'from the task\n'), []);
     const task = await mgr.dispatch({ prompt: 'Add notes', isolateInWorktree: true });
@@ -692,7 +735,7 @@ describe("a runner's fleet", () => {
     const { applyToTree } = await import('./apply-to-tree');
     await importBranchBundle(laptop, bundle, `refs/heads/${branch}`, 'refs/vellum/runner/box/brought', { force: true });
     await importBranchBundle(laptop, bundle, `refs/heads/${branch}`, 'refs/vellum/runner/box/brought', { force: true });
-    expect(await applyToTree(laptop, 'refs/vellum/runner/box/brought')).toEqual({ files: 1 });
+    expect(await applyToTree(laptop, 'refs/vellum/runner/box/brought')).toEqual({ files: 1, total: 1 });
     expect(fs.readFileSync(path.join(laptop, 'src/brought.ts'), 'utf8').replace(/\r\n/g, '\n')).toBe('export const brought = 1;\n');
     await expect(importBranchBundle(laptop, bundle, `refs/heads/${branch}`, 'refs/heads/main', { force: true })).rejects.toThrow(
       /only refs\/vellum\/ is ours to rewrite/

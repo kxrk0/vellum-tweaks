@@ -168,6 +168,8 @@ export const ja: Record<TranslationKey, string> = {
   'task.resolveSent': 'タスクに戻しました。自分の worktree で {base} をマージし、そこで競合を解決します。',
   'task.apply': '作業ツリーに適用',
   'task.applyHint': '変更をコミットせずに作業ツリーへ書き込みます。Changes で確認し、自分でコミットできます',
+  'task.applySome': '{total} ファイル中 {count} を適用',
+  'task.applyPick': '{path} を作業ツリーに適用',
   'task.applied.one': '1 ファイルを作業ツリーに適用しました(未コミット)。',
   'task.applied.many': '{count} ファイルを作業ツリーに適用しました(未コミット)。',
   'task.openChanges': 'Changes を開く',

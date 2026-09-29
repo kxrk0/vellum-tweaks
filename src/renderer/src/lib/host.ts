@@ -520,7 +520,7 @@ export interface VellumCodeApi {
     /** Fetch a finished task's branch from the runner into this repository. */
     taskBring(name: string, id: string): Promise<{ branch: string; commits: number }>;
     /** Write a finished task's changes into this repository's tree, uncommitted. */
-    taskApply(name: string, id: string): Promise<{ files: number }>;
+    taskApply(name: string, id: string, files?: string[]): Promise<{ files: number }>;
     /** A note to a task running on that runner, read at its next step. */
     taskTell(name: string, id: string, text: string): Promise<void>;
   };
@@ -534,7 +534,7 @@ export interface VellumCodeApi {
     dispatch(req: BackgroundDispatchRequest): Promise<BackgroundTaskSummary>;
     abort(id: string): Promise<void>;
     /** Write the task's changes into the working tree, uncommitted. */
-    apply(id: string): Promise<{ files: number }>;
+    apply(id: string, files?: string[]): Promise<{ files: number }>;
     /** A note to a running task, read at its next step. */
     tell(id: string, text: string): Promise<void>;
     merge(id: string): Promise<void>;

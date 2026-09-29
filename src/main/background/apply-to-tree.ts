@@ -27,18 +27,27 @@ function gitReason(err: unknown): string {
   return text.split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 3).join(' ');
 }
 
-/** Writes what `rev` changed since it left HEAD's history into `root`'s tree. */
-export async function applyToTree(root: string, rev: string): Promise<{ files: number }> {
+/**
+ * Writes what `rev` changed since it left HEAD's history into `root`'s tree —
+ * all of it, or only `only`: paths the diff names, each passed to git as a
+ * literal pathspec so a path can never be read as `:(exclude)` or a glob.
+ */
+export async function applyToTree(root: string, rev: string, only?: readonly string[]): Promise<{ files: number; total: number }> {
   const range = `HEAD...${rev}`;
   const { stdout: names } = await git(root, ['diff', '--name-only', range]);
-  const files = names.split(/\r?\n/).filter(Boolean).length;
-  if (files === 0) throw new Error('The task changed nothing that your branch does not already have.');
+  const changed = names.split(/\r?\n/).filter(Boolean);
+  if (changed.length === 0) throw new Error('The task changed nothing that your branch does not already have.');
+  const unknown = (only ?? []).filter((p) => !changed.includes(p));
+  if (unknown.length > 0) throw new Error(`The task did not change ${unknown.join(', ')}, so it cannot be applied from it.`);
+  if (only && only.length === 0) throw new Error('Choose at least one file to apply.');
+  const pathspec = only ? ['--', ...only.map((p) => `:(literal)${p}`)] : [];
+  const files = only ? only.length : changed.length;
 
   const patch = path.join(os.tmpdir(), `vellum-apply-${randomUUID()}.patch`);
   try {
     // `--binary` so an image or a font comes across too; the patch is a file
     // because a pipe is where Windows mangles bytes.
-    const { stdout } = await git(root, ['diff', '--binary', range]);
+    const { stdout } = await git(root, ['diff', '--binary', range, ...pathspec]);
     await fs.writeFile(patch, stdout);
     try {
       await git(root, ['apply', '--check', patch]);
@@ -48,7 +57,7 @@ export async function applyToTree(root: string, rev: string): Promise<{ files: n
       );
     }
     await git(root, ['apply', patch]);
-    return { files };
+    return { files, total: changed.length };
   } finally {
     await fs.rm(patch, { force: true });
   }

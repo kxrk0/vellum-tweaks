@@ -169,6 +169,8 @@ export const es: Record<TranslationKey, string> = {
   'task.resolveSent': 'Devuelta a la tarea: fusiona {base} en su propio worktree y resuelve allí los conflictos.',
   'task.apply': 'Aplicar a mi árbol',
   'task.applyHint': 'Escribe sus cambios en tu árbol de trabajo, sin commit, para revisarlos en Changes y hacer tú el commit',
+  'task.applySome': 'Aplicar {count} de {total} archivos',
+  'task.applyPick': 'Aplicar {path} a tu árbol',
   'task.applied.one': '1 archivo aplicado a tu árbol, sin commit.',
   'task.applied.many': '{count} archivos aplicados a tu árbol, sin commit.',
   'task.openChanges': 'Abrir Changes',

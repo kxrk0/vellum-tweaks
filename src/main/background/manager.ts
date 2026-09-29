@@ -797,7 +797,7 @@ export class BackgroundManager {
    * to review in Changes and commit as their own. The worktree and branch
    * stay: a follow-up can still build on them.
    */
-  async applyTask(id: string): Promise<{ files: number }> {
+  async applyTask(id: string, only?: readonly string[]): Promise<{ files: number }> {
     const task = this.tasks.get(id);
     if (!task) throw new Error(`No background task with id "${id}".`);
     if (task.status !== 'completed') throw new Error(`Task ${id} is not completed (status: ${task.status}).`);
@@ -811,11 +811,15 @@ export class BackgroundManager {
     // Anything still only on the worktree's disk is part of what it did.
     const committed = await this.commitWork(task);
     if (committed) throw new Error(`Nothing was applied: the task's changes could not be committed — ${committed}`);
-    const outcome = await applyToTree(workspaceRoot, task.branch);
-    task.landed = 'applied';
-    task.conflicts = undefined;
+    const { files, total } = await applyToTree(workspaceRoot, task.branch, only);
+    // Only the whole change lands the task; after a part of it, the rest is
+    // still there to apply or merge.
+    if (files === total) {
+      task.landed = 'applied';
+      task.conflicts = undefined;
+    }
     this.broadcastUpdate();
-    return outcome;
+    return { files };
   }
 
   /**

@@ -155,12 +155,26 @@ export function TaskDiffOverlay({
    * instead; this is for the user who wants the last word.
    */
   const [applying, setApplying] = useState(false);
+  // Every file the diff shows, once — a file edited after the task's commit
+  // appears in both sections.
+  const allFiles = useMemo(() => [...new Set(sections.flatMap((s) => s.files.map((f) => f.path)))], [sections]);
+  const [skipped, setSkipped] = useState<ReadonlySet<string>>(new Set());
+  const chosen = allFiles.filter((f) => !skipped.has(f));
+  const toggleFile = (p: string): void =>
+    setSkipped((prev) => {
+      const next = new Set(prev);
+      if (next.has(p)) next.delete(p);
+      else next.add(p);
+      return next;
+    });
   const applyHere = async (): Promise<void> => {
     setApplying(true);
+    // All of it is the whole change; a subset names its files.
+    const only = skipped.size > 0 ? chosen : undefined;
     try {
       const { files } = data.runner
-        ? await window.api.remote.taskApply(data.runner, data.taskId)
-        : await window.api.background.apply(data.taskId);
+        ? await window.api.remote.taskApply(data.runner, data.taskId, only)
+        : await window.api.background.apply(data.taskId, only);
       toast.success(tt(pluralKey('task.applied', files), { count: files }), {
         label: tt('task.openChanges'),
         onClick: () => {
@@ -289,13 +303,13 @@ export function TaskDiffOverlay({
           {data.mergeable && !data.conflicts && (
             <button
               type="button"
-              disabled={applying}
+              disabled={applying || chosen.length === 0}
               onClick={() => void applyHere()}
               title={tt('task.applyHint')}
               className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[var(--border)] px-3 py-1.5 text-[12px] font-medium text-text-secondary hover:text-text-primary disabled:opacity-40"
             >
               <FileDiff size={13} aria-hidden />
-              {tt('task.apply')}
+              {skipped.size > 0 ? tt('task.applySome', { count: chosen.length, total: allFiles.length }) : tt('task.apply')}
             </button>
           )}
           {data.mergeable && data.runner && (
@@ -356,6 +370,15 @@ export function TaskDiffOverlay({
                   return (
                     <div key={`${section.kind}:${file.path}`} className="vlm-task-diff-file">
                       <div className="vlm-task-diff-file-head">
+                        {data.mergeable && !data.conflicts && (
+                          <input
+                            type="checkbox"
+                            className="vlm-task-diff-pick"
+                            checked={!skipped.has(file.path)}
+                            onChange={() => toggleFile(file.path)}
+                            aria-label={tt('task.applyPick', { path: file.path })}
+                          />
+                        )}
                         <FilePath path={file.path} className="min-w-0 flex-1" />
                         <span className="vlm-changes-plus">+{file.added}</span>
                         <span className="vlm-changes-minus">−{file.removed}</span>

@@ -168,6 +168,8 @@ export const zh: Record<TranslationKey, string> = {
   'task.resolveSent': '已退回给任务:它会在自己的 worktree 中合并 {base} 并在那里解决冲突。',
   'task.apply': '应用到我的工作树',
   'task.applyHint': '把改动写入你的工作树(不提交),在 Changes 中审查后由你自己提交',
+  'task.applySome': '应用 {total} 个文件中的 {count} 个',
+  'task.applyPick': '将 {path} 应用到你的工作树',
   'task.applied.one': '已将 1 个文件应用到你的工作树(未提交)。',
   'task.applied.many': '已将 {count} 个文件应用到你的工作树(未提交)。',
   'task.openChanges': '打开 Changes',

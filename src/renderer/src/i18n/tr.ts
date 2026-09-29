@@ -169,6 +169,8 @@ export const tr: Record<TranslationKey, string> = {
   'task.resolveSent': 'Göreve geri gönderildi: {base} dalını kendi worktree’sinde birleştirip çakışmayı orada çözecek.',
   'task.apply': 'Ağacıma uygula',
   'task.applyHint': 'Değişiklikleri çalışma ağacına commit’siz yazar; Changes’te inceleyip commit’i sen atarsın',
+  'task.applySome': '{total} dosyadan {count} tanesini uygula',
+  'task.applyPick': '{path} dosyasını ağacına uygula',
   'task.applied.one': '1 dosya ağacına uygulandı, commit’siz.',
   'task.applied.many': '{count} dosya ağacına uygulandı, commit’siz.',
   'task.openChanges': 'Changes’i aç',
