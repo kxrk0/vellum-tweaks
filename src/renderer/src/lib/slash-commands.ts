@@ -1015,6 +1015,48 @@ const fixPrCommand: SlashCommand = {
   },
 };
 
+// /fix-issue — a GitHub issue fixed in a fleet task: main reads the issue
+// into the brief (as other people's text, with the egress seatbelt armed),
+// and the pull request the task opens closes it (background/issue-task.ts).
+const fixIssueCommand: SlashCommand = {
+  id: 'fix-issue',
+  label: '/fix-issue',
+  description: 'Fix a GitHub issue in its own worktree; the pull request it opens closes the issue',
+  args: [
+    { name: 'number', description: 'Issue number', required: true },
+    { name: 'notes', description: 'Anything to add to the issue', required: false },
+  ],
+  visible: true,
+  aliases: ['issue'],
+  async handler({ rawArgs, clearDraft }) {
+    const m = /^#?(\d+)(?:\s+([\s\S]+))?$/.exec(rawArgs.trim());
+    const num = m ? Number(m[1]) : NaN;
+    if (!Number.isInteger(num) || num <= 0) {
+      toast('error', 'Usage: /fix-issue <number> [notes]');
+      return;
+    }
+    clearDraft();
+    try {
+      const task = await window.api.background.dispatch({
+        prompt: m![2]?.trim() ?? '',
+        mode: 'agent',
+        isolate: true,
+        autoPr: false,
+        issue: num,
+      });
+      // Could not read the issue, or no worktree: the task came back failed.
+      if (task.status === 'failed') {
+        toast('error', task.error ?? `Could not start on issue #${num}.`);
+        return;
+      }
+      toast('success', `Working on issue #${num} in its own worktree.`);
+      window.dispatchEvent(new CustomEvent('vellum:open-tasks-panel'));
+    } catch (err) {
+      toast('error', unwrapIpcError(err));
+    }
+  },
+};
+
 // /continue-bg — hand the current conversation off to a background worktree
 // task, carrying the recent context along (the Codex continue-in-cloud move).
 // /attempts — the same brief in N worktrees at once, compared side by side
@@ -4979,6 +5021,7 @@ export const slashCommands: SlashCommand[] = [
   reviewPrCommand,
   reviewLocalCommand,
   fixPrCommand,
+  fixIssueCommand,
   followUpCommand,
   fixTestsCommand,
   btwCommand,

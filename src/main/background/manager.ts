@@ -45,6 +45,7 @@ import {
 } from './pr-task';
 import { commitTaskWork, taskCommitBody, taskCommitSubject } from './task-commit';
 import { taskPrBody, taskPrTitle } from './task-pr';
+import { issueBlock, issueSource, issueTaskTitle, issueViewArgs, parseIssue } from './issue-task';
 import { CHECK_FIELDS, checksOutputIsUsable, parseCheckRuns } from '../gh/check-parse';
 import { acceptanceBrief, acceptanceRefusal } from '@shared/acceptance';
 import { notRun, parseStoredAcceptance, pendingAcceptance, runAcceptance } from './acceptance-run';
@@ -170,6 +171,8 @@ export interface BackgroundTask {
   /** The task plan step this task is (background/task-plans.ts). */
   planId?: string;
   planNode?: string;
+  /** The GitHub issue this task fixes; its pull request closes it. */
+  issue?: number;
   recentOutput: string[];
   agent?: Agent;
 }
@@ -196,6 +199,7 @@ export function taskSummary(t: BackgroundTask): BackgroundTaskSummary {
     ...(t.landed ? { landed: t.landed } : {}),
     ...(t.acceptance ? { acceptance: t.acceptance } : {}),
     ...(t.planId && t.planNode ? { planId: t.planId, planNode: t.planNode } : {}),
+    ...(t.issue ? { issue: t.issue } : {}),
     recentOutput: t.recentOutput,
     error: t.error,
   };
@@ -248,6 +252,9 @@ export interface DispatchOpts {
   attemptGroup?: string;
   /** A model of the active provider to run on instead of the dispatcher's. */
   model?: string;
+  /** Fix this GitHub issue (issue-task.ts). Implies isolation, and never
+   *  falls back to the main tree; `prompt` is extra instructions. */
+  issue?: number;
 }
 
 export class BackgroundManager {
@@ -328,6 +335,7 @@ export class BackgroundManager {
           acceptance: parseStoredAcceptance(r.acceptance_json),
           planId: (r.plan_id as string | null) ?? undefined,
           planNode: (r.plan_node as string | null) ?? undefined,
+          issue: isPullRequestNumber(r.issue) ? r.issue : undefined,
           recentOutput: (() => {
             try {
               const parsed: unknown = JSON.parse(String(r.recent_output ?? '[]'));
@@ -354,8 +362,8 @@ export class BackgroundManager {
       getDb()
         .prepare(
           `INSERT OR REPLACE INTO background_tasks
-           (id, prompt, mode, status, worktree_path, branch, created_at, started_at, ended_at, result, error, pr_url, recent_output, chat_id, pull_request, check_json, attempt_group, model, discarded, landed, acceptance_json, plan_id, plan_node)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+           (id, prompt, mode, status, worktree_path, branch, created_at, started_at, ended_at, result, error, pr_url, recent_output, chat_id, pull_request, check_json, attempt_group, model, discarded, landed, acceptance_json, plan_id, plan_node, issue)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .run(
           t.id,
@@ -380,7 +388,8 @@ export class BackgroundManager {
           t.landed ?? null,
           t.acceptance ? JSON.stringify(t.acceptance) : null,
           t.planId ?? null,
-          t.planNode ?? null
+          t.planNode ?? null,
+          t.issue ?? null
         );
     } catch {
       // Best-effort — see class note.
@@ -398,6 +407,12 @@ export class BackgroundManager {
     // Isolation without a workspace would silently degrade to running in
     // no-man's-land — refuse up front; the composer surfaces the message.
     if ((opts.isolateInWorktree || opts.pullRequest !== undefined) && !this.agentDepsFactory().workspace.getRoot()) {
+      throw new Error('Open a workspace before dispatching background tasks.');
+    }
+    if (opts.issue !== undefined && !isPullRequestNumber(opts.issue)) {
+      throw new Error(`"${String(opts.issue)}" is not an issue number.`);
+    }
+    if (opts.issue !== undefined && !this.agentDepsFactory().workspace.getRoot()) {
       throw new Error('Open a workspace before dispatching background tasks.');
     }
     if (opts.pullRequest !== undefined && !isPullRequestNumber(opts.pullRequest)) {
@@ -434,6 +449,7 @@ export class BackgroundManager {
       ...(opts.planId && opts.planNode ? { planId: opts.planId, planNode: opts.planNode } : {}),
       ...(opts.attemptGroup ? { attemptGroup: opts.attemptGroup } : {}),
       ...(opts.model ? { model: opts.model } : {}),
+      ...(opts.issue ? { issue: opts.issue } : {}),
     };
     // Full transcript: give the task its own ARCHIVED chat so its agent
     // persists real history — reviewable from the task row, invisible in
@@ -446,7 +462,7 @@ export class BackgroundManager {
         const wid = parentDeps.workspace.getRoot()
           ? workspaceIdFromPath(parentDeps.workspace.getRoot()!)
           : '';
-        const chat = cp.createChat(wid, opts.prompt.slice(0, 60) || 'Background task');
+        const chat = cp.createChat(wid, opts.prompt.slice(0, 60) || (opts.issue ? `Fix issue #${opts.issue}` : 'Background task'));
         cp.setArchived(chat.id, true);
         task.chatId = chat.id;
       }
@@ -514,10 +530,10 @@ export class BackgroundManager {
       }
       if (task.fixChecks) await this.attachFailingCheckLogs(task, task.pullRequest);
       else await this.attachPullRequestFeedback(task, task.pullRequest);
-    } else if (opts.isolateInWorktree) {
+    } else if (opts.isolateInWorktree || task.issue) {
       // Attempt worktree creation if requested.
       await this.tryCreateWorktree(task, slug, opts.branch);
-      if (!task.worktreePath && opts.requireWorktree) {
+      if (!task.worktreePath && (opts.requireWorktree || task.issue)) {
         task.status = 'failed';
         task.error = 'Its worktree could not be created (see the log), and this task does not fall back to the main checkout.';
         task.endedAt = Date.now();
@@ -530,6 +546,16 @@ export class BackgroundManager {
       if (task.worktreePath) {
         const failed = await this.runManifestSetup(task);
         if (failed) {
+          this.broadcastUpdate();
+          return task;
+        }
+      }
+      if (task.issue) {
+        const why = await this.attachIssue(task, task.issue, opts.prompt);
+        if (why) {
+          task.status = 'failed';
+          task.error = `Could not start on issue #${task.issue}: ${why}`;
+          task.endedAt = Date.now();
           this.broadcastUpdate();
           return task;
         }
@@ -1035,6 +1061,33 @@ export class BackgroundManager {
   }
 
   /**
+   * The issue, onto the brief and into the row's title. Null when it could be
+   * read; otherwise the reason, which fails the task — an issue task with no
+   * issue in it would be a guess at what someone meant.
+   */
+  private async attachIssue(task: BackgroundTask, n: number, extra: string): Promise<string | null> {
+    const root = this.agentDepsFactory().workspace.getRoot();
+    if (!root) return 'no workspace is open.';
+    let stdout: string;
+    try {
+      stdout = (await execFileAsync('gh', issueViewArgs(n), { cwd: root, timeout: GIT_NETWORK_TIMEOUT_MS, maxBuffer: 8 * 1024 * 1024 })).stdout;
+    } catch (err) {
+      const e = err as { killed?: boolean; stderr?: string; message?: string };
+      return e.killed
+        ? `gh took longer than ${GIT_NETWORK_TIMEOUT_MS / 1000}s`
+        : (e.stderr?.trim().split('\n').filter(Boolean).pop() || e.message || String(err)).trim();
+    }
+    const issue = parseIssue(stdout);
+    if (!issue) return 'gh did not answer with an issue.';
+    if (issue.state !== 'OPEN') return `it is ${issue.state.toLowerCase()}.`;
+    task.prompt = extra.trim() ? `${issueTaskTitle(issue)}\n\n${extra.trim()}` : issueTaskTitle(issue);
+    this.briefAddenda.set(task.id, issueBlock(issue));
+    this.briefSources.set(task.id, issueSource(n));
+    task.recentOutput.push(`[github] read issue #${n}`);
+    return null;
+  }
+
+  /**
    * What reviewers wrote on the pull request, onto the task's brief. The task
    * runs without it when gh cannot answer — it still has the chat's review or
    * reviews first — and the log says why it had to.
@@ -1218,7 +1271,14 @@ export class BackgroundManager {
     // Unlisted files are said to be unlisted, not reported as none.
     const files = root ? await this.changedFiles(task, root).catch(() => null) : null;
     const title = taskPrTitle(task.prompt);
-    const body = taskPrBody({ taskId: task.id, prompt: task.prompt, result: task.result, files, check: task.check });
+    const body = taskPrBody({
+      taskId: task.id,
+      prompt: task.prompt,
+      result: task.result,
+      files,
+      check: task.check,
+      ...(task.issue ? { closesIssue: task.issue } : {}),
+    });
 
     try {
       const deps = this.agentDepsFactory();

@@ -451,6 +451,7 @@ What it saved when it landed is in the log. It LEARNS too: a landed task's pitfa
 - **Attempts** (`/attempts`, `hub/AttemptsOverlay`): one brief in 2–4 worktrees under one `attemptGroup`; Keep waits for every lane, merges one, and `discardTask` removes the others. …→ log
 - **Needs you** (`hub/AttentionSection`, `attentionItems`): derived, never stored — what waits on the user, one action each, a runner's tasks included (`stores/remote-fleet.ts`; main notifies on a finish between polls, `newlyFinished`). A task leaves it once its work `landed` (merged or pushed) or was set aside. …→ log
 - **Task plans** (`/plan-tasks`, `background/task-plans.ts`, `shared/task-plan.ts`): the chat's model drafts a TREE of steps (one parent each); nothing runs until Start. A step starts when its parent is `done`, from the parent's branch; Merge all goes parents first. …→ log
+- `/fix-issue N` (`background/issue-task.ts`): the issue is read at dispatch into the brief as fenced data, and the turn starts with the egress seatbelt armed (`sendMessage`'s `untrustedSource`; PR review comments and CI logs arm it too). Its PR says `Closes #N`; an unreadable or closed issue fails the task.
 - **Done when** (`shared/acceptance.ts`): a brief's `done: <command>` lines become `acceptance`, run in the worktree after the commit and reported per line — never sent back to the model. …→ log
 
 ### Notifications + evidence
@@ -485,7 +486,7 @@ Other stores: `chat-sessions` (multi-session list + active id), `attention` (how
 ### Renderer lib (`lib/`)
 
 - `host.ts` — `class Host` + `window.api` typing via hand-written `VellumCodeApi` interface (drift-prone; keep synced with `preload/index.ts`).
-- `slash-commands.ts` — registry of 122 slash commands + alias-aware fuzzy filter. …→ log
+- `slash-commands.ts` — registry of 123 slash commands + alias-aware fuzzy filter. …→ log
 - `undo-redo.ts` — behavioural tests over a simulated snapshot backend.
 - Code-block Apply: `MarkdownCodeBlock` shows an Apply action on path-tagged fences (```ts title=src/foo.ts) → `IPC.Snippet.Apply` (`ipc/snippet-apply.ts`) → the SAME DiffApprovalQueue as agent writes → written on accept/edit. ASK mode instructs the model to title-tag ONLY complete-file blocks (a tagged partial would truncate the file).
 - `auto-mode.ts` — `classifyPromptForMode(text)` rule-based permission mode classifier (destructive verbs → `ask`, edit verbs → `accept-edits`, read verbs → `bypass-permissions`); handles English + Turkish.

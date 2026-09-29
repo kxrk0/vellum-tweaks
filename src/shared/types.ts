@@ -392,6 +392,8 @@ export interface BackgroundTaskSummary {
   /** The task plan step this task is (TaskPlan.id, TaskPlanNode.id). */
   planId?: string;
   planNode?: string;
+  /** The GitHub issue it fixes; its pull request closes it. */
+  issue?: number;
 }
 
 /**
@@ -545,6 +547,9 @@ export interface BackgroundDispatchRequest {
   attemptGroup?: string;
   /** Run on this model of the active provider instead of the dispatcher's. */
   model?: string;
+  /** Fix this GitHub issue: it is read at dispatch into the brief (as data)
+   *  and the task's pull request closes it. `prompt` is then extra instructions. */
+  issue?: number;
 }
 
 /* ============================================================

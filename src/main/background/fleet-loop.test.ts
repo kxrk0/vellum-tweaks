@@ -472,6 +472,16 @@ describe("a runner's fleet", () => {
     expect(row.acceptance?.[0]?.status).toBe('not-run');
   }, 60_000);
 
+  it('fails an issue task it cannot read the issue for, rather than guess at it', async () => {
+    // This repository has no GitHub remote, so gh cannot answer for any issue.
+    const { mgr } = fleet(writingModel('x.md', 'x\n'), []);
+    const sent = await mgr.dispatch({ prompt: '', issue: 7 });
+    expect(sent.status).toBe('failed');
+    expect(sent.error).toMatch(/^Could not start on issue #7: /);
+    expect(sent.worktreePath).toBeTruthy();
+    await expect(mgr.dispatch({ prompt: '', issue: 0 })).rejects.toThrow(/not an issue number/);
+  }, 60_000);
+
   it('does not fall back to the checkout when no worktree can be made', async () => {
     const plain = path.join(parent, 'not-a-repo');
     fs.mkdirSync(plain);

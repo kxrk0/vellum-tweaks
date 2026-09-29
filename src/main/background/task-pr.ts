@@ -43,6 +43,8 @@ export function taskPrBody(input: {
   /** Null when git could not list them. */
   files: readonly string[] | null;
   check: TaskCheck | undefined;
+  /** The issue the task was dispatched from; merging the PR closes it. */
+  closesIssue?: number;
 }): string {
   const brief = input.prompt.trim();
   const quoted = (brief.length > MAX_BRIEF_CHARS ? `${brief.slice(0, MAX_BRIEF_CHARS)}…` : brief)
@@ -53,6 +55,7 @@ export function taskPrBody(input: {
   const listed = files.slice(0, MAX_FILES_LISTED).map((f) => `- \`${f}\``);
   if (files.length > MAX_FILES_LISTED) listed.push(`- …and ${files.length - MAX_FILES_LISTED} more`);
   const sections = [
+    ...(input.closesIssue ? [`Closes #${input.closesIssue}`] : []),
     '## What it did',
     input.result?.trim() || 'The task finished without a summary of its own.',
     '## Asked',

@@ -200,6 +200,10 @@ export function migrate(db: Database.Database): void {
   if (bgCols.length > 0 && !bgCols.some((c) => c.name === 'plan_node')) {
     db.exec(`ALTER TABLE background_tasks ADD COLUMN plan_node TEXT`);
   }
+  // ...and the GitHub issue it was dispatched from, which its PR closes.
+  if (bgCols.length > 0 && !bgCols.some((c) => c.name === 'issue')) {
+    db.exec(`ALTER TABLE background_tasks ADD COLUMN issue INTEGER`);
+  }
 
   // Migrate the old project-less sentinel to an empty workspace id. Early
   // builds stored standalone chats under 'no-workspace' — a truthy string that
