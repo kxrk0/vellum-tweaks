@@ -795,7 +795,13 @@ export class Agent {
   }
 
   /** Send a user message and run the agentic loop until end_turn. */
-  async sendMessage(userText: string): Promise<void> {
+  /**
+   * `untrustedSource` names text other people wrote that rides IN the
+   * message — a GitHub issue, review comments, CI logs a fleet task was
+   * briefed with. The egress seatbelt is then armed from the first step, as
+   * it would be had the model fetched that text with a tool itself.
+   */
+  async sendMessage(userText: string, opts: { untrustedSource?: string } = {}): Promise<void> {
     this.captureCheckpoint();
     this.history.push({ role: 'user', content: userText });
     if (this.deps.chatPersistence && this.deps.currentChatId) {
@@ -804,7 +810,7 @@ export class Agent {
     this.emit({ type: 'turn-started' });
     this.turnInFlight = true;
     try {
-      const stopReason = await this.runLoop();
+      const stopReason = await this.runLoop(opts.untrustedSource ?? null);
       // The run is over — this is the only place that knows it. Idempotent: a
       // turn already closed by an error or an abort keeps its endedAt.
       this.emit({ type: 'turn-end', stopReason, final: true });
@@ -882,7 +888,7 @@ export class Agent {
     }
   }
 
-  private async runLoop(): Promise<string> {
+  private async runLoop(untrustedAtStart: string | null = null): Promise<string> {
     // Each iteration is one round-trip with the model. We keep going as
     // long as the model returns stop_reason 'tool_use' — that means it
     // wants to call tools. Once we get 'end_turn' (or an error) we exit.
@@ -898,7 +904,7 @@ export class Agent {
     const MAX_WALLCLOCK_MS = 60 * 60 * 1000;
     const loopStart = Date.now();
     this.stuck = false;
-    this.untrustedSource = null;
+    this.untrustedSource = untrustedAtStart;
     this.closingOut = false;
     this.recentFaults = [];
     this.abortRequested = false;

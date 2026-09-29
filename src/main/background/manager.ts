@@ -258,6 +258,9 @@ export class BackgroundManager {
   /** Appended to the brief the agent receives, never to the row's prompt:
    *  a `/fix-pr` task's GitHub feedback, keyed by task id. */
   private briefAddenda = new Map<string, string>();
+  /** Who wrote the addendum, when other people did (a GitHub issue, review
+   *  comments, CI logs): the task's turn starts with the egress seatbelt armed. */
+  private briefSources = new Map<string, string>();
   private readonly timeoutMs = 10 * 60 * 1000;
   /** Internal subscribers (Pulse aggregator + future consumers). Renderer
    *  notifications still go through `broadcastUpdate` → IPC; these
@@ -760,7 +763,9 @@ export class BackgroundManager {
         (this.briefAddenda.get(task.id) ?? '') +
         (task.acceptance ? acceptanceBrief(task.acceptance.map((r) => r.command)) : '');
       this.briefAddenda.delete(task.id);
-      await agent.sendMessage(preamble + task.prompt + addendum);
+      const source = this.briefSources.get(task.id);
+      this.briefSources.delete(task.id);
+      await agent.sendMessage(preamble + task.prompt + addendum, source ? { untrustedSource: source } : {});
 
       if (timeoutController.signal.aborted) {
         task.status = 'failed';
@@ -1025,6 +1030,7 @@ export class BackgroundManager {
       entries.push({ name: `${failing.length - MAX_CI_JOBS} more`, log: null, note: `failing too: ${failing.slice(MAX_CI_JOBS).map((c) => c.name).join(', ')}` });
     }
     this.briefAddenda.set(task.id, ciLogsBlock(entries));
+    this.briefSources.set(task.id, `the CI logs of pull request #${n}`);
     task.recentOutput.push(`[github] read ${entries.filter((e) => e.log).length} failing check log(s) on #${n}`);
   }
 
@@ -1042,7 +1048,10 @@ export class BackgroundManager {
         maxBuffer: 16 * 1024 * 1024,
       });
       const feedback = formatPrFeedback(JSON.parse(stdout));
-      if (feedback) this.briefAddenda.set(task.id, prFeedbackBlock(feedback));
+      if (feedback) {
+        this.briefAddenda.set(task.id, prFeedbackBlock(feedback));
+        this.briefSources.set(task.id, `review comments on pull request #${n}`);
+      }
       task.recentOutput.push(feedback ? `[github] read the review feedback on #${n}` : `[github] no open review feedback on #${n}`);
     } catch (err) {
       const e = err as { killed?: boolean; stderr?: string; message?: string };
