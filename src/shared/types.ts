@@ -408,6 +408,14 @@ export interface BackgroundTaskSummary {
   queued?: boolean;
   /** Asked for again as a new task; this row is the record of the failure. */
   retried?: boolean;
+  /** The step it is on while it runs: the tool and the few short fields a
+   *  row can say it with (path, command, reason — never a file's content). */
+  activity?: TaskActivity;
+}
+
+export interface TaskActivity {
+  tool: string;
+  input: Record<string, string>;
 }
 
 /** A task's model requests, as its agent reported them. `inputTokens` is

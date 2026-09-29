@@ -32,6 +32,17 @@ describe('the Tasks header', () => {
     await waitFor(() => expect(tidy).toHaveBeenCalledTimes(1));
   });
 
+  it('says the step a running task is on, in its own words when it gave some', () => {
+    useBackground.setState({
+      tasks: [
+        task('r', { status: 'running', activity: { tool: 'execute_command', input: { command: 'npm test', reason: 'Running the tests' } } }),
+        task('d', { activity: { tool: 'execute_command', input: { command: 'npm test' } } }),
+      ],
+    } as never);
+    render(<TasksSection />);
+    expect(screen.getAllByText('Running the tests')).toHaveLength(1);
+  });
+
   it('offers nothing when nothing landed', () => {
     useBackground.setState({ tasks: [task('c'), task('d', { status: 'running' })] } as never);
     render(<TasksSection />);

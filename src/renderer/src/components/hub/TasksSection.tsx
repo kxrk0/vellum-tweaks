@@ -14,6 +14,8 @@ import { TaskCheckMark } from './TaskCheckMark';
 import { AttemptsOverlay } from './AttemptsOverlay';
 import { attemptsSettled, foldAttempts, keptAttempt } from '@/lib/attempts';
 import { confirmMergeAgainstCheck } from '@/lib/task-check';
+import { describeToolEvent } from '@/lib/tool-wording';
+import type { TaskActivity } from '@shared/types';
 import type { BackgroundTaskSummary } from '@shared/types';
 
 /**
@@ -41,6 +43,11 @@ function groupStatus(group: BackgroundTaskSummary[]): BackgroundTaskSummary['sta
   if (!attemptsSettled(group)) return 'running';
   if (keptAttempt(group)) return 'completed';
   return group.every((t) => t.status === 'failed') ? 'failed' : 'completed';
+}
+
+/** The step a running task is on, in the words the chat's timeline uses. */
+export function activitySentence(a: TaskActivity): string {
+  return describeToolEvent({ id: 'activity', name: a.tool, partialJson: '', finalInput: a.input, status: 'running' }, true);
 }
 
 export function taskElapsed(t: BackgroundTaskSummary): string {
@@ -301,6 +308,9 @@ export function TasksSection() {
                 <span className="vlm-hub-chat-title" title={rowTitle}>
                   {t.prompt}
                 </span>
+                {live && t.activity && (
+                  <span className="vlm-task-activity" aria-live="polite">{activitySentence(t.activity)}</span>
+                )}
                 {t.check && <TaskCheckMark check={t.check} />}
                 <span className="vlm-hub-chat-time">{t.queued ? tt('task.queued') : taskElapsed(t)}</span>
                 {!live && t.branch && (

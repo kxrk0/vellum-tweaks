@@ -16,7 +16,7 @@ import { getMode } from '../agent/modes';
 import type { ModeConfig, ModeId } from '../agent/modes';
 import { toolsForMode } from '../tools/registry';
 import { IPC } from '@shared/ipc-channels';
-import type { AcceptanceResult, BackgroundTaskStatus, BackgroundTaskSummary, TaskCheck, TaskUsage } from '@shared/types';
+import type { AcceptanceResult, BackgroundTaskStatus, BackgroundTaskSummary, TaskActivity, TaskCheck, TaskUsage } from '@shared/types';
 import type { GitService } from '../git/service';
 import { createBranchBundle } from '../git/branch-bundle';
 import { extractFindings, reviewApiArgs, reviewCommentBody, reviewDiffBlock, reviewPayload, reviewPostArgs, rightSideLines } from './pr-auto-review';
@@ -193,6 +193,8 @@ export interface BackgroundTask {
   queued?: boolean;
   /** Retried as a new task: this one no longer waits on anyone. */
   retried?: boolean;
+  /** The step it is on; cleared when it stops running. */
+  activity?: TaskActivity;
   recentOutput: string[];
   agent?: Agent;
 }
@@ -238,6 +240,7 @@ export function taskSummary(t: BackgroundTask): BackgroundTaskSummary {
     ...(t.review ? { review: t.review } : {}),
     ...(t.queued && t.status === 'pending' ? { queued: true } : {}),
     ...(t.retried ? { retried: true } : {}),
+    ...(t.activity && t.status === 'running' ? { activity: t.activity } : {}),
     recentOutput: t.recentOutput,
     error: t.error,
   };
@@ -251,6 +254,20 @@ export function taskSummary(t: BackgroundTask): BackgroundTaskSummary {
 export type TaskChecker = (worktreePath: string, touched: string[]) => Promise<TaskCheck>;
 
 /** Stored as JSON; a row from before usage was kept, or a damaged one, has none. */
+/** The fields a row names a step by, and how long one may be: a command
+ *  line or a path, never the content a write carries. */
+const ACTIVITY_FIELDS = ['reason', 'path', 'command', 'pattern', 'query', 'url', 'action', 'symbol', 'description'] as const;
+const MAX_ACTIVITY_FIELD_CHARS = 200;
+
+export function taskActivity(tool: string, input: Record<string, unknown>): TaskActivity {
+  const kept: Record<string, string> = {};
+  for (const k of ACTIVITY_FIELDS) {
+    const v = input[k];
+    if (typeof v === 'string' && v.trim()) kept[k] = v.length > MAX_ACTIVITY_FIELD_CHARS ? `${v.slice(0, MAX_ACTIVITY_FIELD_CHARS)}…` : v;
+  }
+  return { tool, input: kept };
+}
+
 function parseStoredUsage(raw: unknown): TaskUsage | undefined {
   if (typeof raw !== 'string') return undefined;
   try {
@@ -1102,6 +1119,10 @@ export class BackgroundManager {
       }
       if (e.type === 'error') turnError = e.message;
       else if (e.type === 'text-delta' || e.type === 'tool-execute-start') turnError = undefined;
+      if (e.type === 'tool-execute-start') {
+        task.activity = taskActivity(e.name, e.input);
+        this.broadcastUpdate();
+      }
       if (e.type === 'tool-execute-end' && e.name === 'attempt_completion' && !e.isError) {
         completionResult = e.result;
       }
@@ -1210,6 +1231,7 @@ export class BackgroundManager {
       notifyUser(this.mainWindow, 'Background task failed', task.prompt);
     } finally {
       clearTimeout(timer);
+      task.activity = undefined;
     }
   }
 

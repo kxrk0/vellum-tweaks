@@ -20,7 +20,7 @@ vi.mock('../persistence/db', () => ({
   },
 }));
 
-const { BackgroundManager } = await import('./manager');
+const { BackgroundManager, taskActivity, taskSummary } = await import('./manager');
 const { GitService } = await import('../git/service');
 const { WorkspaceService } = await import('../workspace/service');
 const { MODES } = await import('../agent/modes');
@@ -373,6 +373,8 @@ describe('the fleet loop, end to end', () => {
 
     const task = await mgr.dispatch({ prompt: 'Run the tests', isolateInWorktree: true });
     await commandStarted;
+    // The row can say what it is doing right now.
+    expect(taskSummary(mgr.list().find((t) => t.id === task.id)!).activity).toEqual({ tool: 'execute_command', input: { command: 'npm test' } });
     mgr.tellTask(task.id, 'Skip the flaky snapshot test.');
     release();
     await settled(task.id);
@@ -383,6 +385,13 @@ describe('the fleet loop, end to end', () => {
     const row = mgr.list().find((t) => t.id === task.id)!;
     expect(row.recentOutput.join('')).toContain('› Skip the flaky snapshot test.');
     expect(() => mgr.tellTask(task.id, 'too late')).toThrow(/not running — send it a follow-up/);
+    // A finished task is on no step.
+    expect(taskSummary(row).activity).toBeUndefined();
+    // What a write carries is not something a row says.
+    expect(taskActivity('write_to_file', { path: 'src/a.ts', content: 'x'.repeat(10_000), reason: 'r'.repeat(500) })).toEqual({
+      tool: 'write_to_file',
+      input: { path: 'src/a.ts', reason: `${'r'.repeat(200)}…` },
+    });
   }, 60_000);
 
   it('runs a few tasks at once and queues the rest, starting each as a slot frees', async () => {

@@ -1569,6 +1569,8 @@ select:focus-visible,
 .vlm-tasks-tidy:hover { background: var(--bg-elevated); color: var(--text-secondary); }
 .vlm-tasks-tidy:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 @media (prefers-reduced-motion: reduce) { .vlm-tasks-tidy { transition: none; } }
+/* A running task's current step, after its brief: quieter ink, cut before the brief is. */
+.vlm-task-activity { flex-shrink: 1; min-width: 0; max-width: 48%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: var(--text-muted); }
 
 /* === Done when ===================================================
    A task's own bar: each command as the user typed it, in the mono face
