@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronRight, CornerUpLeft, FileText, GitMerge, GitPullRequest, RotateCcw, Terminal, X } from 'lucide-react';
+import { Brush, ChevronRight, CornerUpLeft, FileText, GitMerge, GitPullRequest, RotateCcw, Terminal, X } from 'lucide-react';
 import { useBackground } from '@/stores/background';
 import { useChat } from '@/stores/chat';
 import { useChatSessions } from '@/stores/chat-sessions';
@@ -167,6 +167,20 @@ export function TasksSection() {
 
   if (tasks.length === 0) return null;
 
+  // What the header can promise: rows whose work landed or was retried and
+  // still hold a worktree or branch. Main may also drop failures that left nothing.
+  const tidyable = tasks.filter(
+    (t) => !t.discarded && !!t.branch && t.status !== 'running' && t.status !== 'pending' && (!!t.landed || !!t.retried)
+  ).length;
+  const tidy = async (): Promise<void> => {
+    try {
+      const { removed, kept } = await window.api.background.tidy();
+      toast.success(kept > 0 ? tt('task.tidiedKept', { removed, kept }) : tt('task.tidied', { removed }));
+    } catch (err) {
+      toast.error(unwrapIpcError(err));
+    }
+  };
+
   // Live first, then newest-first within each group.
   const ordered = [...tasks].sort((a, b) => {
     const liveA = a.status === 'running' || a.status === 'pending' ? 0 : 1;
@@ -176,18 +190,31 @@ export function TasksSection() {
 
   return (
     <section ref={sectionRef} className="vlm-hub-section vlm-hub-chats-section">
-      <button
-        type="button"
-        className="vlm-hub-section-header vlm-hub-section-toggle"
-        onClick={() => setCollapsed((c) => !c)}
-        aria-expanded={!collapsed}
-      >
-        <span className="vlm-hub-section-label">{tt('hub.tasks')}</span>
-        <ChevronRight
-          className={`vlm-hub-section-caret ${collapsed ? '' : 'rotate-90'}`}
-          strokeWidth={2}
-        />
-      </button>
+      <div className="group/tasks-head relative">
+        <button
+          type="button"
+          className="vlm-hub-section-header vlm-hub-section-toggle"
+          onClick={() => setCollapsed((c) => !c)}
+          aria-expanded={!collapsed}
+        >
+          <span className="vlm-hub-section-label">{tt('hub.tasks')}</span>
+          <ChevronRight
+            className={`vlm-hub-section-caret ${collapsed ? '' : 'rotate-90'}`}
+            strokeWidth={2}
+          />
+        </button>
+        {tidyable > 0 && (
+          <button
+            type="button"
+            onClick={() => void tidy()}
+            className="vlm-tasks-tidy"
+            title={tt('task.tidy', { count: tidyable })}
+            aria-label={tt('task.tidy', { count: tidyable })}
+          >
+            <Brush size={11} aria-hidden />
+          </button>
+        )}
+      </div>
       {!collapsed && (
         <div className="flex flex-col px-1">
           {foldAttempts(ordered).slice(0, 12).map((item) => {

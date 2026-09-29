@@ -649,6 +649,8 @@ export const IPC = {
     Tell: 'background:tell',
     /** invoke(id: string): BackgroundTaskSummary — a failed or stopped task, asked for again. */
     Retry: 'background:retry',
+    /** invoke(): { removed, kept } — drop the worktrees and branches nothing needs any more. */
+    Tidy: 'background:tidy',
     /** invoke(id: string): { url } — start the task's dev server in its worktree. */
     Preview: 'background:preview',
     /** invoke(id: string): void — stop it. */

@@ -539,6 +539,8 @@ export interface VellumCodeApi {
     tell(id: string, text: string): Promise<void>;
     /** A failed or stopped task, asked for again the same way. */
     retry(id: string): Promise<BackgroundTaskSummary>;
+    /** Drop the worktrees and branches nothing needs any more; rows stay. */
+    tidy(): Promise<{ removed: number; kept: number }>;
     /** Start the task's dev server in its worktree; answers its URL. */
     preview(id: string): Promise<{ url: string }>;
     stopPreview(id: string): Promise<void>;

@@ -924,16 +924,83 @@ export class BackgroundManager {
     if (!workspaceRoot) throw new Error('No workspace open; cannot remove the attempt\'s worktree.');
     const git = this.gitService.for(workspaceRoot);
     this.stopPreview(task.id);
+    // A follow-up shares its source's worktree and branch: the first of them
+    // set aside takes both, and the others find them already gone.
     if (task.worktreePath) {
-      await git.raw(['worktree', 'remove', task.worktreePath, '--force']);
+      if (existsSync(task.worktreePath)) await git.raw(['worktree', 'remove', task.worktreePath, '--force']);
       task.worktreePath = undefined;
     }
     if (task.branch) {
-      await git.raw(['branch', '-D', task.branch]);
+      // Asked by output, not exit code: simple-git resolves a failure that printed nothing.
+      const exists = (await git.raw(['branch', '--list', task.branch])).trim() !== '';
+      if (exists) await git.raw(['branch', '-D', task.branch]);
       task.branch = undefined;
     }
     task.discarded = true;
     this.broadcastUpdate();
+  }
+
+  /**
+   * Remove the worktrees and branches nothing needs any more: a task whose
+   * work landed (merged, pushed, applied), one retried as another, a finished
+   * review, and a failed or stopped one that produced nothing (no commit, a
+   * clean tree). A failure with work in it is kept — it may be half the job.
+   * A follow-up shares its source's worktree and branch, so one that another
+   * live or unlanded task still uses is left alone. Rows stay.
+   */
+  async tidyWorktrees(): Promise<{ removed: number; kept: number }> {
+    const root = this.agentDepsFactory().workspace.getRoot();
+    if (!root) throw new Error('No workspace open; there is nothing to tidy.');
+    const git = this.gitService.for(root);
+    const holds = (t: BackgroundTask): boolean => !!t.worktreePath || !!t.branch;
+    const settled = (t: BackgroundTask): boolean => t.status !== 'running' && t.status !== 'pending';
+    const done = (t: BackgroundTask): boolean => !!t.landed || !!t.retried || (!!t.reviewOnly && t.status === 'completed');
+    const inUse = (t: BackgroundTask): boolean =>
+      [...this.tasks.values()].some(
+        (o) => o !== t && !o.discarded && (!settled(o) || !done(o)) && ((!!t.worktreePath && o.worktreePath === t.worktreePath) || (!!t.branch && o.branch === t.branch))
+      );
+    let removed = 0;
+    let kept = 0;
+    for (const t of this.tasks.values()) {
+      if (t.discarded || !holds(t) || !settled(t)) continue;
+      let empty = false;
+      if (!done(t) && (t.status === 'failed' || t.status === 'aborted')) {
+        empty = await this.producedNothing(t, root);
+      }
+      if (!done(t) && !empty) continue;
+      if (inUse(t)) {
+        kept++;
+        continue;
+      }
+      try {
+        await this.discardTask(t.id);
+        removed++;
+      } catch (err) {
+        kept++;
+        logger.warn(`[fleet] could not tidy task ${t.id.slice(0, 8)}:`, err instanceof Error ? err.message : String(err));
+      }
+    }
+    // Entries for worktree folders deleted by hand.
+    await git.raw(['worktree', 'prune']).catch(() => undefined);
+    return { removed, kept };
+  }
+
+  /** No commit past where it started and nothing uncommitted: safe to drop. */
+  private async producedNothing(task: BackgroundTask, root: string): Promise<boolean> {
+    try {
+      if (task.branch) {
+        const ahead = (await this.gitService.for(root).raw(['rev-list', '--count', `${diffBaseFor(task)}..${task.branch}`])).trim();
+        if (ahead !== '0') return false;
+      }
+      if (task.worktreePath && existsSync(task.worktreePath)) {
+        const status = await this.gitService.for(task.worktreePath).raw(['status', '--porcelain']);
+        if (status.trim()) return false;
+      }
+      return true;
+    } catch {
+      // Could not tell: keep it.
+      return false;
+    }
   }
 
   /** Review a worktree task's changes before merging: committed work vs the

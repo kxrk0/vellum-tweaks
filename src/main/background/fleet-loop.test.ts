@@ -471,6 +471,52 @@ describe('the fleet loop, end to end', () => {
     await expect(mgr.retryTask(next.id)).rejects.toThrow(/Only a failed or stopped task/);
   }, 60_000);
 
+  it('tidies what landed, and not a worktree a follow-up still works in', async () => {
+    const { mgr, settled } = fleet(writingModel('src/a.ts', 'export const a = 1;\n'), []);
+    const first = await mgr.dispatch({ prompt: 'Add a', isolateInWorktree: true });
+    await settled(first.id);
+    await mgr.applyTask(first.id);
+    const shared = mgr.list().find((t) => t.id === first.id)!.worktreePath!;
+    // A follow-up in the same worktree, finished but not landed.
+    const follow = await mgr.dispatch({ prompt: 'Also b', resumeTaskId: first.id });
+    await settled(follow.id);
+
+    expect(await mgr.tidyWorktrees()).toEqual({ removed: 0, kept: 1 });
+    expect(fs.existsSync(shared)).toBe(true);
+
+    fs.rmSync(path.join(repo, 'src'), { recursive: true, force: true });
+    await mgr.applyTask(follow.id);
+    expect(await mgr.tidyWorktrees()).toEqual({ removed: 2, kept: 0 });
+    expect(fs.existsSync(shared)).toBe(false);
+    expect(git(repo, 'branch', '--list', 'vellum/*')).toBe('');
+  }, 90_000);
+
+  it('tidies a failure that produced nothing, and keeps one with work in it', async () => {
+    const working = writingModel('src/half.ts', 'export const half = 1;\n');
+    let call = 0;
+    // Task 1 fails on its first request; task 2 writes, then fails.
+    const provider = {
+      ...working,
+      stream(req: unknown, key: string) {
+        call++;
+        if (call === 1 || call === 3) throw Object.assign(new Error('402 you have reached your monthly usage limit'), { status: 402 });
+        return (working.stream as (r: unknown, k: string) => AsyncIterable<StreamChunk>)(req, key);
+      },
+    } as unknown as Provider;
+    const { mgr, settled } = fleet(provider, []);
+    const empty = await mgr.dispatch({ prompt: 'Nothing', isolateInWorktree: true });
+    await settled(empty.id);
+    const half = await mgr.dispatch({ prompt: 'Half', isolateInWorktree: true });
+    await settled(half.id);
+    expect(mgr.list().map((t) => t.status)).toEqual(['failed', 'failed']);
+    const halfTree = mgr.list().find((t) => t.id === half.id)!.worktreePath!;
+    expect(fs.existsSync(path.join(halfTree, 'src/half.ts'))).toBe(true);
+
+    expect(await mgr.tidyWorktrees()).toEqual({ removed: 1, kept: 0 });
+    expect(mgr.list().find((t) => t.id === empty.id)!.discarded).toBe(true);
+    expect(fs.existsSync(path.join(halfTree, 'src/half.ts'))).toBe(true);
+  }, 90_000);
+
   it('will not start a merge on top of one of yours, nor undo it', async () => {
     const { mgr, settled } = fleet(writingModel('src/hello.ts', 'export const hello = 1;\n'), []);
     const task = await mgr.dispatch({ prompt: 'Add a hello module', isolateInWorktree: true });
