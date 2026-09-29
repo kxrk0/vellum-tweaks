@@ -82,3 +82,15 @@ describe('parseShortstat', () => {
     expect(parseShortstat('')).toBeNull();
   });
 });
+
+describe('foldAttempts with a task plan', () => {
+  it('folds a plan\'s steps into one row where its first step sorts', () => {
+    const items = foldAttempts([
+      { ...task('t9') },
+      { ...task('s2'), planId: 'p' },
+      { ...task('t5') },
+      { ...task('s1'), planId: 'p' },
+    ]);
+    expect(items.map((i) => i.kind + (i.kind === 'plan' ? `:${i.tasks.length}` : ''))).toEqual(['task', 'plan:2', 'task']);
+  });
+});

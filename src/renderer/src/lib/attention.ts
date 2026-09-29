@@ -21,7 +21,8 @@ export type AttentionItem =
   | { key: string; kind: 'task-unmet'; taskId: string; title: string; failing: number; total: number; at: number }
   | { key: string; kind: 'attempts'; group: string; title: string; count: number; at: number }
   | { key: string; kind: 'task-ready'; taskId: string; title: string; pullRequest?: number; at: number }
-  | { key: string; kind: 'session-finished'; chatId: string; title: string; at: number };
+  | { key: string; kind: 'session-finished'; chatId: string; title: string; at: number }
+  | { key: string; kind: 'plan-ready'; planId: string; title: string; count: number; at: number };
 
 const RANK: Record<AttentionItem['kind'], number> = {
   question: 0,
@@ -31,6 +32,7 @@ const RANK: Record<AttentionItem['kind'], number> = {
   'task-unmet': 1,
   attempts: 2,
   'task-ready': 2,
+  'plan-ready': 2,
   'session-finished': 3,
 };
 
@@ -71,7 +73,23 @@ export function attentionItems(input: AttentionInput): AttentionItem[] {
   }
 
   const groups = new Map<string, BackgroundTaskSummary[]>();
+  const plans = new Map<string, BackgroundTaskSummary[]>();
   for (const t of input.tasks) {
+    if (t.planId) {
+      plans.set(t.planId, [...(plans.get(t.planId) ?? []), t]);
+      // A step that failed or missed its bar is still worth a row of its own:
+      // what builds on it waits for it.
+      if (!isLive(t) && !t.landed) {
+        const at = t.endedAt ?? t.createdAt;
+        const failing = t.acceptance?.filter((r) => r.status === 'fail').length ?? 0;
+        if (t.status === 'failed') {
+          items.push({ key: `task-failed:${t.id}`, kind: 'task-failed', taskId: t.id, title: t.prompt, detail: t.error ?? '', at });
+        } else if (t.status === 'completed' && failing > 0) {
+          items.push({ key: `task-unmet:${t.id}`, kind: 'task-unmet', taskId: t.id, title: t.prompt, failing, total: t.acceptance!.length, at });
+        }
+      }
+      continue;
+    }
     if (t.attemptGroup) {
       groups.set(t.attemptGroup, [...(groups.get(t.attemptGroup) ?? []), t]);
       continue;
@@ -109,6 +127,15 @@ export function attentionItems(input: AttentionInput): AttentionItem[] {
     }
     const at = Math.max(...lanes.map((t) => t.endedAt ?? t.createdAt));
     items.push({ key: `attempts:${group}`, kind: 'attempts', group, title: lanes[0]!.prompt, count: lanes.length, at });
+  }
+
+  for (const [planId, steps] of plans) {
+    // Ready once every step it has started is done and something is left to
+    // land; the plan card decides whether steps are still to come.
+    const unmet = steps.some((t) => t.acceptance?.some((r) => r.status === 'fail' || r.status === 'not-run'));
+    if (unmet || steps.some(isLive) || steps.every((t) => t.landed) || steps.some((t) => t.status !== 'completed')) continue;
+    const at = Math.max(...steps.map((t) => t.endedAt ?? t.createdAt));
+    items.push({ key: `plan-ready:${planId}`, kind: 'plan-ready', planId, title: steps[0]!.prompt, count: steps.length, at });
   }
 
   return items

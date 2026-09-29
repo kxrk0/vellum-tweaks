@@ -1011,6 +1011,37 @@ const attemptsCommand: SlashCommand = {
   },
 };
 
+// /plan-tasks — a big change as a tree of fleet tasks, drafted by the chat's
+// model and reviewed on a card before anything runs.
+const planTasksCommand: SlashCommand = {
+  id: 'plan-tasks',
+  label: '/plan-tasks',
+  description: 'Split a big change into a tree of parallel tasks, review it, then run it',
+  args: [{ name: 'change', description: 'What to build', required: true }],
+  visible: true,
+  aliases: ['split', 'tree'],
+  async handler({ rawArgs, clearDraft }) {
+    const request = rawArgs.trim();
+    if (!request) {
+      toast('error', 'Usage: /plan-tasks <what to build>');
+      return;
+    }
+    const { model } = useChat.getState();
+    toast('info', `Drafting a plan with ${model}…`);
+    try {
+      const r = await window.api.chat.draftTaskPlan(request);
+      if (!r.ok) {
+        toast('error', r.reason);
+        return;
+      }
+      clearDraft();
+      window.dispatchEvent(new CustomEvent('vlm:open-task-plan', { detail: { draft: r.plan } }));
+    } catch (err) {
+      toast('error', unwrapIpcError(err));
+    }
+  },
+};
+
 const continueBgCommand: SlashCommand = {
   id: 'continue-bg',
   label: '/continue-bg',
@@ -4917,6 +4948,7 @@ export const slashCommands: SlashCommand[] = [
   tellCommand,
   continueBgCommand,
   attemptsCommand,
+  planTasksCommand,
   remoteCommand,
   remotePeekCommand,
   remoteWatchCommand,

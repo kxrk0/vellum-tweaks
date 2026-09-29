@@ -63,7 +63,10 @@ export const IPC = {
     GetAIAuthorshipForFile: 'chat:get-ai-authorship-for-file',
     /** invoke(question: string): SideAnswer — `/btw`: asked about the active
      *  session, answered from its transcript, written into nothing. */
-    SideQuestion: 'chat:side-question'
+    SideQuestion: 'chat:side-question',
+    /** invoke(request: string): TaskPlanDraftResult — `/plan-tasks`: the chat's
+     *  model splits a change into a tree of fleet tasks, for review. */
+    DraftTaskPlan: 'chat:draft-task-plan'
   },
   /** File system dialogs — save/open via main-process electron dialog. */
   Fs: {
@@ -929,6 +932,14 @@ export const IPC = {
    * prompt content. Renderer can list, clear, export, and subscribe to live
    * updates via the Recorded broadcast.
    */
+  TaskPlans: {
+    /** invoke(plan: TaskPlan): TaskPlan — validate, persist and start a reviewed plan. */
+    Start: 'task-plans:start',
+    /** invoke(): TaskPlan[] — every plan started on this machine. */
+    List: 'task-plans:list',
+    /** invoke(planId): { merged: number } — merge every finished step, parents first. */
+    MergeAll: 'task-plans:merge-all',
+  },
   ModelReport: {
     /** invoke(): ModelHabitRow[] — what the harness repaired, per model. */
     Habits: 'model-report:habits',

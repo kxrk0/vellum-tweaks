@@ -158,6 +158,9 @@ export interface BackgroundTask {
   landed?: 'merged' | 'pushed';
   /** The brief's `done:` commands, run by the harness when the task ends. */
   acceptance?: AcceptanceResult[];
+  /** The task plan step this task is (background/task-plans.ts). */
+  planId?: string;
+  planNode?: string;
   recentOutput: string[];
   agent?: Agent;
 }
@@ -183,6 +186,7 @@ export function taskSummary(t: BackgroundTask): BackgroundTaskSummary {
     ...(t.discarded ? { discarded: true } : {}),
     ...(t.landed ? { landed: t.landed } : {}),
     ...(t.acceptance ? { acceptance: t.acceptance } : {}),
+    ...(t.planId && t.planNode ? { planId: t.planId, planNode: t.planNode } : {}),
     recentOutput: t.recentOutput,
     error: t.error,
   };
@@ -224,6 +228,9 @@ export interface DispatchOpts {
   fixChecks?: boolean;
   /** `done:` commands (shared/acceptance.ts), validated at dispatch. */
   acceptance?: string[];
+  /** A task plan step (TaskPlan.id, TaskPlanNode.id). */
+  planId?: string;
+  planNode?: string;
   /** One of N attempts at the same brief; see `BackgroundTask.attemptGroup`. */
   attemptGroup?: string;
   /** A model of the active provider to run on instead of the dispatcher's. */
@@ -302,6 +309,8 @@ export class BackgroundManager {
           discarded: r.discarded ? true : undefined,
           landed: r.landed === 'merged' || r.landed === 'pushed' ? r.landed : undefined,
           acceptance: parseStoredAcceptance(r.acceptance_json),
+          planId: (r.plan_id as string | null) ?? undefined,
+          planNode: (r.plan_node as string | null) ?? undefined,
           recentOutput: (() => {
             try {
               const parsed: unknown = JSON.parse(String(r.recent_output ?? '[]'));
@@ -328,8 +337,8 @@ export class BackgroundManager {
       getDb()
         .prepare(
           `INSERT OR REPLACE INTO background_tasks
-           (id, prompt, mode, status, worktree_path, branch, created_at, started_at, ended_at, result, error, pr_url, recent_output, chat_id, pull_request, check_json, attempt_group, model, discarded, landed, acceptance_json)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+           (id, prompt, mode, status, worktree_path, branch, created_at, started_at, ended_at, result, error, pr_url, recent_output, chat_id, pull_request, check_json, attempt_group, model, discarded, landed, acceptance_json, plan_id, plan_node)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .run(
           t.id,
@@ -352,7 +361,9 @@ export class BackgroundManager {
           t.model ?? null,
           t.discarded ? 1 : null,
           t.landed ?? null,
-          t.acceptance ? JSON.stringify(t.acceptance) : null
+          t.acceptance ? JSON.stringify(t.acceptance) : null,
+          t.planId ?? null,
+          t.planNode ?? null
         );
     } catch {
       // Best-effort — see class note.
@@ -403,6 +414,7 @@ export class BackgroundManager {
       ...(opts.pullRequest ? { pullRequest: opts.pullRequest } : {}),
       ...(opts.pullRequest && opts.fixChecks ? { fixChecks: true } : {}),
       ...(opts.acceptance?.length ? { acceptance: pendingAcceptance(opts.acceptance) } : {}),
+      ...(opts.planId && opts.planNode ? { planId: opts.planId, planNode: opts.planNode } : {}),
       ...(opts.attemptGroup ? { attemptGroup: opts.attemptGroup } : {}),
       ...(opts.model ? { model: opts.model } : {}),
     };

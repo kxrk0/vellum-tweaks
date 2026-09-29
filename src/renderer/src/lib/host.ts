@@ -101,6 +101,8 @@ import type {
   RedactionResult,
   AuditLLMRequest,
   ModelHabitRow,
+  TaskPlan,
+  TaskPlanDraftResult,
   InstalledPlugin,
   PluginCommandContribution,
   MarketplaceListing,
@@ -177,6 +179,7 @@ export interface VellumCodeApi {
     /** `/btw`: a question about the active session, answered from its
      *  transcript by the fast model and written into nothing. */
     sideQuestion(question: string): Promise<import('@shared/types').SideAnswer>;
+    draftTaskPlan(request: string): Promise<TaskPlanDraftResult>;
     reset(): Promise<void>;
     changeMode(mode: ModeId): Promise<void>;
     changeModel(provider: ProviderId, model: string): Promise<void>;
@@ -654,6 +657,11 @@ export interface VellumCodeApi {
     testRedact(text: string): Promise<RedactionResult>;
   };
   /** LLM audit log — privacy-focused record of every outbound LLM request. */
+  taskPlans: {
+    start(plan: TaskPlan): Promise<TaskPlan>;
+    list(): Promise<TaskPlan[]>;
+    mergeAll(planId: string): Promise<{ merged: number }>;
+  };
   modelReport: {
     habits(): Promise<ModelHabitRow[]>;
   };

@@ -181,6 +181,13 @@ export function migrate(db: Database.Database): void {
   if (bgCols.length > 0 && !bgCols.some((c) => c.name === 'acceptance_json')) {
     db.exec(`ALTER TABLE background_tasks ADD COLUMN acceptance_json TEXT`);
   }
+  // ...and the task plan step it is, so a restart keeps a plan's progress.
+  if (bgCols.length > 0 && !bgCols.some((c) => c.name === 'plan_id')) {
+    db.exec(`ALTER TABLE background_tasks ADD COLUMN plan_id TEXT`);
+  }
+  if (bgCols.length > 0 && !bgCols.some((c) => c.name === 'plan_node')) {
+    db.exec(`ALTER TABLE background_tasks ADD COLUMN plan_node TEXT`);
+  }
 
   // Migrate the old project-less sentinel to an empty workspace id. Early
   // builds stored standalone chats under 'no-workspace' — a truthy string that

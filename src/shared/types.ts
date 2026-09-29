@@ -389,6 +389,9 @@ export interface BackgroundTaskSummary {
   landed?: 'merged' | 'pushed';
   /** The brief's `done:` commands and what each said in the worktree. */
   acceptance?: AcceptanceResult[];
+  /** The task plan step this task is (TaskPlan.id, TaskPlanNode.id). */
+  planId?: string;
+  planNode?: string;
 }
 
 /**
@@ -478,6 +481,32 @@ export interface AutomationDraft {
 
 export type AutomationSaveResult = { ok: true; automation: AutomationView } | { ok: false; reason: string };
 
+/**
+ * One step of a task plan (shared/task-plan.ts): a fleet task with its own
+ * brief and `done:` bar. `parent` is the step it builds on — its worktree is
+ * cut from that step's branch — so the plan is a TREE, and siblings run side
+ * by side.
+ */
+export interface TaskPlanNode {
+  id: string;
+  title: string;
+  brief: string;
+  parent: string | null;
+  done: string[];
+}
+
+export interface TaskPlan {
+  id: string;
+  /** What the user asked for, as they asked it. */
+  request: string;
+  nodes: TaskPlanNode[];
+  createdAt: number;
+  /** The model that drafted it, for the review card. */
+  draftedBy?: string;
+}
+
+export type TaskPlanDraftResult = { ok: true; plan: TaskPlan } | { ok: false; reason: string };
+
 export interface BackgroundDispatchRequest {
   prompt: string;
   mode: ModeId;
@@ -494,6 +523,9 @@ export interface BackgroundDispatchRequest {
   fixChecks?: boolean;
   /** Commands that say the task is done, run in its worktree when it ends. */
   acceptance?: string[];
+  /** A step of a task plan (TaskPlan.id, TaskPlanNode.id). */
+  planId?: string;
+  planNode?: string;
   /** One of N attempts at the same task, each in its own worktree; the
    *  group id ties them together for comparison. */
   attemptGroup?: string;

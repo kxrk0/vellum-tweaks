@@ -55,8 +55,9 @@ import { existsSync } from 'node:fs';
 import * as path from 'node:path';
 import type { SessionControl } from '../tools/types';
 import { buildSessionReader } from '../tools/session-reader';
-import type { ChatSession, FileAuthorship, SideAnswer } from '@shared/types';
+import type { ChatSession, FileAuthorship, SideAnswer, TaskPlanDraftResult } from '@shared/types';
 import { answerSideQuestion } from '../agent/side-question';
+import { draftTaskPlan, projectFactsFor } from '../background/task-plans';
 import type { VectorStore } from '../index/vector-store';
 import type { IndexingPipeline } from '../index/pipeline';
 import { SubagentManager } from '../agent/subagent-manager';
@@ -1414,6 +1415,27 @@ export function registerChatHandlers(
       privacy,
       auditLog,
       spendManager,
+    });
+  });
+
+  // `/plan-tasks` (background/task-plans.ts): the chat's own model, not the
+  // fast one — a plan decides how the whole change is cut.
+  ipcMain.handle(IPC.Chat.DraftTaskPlan, async (_e, request: unknown): Promise<TaskPlanDraftResult> => {
+    if (typeof request !== 'string') return { ok: false, reason: 'Say what to build after /plan-tasks.' };
+    const refused = modelRefusal(currentProvider, currentModel, orgPolicy);
+    if (refused) return { ok: false, reason: refused };
+    const provider = getProvider(currentProvider);
+    if (!provider) return { ok: false, reason: `There is no provider called "${currentProvider}".` };
+    const apiKey = await store.getApiKey(currentProvider, workspace.getRoot() ?? undefined);
+    if (!apiKey) return { ok: false, reason: `Add a ${provider.displayName} key in Settings → Providers first.` };
+    return draftTaskPlan(request, projectFactsFor(workspace.getRoot()), {
+      provider,
+      model: currentModel,
+      apiKey,
+      ...(currentChatId ? { chatId: currentChatId } : {}),
+      ...(privacy ? { privacy } : {}),
+      ...(auditLog ? { auditLog } : {}),
+      ...(spendManager ? { spendManager } : {}),
     });
   });
 

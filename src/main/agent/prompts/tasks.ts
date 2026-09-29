@@ -135,3 +135,28 @@ export const SIDE_QUESTION_SYSTEM = [
 export function buildSideQuestionPrompt(transcript: string, question: string): string {
   return `The session so far:\n<session>\n${transcript}\n</session>\n\nSide question: ${question}`;
 }
+
+/**
+ * Task plan (`/plan-tasks`): a big request split into a tree of fleet tasks.
+ * The answer is JSON the harness validates (shared/task-plan.ts) and shows
+ * for review before anything runs; each step becomes one agent in one
+ * worktree, so a step is sized for one agent, and its `done` commands are
+ * what the harness runs to say it is finished.
+ */
+export const TASK_PLAN_SYSTEM = [
+  'You split a software change into a small plan of tasks for parallel coding agents.',
+  'Each task is done by one agent in its own git worktree. A task may build on ONE earlier task: its worktree then starts from that task\'s finished branch. Tasks with no parent, or the same parent, run at the same time.',
+  '',
+  'Rules:',
+  '- 2 to 8 tasks. Fewer is better: split only where the pieces can be built and checked apart.',
+  '- Give a task a parent only when it needs that task\'s code to exist. Independent pieces have no parent, so they run in parallel.',
+  '- Each brief says what to build and where, in the user\'s language, specific enough that an agent who has not seen this conversation can finish it.',
+  '- `done` lists shell commands that pass only when the task is finished — a targeted test run, a typecheck, a grep for the new export. Use commands this project can run; leave it empty when you cannot tell which.',
+  '- Answer with JSON only, in this shape and nothing else:',
+  '{"steps":[{"id":"short-kebab-id","title":"Short title","brief":"What to build.","parent":null,"done":["npm test -- src/export"]}]}',
+].join('\n');
+
+/** The plan request: what the project is, then what the user asked for. */
+export function buildTaskPlanPrompt(request: string, projectFacts: string): string {
+  return `${projectFacts ? `The project:\n<project>\n${projectFacts}\n</project>\n\n` : ''}Plan this change:\n${request}`;
+}

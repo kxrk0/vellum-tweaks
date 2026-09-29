@@ -204,6 +204,37 @@ export function TasksSection() {
                 </div>
               );
             }
+            if (item.kind === 'plan') {
+              const live = item.tasks.some((x) => x.status === 'running' || x.status === 'pending');
+              const failed = item.tasks.some((x) => x.status === 'failed');
+              const open = (): void => {
+                window.dispatchEvent(new CustomEvent('vlm:open-task-plan', { detail: { planId: item.planId } }));
+              };
+              return (
+                <div
+                  key={item.planId}
+                  role="button"
+                  tabIndex={0}
+                  className="group/task vlm-hub-chat-row cursor-pointer"
+                  onClick={open}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      open();
+                    }
+                  }}
+                  title={tt('taskplan.open')}
+                >
+                  <span
+                    aria-hidden
+                    className={`h-1.5 w-1.5 shrink-0 rounded-full ${live ? 'animate-pulse' : ''}`}
+                    style={{ background: dotColor(live ? 'running' : failed ? 'failed' : 'completed') }}
+                  />
+                  <span className="vlm-hub-chat-title">{tt('taskplan.row')}</span>
+                  <span className="vlm-hub-chat-time">{tt('taskplan.steps', { count: item.tasks.length })}</span>
+                </div>
+              );
+            }
             const t = item.task;
             const live = t.status === 'running' || t.status === 'pending';
             // A `/fix-pr` task is pushed to its PR, never merged into your

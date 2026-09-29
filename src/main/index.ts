@@ -95,6 +95,8 @@ import { AutomationStore } from './automations/store';
 import { AutomationScheduler } from './automations/scheduler';
 import { automationBrief, prAutomationBrief } from './automations/schedule';
 import { ghPullRequestWatch } from './automations/pr-watch';
+import { TaskPlanRunner, TaskPlanStore } from './background/task-plans';
+import { registerTaskPlanHandlers } from './ipc/task-plans';
 import { buildCiFixPrompt, buildPrFixPrompt } from '@shared/pr-review-brief';
 import { gitHeadOf } from './automations/git-head';
 import { registerRemoteHandlers } from './ipc/remote';
@@ -1077,6 +1079,14 @@ if (!gotLock) {
     backgroundManagerInstance = chatResult.backgroundManager;
     registerSubagentHandlers(subagentManagerInstance);
     registerBackgroundHandlers(backgroundManagerInstance);
+    // Task plans (`/plan-tasks`): each step a fleet task, started when its
+    // parent is done. The runner listens to the fleet itself.
+    const taskPlans = new TaskPlanRunner(
+      backgroundManagerInstance,
+      new TaskPlanStore(path.join(app.getPath('userData'), 'task-plans.json'))
+    );
+    registerTaskPlanHandlers(taskPlans);
+    void taskPlans.advance();
 
     // Automations — the user's scheduled fleet tasks for the bound project.
     // Each run is an ordinary fleet task (worktree, archived transcript), so

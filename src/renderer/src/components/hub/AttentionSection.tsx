@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { AlertCircle, CircleCheck, Columns3, GitMerge, MessageCircleQuestion, X } from 'lucide-react';
+import { AlertCircle, CircleCheck, Columns3, GitMerge, ListTree, MessageCircleQuestion, X } from 'lucide-react';
 import { useBackground } from '@/stores/background';
 import { useChat } from '@/stores/chat';
 import { useChatSessions } from '@/stores/chat-sessions';
@@ -49,6 +49,7 @@ const ACTION: Record<AttentionItem['kind'], TranslationKey> = {
   'task-unmet': 'attention.review',
   'task-ready': 'attention.review',
   attempts: 'attention.compare',
+  'plan-ready': 'attention.merge',
 };
 
 function Icon({ kind }: { kind: AttentionItem['kind'] }) {
@@ -63,6 +64,8 @@ function Icon({ kind }: { kind: AttentionItem['kind'] }) {
       return <AlertCircle {...props} className="text-[var(--danger)]" />;
     case 'attempts':
       return <Columns3 {...props} />;
+    case 'plan-ready':
+      return <ListTree {...props} />;
     case 'task-ready':
       return <GitMerge {...props} />;
     default:
@@ -92,6 +95,9 @@ export function AttentionSection() {
         return;
       case 'attempts':
         window.dispatchEvent(new CustomEvent('vellum:open-attempts', { detail: { group: item.group } }));
+        return;
+      case 'plan-ready':
+        window.dispatchEvent(new CustomEvent('vlm:open-task-plan', { detail: { planId: item.planId } }));
         return;
       case 'task-failed':
         window.dispatchEvent(new CustomEvent('vellum:open-task-log', { detail: { taskId: item.taskId } }));
@@ -128,6 +134,8 @@ export function AttentionSection() {
         return tt('attention.unmet', { failing: item.failing, total: item.total });
       case 'attempts':
         return tt('attention.choose', { count: item.count });
+      case 'plan-ready':
+        return tt('attention.planReady', { count: item.count });
       case 'task-ready':
         return item.pullRequest !== undefined ? tt('attention.readyPush', { n: item.pullRequest }) : tt('attention.readyMerge');
       default:

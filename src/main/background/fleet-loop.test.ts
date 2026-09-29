@@ -24,6 +24,7 @@ const { BackgroundManager } = await import('./manager');
 const { GitService } = await import('../git/service');
 const { WorkspaceService } = await import('../workspace/service');
 const { MODES } = await import('../agent/modes');
+const { TaskPlanRunner, TaskPlanStore } = await import('./task-plans');
 import type { Provider, StreamChunk } from '../providers/types';
 import type { TaskCheck } from '@shared/types';
 
@@ -311,6 +312,100 @@ describe("a task's done-when commands", () => {
   it('refuses a done-when list it could not run, before a worktree is cut', async () => {
     const { mgr } = fleet(writingModel('x.md', 'x'), []);
     await expect(mgr.dispatch({ prompt: 'x', isolateInWorktree: true, acceptance: ['a\nb'] })).rejects.toThrow(/one line/);
+    expect(mgr.list()).toHaveLength(0);
+  });
+});
+
+/**
+ * A task plan on the real loop: a step that builds on another starts from
+ * that step's finished branch, and merging the plan lands every step in the
+ * user's tree, parents first.
+ */
+describe('a task plan', () => {
+  /** Writes `a.md` for the step titled "Step A", `b.md` for "Step B". */
+  function stepModel(): Provider {
+    const calls = new Map<string, number>();
+    return {
+      id: 'anthropic',
+      displayName: 'Scripted',
+      models: [],
+      stream(req: { messages: Array<{ content: unknown }> }) {
+        const brief = JSON.stringify(req.messages[0]?.content ?? '');
+        const file = brief.includes('Step B') ? 'b.md' : 'a.md';
+        const n = calls.get(file) ?? 0;
+        calls.set(file, n + 1);
+        const chunks = (
+          n === 0
+            ? [
+                { type: 'message-start' },
+                { type: 'tool-use-start', id: `w-${file}`, name: 'write_to_file' },
+                { type: 'tool-use-stop', id: `w-${file}`, finalInput: { path: file, content: `${file}\n` } },
+                { type: 'message-stop', stopReason: 'tool_use', usage: { inputTokens: 1, outputTokens: 1 } },
+              ]
+            : [
+                { type: 'message-start' },
+                { type: 'text-delta', text: `Wrote ${file}.` },
+                { type: 'message-stop', stopReason: 'end_turn', usage: { inputTokens: 1, outputTokens: 1 } },
+              ]
+        ) as unknown as StreamChunk[];
+        return {
+          async *[Symbol.asyncIterator](): AsyncIterator<StreamChunk> {
+            for (const c of chunks) yield c;
+          },
+        };
+      },
+    } as unknown as Provider;
+  }
+
+  it('starts a child on its parent\'s branch, and merges the plan parents first', async () => {
+    const { mgr } = fleet(stepModel(), []);
+    const runner = new TaskPlanRunner(mgr, new TaskPlanStore(path.join(parent, 'plans.json')));
+    const plan = runner.start({
+      request: 'Add two notes',
+      nodes: [
+        { id: 'b', title: 'Step B', brief: 'Write b.md next to a.md.', parent: 'a', done: [] },
+        { id: 'a', title: 'Step A', brief: 'Write a.md.', parent: null, done: [] },
+      ],
+    });
+
+    // Both steps done: the child only ever starts after its parent.
+    await new Promise<void>((resolve, reject) => {
+      const deadline = setTimeout(() => reject(new Error('the plan did not finish')), 50_000);
+      const check = (): void => {
+        if (runner.stateOf(plan.id, 'a') === 'done' && runner.stateOf(plan.id, 'b') === 'done') {
+          clearTimeout(deadline);
+          off();
+          resolve();
+        }
+      };
+      const off = mgr.onChange(check);
+      check();
+    });
+
+    const b = mgr.list().find((t) => t.planNode === 'b')!;
+    const a = mgr.list().find((t) => t.planNode === 'a')!;
+    expect(b.createdAt).toBeGreaterThanOrEqual(a.endedAt!);
+    // B's branch holds A's work: it was cut from A's branch.
+    expect(git(repo, 'show', `${b.branch!}:a.md`).replace(/\r\n/g, '\n')).toBe('a.md');
+
+    expect(await runner.mergeAll(plan.id)).toEqual({ merged: 2 });
+    expect(fs.existsSync(path.join(repo, 'a.md'))).toBe(true);
+    expect(fs.existsSync(path.join(repo, 'b.md'))).toBe(true);
+    expect(mgr.list().filter((t) => t.planId === plan.id).map((t) => t.landed)).toEqual(['merged', 'merged']);
+  }, 60_000);
+
+  it('refuses a plan whose steps build on each other in a circle', () => {
+    const { mgr } = fleet(stepModel(), []);
+    const runner = new TaskPlanRunner(mgr, new TaskPlanStore(path.join(parent, 'plans.json')));
+    expect(() =>
+      runner.start({
+        request: 'x',
+        nodes: [
+          { id: 'a', title: 'A', brief: 'a', parent: 'b', done: [] },
+          { id: 'b', title: 'B', brief: 'b', parent: 'a', done: [] },
+        ],
+      })
+    ).toThrow(/build on each other/);
     expect(mgr.list()).toHaveLength(0);
   });
 });

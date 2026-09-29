@@ -105,6 +105,8 @@ import type {
   RedactionResult,
   AuditLLMRequest,
   ModelHabitRow,
+  TaskPlan,
+  TaskPlanDraftResult,
   InstalledPlugin,
   PluginCommandContribution,
   MarketplaceListing,
@@ -230,6 +232,9 @@ export const api = {
     abort: (): Promise<void> => ipcRenderer.invoke(IPC.Chat.Abort),
     sideQuestion: (question: string): Promise<SideAnswer> =>
       ipcRenderer.invoke(IPC.Chat.SideQuestion, question),
+    /** `/plan-tasks`: the chat's model drafts a tree of fleet tasks for review. */
+    draftTaskPlan: (request: string): Promise<TaskPlanDraftResult> =>
+      ipcRenderer.invoke(IPC.Chat.DraftTaskPlan, request),
     reset: (): Promise<void> => ipcRenderer.invoke(IPC.Chat.Reset),
     changeMode: (mode: ModeId): Promise<void> =>
       ipcRenderer.invoke(IPC.Chat.ChangeMode, mode),
@@ -1445,6 +1450,11 @@ export const api = {
    * LLM audit log — privacy-focused record of every outbound LLM request.
    * Only metadata + sha256 of prompt content is stored — never prompt text.
    */
+  taskPlans: {
+    start: (plan: TaskPlan): Promise<TaskPlan> => ipcRenderer.invoke(IPC.TaskPlans.Start, plan),
+    list: (): Promise<TaskPlan[]> => ipcRenderer.invoke(IPC.TaskPlans.List),
+    mergeAll: (planId: string): Promise<{ merged: number }> => ipcRenderer.invoke(IPC.TaskPlans.MergeAll, planId),
+  },
   modelReport: {
     /** invoke(): ModelHabitRow[] — what the harness repaired, per model. */
     habits: (): Promise<ModelHabitRow[]> => ipcRenderer.invoke(IPC.ModelReport.Habits),

@@ -124,16 +124,31 @@ export function keptAttempt<T extends AttemptLike>(group: readonly T[]): T | nul
   return group.find((t) => t.landed === 'merged') ?? null;
 }
 
-export type TaskListItem<T> = { kind: 'task'; task: T } | { kind: 'attempts'; group: string; tasks: T[] };
+export type TaskListItem<T> =
+  | { kind: 'task'; task: T }
+  | { kind: 'attempts'; group: string; tasks: T[] }
+  | { kind: 'plan'; planId: string; tasks: T[] };
 
 /**
  * The Tasks list with each attempt group folded into one row, placed where
  * its newest attempt would sort. Order is the caller's: this only folds.
  */
-export function foldAttempts<T extends AttemptLike>(ordered: readonly T[]): Array<TaskListItem<T>> {
+export function foldAttempts<T extends AttemptLike & { planId?: string }>(ordered: readonly T[]): Array<TaskListItem<T>> {
   const items: Array<TaskListItem<T>> = [];
   const groups = new Map<string, T[]>();
+  const plans = new Map<string, T[]>();
   for (const task of ordered) {
+    // A plan's steps are one row too: the plan card is where they are read.
+    if (task.planId) {
+      const steps = plans.get(task.planId);
+      if (steps) steps.push(task);
+      else {
+        const fresh = [task];
+        plans.set(task.planId, fresh);
+        items.push({ kind: 'plan', planId: task.planId, tasks: fresh });
+      }
+      continue;
+    }
     if (!task.attemptGroup) {
       items.push({ kind: 'task', task });
       continue;

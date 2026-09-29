@@ -26,7 +26,8 @@ const input = (over: Partial<AttentionInput>): AttentionInput => ({
   ...over,
 });
 
-const kinds = (i: AttentionInput) => attentionItems(i).map((x) => `${x.kind}:${'taskId' in x ? x.taskId : 'chatId' in x ? x.chatId : x.group}`);
+const kinds = (i: AttentionInput) =>
+  attentionItems(i).map((x) => `${x.kind}:${'taskId' in x ? x.taskId : 'chatId' in x ? x.chatId : 'planId' in x ? x.planId : x.group}`);
 
 describe('attentionItems', () => {
   it('ranks a question first, then failures, then choices and reviews, then results', () => {
@@ -96,5 +97,19 @@ describe('attentionItems', () => {
         })
       )
     ).toEqual(['session-failed:c2', 'task-ready:t1']);
+  });
+});
+
+describe('a task plan in the attention list', () => {
+  const planStep = (id: string, over: Partial<BackgroundTaskSummary> = {}) => task(id, { planId: 'p', planNode: id, ...over });
+
+  it('is one merge once every step is done, not a review per step', () => {
+    expect(kinds(input({ tasks: [planStep('a'), planStep('b')] }))).toEqual(['plan-ready:p']);
+    expect(kinds(input({ tasks: [planStep('a'), planStep('b', { status: 'running' })] }))).toEqual([]);
+  });
+
+  it('names a step that missed its bar, and holds the plan back', () => {
+    const unmet = planStep('a', { acceptance: [{ command: 'npm test', status: 'fail', exitCode: 1, tail: '' }] });
+    expect(kinds(input({ tasks: [unmet, planStep('b')] }))).toEqual(['task-unmet:a']);
   });
 });

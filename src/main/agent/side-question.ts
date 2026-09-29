@@ -1,11 +1,9 @@
 import type { ContentBlock, Message, Provider } from '../providers/types';
 import type { PrivacyManager } from '../privacy/privacy-manager';
-import { LLMAuditLog } from '../privacy/llm-audit-log';
-import { SpendLimitError, type SpendManager } from '../spend/spend-manager';
-import { streamWithRetry } from '../providers/retry';
+import type { LLMAuditLog } from '../privacy/llm-audit-log';
+import type { SpendManager } from '../spend/spend-manager';
+import { oneShotCompletion } from './one-shot';
 import { SIDE_QUESTION_SYSTEM, buildSideQuestionPrompt } from './prompts/tasks';
-import { classifyProviderError, formatProviderError } from './provider-error';
-import { providerErrorShape } from './provider-error-shape';
 import type { SideAnswer } from '@shared/types';
 
 /**
@@ -95,81 +93,20 @@ export async function answerSideQuestion(deps: SideQuestionDeps): Promise<SideAn
   if (question.length > SIDE_QUESTION_MAX_CHARS) {
     return { ok: false, reason: `A side question is at most ${SIDE_QUESTION_MAX_CHARS} characters — send a longer one as a message.` };
   }
-  if (deps.spendManager) {
-    try {
-      await deps.spendManager.assertNotBlocked();
-    } catch (err) {
-      if (err instanceof SpendLimitError) return { ok: false, reason: err.message };
-      throw err;
-    }
-  }
-
-  const raw = buildSideQuestionPrompt(sideTranscript(deps.history), question);
-  const redacted = deps.privacy ? deps.privacy.redactPrompt(raw) : { text: raw, matches: [] };
-  const system = deps.privacy ? deps.privacy.redactPrompt(SIDE_QUESTION_SYSTEM).text : SIDE_QUESTION_SYSTEM;
-
-  const ts = Date.now();
-  let inputTokens: number | undefined;
-  let outputTokens: number | undefined;
-  let ttftMs: number | undefined;
-  const record = (failure?: { kind: string; shape?: string }): void => {
-    void deps.auditLog?.record({
-      ts,
-      provider: deps.provider.id,
-      model: deps.model,
-      ...(deps.chatId ? { chatId: deps.chatId } : {}),
-      ...(inputTokens !== undefined ? { inputTokens } : {}),
-      ...(outputTokens !== undefined ? { outputTokens } : {}),
-      redactionCount: redacted.matches.length,
-      userMessageSha256: LLMAuditLog.hashPrompt(question),
-      systemSha256: LLMAuditLog.hashPrompt(system),
-      durationMs: Date.now() - ts,
-      ...(ttftMs !== undefined ? { ttftMs } : {}),
-      status: failure ? 'error' : 'success',
-      ...(failure ? { errorKind: failure.kind } : {}),
-      ...(failure?.shape ? { errorShape: failure.shape } : {}),
-    });
-  };
-
-  const signal = AbortSignal.timeout(deps.timeoutMs ?? SIDE_QUESTION_TIMEOUT_MS);
-  const parts: string[] = [];
-  try {
-    const stream = streamWithRetry(() =>
-      deps.provider.stream(
-        {
-          model: deps.model,
-          system,
-          messages: [{ role: 'user', content: redacted.text }],
-          tools: [],
-          toolChoice: { type: 'none' },
-          maxTokens: SIDE_ANSWER_MAX_TOKENS,
-          signal,
-        },
-        deps.apiKey
-      )
-    );
-    for await (const chunk of stream) {
-      if (chunk.type === 'text-delta') {
-        if (ttftMs === undefined) ttftMs = Date.now() - ts;
-        parts.push(chunk.text);
-      } else if (chunk.type === 'message-stop') {
-        inputTokens = chunk.usage.inputTokens;
-        outputTokens = chunk.usage.outputTokens;
-      }
-    }
-  } catch (err) {
-    if (signal.aborted) {
-      record({ kind: 'timeout' });
-      return { ok: false, reason: `${deps.provider.displayName} (${deps.model}) did not answer within ${Math.round((deps.timeoutMs ?? SIDE_QUESTION_TIMEOUT_MS) / 1000)}s.` };
-    }
-    record({ kind: classifyProviderError(err), shape: providerErrorShape(err) });
-    return { ok: false, reason: formatProviderError(err, deps.provider.displayName, deps.model) };
-  }
-  const answer = parts.join('').trim();
-  if (!answer) {
-    record({ kind: 'empty-answer' });
-    return { ok: false, reason: `${deps.provider.displayName} (${deps.model}) sent back an empty answer.` };
-  }
-  record();
-  return { ok: true, answer, provider: deps.provider.displayName, model: deps.model };
+  const answer = await oneShotCompletion({
+    system: SIDE_QUESTION_SYSTEM,
+    user: buildSideQuestionPrompt(sideTranscript(deps.history), question),
+    asked: question,
+    provider: deps.provider,
+    model: deps.model,
+    apiKey: deps.apiKey,
+    maxTokens: SIDE_ANSWER_MAX_TOKENS,
+    timeoutMs: deps.timeoutMs ?? SIDE_QUESTION_TIMEOUT_MS,
+    ...(deps.chatId ? { chatId: deps.chatId } : {}),
+    ...(deps.privacy ? { privacy: deps.privacy } : {}),
+    ...(deps.auditLog ? { auditLog: deps.auditLog } : {}),
+    ...(deps.spendManager ? { spendManager: deps.spendManager } : {}),
+  });
+  if (!answer.ok) return answer;
+  return { ok: true, answer: answer.text, provider: deps.provider.displayName, model: deps.model };
 }

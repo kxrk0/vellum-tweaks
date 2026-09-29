@@ -62,7 +62,7 @@ Standard Electron split:
   `nodeIntegration: false`, `contextIsolation: true`, `sandbox: true`,
   `webSecurity: true`. The renderer reaches main **exclusively** through
   `window.api.*`. 1.7 K lines, mirrors the IPC namespaces.
-- **`src/shared/`** — `ipc-channels.ts` (the `IPC` constant: 72
+- **`src/shared/`** — `ipc-channels.ts` (the `IPC` constant: 73
   top-level namespaces × N channels each) and `types.ts` (~3.0 K lines
   of DTOs shared across the boundary). Path alias `@shared/*`.
 - **`src/renderer/src/`** — React 19 + Tailwind + Zustand. Aliases
@@ -427,7 +427,7 @@ Monaco IDE surfaces; neither directory exists.
   against the stub. …→ log
 
 ### IPC
-- `ipc/*.ts` — one file per top-level namespace. 63 files mirror the 72 namespaces in `shared/ipc-channels.ts` — the count is every non-test file in the directory, so it includes the helpers that live beside their handlers (`remote-events.ts`, `remote-url.ts`) rather than registrars alone. Each exports `registerXHandlers(deps...)`; `main/index.ts` calls them in order.
+- `ipc/*.ts` — one file per top-level namespace. 64 files mirror the 73 namespaces in `shared/ipc-channels.ts` — the count is every non-test file in the directory, so it includes the helpers that live beside their handlers (`remote-events.ts`, `remote-url.ts`) rather than registrars alone. Each exports `registerXHandlers(deps...)`; `main/index.ts` calls them in order.
 - `ipc/chat.ts` — biggest one (~2.5 K lines). Single source of truth for the chat lifecycle: `SendMessage`, `SendRichMessage`, `Abort`, `Reset`, `ChangeMode`, `ChangeModel`, `EditAndResubmit`, `Fork`, `GetAIAuthorshipForFile`, all of `IPC.ChatSessions.*` including `SendTo`, the auto-titler, memory-suggestion extraction, the @terminal / @codebase / auto-context expanders, and the `getChatDispatcher()` module-level singleton the HTTP API uses to route POST `/v1/chat/send` through the same pipeline as IPC. …→ log
 
 ### Parallel sessions (in ipc/chat.ts)
@@ -438,7 +438,7 @@ Monaco IDE surfaces; neither directory exists.
 - **`ensureAgent()` is the one place an agent is born, and it replays the chat's persisted history at construction.** `ChangeModel` and `invalidateStaleAgent` drop the agent and rely on that replay. …→ log
 
 ### Automations (automations/)
-- `automations/scheduler.ts` — `AutomationScheduler`: the bound project's scheduled fleet tasks (`every` N minutes, `daily` at HH:MM, `on-commit`, and the PR watchers `pr-review` / `pr-checks`: the user's own open PRs polled every `PR_POLL_MS`, each state fixed ONCE — keyed by head commit or feedback hash in `prSeen` — as a `/fix-pr` or red-CI task; forks skipped, agent mode only, `automations/pr-watch.ts`). One `TICK_MS` tick decides what is due; a run is anchored on the last one or on `armedAt`, never earlier, so a run missed while the app was closed happens ONCE. No overlap: a run whose last task is pending/running is skipped. `on-commit` fires on a HEAD move on the same branch, never on the first look or a checkout. Only the bound folder's automations run, and `setWorkspaceRoot` follows it. `schedule.ts` is the pure half (`nextRunFor`, `validateAutomationDraft`, `automationBrief`); `store.ts` keeps definitions and last runs in `userData/automations.json` — never in the repository, where opening a folder would start agent runs. Reached with `/automations` (`AutomationsOverlay`).
+- `automations/scheduler.ts` — `AutomationScheduler`: the bound project's scheduled fleet tasks (`every` N minutes, `daily` at HH:MM, `on-commit`, and the PR watchers `pr-review` / `pr-checks`: the user's open PRs polled every `PR_POLL_MS`, each state fixed ONCE (`prSeen`) as a `/fix-pr` or red-CI task; `automations/pr-watch.ts`). One `TICK_MS` tick decides what is due; a run is anchored on the last one or on `armedAt`, never earlier, so a run missed while the app was closed happens ONCE. No overlap: a run whose last task is pending/running is skipped. `on-commit` fires on a HEAD move on the same branch, never on the first look or a checkout. Only the bound folder's automations run, and `setWorkspaceRoot` follows it. `schedule.ts` is the pure half (`nextRunFor`, `validateAutomationDraft`, `automationBrief`); `store.ts` keeps definitions and last runs in `userData/automations.json` — never in the repository, where opening a folder would start agent runs. Reached with `/automations` (`AutomationsOverlay`).
 
 ### Fleet (background/manager.ts) — beyond the basics
 - A task's deps are `taskDeps(parent, task)`, the same rule `childDeps` states: the task gets its OWN `fileStateTracker` and `compactor`, never the dispatcher's. `subagentManager` is cleared (recursion guard). …→ log
@@ -451,6 +451,7 @@ Monaco IDE surfaces; neither directory exists.
 - Follow-up (`resumeTaskId` on `BackgroundDispatchRequest`) adopts a finished task's worktree + branch; a preamble (prev brief + outcome) rides to the new agent via `followUpPreambles`.
 - **Attempts** (`/attempts`, `hub/AttemptsOverlay`): one brief in 2–4 worktrees under one `attemptGroup`; Keep waits for every lane, merges one, and `discardTask` removes the others. …→ log
 - **Needs you** (`hub/AttentionSection`, `attentionItems`): derived, never stored — what waits on the user, one action each. A task leaves it once its work `landed` (merged or pushed) or was set aside. …→ log
+- **Task plans** (`/plan-tasks`, `background/task-plans.ts`, `shared/task-plan.ts`): the chat's model drafts a TREE of steps (one parent each); nothing runs until Start. A step starts when its parent is `done`, from the parent's branch; Merge all goes parents first. …→ log
 - **Done when** (`shared/acceptance.ts`): a brief's `done: <command>` lines become `acceptance`, run in the worktree after the commit and reported per line — never sent back to the model. …→ log
 - The composer fleet button dispatches under the composer's ACTIVE mode (design drafts spawn design tasks) and splits all-list-line drafts into one task per item (`splitTaskList`).
 
@@ -470,7 +471,7 @@ Monaco IDE surfaces; neither directory exists.
 - Overlays mounted at root: `ShortcutOverlay`, `ConversationSearchOverlay`, `QuickFileOverlay`, `WorkspaceSwitcherOverlay`, `HooksFiredListener`, `SpendBlockedModal`, settings modal, conversation graph, recipe palette, command palette
 - Each overlay wrapped in its own `ErrorBoundary` so a single crash doesn't unmount the app
 - `DialogFocusGuard` (mounted beside them) is ONE focus trap for every dialog
-  in the window. 26 panels carry `role="dialog"`. It watches the document: the
+  in the window. 27 panels carry `role="dialog"`. It watches the document: the
   last `[role="dialog"]` is the top one, focus moves into it, Tab cycles inside,
   closing restores focus; a panel that focuses its own field keeps that focus.
   Do not add per-panel traps (~~`hooks/useDialogFocus.ts`~~ is gone). …→ log
@@ -489,7 +490,7 @@ read them; those surfaces call the IPC directly. …→ log
 ### Renderer lib (`lib/`)
 
 - `host.ts` — `class Host` + `window.api` typing via hand-written `VellumCodeApi` interface (drift-prone; keep synced with `preload/index.ts`).
-- `slash-commands.ts` — registry of 120 slash commands + alias-aware fuzzy filter. …→ log
+- `slash-commands.ts` — registry of 121 slash commands + alias-aware fuzzy filter. …→ log
 - `undo-redo.ts` — behavioural tests over a simulated snapshot backend.
 - Code-block Apply: `MarkdownCodeBlock` shows an Apply action on path-tagged fences (```ts title=src/foo.ts) → `IPC.Snippet.Apply` (`ipc/snippet-apply.ts`) → the SAME DiffApprovalQueue as agent writes → written on accept/edit. ASK mode instructs the model to title-tag ONLY complete-file blocks (a tagged partial would truncate the file).
 - `auto-mode.ts` — `classifyPromptForMode(text)` rule-based permission mode classifier (destructive verbs → `ask`, edit verbs → `accept-edits`, read verbs → `bypass-permissions`); handles English + Turkish.
@@ -667,7 +668,7 @@ Decision flows through `PermissionEngine.decide(tool, input)` → result drives 
 ### The boot race, and why an early invoke waits
 
 `main/index.ts` calls `createWindow()` and then keeps registering, with awaits
-in between: **59 of the 59 `register*Handlers` groups run AFTER the window
+in between: **60 of the 60 `register*Handlers` groups run AFTER the window
 opens.** First paint comes first on purpose, so the renderer can ask before a
 handler exists.
 

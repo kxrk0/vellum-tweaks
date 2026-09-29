@@ -23,6 +23,7 @@ import { TaskDiffOverlay } from './components/hub/TaskDiffOverlay';
 import { AttemptsOverlay } from './components/hub/AttemptsOverlay';
 import { AttentionSection } from './components/hub/AttentionSection';
 import { ModelReportPanel } from './components/settings/ModelReportPanel';
+import { TaskPlanOverlay } from './components/hub/TaskPlanOverlay';
 import { useAttention } from './stores/attention';
 import { useChatSessions } from './stores/chat-sessions';
 import { useBackground } from './stores/background';
@@ -368,6 +369,9 @@ function Bench() {
   if (component === 'modelreport') {
     return <ModelReportBench />;
   }
+  if (component === 'taskplan') {
+    return <TaskPlanBench />;
+  }
   if (component === 'quickfile') {
     return <QuickFileBench />;
   }
@@ -617,6 +621,40 @@ function AttemptsBench() {
     },
   };
   return <AttemptsOverlay group="g1" onClose={() => {}} onViewDiff={() => {}} />;
+}
+
+/** A task plan: `s=draft` (the review card, default) or `s=progress`. */
+const DEMO_TASK_PLAN = {
+  id: 'p1',
+  request: 'CSV export for the accountant: one row per transaction, amounts in minor units, and a button on the ledger page.',
+  createdAt: Date.now(),
+  draftedBy: 'deepseek-flash',
+  nodes: [
+    { id: 'writer', title: 'CSV writer', brief: 'Add src/export/csv.ts: toCsv(accountId) returns one row per transaction with a header row; quote fields that contain commas; amounts stay in minor units.', parent: null, done: ['npx vitest run src/export'] },
+    { id: 'route', title: 'Download route', brief: 'Add GET /api/accounts/:id/export.csv that streams toCsv with a Content-Disposition filename.', parent: 'writer', done: ['npx vitest run src/api/export'] },
+    { id: 'button', title: 'Export button', brief: 'Add an Export CSV button to the ledger page that calls the route.', parent: 'route', done: [] },
+    { id: 'docs', title: 'Accountant guide', brief: 'Document the export in docs/accountant.md.', parent: null, done: ['grep -q "Export CSV" docs/accountant.md'] },
+  ],
+};
+
+function TaskPlanBench() {
+  const plan = DEMO_TASK_PLAN;
+  const now = Date.now();
+  const step = (node: string, over: object) => ({ id: `t-${node}`, prompt: node, mode: 'agent', status: 'completed', createdAt: now, branch: `vellum/${node}`, planId: 'p1', planNode: node, ...over });
+  if (stateName === 'progress') {
+    useBackground.setState({
+      tasks: [
+        step('writer', { acceptance: [{ command: 'npx vitest run src/export', status: 'pass', exitCode: 0 }] }),
+        step('docs', { acceptance: [{ command: 'grep -q "Export CSV" docs/accountant.md', status: 'fail', exitCode: 1, tail: '' }] }),
+        step('route', { status: 'running', acceptance: [{ command: 'npx vitest run src/api/export', status: 'pending' }] }),
+      ],
+    } as never);
+  }
+  (window as unknown as { api: unknown }).api = { taskPlans: { list: async () => [plan], start: async () => plan, mergeAll: async () => ({ merged: 0 }) } };
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent('vlm:open-task-plan', { detail: stateName === 'progress' ? { planId: 'p1' } : { draft: DEMO_TASK_PLAN } }));
+  }, []);
+  return <TaskPlanOverlay />;
 }
 
 /** Settings → Providers' model report, over this machine's real mix of models. */

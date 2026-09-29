@@ -1614,6 +1614,80 @@ select:focus-visible,
 }
 .vlm-attempts-lane .vlm-acceptance { margin-top: 0; }
 
+/* === Task plan ===================================================
+   A plan reads as a tree: a step's depth is its indent, and a hairline on
+   the left of every child says what it hangs from. The state is a word on
+   the right in the step's own ink; colour only for a failure. */
+.vlm-taskplan-panel {
+  width: min(720px, calc(100vw - 48px));
+  max-height: 82vh;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-default);
+  border-radius: 12px;
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-pop);
+}
+.vlm-taskplan-steps {
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0 12px;
+  padding: 4px 0;
+  border: 1px solid var(--border-faint);
+  border-radius: 10px;
+  background: var(--bg-base);
+}
+.vlm-taskplan-step {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px 14px 11px calc(14px + var(--depth, 0) * 20px);
+}
+.vlm-taskplan-step + .vlm-taskplan-step { border-top: 1px solid var(--border-faint); }
+.vlm-taskplan-step.has-parent::before {
+  content: '';
+  position: absolute;
+  top: 12px;
+  bottom: 12px;
+  left: calc(4px + var(--depth, 0) * 20px);
+  width: 1px;
+  background: var(--border-default);
+}
+.vlm-taskplan-step-head { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.vlm-taskplan-step-title {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+.vlm-taskplan-step-state { flex: none; font-size: 11.5px; color: var(--text-tertiary); }
+.vlm-taskplan-step.is-running .vlm-taskplan-step-state,
+.vlm-taskplan-step.is-done .vlm-taskplan-step-state,
+.vlm-taskplan-step.is-merged .vlm-taskplan-step-state { color: var(--text-secondary); }
+.vlm-taskplan-step.is-failed .vlm-taskplan-step-state,
+.vlm-taskplan-step.is-unmet .vlm-taskplan-step-state { color: var(--danger); }
+.vlm-taskplan-step.is-merged { opacity: 0.6; }
+.vlm-taskplan-step-parent { font-size: 11.5px; color: var(--text-muted); }
+.vlm-taskplan-step-brief {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: break-word;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-tertiary);
+}
+.vlm-taskplan-step .vlm-acceptance { margin-top: 2px; }
+.vlm-taskplan-step-diff { align-self: flex-start; margin-top: 2px; }
+.vlm-taskplan-foot { display: flex; align-items: center; gap: 8px; padding: 10px 14px 14px 0; }
+.vlm-taskplan-foot .vlm-attempts-foot { flex: 1; min-width: 0; padding-right: 8px; }
+
 /* === Attempts comparison ==========================================
    /attempts: N lanes in ONE well, split by hairlines, so the eye compares
    rows across lanes rather than reading N cards. The kept lane carries the
