@@ -11272,6 +11272,47 @@ textarea.vlm-settings-input {
   white-space: pre-wrap;
   word-break: break-word;
 }
+.vlm-rtx-note-form {
+  display: flex;
+  gap: 8px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--border-faint);
+}
+.vlm-rtx-note-input {
+  min-width: 0;
+  flex: 1;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--border-faint);
+  border-radius: 8px;
+  background: transparent;
+  font-size: 12.5px;
+  color: var(--text-primary);
+  outline: none;
+  transition: border-color 120ms ease;
+}
+.vlm-rtx-note-input:focus {
+  border-color: var(--border-strong);
+}
+.vlm-rtx-note-input:disabled {
+  opacity: 0.6;
+}
+.vlm-rtx-note-send {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 8px;
+  background: var(--accent);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--bg-base);
+}
+.vlm-rtx-note-send:disabled {
+  opacity: 0.4;
+}
+.vlm-rtx-note-send:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
 .vlm-rtx-note {
   margin: 8px 2px;
   font-size: 12.5px;

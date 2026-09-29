@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { render, screen, cleanup, fireEvent } from '@testing-library/react';
+import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
 import { RemoteTranscriptOverlay } from './RemoteTranscriptOverlay';
 import { useRemoteFleet } from '@/stores/remote-fleet';
 import type { HistoryTurn } from '@shared/types';
@@ -25,6 +25,7 @@ const HISTORY: HistoryTurn[] = [
 ];
 
 let history: HistoryTurn[] = HISTORY;
+const sent: Array<{ runner: string; req: unknown }> = [];
 beforeEach(() => {
   history = HISTORY;
   useRemoteFleet.setState({
@@ -37,7 +38,16 @@ beforeEach(() => {
       },
     ],
   });
-  (window as unknown as { api: unknown }).api = { remote: { taskTranscript: async () => history } };
+  sent.length = 0;
+  (window as unknown as { api: unknown }).api = {
+    remote: {
+      taskTranscript: async () => history,
+      sendTask: async (runner: string, req: unknown) => {
+        sent.push({ runner, req });
+        return { id: 't2' };
+      },
+    },
+  };
 });
 afterEach(cleanup);
 
@@ -57,5 +67,23 @@ describe('RemoteTranscriptOverlay', () => {
     history = [{ kind: 'user', text: 'Fix the login bug' }];
     render(<RemoteTranscriptOverlay runner="box" taskId="t1" chatId="ch1" onClose={() => {}} />);
     expect(await screen.findByText('Nothing written yet')).toBeTruthy();
+  });
+  it('sends a note to a finished task as a follow-up in its worktree, and closes', async () => {
+    let closed = false;
+    render(<RemoteTranscriptOverlay runner="box" taskId="t1" chatId="ch1" onClose={() => (closed = true)} />);
+    await screen.findByText('Running the tests first.');
+    fireEvent.change(screen.getByLabelText('Tell it what to do next…'), { target: { value: 'Also cover the empty email case.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(sent).toEqual([{ runner: 'box', req: { prompt: 'Also cover the empty email case.', followUp: 't1' } }]));
+    expect(closed).toBe(true);
+  });
+
+  it('holds the note while the task still runs', async () => {
+    useRemoteFleet.setState({
+      fleets: [{ runner: 'box', root: null, failure: null, tasks: [{ id: 't1', prompt: 'Fix the login bug', mode: 'agent', status: 'running', createdAt: 1, chatId: 'ch1' }] }],
+    });
+    render(<RemoteTranscriptOverlay runner="box" taskId="t1" chatId="ch1" onClose={() => {}} />);
+    expect((screen.getByLabelText('Tell it what to do next…') as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Send' }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

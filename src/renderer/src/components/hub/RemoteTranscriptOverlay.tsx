@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { unwrapIpcError } from '@/lib/ipc-error';
+import { toast } from '@/lib/toast';
 import { historyToTurns } from '@/lib/history';
 import { describeToolEvent, iconForTool } from '@/lib/tool-wording';
 import { AssistantText } from '@/components/message/AssistantBody';
@@ -18,6 +19,9 @@ import type { HistoryTurn } from '@shared/types';
  * While the task runs the transcript is fetched again every few seconds, and
  * the view stays pinned to the newest line only if the reader was already
  * there — scrolling up to read an earlier step is not undone by the next poll.
+ *
+ * Under it, a note to the task: sent as a follow-up in the same worktree and
+ * branch once the task has finished, the way review notes go back to it.
  */
 
 /** A task's steps take seconds; this is a glance's delay on a loopback tunnel. */
@@ -62,6 +66,24 @@ export function RemoteTranscriptOverlay({
   const [failure, setFailure] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
+  const [note, setNote] = useState('');
+  const [sending, setSending] = useState(false);
+
+  const sendNote = async (): Promise<void> => {
+    const text = note.trim();
+    if (!text || live) return;
+    setSending(true);
+    try {
+      await window.api.remote.sendTask(runner, { prompt: text, followUp: taskId });
+      toast.success(tt('remote.followUpSent', { runner }));
+      window.dispatchEvent(new CustomEvent('vellum:remote-fleet-changed'));
+      onClose();
+    } catch (err) {
+      toast.error(unwrapIpcError(err));
+    } finally {
+      setSending(false);
+    }
+  };
 
   const load = useCallback(async () => {
     try {
@@ -160,6 +182,25 @@ export function RemoteTranscriptOverlay({
             )
           )}
         </div>
+        <form
+          className="vlm-rtx-note-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void sendNote();
+          }}
+        >
+          <input
+            className="vlm-rtx-note-input"
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            disabled={live || sending}
+            placeholder={live ? tt('remote.followUpWait') : tt('remote.followUpPlaceholder')}
+            aria-label={tt('remote.followUpPlaceholder')}
+          />
+          <button type="submit" className="vlm-rtx-note-send" disabled={live || sending || !note.trim()}>
+            {tt('remote.followUpSend')}
+          </button>
+        </form>
       </div>
     </div>
   );
