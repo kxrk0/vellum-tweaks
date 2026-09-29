@@ -719,6 +719,7 @@ export class BackgroundManager {
   async taskBundle(id: string): Promise<{ branch: string; bundle: Buffer }> {
     const task = this.tasks.get(id);
     if (!task) throw new Error(`No background task with id "${id}".`);
+    if (task.discarded) throw new Error('This task was set aside: its worktree and branch are gone.');
     if (!task.branch) throw new Error(`Task ${id} was not run in an isolated worktree.`);
     if (task.status === 'running' || task.status === 'pending') {
       throw new Error('The task is still running — bring its branch over once it has finished.');
