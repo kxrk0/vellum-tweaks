@@ -12,7 +12,7 @@
  * is gone; those surfaces live in the command palette and settings now.
  */
 
-import { useEffect, useCallback, useMemo, useState } from 'react';
+import { useEffect, useCallback, useMemo, useState, lazy, Suspense } from 'react';
 import { Plus, Search, Settings as SettingsIcon, ChevronRight } from 'lucide-react';
 import { useProjects } from '@/stores/projects';
 import { standaloneSessions } from '@/lib/session-visibility';
@@ -25,12 +25,17 @@ import { host } from '@/lib/host';
 import { BrandMark } from '@/components/BrandMark';
 import { ProjectsSection, openSession } from './ProjectsSection';
 import { TasksSection } from './TasksSection';
-import { RemoteTasksSection } from './RemoteTasksSection';
 import { AttentionSection } from './AttentionSection';
 import { ChatRowList } from './ChatRowList';
 import { useT } from '@/i18n';
 import { addProjectFromFolder } from '@/lib/add-project';
 import { tierLabel } from '@/lib/tier-label';
+
+// Renders nothing until a runner is configured, which most sessions never
+// do: its chunk loads after first paint (the main bundle sits at its budget).
+const RemoteTasksSection = lazy(() =>
+  import('./RemoteTasksSection').then((m) => ({ default: m.RemoteTasksSection }))
+);
 
 // ── Standalone chats section ──────────────────────────────────────────────────
 
@@ -245,7 +250,9 @@ export function HubSidebar() {
         <AttentionSection />
         <ProjectsSection onNewProject={() => void handleAddProject()} />
         <TasksSection />
-        <RemoteTasksSection />
+        <Suspense fallback={null}>
+          <RemoteTasksSection />
+        </Suspense>
         <ChatsSection onNewChat={handleNewChat} />
         <ArchivedSection />
       </div>
