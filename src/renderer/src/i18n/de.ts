@@ -171,6 +171,8 @@ export const de: Record<TranslationKey, string> = {
   'task.openChanges': 'Changes öffnen',
   'task.tellPlaceholder': 'Sag ihr etwas, während sie arbeitet…',
   'task.tellSent': 'Gesendet. Sie liest es beim nächsten Schritt.',
+  'task.usage': '{tokens} Tokens · {requests} Anfragen',
+  'task.usageUnpriced': 'kein Preis für {model} — in Ausgabenlimits festlegen',
   'task.diffCommitted': 'Committet',
   'task.diffUncommitted': 'Nicht committet im Worktree',
   'task.diffNoLines': 'Keine Zeilen: git meldet diese Datei nur als geändert.',

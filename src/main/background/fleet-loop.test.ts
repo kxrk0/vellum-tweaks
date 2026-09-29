@@ -164,6 +164,8 @@ describe('the fleet loop, end to end', () => {
     // Checked in the worktree, over exactly what it changed.
     expect(checked).toEqual([[done.worktreePath, ['src/hello.ts']]]);
     expect(done.check).toEqual({ status: 'pass', stages: ['typecheck'] });
+    // What it spent: both of its requests, on the model it ran on.
+    expect(done.usage).toEqual({ requests: 2, inputTokens: 2, outputTokens: 2, model: 'scripted' });
 
     // The user's tree did not move until Merge.
     expect(fs.existsSync(path.join(repo, 'src/hello.ts'))).toBe(false);

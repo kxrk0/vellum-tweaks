@@ -88,6 +88,7 @@ export function RemoteTasksSection() {
           shortstat: d.shortstat,
           diff: d.diff,
           mergeable: t.status === 'completed' && !t.prUrl && !t.discarded,
+          ...(t.usage ? { usage: t.usage } : {}),
           runner,
           ...(t.acceptance ? { acceptance: t.acceptance } : {}),
         });

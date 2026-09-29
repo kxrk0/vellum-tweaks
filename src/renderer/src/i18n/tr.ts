@@ -171,6 +171,8 @@ export const tr: Record<TranslationKey, string> = {
   'task.openChanges': 'Changes’i aç',
   'task.tellPlaceholder': 'Çalışırken ona bir şey söyle…',
   'task.tellSent': 'Gönderildi. Bir sonraki adımında okuyacak.',
+  'task.usage': '{tokens} token · {requests} istek',
+  'task.usageUnpriced': '{model} için fiyat yok — Harcama sınırları’ndan ekle',
   'task.diffCommitted': 'Commit edilmiş',
   'task.diffUncommitted': 'Worktree’de commit edilmemiş',
   'task.diffNoLines': 'Gösterilecek satır yok: git bu dosyayı yalnızca değişmiş olarak bildiriyor.',

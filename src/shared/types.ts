@@ -398,6 +398,18 @@ export interface BackgroundTaskSummary {
    *  look (on finishing, and on every Merge). Absent when it merges cleanly
    *  or nobody could tell. */
   conflicts?: { base: string; files: string[] };
+  /** What its agent sent the provider, summed from its own requests. */
+  usage?: TaskUsage;
+}
+
+/** A task's model requests, as its agent reported them. `inputTokens` is
+ *  every prompt token billed, cache included (the provider usage contract). */
+export interface TaskUsage {
+  requests: number;
+  inputTokens: number;
+  outputTokens: number;
+  /** The model the requests went to, for pricing. */
+  model: string;
 }
 
 /**

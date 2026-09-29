@@ -171,6 +171,8 @@ export const ru: Record<TranslationKey, string> = {
   'task.openChanges': 'Открыть Changes',
   'task.tellPlaceholder': 'Скажите ей что-нибудь, пока она работает…',
   'task.tellSent': 'Отправлено. Она прочтёт это на следующем шаге.',
+  'task.usage': '{tokens} токенов · запросов: {requests}',
+  'task.usageUnpriced': 'нет цены для {model} — задайте в лимитах расходов',
   'task.diffCommitted': 'Закоммичено',
   'task.diffUncommitted': 'Не закоммичено в worktree',
   'task.diffNoLines': 'Строк нет: git сообщает только, что файл изменён.',

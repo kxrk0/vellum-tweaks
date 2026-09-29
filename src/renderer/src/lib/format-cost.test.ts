@@ -3,7 +3,20 @@
 // skips the jsdom environment. See `jsdom-gaps.test.ts` for what that
 // environment provides when a file does need it.
 import { describe, it, expect } from 'vitest';
-import { formatSpendCost } from './format-cost';
+import { formatSpendCost, formatTokenCount, taskUsageUsd } from './format-cost';
+
+describe('a task’s usage', () => {
+  it('reads a token count at a glance', () => {
+    expect([912, 18_240, 1_400_000].map(formatTokenCount)).toEqual(['912', '18.2K', '1.4M']);
+  });
+
+  it('prices it from the user’s own table, and not at all for a model the table does not know', () => {
+    const table = { 'deepseek-flash': { input: 0.3, output: 1.2 } };
+    expect(taskUsageUsd({ inputTokens: 2_000_000, outputTokens: 500_000, model: 'deepseek-flash' }, table)).toBeCloseTo(1.2);
+    expect(taskUsageUsd({ inputTokens: 1, outputTokens: 1, model: 'gpt-oss:120b' }, table)).toBeUndefined();
+    expect(taskUsageUsd({ inputTokens: 1, outputTokens: 1, model: 'deepseek-flash' }, undefined)).toBeUndefined();
+  });
+});
 
 describe('formatSpendCost', () => {
   it('returns null when the cost is unknown (no price table) — tokens shown alone', () => {

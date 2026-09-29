@@ -4,6 +4,7 @@
  * other IDE exposes. Categories collapse/expand; per-row controls (mute,
  * preview, summarise) appear on hover.
  */
+import { formatTokenCount } from '@/lib/format-cost';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ChevronRight,
@@ -56,11 +57,7 @@ function tokenBarColor(pct: number): string {
    Format helpers
    ───────────────────────────────────────────────────────────────────────── */
 
-function fmtTokens(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 1_000)    return `${(n / 1_000).toFixed(1)}K`;
-  return String(n);
-}
+const fmtTokens = formatTokenCount;
 
 function fmtTokensFull(n: number): string {
   return n.toLocaleString();

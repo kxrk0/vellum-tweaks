@@ -16,7 +16,7 @@ import { getMode } from '../agent/modes';
 import type { ModeConfig, ModeId } from '../agent/modes';
 import { toolsForMode } from '../tools/registry';
 import { IPC } from '@shared/ipc-channels';
-import type { AcceptanceResult, BackgroundTaskStatus, BackgroundTaskSummary, TaskCheck } from '@shared/types';
+import type { AcceptanceResult, BackgroundTaskStatus, BackgroundTaskSummary, TaskCheck, TaskUsage } from '@shared/types';
 import type { GitService } from '../git/service';
 import { createBranchBundle } from '../git/branch-bundle';
 import { currentBranch, mergeConflicts, mergeInProgress } from './merge-preflight';
@@ -179,6 +179,8 @@ export interface BackgroundTask {
   issue?: number;
   /** Where merging it would conflict, as of the last look (merge-preflight.ts). */
   conflicts?: { base: string; files: string[] };
+  /** Its agent's requests, summed from `token-usage` events. */
+  usage?: TaskUsage;
   recentOutput: string[];
   agent?: Agent;
 }
@@ -211,6 +213,7 @@ export function taskSummary(t: BackgroundTask): BackgroundTaskSummary {
     ...(t.planId && t.planNode ? { planId: t.planId, planNode: t.planNode } : {}),
     ...(t.issue ? { issue: t.issue } : {}),
     ...(t.conflicts ? { conflicts: t.conflicts } : {}),
+    ...(t.usage ? { usage: t.usage } : {}),
     recentOutput: t.recentOutput,
     error: t.error,
   };
@@ -222,6 +225,19 @@ export function taskSummary(t: BackgroundTask): BackgroundTaskSummary {
  * fleet only decides when.
  */
 export type TaskChecker = (worktreePath: string, touched: string[]) => Promise<TaskCheck>;
+
+/** Stored as JSON; a row from before usage was kept, or a damaged one, has none. */
+function parseStoredUsage(raw: unknown): TaskUsage | undefined {
+  if (typeof raw !== 'string') return undefined;
+  try {
+    const v = JSON.parse(raw) as Partial<TaskUsage>;
+    return typeof v.requests === 'number' && typeof v.inputTokens === 'number' && typeof v.outputTokens === 'number' && typeof v.model === 'string'
+      ? { requests: v.requests, inputTokens: v.inputTokens, outputTokens: v.outputTokens, model: v.model }
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 /** Stored as JSON; anything that is not one of the four shapes is no check. */
 function parseStoredCheck(raw: unknown): TaskCheck | undefined {
@@ -347,6 +363,7 @@ export class BackgroundManager {
           planId: (r.plan_id as string | null) ?? undefined,
           planNode: (r.plan_node as string | null) ?? undefined,
           issue: isPullRequestNumber(r.issue) ? r.issue : undefined,
+          usage: parseStoredUsage(r.usage_json),
           recentOutput: (() => {
             try {
               const parsed: unknown = JSON.parse(String(r.recent_output ?? '[]'));
@@ -373,8 +390,8 @@ export class BackgroundManager {
       getDb()
         .prepare(
           `INSERT OR REPLACE INTO background_tasks
-           (id, prompt, mode, status, worktree_path, branch, created_at, started_at, ended_at, result, error, pr_url, recent_output, chat_id, pull_request, check_json, attempt_group, model, discarded, landed, acceptance_json, plan_id, plan_node, issue)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+           (id, prompt, mode, status, worktree_path, branch, created_at, started_at, ended_at, result, error, pr_url, recent_output, chat_id, pull_request, check_json, attempt_group, model, discarded, landed, acceptance_json, plan_id, plan_node, issue, usage_json)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .run(
           t.id,
@@ -400,7 +417,8 @@ export class BackgroundManager {
           t.acceptance ? JSON.stringify(t.acceptance) : null,
           t.planId ?? null,
           t.planNode ?? null,
-          t.issue ?? null
+          t.issue ?? null,
+          t.usage ? JSON.stringify(t.usage) : null
         );
     } catch {
       // Best-effort — see class note.
@@ -851,6 +869,10 @@ export class BackgroundManager {
     // one error (a failed auto-compaction) is reported and the loop goes on.
     let turnError: string | undefined;
     agent.on((e) => {
+      if (e.type === 'token-usage') {
+        const u = task.usage ?? { requests: 0, inputTokens: 0, outputTokens: 0, model: deps.model };
+        task.usage = { requests: u.requests + 1, inputTokens: u.inputTokens + e.inputTokens, outputTokens: u.outputTokens + e.outputTokens, model: u.model };
+      }
       if (e.type === 'error') turnError = e.message;
       else if (e.type === 'text-delta' || e.type === 'tool-execute-start') turnError = undefined;
       if (e.type === 'tool-execute-end' && e.name === 'attempt_completion' && !e.isError) {

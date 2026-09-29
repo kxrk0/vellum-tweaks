@@ -178,6 +178,8 @@ export const en = {
   'task.openChanges': 'Open Changes',
   'task.tellPlaceholder': 'Tell it something while it works…',
   'task.tellSent': 'Sent. It reads it at its next step.',
+  'task.usage': '{tokens} tokens · {requests} requests',
+  'task.usageUnpriced': 'no price for {model} — set one in Spend limits',
   'task.diffCommitted': 'Committed',
   'task.diffUncommitted': 'Uncommitted in the worktree',
   'task.diffNoLines': 'No lines to show: git reports this file only as changed.',

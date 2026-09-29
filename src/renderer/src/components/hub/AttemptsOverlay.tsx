@@ -1,3 +1,4 @@
+import { TaskUsageLine } from './TaskUsageLine';
 import { useEffect, useMemo, useState } from 'react';
 import { X } from 'lucide-react';
 import { useBackground } from '@/stores/background';
@@ -185,6 +186,11 @@ export function AttemptsOverlay({
                   </span>
                   <span className="vlm-attempts-time">{elapsed(t)}</span>
                 </div>
+                {t.usage && (
+                  <div className="vlm-attempts-size">
+                    <TaskUsageLine usage={t.usage} />
+                  </div>
+                )}
                 {t.check && (
                   <div className={`vlm-task-check-line is-${t.check.status}`}>
                     <TaskCheckMark check={t.check} />

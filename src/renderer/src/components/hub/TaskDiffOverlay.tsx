@@ -16,7 +16,8 @@ import { pushTaskToPullRequest } from '@/lib/pr-fix';
 import { unwrapIpcError } from '@/lib/ipc-error';
 import { confirmMergeAgainstCheck, taskCheckSentence } from '@/lib/task-check';
 import { TaskCheckMark } from './TaskCheckMark';
-import type { AcceptanceResult, TaskCheck } from '@shared/types';
+import type { AcceptanceResult, TaskCheck, TaskUsage } from '@shared/types';
+import { TaskUsageLine } from './TaskUsageLine';
 import { AcceptanceList } from './AcceptanceList';
 import { buildConflictResolvePrompt } from '@shared/merge-conflict-brief';
 import { useLayout } from '@/stores/layout';
@@ -59,6 +60,8 @@ export interface TaskDiffData {
   runner?: string;
   /** Merging it would conflict: Merge gives way to handing it back. */
   conflicts?: { base: string; files: string[] };
+  /** What its agent sent the provider. */
+  usage?: TaskUsage;
 }
 
 /**
@@ -242,6 +245,12 @@ export function TaskDiffOverlay({
             </div>
             <div className="mt-0.5 font-mono text-[11px] text-text-muted">
               {data.branch} · {data.shortstat}
+              {data.usage && (
+                <>
+                  {' · '}
+                  <TaskUsageLine usage={data.usage} />
+                </>
+              )}
             </div>
             {data.check && (
               <div className={`vlm-task-check-line is-${data.check.status}`}>

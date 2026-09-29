@@ -170,6 +170,8 @@ export const ja: Record<TranslationKey, string> = {
   'task.openChanges': 'Changes を開く',
   'task.tellPlaceholder': '作業中のタスクに伝える…',
   'task.tellSent': '送信しました。次のステップで読みます。',
+  'task.usage': '{tokens} トークン · {requests} リクエスト',
+  'task.usageUnpriced': '{model} の価格がありません — 支出上限で設定してください',
   'task.diffCommitted': 'コミット済み',
   'task.diffUncommitted': 'worktree の未コミット',
   'task.diffNoLines': '表示する行はありません: git はこのファイルを変更ありとだけ報告しています。',

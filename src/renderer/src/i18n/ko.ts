@@ -170,6 +170,8 @@ export const ko: Record<TranslationKey, string> = {
   'task.openChanges': 'Changes 열기',
   'task.tellPlaceholder': '작업 중에 한마디 전하기…',
   'task.tellSent': '보냈습니다. 다음 단계에서 읽습니다.',
+  'task.usage': '{tokens} 토큰 · 요청 {requests}회',
+  'task.usageUnpriced': '{model} 가격 없음 — 지출 한도에서 설정하세요',
   'task.diffCommitted': '커밋됨',
   'task.diffUncommitted': 'worktree의 커밋되지 않은 변경',
   'task.diffNoLines': '표시할 줄이 없습니다: git은 이 파일이 변경되었다고만 알립니다.',
