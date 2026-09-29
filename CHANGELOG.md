@@ -1,3 +1,20 @@
+## v0.4.13 — 2026-09-30
+
+Six changes, most of them in fleet.
+
+**Fleet.** Wait for a task's dev server to die before removing its worktree. Show the step a running task is on, on its row. Clean up the worktrees nothing needs any more. Two more changes here.
+
+_One smaller change across cli; two internal changes._
+
+### Everything in this release
+
+- **fleet**: wait for a task's dev server to die before removing its worktree
+- **fleet**: show the step a running task is on, on its row
+- **cli**: return from a background start once the server says where it is
+- **fleet**: clean up the worktrees nothing needs any more
+- **fleet**: try a failed or stopped task again, the way it was asked
+- **fleet**: let a task fix its own red checks and done-when lines
+
 ## v0.4.12 — 2026-09-30
 
 Six changes, most of them in fleet.
