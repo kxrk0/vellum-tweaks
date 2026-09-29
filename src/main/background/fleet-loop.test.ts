@@ -150,7 +150,9 @@ function fleet(
           resolve();
         }
       });
-    });
+      // The status says completed before the commit, check and conflict look
+      // are done; a git still running in the worktree holds it open on Windows.
+    }).then(() => mgr.whenDone(id));
   return { mgr, settled };
 }
 

@@ -108,7 +108,8 @@ describe('previewing a task with a real dev server', () => {
     );
     try {
       const task = await mgr.dispatch({ prompt: 'Look at the page', isolateInWorktree: true });
-      await vi.waitFor(() => expect(mgr.list().find((t) => t.id === task.id)!.status).toBe('completed'), { timeout: 30_000 });
+      await mgr.whenDone(task.id);
+      expect(mgr.list().find((t) => t.id === task.id)!.status).toBe('completed');
       const worktree = mgr.list().find((t) => t.id === task.id)!.worktreePath!;
       fs.mkdirSync(path.join(worktree, 'node_modules'));
 

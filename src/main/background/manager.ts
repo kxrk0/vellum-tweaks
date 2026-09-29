@@ -210,6 +210,10 @@ export const MAX_TASK_NOTE_CHARS = 8 * 1024;
 export const MAX_RUNNING_TASKS = 4;
 /** A dev server's first compile; the window is a ceiling — it returns on the URL. */
 const PREVIEW_SETTLE_MS = 20_000;
+/** How long removing a worktree waits for its dev server to be gone. Windows
+ *  refuses to delete a folder a live process sits in; past this, the removal
+ *  is tried anyway and says why it failed. */
+const PREVIEW_STOP_MS = 10_000;
 /** A review's prose kept to find its findings block in. */
 const MAX_REVIEW_TEXT_CHARS = 512 * 1024;
 
@@ -340,6 +344,9 @@ export class BackgroundManager {
    *  comments, CI logs): the task's turn starts with the egress seatbelt armed. */
   private briefSources = new Map<string, string>();
   private readonly timeoutMs = 10 * 60 * 1000;
+  /** Each started task's whole run, post-steps included (commit, check,
+   *  acceptance, review post): what `whenDone` answers. */
+  private runs = new Map<string, Promise<void>>();
   /** Ready tasks waiting for a free slot, oldest first. */
   private waiting: Array<{ task: BackgroundTask; autoOpenPR: boolean }> = [];
   /** The diff a review task was handed, kept to anchor its findings to lines. */
@@ -684,7 +691,7 @@ export class BackgroundManager {
     this.broadcastUpdate();
 
     // Fire-and-forget — the agent runs asynchronously.
-    this.runTask(task, autoOpenPR)
+    const run = this.runTask(task, autoOpenPR)
       .catch((err) => {
         if (task.status === 'running') {
           task.status = 'failed';
@@ -694,6 +701,14 @@ export class BackgroundManager {
         }
       })
       .finally(() => this.startWaiting());
+    this.runs.set(task.id, run);
+  }
+
+  /** Settles once the task's run has finished everything it does after the
+   *  model stops — the status says completed before its commit, check and
+   *  acceptance are done. A task that never started is done already. */
+  whenDone(id: string): Promise<void> {
+    return this.runs.get(id) ?? Promise.resolve();
   }
 
   /** Fill the free slots from the queue; a task stopped while it waited is dropped. */
@@ -787,7 +802,7 @@ export class BackgroundManager {
     // isolated tasks don't leave a growing pile of sibling checkouts + stale
     // `git worktree list` entries on disk. Best-effort — a failed cleanup must
     // not fail the merge that already succeeded.
-    this.stopPreview(task.id);
+    await this.stopPreview(task.id);
     if (task.worktreePath) {
       try {
         await git.raw(['worktree', 'remove', task.worktreePath, '--force']);
@@ -834,12 +849,15 @@ export class BackgroundManager {
     return { url };
   }
 
-  /** Stop a task's dev server; nothing to stop is not an error. */
-  stopPreview(id: string): void {
+  /** Stop a task's dev server and wait until it is gone, so its worktree can
+   *  be removed; nothing to stop is not an error. */
+  async stopPreview(id: string): Promise<void> {
     const running = this.previews.get(id);
     if (!running) return;
     this.previews.delete(id);
-    this.agentDepsFactory().terminal.stopBackground?.(running.sessionId);
+    const stop = this.agentDepsFactory().terminal.stopBackground?.(running.sessionId);
+    if (!stop) return;
+    await Promise.race([stop.closed, new Promise<void>((resolve) => setTimeout(resolve, PREVIEW_STOP_MS).unref?.())]);
   }
 
   /**
@@ -940,7 +958,7 @@ export class BackgroundManager {
     const workspaceRoot = this.agentDepsFactory().workspace.getRoot();
     if (!workspaceRoot) throw new Error('No workspace open; cannot remove the attempt\'s worktree.');
     const git = this.gitService.for(workspaceRoot);
-    this.stopPreview(task.id);
+    await this.stopPreview(task.id);
     // A follow-up shares its source's worktree and branch: the first of them
     // set aside takes both, and the others find them already gone.
     if (task.worktreePath) {
