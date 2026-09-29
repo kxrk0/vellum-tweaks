@@ -173,6 +173,7 @@ export const zh: Record<TranslationKey, string> = {
   'task.openChanges': '打开 Changes',
   'task.tellPlaceholder': '在它工作时告诉它一些事…',
   'task.tellSent': '已发送。它会在下一步读到。',
+  'task.queued': '排队中',
   'task.usage': '{tokens} 个 token · {requests} 次请求',
   'task.usageUnpriced': '{model} 没有价格——在支出限制中设置',
   'task.diffCommitted': '已提交',

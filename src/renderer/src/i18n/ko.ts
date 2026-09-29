@@ -173,6 +173,7 @@ export const ko: Record<TranslationKey, string> = {
   'task.openChanges': 'Changes 열기',
   'task.tellPlaceholder': '작업 중에 한마디 전하기…',
   'task.tellSent': '보냈습니다. 다음 단계에서 읽습니다.',
+  'task.queued': '대기 중',
   'task.usage': '{tokens} 토큰 · 요청 {requests}회',
   'task.usageUnpriced': '{model} 가격 없음 — 지출 한도에서 설정하세요',
   'task.diffCommitted': '커밋됨',

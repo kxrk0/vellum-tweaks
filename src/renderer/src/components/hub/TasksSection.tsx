@@ -263,7 +263,7 @@ export function TasksSection() {
                   {t.prompt}
                 </span>
                 {t.check && <TaskCheckMark check={t.check} />}
-                <span className="vlm-hub-chat-time">{taskElapsed(t)}</span>
+                <span className="vlm-hub-chat-time">{t.queued ? tt('task.queued') : taskElapsed(t)}</span>
                 {!live && t.branch && (
                   <button
                     type="button"

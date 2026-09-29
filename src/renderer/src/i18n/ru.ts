@@ -174,6 +174,7 @@ export const ru: Record<TranslationKey, string> = {
   'task.openChanges': 'Открыть Changes',
   'task.tellPlaceholder': 'Скажите ей что-нибудь, пока она работает…',
   'task.tellSent': 'Отправлено. Она прочтёт это на следующем шаге.',
+  'task.queued': 'В очереди',
   'task.usage': '{tokens} токенов · запросов: {requests}',
   'task.usageUnpriced': 'нет цены для {model} — задайте в лимитах расходов',
   'task.diffCommitted': 'Закоммичено',

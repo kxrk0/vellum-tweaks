@@ -174,6 +174,7 @@ export const de: Record<TranslationKey, string> = {
   'task.openChanges': 'Changes öffnen',
   'task.tellPlaceholder': 'Sag ihr etwas, während sie arbeitet…',
   'task.tellSent': 'Gesendet. Sie liest es beim nächsten Schritt.',
+  'task.queued': 'In Warteschlange',
   'task.usage': '{tokens} Tokens · {requests} Anfragen',
   'task.usageUnpriced': 'kein Preis für {model} — in Ausgabenlimits festlegen',
   'task.diffCommitted': 'Committet',

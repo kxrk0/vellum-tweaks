@@ -215,7 +215,7 @@ export function RemoteTasksSection() {
                       <span className="vlm-hub-chat-title" title={tail ? `${t.prompt}\n—\n${tail}` : t.error ?? t.prompt}>
                         {t.prompt}
                       </span>
-                      <span className="vlm-hub-chat-time">{taskElapsed(t)}</span>
+                      <span className="vlm-hub-chat-time">{t.queued ? tt('task.queued') : taskElapsed(t)}</span>
                       {t.chatId && (
                         <button
                           type="button"

@@ -404,6 +404,8 @@ export interface BackgroundTaskSummary {
   reviewOnly?: boolean;
   /** What that review posted on GitHub: its finding count, or why it posted nothing. */
   review?: { posted: number } | { skipped: string };
+  /** Waiting for a free slot: the fleet runs a few tasks at once. */
+  queued?: boolean;
 }
 
 /** A task's model requests, as its agent reported them. `inputTokens` is

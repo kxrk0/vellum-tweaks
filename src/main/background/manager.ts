@@ -188,6 +188,8 @@ export interface BackgroundTask {
   reviewOnly?: boolean;
   /** What the review posted: its finding count, or why it posted nothing. */
   review?: { posted: number } | { skipped: string };
+  /** Pending because MAX_RUNNING_TASKS others run; it starts when one ends. */
+  queued?: boolean;
   recentOutput: string[];
   agent?: Agent;
 }
@@ -197,6 +199,10 @@ export interface BackgroundTask {
 /** A note to a running task, not a second brief: the same cap a runner puts
  *  on a message it forwards. */
 export const MAX_TASK_NOTE_CHARS = 8 * 1024;
+/** Tasks whose agents run at once; the rest wait their turn. Four is the
+ *  widest `/attempts` race, so a full race still runs side by side, while
+ *  ten dispatched tasks no longer open ten streams on one provider key. */
+export const MAX_RUNNING_TASKS = 4;
 /** A review's prose kept to find its findings block in. */
 const MAX_REVIEW_TEXT_CHARS = 512 * 1024;
 
@@ -225,6 +231,7 @@ export function taskSummary(t: BackgroundTask): BackgroundTaskSummary {
     ...(t.usage ? { usage: t.usage } : {}),
     ...(t.reviewOnly ? { reviewOnly: true } : {}),
     ...(t.review ? { review: t.review } : {}),
+    ...(t.queued && t.status === 'pending' ? { queued: true } : {}),
     recentOutput: t.recentOutput,
     error: t.error,
   };
@@ -310,6 +317,8 @@ export class BackgroundManager {
    *  comments, CI logs): the task's turn starts with the egress seatbelt armed. */
   private briefSources = new Map<string, string>();
   private readonly timeoutMs = 10 * 60 * 1000;
+  /** Ready tasks waiting for a free slot, oldest first. */
+  private waiting: Array<{ task: BackgroundTask; autoOpenPR: boolean }> = [];
   /** Internal subscribers (Pulse aggregator + future consumers). Renderer
    *  notifications still go through `broadcastUpdate` → IPC; these
    *  callbacks let main-side code react in-process without polling. */
@@ -620,21 +629,50 @@ export class BackgroundManager {
       }
     }
 
+    if (this.runningCount() >= MAX_RUNNING_TASKS) {
+      task.queued = true;
+      task.recentOutput.push(`[queue] waiting — ${MAX_RUNNING_TASKS} tasks are running`);
+      this.waiting.push({ task, autoOpenPR: opts.autoOpenPR ?? false });
+      this.broadcastUpdate();
+      return task;
+    }
+    this.start(task, opts.autoOpenPR ?? false);
+    return task;
+  }
+
+  private runningCount(): number {
+    let n = 0;
+    for (const t of this.tasks.values()) if (t.status === 'running') n++;
+    return n;
+  }
+
+  private start(task: BackgroundTask, autoOpenPR: boolean): void {
     task.status = 'running';
+    task.queued = undefined;
     task.startedAt = Date.now();
     this.broadcastUpdate();
 
     // Fire-and-forget — the agent runs asynchronously.
-    this.runTask(task, opts.autoOpenPR ?? false).catch((err) => {
-      if (task.status === 'running') {
-        task.status = 'failed';
-        task.error = err instanceof Error ? err.message : String(err);
-        task.endedAt = Date.now();
-        this.broadcastUpdate();
-      }
-    });
+    this.runTask(task, autoOpenPR)
+      .catch((err) => {
+        if (task.status === 'running') {
+          task.status = 'failed';
+          task.error = err instanceof Error ? err.message : String(err);
+          task.endedAt = Date.now();
+          this.broadcastUpdate();
+        }
+      })
+      .finally(() => this.startWaiting());
+  }
 
-    return task;
+  /** Fill the free slots from the queue; a task stopped while it waited is dropped. */
+  private startWaiting(): void {
+    this.waiting = this.waiting.filter((w) => w.task.status === 'pending');
+    while (this.waiting.length > 0 && this.runningCount() < MAX_RUNNING_TASKS) {
+      const next = this.waiting.shift()!;
+      next.task.recentOutput.push('[queue] started');
+      this.start(next.task, next.autoOpenPR);
+    }
   }
 
   list(): BackgroundTask[] {

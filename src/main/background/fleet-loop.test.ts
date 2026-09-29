@@ -304,6 +304,66 @@ describe('the fleet loop, end to end', () => {
     expect(() => mgr.tellTask(task.id, 'too late')).toThrow(/not running — send it a follow-up/);
   }, 60_000);
 
+  it('runs a few tasks at once and queues the rest, starting each as a slot frees', async () => {
+    const { MAX_RUNNING_TASKS } = await import('./manager');
+    // Every task runs one command, held until the test lets it finish.
+    const commandTurns = () => [
+        [
+          { type: 'message-start' },
+          { type: 'tool-use-start', id: 'c1', name: 'execute_command' },
+          { type: 'tool-use-stop', id: 'c1', finalInput: { command: 'npm test' } },
+          { type: 'message-stop', stopReason: 'tool_use', usage: { inputTokens: 1, outputTokens: 1 } },
+        ],
+        [
+          { type: 'message-start' },
+          { type: 'text-delta', text: 'Done.' },
+          { type: 'message-stop', stopReason: 'end_turn', usage: { inputTokens: 1, outputTokens: 1 } },
+        ],
+    ];
+    const provider = {
+      id: 'anthropic',
+      displayName: 'Scripted',
+      models: [],
+      stream(req: { messages: unknown[] }) {
+        // A fresh conversation is one user message; its second request has more.
+        const chunks = commandTurns()[req.messages.length > 1 ? 1 : 0]!;
+        return {
+          async *[Symbol.asyncIterator]() {
+            for (const c of chunks) yield c;
+          },
+        };
+      },
+    } as unknown as Provider;
+    const releases: Array<() => void> = [];
+    let started = 0;
+    const { mgr, settled } = fleet(provider, [], async () => {
+      started++;
+      await new Promise<void>((r) => releases.push(r));
+      return { id: 't', code: 0, output: 'ok' };
+    });
+
+    const tasks = [];
+    for (let i = 0; i < MAX_RUNNING_TASKS + 2; i++) tasks.push(await mgr.dispatch({ prompt: `Task ${i}`, isolateInWorktree: true }));
+    const statusOf = (id: string) => mgr.list().find((t) => t.id === id)!;
+    expect(tasks.slice(0, MAX_RUNNING_TASKS).every((t) => statusOf(t.id).status === 'running')).toBe(true);
+    const [fifth, sixth] = tasks.slice(MAX_RUNNING_TASKS);
+    expect(statusOf(fifth!.id)).toMatchObject({ status: 'pending', queued: true });
+    // Stopped while it waited: it never starts.
+    mgr.abort(sixth!.id);
+
+    await vi.waitFor(() => expect(started).toBe(MAX_RUNNING_TASKS));
+    releases.shift()!();
+    await settled(tasks[0]!.id);
+    await vi.waitFor(() => expect(statusOf(fifth!.id).status).toBe('running'));
+    expect(statusOf(fifth!.id).queued).toBeUndefined();
+
+    await vi.waitFor(() => expect(started).toBe(MAX_RUNNING_TASKS + 1));
+    while (releases.length > 0) releases.shift()!();
+    for (const t of tasks.slice(1, MAX_RUNNING_TASKS + 1)) await settled(t.id);
+    expect(statusOf(sixth!.id).status).toBe('aborted');
+    expect(started).toBe(MAX_RUNNING_TASKS + 1);
+  }, 120_000);
+
   it('will not start a merge on top of one of yours, nor undo it', async () => {
     const { mgr, settled } = fleet(writingModel('src/hello.ts', 'export const hello = 1;\n'), []);
     const task = await mgr.dispatch({ prompt: 'Add a hello module', isolateInWorktree: true });

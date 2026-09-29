@@ -174,6 +174,7 @@ export const tr: Record<TranslationKey, string> = {
   'task.openChanges': 'Changes’i aç',
   'task.tellPlaceholder': 'Çalışırken ona bir şey söyle…',
   'task.tellSent': 'Gönderildi. Bir sonraki adımında okuyacak.',
+  'task.queued': 'Sırada',
   'task.usage': '{tokens} token · {requests} istek',
   'task.usageUnpriced': '{model} için fiyat yok — Harcama sınırları’ndan ekle',
   'task.diffCommitted': 'Commit edilmiş',
