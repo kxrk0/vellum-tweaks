@@ -455,7 +455,7 @@ What it saved when it landed is in the log. It LEARNS too: a landed task's pitfa
 - **Task plans** (`/plan-tasks`, `background/task-plans.ts`, `shared/task-plan.ts`): the chat's model drafts a TREE of steps (one parent each); nothing runs until Start. A step starts when its parent is `done`, from the parent's branch; Merge all goes parents first. …→ log
 - `/fix-issue N` (`background/issue-task.ts`): the issue is read at dispatch into the brief as fenced data, and the turn starts with the egress seatbelt armed (`sendMessage`'s `untrustedSource`; PR review comments and CI logs arm it too). Its PR says `Closes #N`; an unreadable or closed issue fails the task.
 - **Landing a task.** Merge asks `git merge-tree` first (`background/merge-preflight.ts`): a conflict refuses with the files named and the tree untouched — `conflicts` on the summary, Needs you, and "Let it resolve", a follow-up that merges the user's branch in its own worktree (`shared/merge-conflict-brief.ts`). A merge of the user's own in progress is refused; a failed merge is aborted. Apply to my tree (`background/apply-to-tree.ts`) writes the change, or the files checked, uncommitted after `git apply --check`; only the whole change is `landed: 'applied'`, and a runner's comes through a `refs/vellum/` scratch ref. Preview (`previewTask`, `background/task-preview.ts`) runs the worktree's dev script and stops with the worktree. …→ log
-- **Running tasks.** At most `MAX_RUNNING_TASKS` (4) run; the rest are `pending` + `queued` and start oldest first. A running task takes a note (`tellTask`, the steering queue; `POST /v1/tasks/:id/tell`). `task.usage` sums its `token-usage` events; dollars come only from the user's price table. What env.yaml setup left in a worktree is kept out of the task's commit until the task changes it (`recordSetupFootprint`, in the worktree's own git dir). …→ log
+- **Running tasks.** At most `MAX_RUNNING_TASKS` (4) run; the rest are `pending` + `queued` and start oldest first. A running task takes a note (`tellTask`, the steering queue; `POST /v1/tasks/:id/tell`). `task.usage` sums its `token-usage` events; dollars come only from the user's price table. What env.yaml setup left in a worktree is kept out of the task's commit until the task changes it (`recordSetupFootprint`, in the worktree's own git dir). The row shows its current step (`taskActivity`: short fields only). A failed or stopped task retries the way it was asked (`retryTask`); a red check or done-when line goes back as a follow-up (`shared/task-fix-brief.ts`). `tidyWorktrees` drops what landed, was retried or produced nothing — never a worktree a follow-up still uses. …→ log
 - **Done when** (`shared/acceptance.ts`): a brief's `done: <command>` lines become `acceptance`, run in the worktree after the commit and reported per line — never sent back to the model. …→ log
 
 ### Notifications + evidence
@@ -529,16 +529,10 @@ it may be reached by a string path. Already gone: ~~`components/TokenMeter.tsx`~
 - `recipes/` — recipe editor + palette
 - `marketplace/` — `MarketplaceBrowser`
 - `onboarding/` — `OnboardingWizard` + steps (Welcome, Providers, Workspace, Model, Theme), `FeatureTour`
-- `outline/` — symbol outline pane
 - `listeners/` — `HooksFiredListener`, agent-event coalescer
 - `preview/` — image/file attachment preview chips
-- `precommit/` — pre-commit checklist UI
 - `watcher/` — `WatcherToast`: the bottom-LEFT stack (the general `ToastOverlay` owns bottom-right) of amber chips from `watcher/build-watcher.ts`, each with a Fix action that FILLS the composer rather than sending it
-- `updater/` — `UpdateAvailableModal`
 - `spend/` — `SpendBlockedModal`, spend limits config
-- `license/` — license activation modal
-- `background/` — background task panel
-- `sidebar/` — generic sidebar primitives
 - `error/` — `ErrorBoundary` with crash overlay fallback
 
 ### Renderer hooks (`hooks/`)
