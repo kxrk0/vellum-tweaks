@@ -1,3 +1,359 @@
+## v0.4.4 — 2026-09-29
+
+335 changes, most of them in cli and hooks.
+
+**Cli.** Vellum task checks the turn too, so the eval can finally see the fix loop. The REPL typechecks a turn that wrote files, and sends a failure back once. A mistyped command exited 0, and a mistyped flag printed a stack. 42 more changes here.
+
+**Hooks.** The 21 events are one list, and a terminal can now see them. FileChanged — the decision it needed was already written one file over. ConfigChange — a write is not always a change, and a key is not always a setting. Seven more changes here.
+
+**Fleet.** Done-when commands, run by the harness when a task finishes. Fix a pull request's red CI from its failing job logs. /attempts runs one brief in parallel worktrees and keeps one. Five more changes here.
+
+**Replace_in_file.** A REPLACE escaped twice was written as sent, and the ambiguity hint named a line that did not exist. Two edits the eval watched fail, one refused too late and one explained too little. The line it told the model to fix was one the file had. Five more changes here.
+
+**Transcript.** The orb led nothing, adrift at the right edge of the row. The orb shipped invisible, for two reasons. The run wears an orb, and never opens itself. Five more changes here.
+
+**Docs.** A comment named a gate that has never existed. The release rule named two versions the product had already shipped. The guide handed every session two CSS classes that do not exist. Five more changes here.
+
+_248 smaller changes across tools, eval and browser; 50 internal changes._
+
+### Everything in this release
+
+- **fleet**: done-when commands, run by the harness when a task finishes
+- **hub**: "Needs you" lists what waits on the user across chats and tasks
+- **fleet**: fix a pull request's red CI from its failing job logs
+- **fleet**: /attempts runs one brief in parallel worktrees and keeps one
+- **changes**: the noted hunk's focus ring still carried the global halo
+- **changes**: the focus ring round a noted hunk shouted over the note
+- **composer**: the send button skipped slash commands, and /review read an empty repo wrong
+- **exec**: a project-less chat's first shell command ran in the app's own directory
+- **errors**: a provider failure is said in the reader's language, with its one action
+- **review**: a review's findings are rows with a Fix, not a list to copy
+- **fleet**: notes on a task's diff go back to the task as a follow-up
+- **markdown**: a chat table fits its column or stacks, like a document's
+- **editor**: a Markdown document fits the pane, and follows it when it widens
+- **changes**: notes on diff lines go to the agent as one review
+- **timeline**: a read row says which part of the file it asked for
+- **review**: /review looks at local work the way /review-pr looks at a PR
+- **providers**: an account with no credit is not a moment to wait out
+- **tools**: read_file reads one symbol by name
+- **tools**: replace_in_file echoes the edited lines where they now sit
+- **evals**: count runs that end silent about a failure, and stop on a quota
+- **subagents**: a child asked for a model its provider does not have died on a 404
+- **vellum-design**: the turn-end audit never looked at a file the turn created
+- **effort**: /effort sets how hard the model reasons, where a provider verifiably honours it
+- **cli**: vellum task checks the turn too, so the eval can finally see the fix loop
+- **evals**: a hard dollar cap, and the first deepseek-flash baseline
+- **compactor**: pruning a skill's body re-armed its gate into a reload loop
+- **cli**: the REPL typechecks a turn that wrote files, and sends a failure back once
+- **fleet**: Merge deleted a task's work, and nothing vouched for what it merged
+- **fleet**: Create PR guessed "is gh authenticated?" for a branch with nothing on it
+- **automations**: a fleet task on a timer, at a time of day, or after each commit
+- **modes**: debug mode — evidence before edits, and no instrumentation left behind
+- **review**: /fix-pr fixes a reviewed PR in a worktree on its head, and reviews learn the project's rules
+- **subagents**: a child may send read-only scouts of its own, one level down, four of them
+- **chat**: /btw — ask about the session without it becoming part of the session
+- **replace_in_file**: a REPLACE escaped twice was written as sent, and the ambiguity hint named a line that did not exist
+- **eval**: edit reliability on a CRLF file and on identical copies, and a trace of what was sent
+- **i18n**: the ratchet's allowlist could only loosen
+- **chat**: a code block stands up from the answer, and a shell block reads as a terminal
+- **editor**: a Markdown file opens as the document it is
+- **timeline**: opening a fold at the bottom slid the row out from under the cursor
+- **editor**: one failed Monaco load closed the editor for the whole session
+- **ui**: the pickers still spoke the retired register
+- **browser**: after a restart the tab opened another page and said ERR_FILE_NOT_FOUND
+- **browser**: "open in your browser" did nothing for a page the agent wrote
+- **sessions**: "New chat" during a running turn streamed the old turn into the new chat
+- **index**: search_code answered from the file as it was before the agent changed it
+- **chat**: a message with a picture in it skipped half of what a turn owes the user
+- **pr-review**: the brief named three tools that do not exist, and the panel's review never finished
+- **site**: the home page as a star atlas, with a sky that charts each turn
+- **updater**: an update is installed only if our own key signed it
+- **replace_in_file**: two edits the eval watched fail, one refused too late and one explained too little
+- **eval**: a run the provider refused was scored as the model failing
+- **permissions**: a subagent that read a page handed its report up unmarked
+- **stream**: four things that did main-thread work every frame of every turn
+- **permissions**: the seatbelt was auto-allowed in the only mode the app runs, and a fetched page could send your files away
+- **keys**: three of the four commands said things that were not true
+- **config**: `config set` said yes to a setting nothing would ever read
+- **mcp**: `vellum mcp add` could not work in either form it documents
+- **cli**: a mistyped command exited 0, and a mistyped flag printed a stack
+- **serve**: two routes the runner declares and could never answer
+- **cli**: the unauthenticated health check reported a version this product has never been on
+- **workspace**: one folder, two identities, because setRoot stored the spelling
+- **events**: the comment asking you to weigh a new AgentEvent was the whole gate
+- **cli**: "Same exclusion as the REPL" was one name out of eleven
+- **cli**: the delete threw on its last line, after the user had already said yes
+- **cjs**: every bare require in main was caught, so each one degraded in silence
+- **cli**: 37% of the published bundle was one package, shipped twice
+- **publish**: the contract read the file list and never the tarball
+- **audit**: a classification is not a wall, and an absence is neither
+- **audit**: a failure rate over one call is not a failure rate
+- **doctor**: a crash with no date reads as a crash that just happened
+- **persistence**: 3.6 GB of AppData for 3.5 MB of data, 99% of it free pages
+- **telemetry**: the counter file kept every folder the app had ever opened
+- **providers**: one field, two meanings, and two readers that divide by it
+- **mining**: the sequence facts crossed a boundary the file says twice it respects
+- **providers**: the one place the mapping lives, and the three callers that never read it
+- **hooks**: the 21 events are one list, and a terminal can now see them
+- **mine**: "nobody wrote the kind" is not "this build could not"
+- **browser**: the capture the agent drives had no blank check
+- **providers**: a cut-off tool call is cut off, not bad JSON — on both paths
+- **exec**: the background action arrived in `command`, and ran in bash
+- **privacy**: the agent's browser never asked whether anything may leave
+- **privacy**: one outbound path in main that no patch can reach
+- **privacy**: local-only redacted the prompt and sent it to the cloud anyway
+- **audit**: the failures a user actually meets left through neither writer
+- **subagent**: a `model` that names an agent is the type repeated, not a model
+- **cli**: the largest thing a request carries had no number in a terminal
+- **test**: 66 renderer tests built a jsdom they never used
+- **architecture**: a typo in one rule was a typo in all of them
+- **cli**: the project's own architecture rules, which a terminal never applied
+- **doctor**: the language server had no surface, after three silent failures in one day
+- **lsp**: opening a folder from the welcome screen started no language server
+- **cli**: the language server neither CLI path had, and the TypeScript it could not find
+- **read_file**: the outline described the lines the model had just read
+- **lsp**: the TypeScript outline never once answered, and stopping the server threw
+- **cli**: the forced half of the policy — a locked mode that locked nothing
+- **cli**: the enterprise policy bound the window and not the terminal
+- **tools**: the most-called tool opted out of `required`, and lost argument repair with it
+- **prompt**: the generic family was told ten working tool names fail
+- **read_file**: two of the six line-number columns had never been used
+- **cli**: a session that never announced it had started, or ended
+- **cli**: the hook that refuses a prompt was loaded, listed, and never asked
+- **mine-transcripts**: three conversations, one name — the key was printed where the id belonged
+- **mine-transcripts**: a fifth of the archive was reported as the archive
+- **search_code**: an index that cannot be built was reported as one nobody had built yet
+- **index**: "no embedder configured" contradicted the choice on screen
+- **index**: the reason a project was never indexed went to a channel nobody was on
+- **hub**: a session opens in three steps and only the middle one painted
+- **privacy**: a build knob is not a credential, and the model reads its own commands back
+- **sessions**: clearing chats had no door, so the model went under the app
+- **transcript**: the orb led nothing, adrift at the right edge of the row
+- **snapshots**: one unreadable row took every rewind point with it
+- **permissions**: a rules file that could not be read meant "no rules"
+- **cli**: "(no recipes)" and "I could not look" were the same line
+- **cli**: the welcome card promised a 1M context the session could not have
+- **cli**: the repair for the most-failed tool was switched off in a terminal
+- **cli**: the tool for reading other conversations could only ever refuse there
+- **replace_in_file**: the line it told the model to fix was one the file had
+- **skills**: the fix for a collapsed failure line landed on the wrong builder
+- **agent**: the table built to name a refusal had never recorded one
+- **cli**: doctor says why a project's own skills are doing nothing
+- **cli**: doctor could not tell its own failure from an empty setup
+- **transcript**: the orb shipped invisible, for two reasons
+- **transcript**: the run wears an orb, and never opens itself
+- **cli**: the published package could not run a turn at all
+- **cli**: a gate that could only ever say no — vellum trust
+- **skills**: a trust refusal rendered as a command that printed nothing
+- **mcp**: the trust gate guarded one of the four ways to start a server
+- **mcp**: a server added from Settings wrote its token into the repository
+- **github**: the fallback credential overrode the one it was a fallback for
+- **remote**: a runner URL was validated on its scheme and stored in plaintext
+- **workspace**: the write refusal list was half dead on every machine
+- **docs**: a comment named a gate that has never existed
+- **tests**: one test's CPU was starving every worker beside it
+- **mcp**: a dispatched child was classified by the verb alone
+- **mcp**: ask mode held every MCP tool, including the ones that write
+- **cli**: /agents-list named the built-ins as yours, counted all tools as none
+- **prompt**: the agent catalogue the model was never shown
+- **new_task**: the schema offered twelve built-in agents and two exist
+- **settings**: the persistence half of a control removed in July
+- **workspace settings**: six keys the loader vouched for and nothing read
+- **rules**: the broadcast promised the rules and sent nothing
+- **git**: a repository with no remote had one way out, and it was GitHub-shaped
+- **pulse, crash**: a card that told the model the code was clean, and a stub with five layers
+- **org policy**: the picker offered the rows main was going to refuse
+- **transcript**: the run block pulsed open and shut for a whole plan-driven turn
+- **transcript**: a finished run folded when the TURN ended, not when it did
+- **transcript**: the three rows that kept the plate the steps gave up
+- **transcript**: a tool row is a basic indicator, and the wording stopped reeling
+- **org policy**: the provider and model allowlists, and the one sentence three dead ends shared
+- **privacy**: the switch that promised to stop auto-update probes stopped nothing
+- **org policy**: two fields the loader answered correctly and nobody asked
+- **plugins**: the org policy that disables installing did not reach the route that works
+- **permissions**: an org-locked mode was refused by the engine and confirmed to the user
+- **snippets**: a .vsix said it contributed snippets and contributed none
+- **marketplace**: three plugins that could never install, with invented ratings
+- **cli**: vellum chat ran rm -rf with nothing in the way
+- **hooks**: FileChanged — the decision it needed was already written one file over
+- **cli**: the answer finished on another provider and the REPL never said so
+- **hooks**: ConfigChange — a write is not always a change, and a key is not always a setting
+- **hooks**: InstructionsLoaded, the event that never fired for the file the agent is told to obey
+- **hooks**: CwdChanged was offered in the dropdown and fired by nobody
+- **docs**: the release rule named two versions the product had already shipped
+- **readme**: the instructions half — a file nothing reads, a wrong count, a missing transport
+- **readme**: three claims the code does not support, and a gate for the rest
+- **installer**: the Linux entry called the product an IDE
+- **search**: nine of sixteen ordinary searches found nothing that was there
+- **persistence**: a forked chat replayed with every screenshot gone
+- **snapshots**: rewinding to the same point twice restored a superseded tree
+- **snapshots**: the cap dropped every "rewind to this point" marker first
+- **snapshots**: every capture after the first reported its size as nothing
+- **crash**: one shutdown wrote 184 rows and the report counted them as 184
+- **file ops**: a cut one block later applied half the edit and said it worked
+- **cli**: the unattended paths had no seatbelt, so rm -rf ran
+- **permissions**: an ask nobody could answer ran, and five refusals blamed the tool
+- **cli**: the REPL offered a rewind and never captured anything to rewind to
+- **snapshots**: one file the workspace refused took the whole rewind with it
+- **danger**: rm -r -f walked past the seatbelt that fires in bypass mode
+- **permissions**: a denied command hid behind an env prefix or a brace group
+- **diagnostics**: the tool card has drawn these rows since before anything sent it any
+- **docs**: the guide handed every session two CSS classes that do not exist
+- **shared**: nine DTOs in the file the guide calls the source of truth, used by nobody
+- **hooks**: WorktreeCreate, the one blocking hook that must not block
+- **hooks**: PostToolBatch — the round is over, whatever happened in it
+- **hooks**: PermissionRequest and PermissionDenied, and a hook can only tighten
+- **hooks**: TaskCreated and TaskCompleted, the second pair with no producer
+- **hooks**: the settings panel offered twenty-one events and nine could fire
+- **slash**: an alias you could see, search and be offered, and not type
+- **search_code**: declining correctly was counted as the tool failing, on every call
+- **web_fetch_markdown**: the only way out of a JS-rendered page named two tools that do not exist
+- **execute_command**: the background branch charged the tool for the world's answers
+- **search_files**: the no-match message kept naming the tool the CLI removed
+- **subagent**: a child got back every tool its host had removed
+- **write gate**: the refusal for a changed file said the file had not changed
+- **read gate**: the refusal named a way out, and taking it made the refusal worse
+- **tools**: one edit disarmed the partial-read gate, and the unseen lines went with it
+- **read**: the notice that saved a re-read ended by telling the model how to undo it
+- **plan**: one instruction said two different things, and the circular half was the one being read
+- **cli**: the agent could not see which files the repository leans on
+- **cli**: the first turn had no orientation, and on the scripted path there is no second
+- **cli**: the harness never learned which tools fail here, and never said so
+- **cli**: an overflowing tool result was trimmed with nothing kept
+- **gates**: the comment stripper five source gates depend on ate their evidence
+- **cli**: the REPL never saw a project's own skills, and a switch moved half a session
+- **cli**: the notes a user saved were invisible to the path they script
+- **cli**: a serve or REPL that ended left its dev servers holding their ports
+- **cli**: the servers `vellum mcp add` writes were invisible to `vellum task`
+- **cli**: a user's hook veto did not fire on the unattended path
+- **cli**: the REPL can see git, and the one-shot path deliberately cannot
+- **cli**: the spend limit was on the attended path and not the scripted one
+- **shared**: the duplicate-DTO gate could not see a copy that was renamed
+- **persistence**: the archive could not say whose error it was
+- **persistence, docs**: the replay metadata is one scope, not three, and one channel never existed
+- **terminal**: closing the app left every dev server the agent had started
+- **terminal**: "Stopped" was a statement about the request, not the process
+- **eval**: one hung task discarded the whole sweep
+- **cli**: a one-shot run that started a server could not exit
+- **docs**: AGENTS.md, and the warning that was the bug
+- **docs**: six of the numbers the guide reasons from were wrong
+- **docs**: the settings list named nine tabs that do not exist and missed six that do
+- **extensions**: a .vsix could be read but never installed
+- **wiring**: two off the doorless list — one wired, one deleted
+- **audit**: /requests — the log nothing has ever read back
+- **cli dna**: the scanner was built wrong, called wrong, and read by a name it has not got
+- **cli spend**: the readout called a method the class does not have
+- **remote**: /remote-stop — end a running remote turn
+- **remote**: /remote-watch — dispatch and follow the turn, instead of polling
+- **serve**: GET /v1/events — watch a remote turn instead of polling for it
+- **skills**: a rebuilt agent forgot which skills the conversation had loaded
+- **background**: every `background: start` slept the whole settle window
+- **cli modes**: /plan promised no writes and handed over the writing mode
+- **serve**: the remote runner could never be given work
+- **serve**: the CLI printed a server nobody could call
+- **http tools**: one host advertised a tool it could not run, the other offered none
+- **fleet**: a background task had no read gate either, and it is the one that writes
+- **subagent**: a dispatched child could write a file it had never read
+- **cli**: `vellum task` could not compact, and it is the path the evals drive
+- **menu**: Quick Open File sent a keystroke no keyboard produces, and nothing answered it
+- **doctor**: the hot-reload rule swallowed every renderer bug in a file being edited
+- **replace_in_file**: the miss report printed two identical-looking lines and said they differ
+- **prompt**: the reliability hint said how often, never what
+- **tools**: the browser's own guards were counted against the browser
+- **terminal**: the helper's other half — a failed command could not be asked what went wrong
+- **audit**: a timer and a send per LLM request, into a room with no listener
+- **browser**: the advice for an empty page was written, tested, and never sent
+- **browser eval**: the wrapper made a syntax error out of a trailing semicolon
+- **docs**: the guide named four subsystems that are not in the tree, and is read every turn
+- **watcher**: a toast wired through four layers, with nothing on the fifth
+- **org policy**: a locked control moved and came back, saying nothing
+- **a11y**: nineteen dialogs promised aria-modal and none of them held focus
+- **pulse**: a dashboard nobody rendered, fed once per request
+- **eval**: three checks failed without saying which call broke the rule
+- **prompt**: the plan trigger asked for a count only a plan could produce
+- **update_plan**: the plan was right and the envelope was wrong, so it was thrown away
+- **eval**: a tool that ran and answered no was scored as never having run
+- **eval**: `tool-called` passed on a call the harness had rejected
+- **cli**: `vellum init` created a rules directory nothing ever read
+- **cli**: the welcome card said CLAUDE.md was loaded; nothing loaded it
+- **cli**: skills were loaded, listed, and unreachable by the agent
+- **cli**: every outbound prompt left the machine unredacted
+- **cli**: the read-before-edit invariant was a no-op in both CLI paths
+- **compaction**: the skill gate kept vouching for a protocol it had clipped
+- **read_file**: the largest thing this harness sends, sent again unread
+- **tool metrics**: a tool that answered no was recorded as a tool that broke
+- **pipes**: six writes checked that stdin existed, which is not that it was open
+- **lsp**: a language server that cannot start took the main process with it
+- **boot**: a renderer call that beat its handler failed instead of waiting
+- **doctor**: six crashes in twenty-seven milliseconds were one taskkill
+- **watchers**: nine file watchers, no error handler, 167 uncaught exceptions in a week
+- **audit**: half the recorded failures did not say what failed
+- **prompt**: a prefix change now names the part that moved
+- **spend**: a turn whose usage never arrived was recorded as free
+- **replace_in_file**: a miss that started in the right place now names the line that drifted
+- **dev servers**: a Python server on a dual-stack machine was invisible, and the refusal sent the model in a circle
+- **archive**: the measurements that found the context bug are repeatable now
+- **context**: the compactor counted 199k tokens of reasoning that is never sent
+- **replace_in_file**: deleting text was not expressible, and a cut was called a typo
+- **plugin tools**: every failing skill tool collapsed to one fault shape
+- **browser**: an eval that failed said only that a script had failed
+- **archive**: read the transcripts back, and let them settle an open question
+- **telemetry**: the two fault shapers had drifted, and the test pinning them was green
+- **eval**: a failed check named its own kind and never what happened
+- **terminal**: a profile saved during boot was wiped by the load that started before it
+- **terminal**: a selection is a question, and the only way to ask it was the clipboard
+- **sessions**: coming back to a running chat showed the finish card of a turn that had not finished
+- **vision**: the image guard was on one of two doors, and main had none
+- **artifacts**: the open document stopped at the version it had when the tab opened
+- **artifacts**: the agent's own documents get somewhere to be
+- **artifacts**: one derivation for what a conversation produced
+- **docs**: the guide named two browser tools that do not exist and missed the one that does
+- **tools**: a call written in another harness's dialect lands instead of bouncing
+- **tools**: a near-miss argument name is repaired, and a model that cannot batch is not told to
+- **index**: a walk that could not index a single file reported idle
+- **prompt**: the weak tier spent a turn per file because the rule only said what to keep apart
+- **read_file**: a window past the end of the file was a silent, recorded success
+- **diff preview**: every edit read +0, because one format had two parsers
+- **replace_in_file**: the marker envelope was the thing that failed, so it stopped being the only way in
+- **index**: two senders shared one channel and disagreed about its payload
+- **pr**: the detail overlay rendered a pull request main never sent
+- **ci**: two of the five gates had been failing for days, and one guarded a feature that was deleted
+- **ship**: the one action that commits, pushes and opens a PR had seven defects and no caller
+- **spend**: a limit that never reached disk was still being enforced
+- **authorship**: the transcripts knew who wrote every file and nothing could ask
+- **architecture**: a typo in architecture.yaml switched every rule off in silence
+- **instructions**: the rules the agent reads on every request were unreadable from the app
+- **export**: the full audit and the request log were exportable by main and unaskable from the app
+- **crashes**: the log was being written and never read; and a conditional hook in the bench
+- **git**: nothing ever fetched, so "behind" was always zero and Pull could never appear
+- **sessions**: relaunching reopens the conversation you quit in
+- **browser**: a selector that matches nothing now answers with what the page does offer
+- **theme, docs**: one token rendered two different blacks, and the guide described a product that had moved
+- **snapshots, git, spend**: three surfaces that reported a failure as a clean, empty, or free result
+- **replace_in_file**: the read-before-edit refusal sent the model to fetch what the harness was holding
+- **search_code**: a question that missed was reported as an index that was never built
+- **agent**: a stale plan nudged unrelated turns, and a stream that said nothing killed the run
+- **problems**: @problems answered "no diagnostics" from a renderer that was never listening
+- **agent**: a refused call was not a result, so nothing could stop a model repeating it
+- **subagents**: a timed-out, crashed or misspelled child arrived as a successful tool result
+- **browser**: the view guard ran on navigate only, one hop short of what it is for
+- **workspace**: a cloned repo could mount ~/.ssh as a read root by being opened
+- **workspace**: the read guard refused two path spellings Windows produces every day
+- **workspace**: the file list was cached for a day behind a watcher that does not exist
+- **exec**: a process killed without an exit code was reported to the model as a success
+- **subagents**: Stop reached the parent and nothing else, so the child kept writing files
+- **audit**: one damaged line read the whole log as empty, and the spend block went with it
+- **fleet**: a cloned repo's env.yaml ran its shell commands with no trust gate
+- **snapshots**: undo restored one project's tree into another and deleted what it did not list
+- **terminal**: three shells were detected, persisted and launchable, and the only way in was a plus that always took the default
+- **legal**: both documents in Turkish, because the operator is in Türkiye and KVKK asks for a language the reader reads
+- **legal**: the privacy policy described a product that had drifted out from under it
+- **composer**: the agent's question floated one gap above the field it is answered in, at the smallest size on screen
+- **site**: Marginalia is built while you scroll past it, and the changelog starts where the product settled
+- **site**: the one feature nothing else ships was four paragraphs and a column of statistics
+- **site**: the page claimed two platforms it cannot build, and two sections stopped a third short of the shell
+- **transcript**: four of seventeen tools printed their own id instead of what they did
+
 ## v0.4.3 — 2026-09-18
 
 74 changes, most of them in agent and file-ops.
