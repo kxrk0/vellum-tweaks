@@ -124,3 +124,39 @@ export function extractCompletionLeak(text: string): CompletionLeak | null {
   }
   return null;
 }
+
+/**
+ * The closing tools whose text arguments a model wraps in its own tags.
+ *
+ * Models trained on Cline's XML tool format carry it into native calls:
+ * deepseek-flash sent attempt_completion `{"result": "…hangisiyse ona göre
+ * başlayayım.</result>\n"}`, and the chat showed the stray `</result>` (user
+ * screenshot 2026-09-29). Only these two tools, because their arguments are
+ * prose the user reads; a file's `content` may end in a real `</content>`.
+ */
+const CLOSING_TOOL_TEXT_ARGS: Record<string, readonly string[]> = {
+  attempt_completion: ['result', 'command_to_run'],
+  ask_followup_question: ['question'],
+};
+
+/**
+ * Remove a `<name>` the argument opens with and a `</name>` it closes with,
+ * where `name` is the argument's own. Only at the string's two ends, only the
+ * argument's own tag name, and every other field is left as it came.
+ */
+export function unwrapClosingToolArgs(toolName: string, input: Record<string, unknown>): Record<string, unknown> {
+  const fields = CLOSING_TOOL_TEXT_ARGS[toolName];
+  if (!fields) return input;
+  let out: Record<string, unknown> | null = null;
+  for (const field of fields) {
+    const value = input[field];
+    if (typeof value !== 'string') continue;
+    const unwrapped = value
+      .replace(new RegExp(`^\\s*<${field}>[ \\t]*\\n?`), '')
+      .replace(new RegExp(`\\n?[ \\t]*</${field}>\\s*$`), '');
+    if (unwrapped === value) continue;
+    out ??= { ...input };
+    out[field] = unwrapped.trim();
+  }
+  return out ?? input;
+}

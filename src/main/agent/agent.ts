@@ -79,7 +79,7 @@ import type { ToolOutputStore } from '../tools/output-store';
 import { validateToolInput, repairNearMissFields } from '../tools/validate-input';
 import { isTransientToolError } from '../tools/transient-error';
 import { streamWithRetry, MidStreamError, isRetryableProviderError, isBillingProviderError } from '../providers/retry';
-import { salvageCompletionLeak } from './completion-leak';
+import { salvageCompletionLeak, unwrapClosingToolArgs } from './completion-leak';
 import { stripToolArgLeak } from './tool-arg-leak';
 import { trailingTemplateTokens, stripTemplateTokens } from './template-token';
 import { extractTextualToolCalls } from './textual-tool-call';
@@ -2024,9 +2024,10 @@ export class Agent {
           this.emit({ type: 'text-replace-tail', find: typed.find, replace: typed.replace });
           typed.calls.forEach((call, i) => {
             const id = `typed-${Date.now().toString(36)}-${i}`;
-            toolUses.push({ id, name: call.name, input: call.input });
+            const input = unwrapClosingToolArgs(call.name, call.input);
+            toolUses.push({ id, name: call.name, input });
             this.emit({ type: 'tool-use-start', id, name: call.name });
-            this.emit({ type: 'tool-use-stop', id, finalInput: call.input });
+            this.emit({ type: 'tool-use-stop', id, finalInput: input });
           });
           lastStopReason = 'tool_use';
           logger.info(`typed tool call salvaged from ${this.deps.model}: ${typed.calls.map((c) => c.name).join(', ')}`);
@@ -2462,13 +2463,15 @@ export class Agent {
         });
         return {};
       case 'tool-use-stop': {
-        // Patch the recorded tool_use with the parsed final input.
+        // Patch the recorded tool_use with the parsed final input — the
+        // form that reaches history, the transcript and the renderer alike.
         const tu = bufs.toolUses.find((t) => t.id === chunk.id);
-        if (tu) tu.input = chunk.finalInput;
+        const finalInput = tu ? unwrapClosingToolArgs(tu.name, chunk.finalInput) : chunk.finalInput;
+        if (tu) tu.input = finalInput;
         this.emit({
           type: 'tool-use-stop',
           id: chunk.id,
-          finalInput: chunk.finalInput
+          finalInput
         });
         return {};
       }
