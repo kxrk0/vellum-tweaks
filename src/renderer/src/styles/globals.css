@@ -1688,6 +1688,42 @@ select:focus-visible,
 .vlm-taskplan-foot { display: flex; align-items: center; gap: 8px; padding: 10px 14px 14px 0; }
 .vlm-taskplan-foot .vlm-attempts-foot { flex: 1; min-width: 0; padding-right: 8px; }
 
+/* === Lessons for the project brain ===============================
+   A proposal, read and chosen from: each lesson a sentence with its kind
+   above it and the line it was drawn from below, in the mono face because
+   that is a place in the code. */
+.vlm-lessons-panel {
+  width: min(600px, calc(100vw - 48px));
+  max-height: 80vh;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-default);
+  border-radius: 12px;
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-pop);
+}
+.vlm-lessons-list {
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0 12px;
+  border: 1px solid var(--border-faint);
+  border-radius: 10px;
+  background: var(--bg-base);
+}
+.vlm-lessons-item + .vlm-lessons-item { border-top: 1px solid var(--border-faint); }
+.vlm-lessons-label { display: flex; align-items: flex-start; gap: 10px; padding: 11px 14px; cursor: pointer; }
+.vlm-lessons-label input { margin-top: 3px; accent-color: var(--accent); }
+.vlm-lessons-section { display: block; font-size: 11.5px; color: var(--text-tertiary); }
+.vlm-lessons-text { display: block; margin-top: 2px; font-size: 13px; line-height: 1.5; color: var(--text-primary); overflow-wrap: break-word; }
+.vlm-lessons-anchor {
+  display: block;
+  margin-top: 4px;
+  font-family: var(--font-mono, 'Geist Mono Variable', ui-monospace, monospace);
+  font-size: 11px;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
 /* === Attempts comparison ==========================================
    /attempts: N lanes in ONE well, split by hairlines, so the eye compares
    rows across lanes rather than reading N cards. The kept lane carries the

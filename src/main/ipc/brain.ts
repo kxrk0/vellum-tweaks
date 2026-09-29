@@ -1,6 +1,7 @@
 import { ipcMain, type BrowserWindow } from 'electron';
 import { IPC } from '@shared/ipc-channels';
-import type { BrainBuildEstimate, BrainBuildReport, BrainStatus } from '@shared/types';
+import type { BrainBuildEstimate, BrainBuildReport, BrainStatus, PendingLessons } from '@shared/types';
+import type { LessonHarvester } from '../brain/lesson-harvester';
 import type { BrainStore } from '../brain/brain-store';
 import { logger } from '../core/logger';
 
@@ -71,5 +72,25 @@ export function registerBrainHandlers(store: BrainStore, mainWindow: BrowserWind
     );
     await broadcast();
     return result;
+  });
+}
+
+/**
+ * Lessons from landed tasks. Accepting writes the chosen claims into their
+ * sections and drops the rest; accepting none is how a proposal is dismissed.
+ */
+export function registerLessonHandlers(harvester: LessonHarvester, store: BrainStore, mainWindow: BrowserWindow): void {
+  ipcMain.handle(IPC.Brain.PendingLessons, (): PendingLessons[] => harvester.list());
+  ipcMain.handle(IPC.Brain.AcceptLessons, async (_e, taskId: unknown, indices: unknown): Promise<number> => {
+    if (typeof taskId !== 'string' || !Array.isArray(indices)) throw new Error('Name the task and the lessons to keep.');
+    const picked = harvester.take(taskId, indices.filter((i): i is number => typeof i === 'number'));
+    let added = 0;
+    for (const section of ['pitfalls', 'decisions'] as const) {
+      const claims = picked.filter((p) => p.section === section).map((p) => p.claim);
+      if (claims.length) added += await store.appendClaims(section, claims);
+    }
+    logger.info(`[brain] lessons — ${added} added from ${taskId.slice(0, 8)}`);
+    if (added > 0 && !mainWindow.isDestroyed()) mainWindow.webContents.send(IPC.Brain.Changed, await store.status());
+    return added;
   });
 }

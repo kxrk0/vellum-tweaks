@@ -571,7 +571,13 @@ export const IPC = {
     /** invoke(): { reanchored, stale, cleared } — re-check every anchor. */
     Refresh: 'brain:refresh',
     /** Main → renderer broadcast: BrainStatus after a build or refresh. */
-    Changed: 'brain:changed'
+    Changed: 'brain:changed',
+    /** invoke(): PendingLessons[] — lessons from landed tasks, awaiting a yes. */
+    PendingLessons: 'brain:pending-lessons',
+    /** invoke(taskId, indices: number[]): number — write the accepted ones; the rest are dropped. */
+    AcceptLessons: 'brain:accept-lessons',
+    /** Main → renderer broadcast: the pending lessons changed. */
+    LessonsChanged: 'brain:lessons-changed'
   },
 
   /**

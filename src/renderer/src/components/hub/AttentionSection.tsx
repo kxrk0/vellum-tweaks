@@ -1,10 +1,11 @@
-import { useCallback, useMemo, useState } from 'react';
-import { AlertCircle, CircleCheck, Columns3, GitMerge, ListTree, MessageCircleQuestion, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AlertCircle, BookMarked, CircleCheck, Columns3, GitMerge, ListTree, MessageCircleQuestion, X } from 'lucide-react';
 import { useBackground } from '@/stores/background';
 import { useChat } from '@/stores/chat';
 import { useChatSessions } from '@/stores/chat-sessions';
 import { useAttention } from '@/stores/attention';
 import { attentionItems, type AttentionItem } from '@/lib/attention';
+import type { PendingLessons } from '@shared/types';
 import { useT } from '@/i18n';
 import type { TranslationKey } from '@/i18n/en';
 import { openSession } from './ProjectsSection';
@@ -50,6 +51,7 @@ const ACTION: Record<AttentionItem['kind'], TranslationKey> = {
   'task-ready': 'attention.review',
   attempts: 'attention.compare',
   'plan-ready': 'attention.merge',
+  lessons: 'attention.review',
 };
 
 function Icon({ kind }: { kind: AttentionItem['kind'] }) {
@@ -66,6 +68,8 @@ function Icon({ kind }: { kind: AttentionItem['kind'] }) {
       return <Columns3 {...props} />;
     case 'plan-ready':
       return <ListTree {...props} />;
+    case 'lessons':
+      return <BookMarked {...props} />;
     case 'task-ready':
       return <GitMerge {...props} />;
     default:
@@ -80,10 +84,23 @@ export function AttentionSection() {
   const sessions = useChatSessions((s) => s.sessions);
   const activeChatId = useChatSessions((s) => s.activeChatId);
   const [dismissed, setDismissed] = useState(loadDismissed);
+  const [lessons, setLessons] = useState<PendingLessons[]>([]);
+
+  // Lessons are main's (a model call per landed task); re-read when it says so.
+  useEffect(() => {
+    const read = (): void => {
+      window.api.brain
+        .pendingLessons()
+        .then(setLessons)
+        .catch((err: unknown) => console.warn('[attention] pending lessons could not be read:', err));
+    };
+    read();
+    return window.api.brain.onLessonsChanged(read);
+  }, []);
 
   const items = useMemo(
-    () => attentionItems({ tasks, outcomes, sessions, activeChatId, dismissed }),
-    [tasks, outcomes, sessions, activeChatId, dismissed]
+    () => attentionItems({ tasks, outcomes, sessions, activeChatId, dismissed, lessons }),
+    [tasks, outcomes, sessions, activeChatId, dismissed, lessons]
   );
 
   const act = useCallback((item: AttentionItem): void => {
@@ -99,6 +116,9 @@ export function AttentionSection() {
       case 'plan-ready':
         window.dispatchEvent(new CustomEvent('vlm:open-task-plan', { detail: { planId: item.planId } }));
         return;
+      case 'lessons':
+        window.dispatchEvent(new CustomEvent('vlm:open-lessons', { detail: { taskId: item.taskId } }));
+        return;
       case 'task-failed':
         window.dispatchEvent(new CustomEvent('vellum:open-task-log', { detail: { taskId: item.taskId } }));
         return;
@@ -108,6 +128,11 @@ export function AttentionSection() {
   }, []);
 
   const dismiss = useCallback((item: AttentionItem): void => {
+    // Dismissing a proposal drops it in main, where it is kept.
+    if (item.kind === 'lessons') {
+      void window.api.brain.acceptLessons(item.taskId, []).catch((err: unknown) => console.warn('[attention] lessons not dropped:', err));
+      return;
+    }
     if ('chatId' in item) {
       useAttention.getState().forget(item.chatId);
       return;
@@ -136,6 +161,8 @@ export function AttentionSection() {
         return tt('attention.choose', { count: item.count });
       case 'plan-ready':
         return tt('attention.planReady', { count: item.count });
+      case 'lessons':
+        return tt('attention.lessons', { count: item.count });
       case 'task-ready':
         return item.pullRequest !== undefined ? tt('attention.readyPush', { n: item.pullRequest }) : tt('attention.readyMerge');
       default:

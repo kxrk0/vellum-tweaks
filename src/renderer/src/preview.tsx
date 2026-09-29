@@ -24,6 +24,7 @@ import { AttemptsOverlay } from './components/hub/AttemptsOverlay';
 import { AttentionSection } from './components/hub/AttentionSection';
 import { ModelReportPanel } from './components/settings/ModelReportPanel';
 import { TaskPlanOverlay } from './components/hub/TaskPlanOverlay';
+import { LessonsOverlay } from './components/hub/LessonsOverlay';
 import { useAttention } from './stores/attention';
 import { useChatSessions } from './stores/chat-sessions';
 import { useBackground } from './stores/background';
@@ -710,11 +711,23 @@ function AttentionBench() {
       task('a2', 'Rewrite the rate limiter as a token bucket', { attemptGroup: 'g', model: 'qwen3-coder' }),
     ],
   } as never);
+  (window as unknown as { api: unknown }).api = {
+    brain: {
+      pendingLessons: async () => [
+        { taskId: 'l1', title: 'Add a CSV export for the accountant', at: now - 3 * MIN, lessons: [
+          { section: 'pitfalls', claim: { text: 'Amounts are integers in minor units; never format them as decimals in exports.', anchor: { path: 'src/export/csv.ts', line: 14, hash: 'abcdef' }, stale: false } },
+          { section: 'decisions', claim: { text: 'Exports stream rows; nothing buffers a whole ledger.', anchor: { path: 'src/api/export.ts', line: 9, hash: '123456' }, stale: false } },
+        ] },
+      ],
+      onLessonsChanged: () => () => {},
+    },
+  };
   return (
     <div className="vlm-hub-sidebar" style={{ width: 280, height: '100vh' }}>
       <div className="vlm-hub-sidebar-scroll">
         <AttentionSection />
       </div>
+      <LessonsOverlay />
     </div>
   );
 }

@@ -113,3 +113,13 @@ describe('a task plan in the attention list', () => {
     expect(kinds(input({ tasks: [unmet, planStep('b')] }))).toEqual(['task-unmet:a']);
   });
 });
+
+describe('lessons in the attention list', () => {
+  it('lists a landed task\'s lessons as one item, after the reviews', () => {
+    const lessons = [{ taskId: 't7', title: 'CSV export', at: 5, lessons: [] as never[] }];
+    expect(kinds(input({ tasks: [task('t1')], lessons: [{ ...lessons[0]!, lessons: [{} as never, {} as never] }] }))).toEqual([
+      'task-ready:t1',
+      'lessons:t7',
+    ]);
+  });
+});

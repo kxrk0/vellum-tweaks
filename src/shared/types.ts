@@ -505,6 +505,20 @@ export interface TaskPlan {
   draftedBy?: string;
 }
 
+/** Lessons a landed task left for the project brain, awaiting the user's
+ *  yes (main/brain/lessons.ts). Each claim quotes a line of the code as it
+ *  is now. */
+export interface PendingLessons {
+  taskId: string;
+  /** The task's first line. */
+  title: string;
+  at: number;
+  lessons: Array<{
+    section: 'pitfalls' | 'decisions';
+    claim: { text: string; anchor: { path: string; line: number; hash: string } | null; stale: boolean };
+  }>;
+}
+
 export type TaskPlanDraftResult = { ok: true; plan: TaskPlan } | { ok: false; reason: string };
 
 export interface BackgroundDispatchRequest {

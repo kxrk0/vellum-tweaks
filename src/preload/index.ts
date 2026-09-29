@@ -107,6 +107,7 @@ import type {
   ModelHabitRow,
   TaskPlan,
   TaskPlanDraftResult,
+  PendingLessons,
   InstalledPlugin,
   PluginCommandContribution,
   MarketplaceListing,
@@ -938,6 +939,14 @@ export const api = {
       const handler = (_e: Electron.IpcRendererEvent, status: BrainStatus): void => cb(status);
       ipcRenderer.on(IPC.Brain.Changed, handler);
       return () => ipcRenderer.off(IPC.Brain.Changed, handler);
+    },
+    pendingLessons: (): Promise<PendingLessons[]> => ipcRenderer.invoke(IPC.Brain.PendingLessons),
+    acceptLessons: (taskId: string, indices: number[]): Promise<number> =>
+      ipcRenderer.invoke(IPC.Brain.AcceptLessons, taskId, indices),
+    onLessonsChanged: (cb: () => void): (() => void) => {
+      const handler = (): void => cb();
+      ipcRenderer.on(IPC.Brain.LessonsChanged, handler);
+      return () => ipcRenderer.off(IPC.Brain.LessonsChanged, handler);
     }
   },
 

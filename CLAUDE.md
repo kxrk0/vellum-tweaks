@@ -300,7 +300,7 @@ replay through those sets, so a chat from before this change still renders.
 
 ### Project brain — Marginalia (`.vellum/brain/`)
 
-13 modules under `src/main/brain/` (24 files; the other eleven are their tests), its own IPC namespace
+15 modules under `src/main/brain/` (27 files; the other twelve are their tests), its own IPC namespace
 (`ipc/brain.ts`), its own CLI sub-command (`cli/sub-commands/brain.ts`), and
 one block injected into the CACHEABLE half of the system prompt.
 
@@ -332,7 +332,7 @@ and nothing writes outside that one directory.
   supporting cast: context the prompt builder folds in, the age gate that stops
   a stale map being presented as current, and the model handle.
 
-What it saved when it landed is in the log. …→ log
+What it saved when it landed is in the log. It LEARNS too: a landed task's pitfalls and decisions (`brain/lesson-harvester.ts`, each quoting a current line) wait in "Needs you"; only kept ones are written. …→ log
 
 ### Verify + architecture + DNA + dependency graph
 - `verify/runner.ts` — `VerificationRunner`. Staged verification — `typecheck`, `lint`, `tests`, `custom` — runs via terminal. Driven by the diff-approval overlay and the `/verify` command. The agent does NOT call it: end-of-turn auto-verify, the plan-stall nudge and self-review were removed (2026-08-17) — they steered the model after it had finished.
@@ -438,7 +438,7 @@ Monaco IDE surfaces; neither directory exists.
 - **`ensureAgent()` is the one place an agent is born, and it replays the chat's persisted history at construction.** `ChangeModel` and `invalidateStaleAgent` drop the agent and rely on that replay. …→ log
 
 ### Automations (automations/)
-- `automations/scheduler.ts` — `AutomationScheduler`: the bound project's scheduled fleet tasks (`every` N minutes, `daily` at HH:MM, `on-commit`, and the PR watchers `pr-review` / `pr-checks`: the user's open PRs polled every `PR_POLL_MS`, each state fixed ONCE (`prSeen`) as a `/fix-pr` or red-CI task; `automations/pr-watch.ts`). One `TICK_MS` tick decides what is due; a run is anchored on the last one or on `armedAt`, never earlier, so a run missed while the app was closed happens ONCE. No overlap: a run whose last task is pending/running is skipped. `on-commit` fires on a HEAD move on the same branch, never on the first look or a checkout. Only the bound folder's automations run, and `setWorkspaceRoot` follows it. `schedule.ts` is the pure half (`nextRunFor`, `validateAutomationDraft`, `automationBrief`); `store.ts` keeps definitions and last runs in `userData/automations.json` — never in the repository, where opening a folder would start agent runs. Reached with `/automations` (`AutomationsOverlay`).
+- `automations/scheduler.ts` — `AutomationScheduler`: the bound project's scheduled fleet tasks (`every` N minutes, `daily` at HH:MM, `on-commit`, and the PR watchers `pr-review` / `pr-checks`: the user's open PRs polled every `PR_POLL_MS`, each state fixed once (`prSeen`); `automations/pr-watch.ts`). One `TICK_MS` tick decides what is due; a run is anchored on the last one or on `armedAt`, never earlier, so a run missed while the app was closed happens ONCE. No overlap: a run whose last task is pending/running is skipped. `on-commit` fires on a HEAD move on the same branch, never on the first look or a checkout. Only the bound folder's automations run, and `setWorkspaceRoot` follows it. `schedule.ts` is the pure half (`nextRunFor`, `validateAutomationDraft`, `automationBrief`); `store.ts` keeps definitions and last runs in `userData/automations.json` — never in the repository, where opening a folder would start agent runs. Reached with `/automations` (`AutomationsOverlay`).
 
 ### Fleet (background/manager.ts) — beyond the basics
 - A task's deps are `taskDeps(parent, task)`, the same rule `childDeps` states: the task gets its OWN `fileStateTracker` and `compactor`, never the dispatcher's. `subagentManager` is cleared (recursion guard). …→ log
@@ -471,7 +471,7 @@ Monaco IDE surfaces; neither directory exists.
 - Overlays mounted at root: `ShortcutOverlay`, `ConversationSearchOverlay`, `QuickFileOverlay`, `WorkspaceSwitcherOverlay`, `HooksFiredListener`, `SpendBlockedModal`, settings modal, conversation graph, recipe palette, command palette
 - Each overlay wrapped in its own `ErrorBoundary` so a single crash doesn't unmount the app
 - `DialogFocusGuard` (mounted beside them) is ONE focus trap for every dialog
-  in the window. 27 panels carry `role="dialog"`. It watches the document: the
+  in the window. 28 panels carry `role="dialog"`. It watches the document: the
   last `[role="dialog"]` is the top one, focus moves into it, Tab cycles inside,
   closing restores focus; a panel that focuses its own field keeps that focus.
   Do not add per-panel traps (~~`hooks/useDialogFocus.ts`~~ is gone). …→ log
@@ -668,7 +668,7 @@ Decision flows through `PermissionEngine.decide(tool, input)` → result drives 
 ### The boot race, and why an early invoke waits
 
 `main/index.ts` calls `createWindow()` and then keeps registering, with awaits
-in between: **60 of the 60 `register*Handlers` groups run AFTER the window
+in between: **61 of the 61 `register*Handlers` groups run AFTER the window
 opens.** First paint comes first on purpose, so the renderer can ask before a
 handler exists.
 

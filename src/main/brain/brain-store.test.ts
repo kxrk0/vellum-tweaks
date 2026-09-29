@@ -226,3 +226,16 @@ describe('a project with no git and no dependency graph', () => {
     expect((await new BrainStore(deps({ sourceFiles: async () => [] })).estimate()).files).toBe(0);
   });
 });
+
+describe('BrainStore.appendClaims', () => {
+  it('adds an accepted lesson to its section once, keeping what was there', async () => {
+    const store = new BrainStore(deps());
+    await store.build();
+    const claim = { text: 'Amounts stay in minor units.', anchor: { path: 'src/a.ts', line: 2, hash: 'abcdef' }, stale: false };
+    expect(await store.appendClaims('pitfalls', [claim])).toBe(1);
+    expect(await store.appendClaims('pitfalls', [claim])).toBe(0);
+    const pitfalls = await fs.readFile(path.join(root, '.vellum', 'brain', 'pitfalls.md'), 'utf-8');
+    expect(pitfalls.match(/Amounts stay in minor units\./g)).toHaveLength(1);
+    expect(pitfalls).toContain('`src/a.ts:2` @abcdef');
+  });
+});

@@ -103,6 +103,7 @@ import type {
   ModelHabitRow,
   TaskPlan,
   TaskPlanDraftResult,
+  PendingLessons,
   InstalledPlugin,
   PluginCommandContribution,
   MarketplaceListing,
@@ -458,6 +459,9 @@ export interface VellumCodeApi {
     build(): Promise<BrainBuildReport>;
     refresh(): Promise<{ reanchored: number; stale: number; cleared: number }>;
     onChanged(cb: (status: BrainStatus) => void): () => void;
+    pendingLessons(): Promise<PendingLessons[]>;
+    acceptLessons(taskId: string, indices: number[]): Promise<number>;
+    onLessonsChanged(cb: () => void): () => void;
   };
   dna: {
     get(): Promise<ProjectDNA | null>;

@@ -105,6 +105,27 @@ export class BrainStore {
     await fs.writeFile(file, serializeBrainDoc(doc), 'utf-8');
   }
 
+  /**
+   * Add claims the user accepted to a section — lessons from a landed task
+   * (brain/lessons.ts). A claim already there by the same text is not
+   * added twice. Returns how many were added.
+   */
+  async appendClaims(section: 'pitfalls' | 'decisions', claims: readonly BrainClaim[]): Promise<number> {
+    const root = this.deps.root();
+    if (!root) throw new Error('No workspace folder open — open a project first.');
+    let doc: BrainDoc;
+    try {
+      doc = parseBrainDoc(await fs.readFile(sectionFile(root, section), 'utf-8'), section);
+    } catch {
+      doc = { section, generatedAt: this.deps.now(), model: null, claims: [] };
+    }
+    const known = new Set(doc.claims.map((c) => c.text));
+    const fresh = claims.filter((c) => !known.has(c.text));
+    if (fresh.length === 0) return 0;
+    await this.writeDoc(root, { ...doc, claims: [...doc.claims, ...fresh] });
+    return fresh.length;
+  }
+
   private async readLines(root: string, relPath: string): Promise<string[] | null> {
     try {
       const raw = await fs.readFile(path.join(root, relPath), 'utf-8');

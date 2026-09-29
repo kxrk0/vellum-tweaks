@@ -2,6 +2,8 @@ import { app, BrowserWindow, shell, ipcMain, session, dialog, clipboard, powerMo
 import { guardWatcher } from './core/watch-guard';
 import { isWorkspaceTrusted, setWorkspaceTrusted } from './core/workspace-trust';
 import path from 'node:path';
+import { existsSync } from 'node:fs';
+import { getProvider } from './providers/registry';
 import chokidar from 'chokidar';
 import { electronApp, optimizer, is } from '@electron-toolkit/utils';
 import { initLogger, logger } from './core/logger';
@@ -97,6 +99,12 @@ import { automationBrief, prAutomationBrief } from './automations/schedule';
 import { ghPullRequestWatch } from './automations/pr-watch';
 import { TaskPlanRunner, TaskPlanStore } from './background/task-plans';
 import { registerTaskPlanHandlers } from './ipc/task-plans';
+import { LessonHarvester } from './brain/lesson-harvester';
+import { oneShotCompletion } from './agent/one-shot';
+
+/** A few sentences of JSON; a lesson pass is small and must not hang a landing. */
+const LESSONS_MAX_TOKENS = 1_200;
+const LESSONS_TIMEOUT_MS = 90_000;
 import { buildCiFixPrompt, buildPrFixPrompt } from '@shared/pr-review-brief';
 import { gitHeadOf } from './automations/git-head';
 import { registerRemoteHandlers } from './ipc/remote';
@@ -104,7 +112,7 @@ import { registerSuggestionsHandlers } from './ipc/suggestions';
 import { loadEnvManifest } from './env-manifest/loader';
 import { DNAScanner } from './dna/scanner';
 import { registerDnaHandlers } from './ipc/dna';
-import { registerBrainHandlers } from './ipc/brain';
+import { registerBrainHandlers, registerLessonHandlers } from './ipc/brain';
 import { BrainStore } from './brain/brain-store';
 import { brainChurn } from './brain/workspace-facts';
 import { getActiveSelection } from './ipc/chat';
@@ -1087,6 +1095,41 @@ if (!gotLock) {
     );
     registerTaskPlanHandlers(taskPlans);
     void taskPlans.advance();
+    // Lessons for the project brain from every task whose work lands, in a
+    // project that has a brain; proposed in "Needs you", written on a yes.
+    const lessons = new LessonHarvester(
+      backgroundManagerInstance,
+      {
+        brainRoot: () => {
+          const root = workspace.getRoot();
+          return root && existsSync(path.join(root, '.vellum', 'brain')) ? root : null;
+        },
+        history: (chatId) => chatPersistence.loadHistory(chatId),
+        ask: async (system, user) => {
+          const selection = getActiveSelection();
+          const provider = selection ? getProvider(selection.provider) : undefined;
+          const apiKey = selection ? await store.getApiKey(selection.provider, workspace.getRoot() ?? undefined) : null;
+          if (!selection || !provider || !apiKey) return null;
+          const answer = await oneShotCompletion({
+            system,
+            user,
+            asked: user,
+            provider,
+            model: selection.model,
+            apiKey,
+            maxTokens: LESSONS_MAX_TOKENS,
+            timeoutMs: LESSONS_TIMEOUT_MS,
+            privacy: privacyManager,
+            auditLog: llmAuditLog,
+            spendManager,
+          });
+          return answer.ok ? answer.text : null;
+        },
+        onPending: () => sendToWindow(IPC.Brain.LessonsChanged),
+      },
+      path.join(app.getPath('userData'), 'pending-lessons.json')
+    );
+    registerLessonHandlers(lessons, brainStore, getWindow());
 
     // Automations — the user's scheduled fleet tasks for the bound project.
     // Each run is an ordinary fleet task (worktree, archived transcript), so
