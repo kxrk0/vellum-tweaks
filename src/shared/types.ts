@@ -387,7 +387,21 @@ export interface BackgroundTaskSummary {
   /** Where the task's work went: merged into the user's branch, or pushed
    *  to the pull request it fixes. Absent while it is still waiting on them. */
   landed?: 'merged' | 'pushed';
+  /** The brief's `done:` commands and what each said in the worktree. */
+  acceptance?: AcceptanceResult[];
 }
+
+/**
+ * One `done:` command's verdict (shared/acceptance.ts), run by the harness in
+ * the task's worktree after the model finished. `not-run` says why it never
+ * got an answer — the task failed, or the app closed first.
+ */
+export type AcceptanceResult =
+  | { command: string; status: 'pending' }
+  | { command: string; status: 'running' }
+  | { command: string; status: 'pass'; exitCode: 0 }
+  | { command: string; status: 'fail'; exitCode: number | null; tail: string }
+  | { command: string; status: 'not-run'; reason: string };
 
 /**
  * A finished task's verification, run in its worktree — the evidence the
@@ -474,6 +488,8 @@ export interface BackgroundDispatchRequest {
   /** With `pullRequest`: fix its failing CI checks, whose logs ride in the
    *  brief, rather than its review findings. */
   fixChecks?: boolean;
+  /** Commands that say the task is done, run in its worktree when it ends. */
+  acceptance?: string[];
   /** One of N attempts at the same task, each in its own worktree; the
    *  group id ties them together for comparison. */
   attemptGroup?: string;

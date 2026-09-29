@@ -98,6 +98,7 @@ export function TasksSection() {
         mergeable: t.status === 'completed' && !t.pullRequest && !t.attemptGroup,
         ...(t.pullRequest ? { pullRequest: t.pullRequest } : {}),
         ...(t.check ? { check: t.check } : {}),
+        ...(t.acceptance ? { acceptance: t.acceptance } : {}),
       });
     } catch (err) {
       toast.error(unwrapIpcError(err));

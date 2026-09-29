@@ -18,6 +18,7 @@ export type AttentionItem =
   | { key: string; kind: 'session-failed'; chatId: string; title: string; detail: string; at: number }
   | { key: string; kind: 'task-failed'; taskId: string; title: string; detail: string; at: number }
   | { key: string; kind: 'task-check-failed'; taskId: string; title: string; at: number }
+  | { key: string; kind: 'task-unmet'; taskId: string; title: string; failing: number; total: number; at: number }
   | { key: string; kind: 'attempts'; group: string; title: string; count: number; at: number }
   | { key: string; kind: 'task-ready'; taskId: string; title: string; pullRequest?: number; at: number }
   | { key: string; kind: 'session-finished'; chatId: string; title: string; at: number };
@@ -27,6 +28,7 @@ const RANK: Record<AttentionItem['kind'], number> = {
   'session-failed': 1,
   'task-failed': 1,
   'task-check-failed': 1,
+  'task-unmet': 1,
   attempts: 2,
   'task-ready': 2,
   'session-finished': 3,
@@ -41,7 +43,12 @@ export interface AttentionInput {
 }
 
 function isLive(t: BackgroundTaskSummary): boolean {
-  return t.status === 'running' || t.status === 'pending' || t.check?.status === 'running';
+  return (
+    t.status === 'running' ||
+    t.status === 'pending' ||
+    t.check?.status === 'running' ||
+    !!t.acceptance?.some((r) => r.status === 'running' || r.status === 'pending')
+  );
 }
 
 export function attentionItems(input: AttentionInput): AttentionItem[] {
@@ -74,6 +81,13 @@ export function attentionItems(input: AttentionInput): AttentionItem[] {
     if (t.status === 'failed') {
       items.push({ key: `task-failed:${t.id}`, kind: 'task-failed', taskId: t.id, title: t.prompt, detail: t.error ?? '', at });
     } else if (t.status === 'completed' && t.branch) {
+      // The user's own bar outranks the project's checks: it is what they
+      // said done means.
+      const failing = t.acceptance?.filter((r) => r.status === 'fail').length ?? 0;
+      if (failing > 0) {
+        items.push({ key: `task-unmet:${t.id}`, kind: 'task-unmet', taskId: t.id, title: t.prompt, failing, total: t.acceptance!.length, at });
+        continue;
+      }
       // A task that ran in your own tree has nothing left to land.
       items.push(
         t.check?.status === 'fail'

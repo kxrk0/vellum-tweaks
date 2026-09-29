@@ -16,7 +16,8 @@ import { pushTaskToPullRequest } from '@/lib/pr-fix';
 import { unwrapIpcError } from '@/lib/ipc-error';
 import { confirmMergeAgainstCheck, taskCheckSentence } from '@/lib/task-check';
 import { TaskCheckMark } from './TaskCheckMark';
-import type { TaskCheck } from '@shared/types';
+import type { AcceptanceResult, TaskCheck } from '@shared/types';
+import { AcceptanceList } from './AcceptanceList';
 
 // Left in, the task diff's two markers parse as context lines of the last
 // hunk and take notes as if they were code; they are split on instead.
@@ -48,6 +49,8 @@ export interface TaskDiffData {
   pullRequest?: number;
   /** What the project's checks said in the task's worktree. */
   check?: TaskCheck;
+  /** The brief's `done:` commands and their verdicts. */
+  acceptance?: AcceptanceResult[];
 }
 
 /**
@@ -157,6 +160,7 @@ export function TaskDiffOverlay({
                 <span>{taskCheckSentence(data.check)}</span>
               </div>
             )}
+            {data.acceptance && <AcceptanceList results={data.acceptance} />}
           </div>
           {data.mergeable && (
             <button

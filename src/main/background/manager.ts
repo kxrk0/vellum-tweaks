@@ -15,7 +15,7 @@ import { getMode } from '../agent/modes';
 import type { ModeId } from '../agent/modes';
 import { toolsForMode } from '../tools/registry';
 import { IPC } from '@shared/ipc-channels';
-import type { BackgroundTaskStatus, BackgroundTaskSummary, TaskCheck } from '@shared/types';
+import type { AcceptanceResult, BackgroundTaskStatus, BackgroundTaskSummary, TaskCheck } from '@shared/types';
 import type { GitService } from '../git/service';
 import { WorkspaceService } from '../workspace/service';
 import { logger } from '../core/logger';
@@ -45,6 +45,8 @@ import {
 import { commitTaskWork, taskCommitBody, taskCommitSubject } from './task-commit';
 import { taskPrBody, taskPrTitle } from './task-pr';
 import { CHECK_FIELDS, checksOutputIsUsable, parseCheckRuns } from '../gh/check-parse';
+import { acceptanceBrief, acceptanceRefusal } from '@shared/acceptance';
+import { notRun, parseStoredAcceptance, pendingAcceptance, runAcceptance } from './acceptance-run';
 
 const execFileAsync = promisify(execFile);
 const execAsync = promisify(exec);
@@ -154,6 +156,8 @@ export interface BackgroundTask {
   discarded?: boolean;
   /** Merged by `mergeTask`, or pushed by `pushToPullRequest`. */
   landed?: 'merged' | 'pushed';
+  /** The brief's `done:` commands, run by the harness when the task ends. */
+  acceptance?: AcceptanceResult[];
   recentOutput: string[];
   agent?: Agent;
 }
@@ -178,6 +182,7 @@ export function taskSummary(t: BackgroundTask): BackgroundTaskSummary {
     ...(t.model ? { model: t.model } : {}),
     ...(t.discarded ? { discarded: true } : {}),
     ...(t.landed ? { landed: t.landed } : {}),
+    ...(t.acceptance ? { acceptance: t.acceptance } : {}),
     recentOutput: t.recentOutput,
     error: t.error,
   };
@@ -217,6 +222,8 @@ export interface DispatchOpts {
   pullRequest?: number;
   /** With `pullRequest`: its failing checks' logs go into the brief. */
   fixChecks?: boolean;
+  /** `done:` commands (shared/acceptance.ts), validated at dispatch. */
+  acceptance?: string[];
   /** One of N attempts at the same brief; see `BackgroundTask.attemptGroup`. */
   attemptGroup?: string;
   /** A model of the active provider to run on instead of the dispatcher's. */
@@ -294,6 +301,7 @@ export class BackgroundManager {
           model: (r.model as string | null) ?? undefined,
           discarded: r.discarded ? true : undefined,
           landed: r.landed === 'merged' || r.landed === 'pushed' ? r.landed : undefined,
+          acceptance: parseStoredAcceptance(r.acceptance_json),
           recentOutput: (() => {
             try {
               const parsed: unknown = JSON.parse(String(r.recent_output ?? '[]'));
@@ -320,8 +328,8 @@ export class BackgroundManager {
       getDb()
         .prepare(
           `INSERT OR REPLACE INTO background_tasks
-           (id, prompt, mode, status, worktree_path, branch, created_at, started_at, ended_at, result, error, pr_url, recent_output, chat_id, pull_request, check_json, attempt_group, model, discarded, landed)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+           (id, prompt, mode, status, worktree_path, branch, created_at, started_at, ended_at, result, error, pr_url, recent_output, chat_id, pull_request, check_json, attempt_group, model, discarded, landed, acceptance_json)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .run(
           t.id,
@@ -343,7 +351,8 @@ export class BackgroundManager {
           t.attemptGroup ?? null,
           t.model ?? null,
           t.discarded ? 1 : null,
-          t.landed ?? null
+          t.landed ?? null,
+          t.acceptance ? JSON.stringify(t.acceptance) : null
         );
     } catch {
       // Best-effort — see class note.
@@ -365,6 +374,10 @@ export class BackgroundManager {
     }
     if (opts.pullRequest !== undefined && !isPullRequestNumber(opts.pullRequest)) {
       throw new Error(`"${String(opts.pullRequest)}" is not a pull request number.`);
+    }
+    if (opts.acceptance !== undefined) {
+      const refusal = acceptanceRefusal(opts.acceptance);
+      if (refusal) throw new Error(refusal);
     }
     if (opts.model) {
       // Refused here, with the provider's name, rather than as a 404 minutes
@@ -389,6 +402,7 @@ export class BackgroundManager {
       recentOutput: [],
       ...(opts.pullRequest ? { pullRequest: opts.pullRequest } : {}),
       ...(opts.pullRequest && opts.fixChecks ? { fixChecks: true } : {}),
+      ...(opts.acceptance?.length ? { acceptance: pendingAcceptance(opts.acceptance) } : {}),
       ...(opts.attemptGroup ? { attemptGroup: opts.attemptGroup } : {}),
       ...(opts.model ? { model: opts.model } : {}),
     };
@@ -701,7 +715,9 @@ export class BackgroundManager {
     try {
       const preamble = this.followUpPreambles.get(task.id) ?? '';
       this.followUpPreambles.delete(task.id);
-      const addendum = this.briefAddenda.get(task.id) ?? '';
+      const addendum =
+        (this.briefAddenda.get(task.id) ?? '') +
+        (task.acceptance ? acceptanceBrief(task.acceptance.map((r) => r.command)) : '');
       this.briefAddenda.delete(task.id);
       await agent.sendMessage(preamble + task.prompt + addendum);
 
@@ -709,12 +725,14 @@ export class BackgroundManager {
         task.status = 'failed';
         task.error = `Timed out after ${this.timeoutMs / 60_000} minutes.`;
         task.endedAt = Date.now();
+        if (task.acceptance) task.acceptance = notRun(task.acceptance, 'the task timed out');
         this.broadcastUpdate();
         return;
       }
 
       if (task.status === 'aborted') {
         task.endedAt = Date.now();
+        if (task.acceptance) task.acceptance = notRun(task.acceptance, 'the task was stopped');
         this.broadcastUpdate();
         return;
       }
@@ -734,6 +752,8 @@ export class BackgroundManager {
       } else {
         await this.checkTask(task);
       }
+      // After the commit: the files are the task's whether or not git took them.
+      await this.runTaskAcceptance(task);
 
       if (autoOpenPR && task.branch && !commitFailure) {
         // The same path as the row's Create PR — it pushes first, which
@@ -749,6 +769,7 @@ export class BackgroundManager {
       task.status = 'failed';
       task.error = err instanceof Error ? err.message : String(err);
       task.endedAt = Date.now();
+      if (task.acceptance) task.acceptance = notRun(task.acceptance, 'the task failed');
       this.broadcastUpdate();
       notifyUser(this.mainWindow, 'Background task failed', task.prompt);
     } finally {
@@ -1057,6 +1078,30 @@ export class BackgroundManager {
       task.check = { status: 'skipped', reason: `the check could not run: ${err instanceof Error ? err.message : String(err)}` };
     }
     this.broadcastUpdate();
+  }
+
+  /**
+   * The brief's `done:` commands, in the task's worktree (or the workspace,
+   * for a task that ran there). Reported on the row, never sent back to the
+   * model: whether a red line matters is the user's call. Never throws.
+   */
+  private async runTaskAcceptance(task: BackgroundTask): Promise<void> {
+    if (!task.acceptance?.length) return;
+    const cwd = task.worktreePath ?? this.agentDepsFactory().workspace.getRoot();
+    if (!cwd) {
+      task.acceptance = notRun(task.acceptance, 'no folder is open to run it in');
+      return;
+    }
+    const terminal = this.agentDepsFactory().terminal;
+    task.acceptance = await runAcceptance(
+      task.acceptance.map((r) => r.command),
+      cwd,
+      (command, dir, opts) => terminal.run(command, dir, opts),
+      (results) => {
+        task.acceptance = results;
+        this.broadcastUpdate();
+      }
+    );
   }
 
   /** Repo-relative paths the task's branch changed against its base. */

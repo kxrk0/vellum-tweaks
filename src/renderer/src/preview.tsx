@@ -256,7 +256,14 @@ function Bench() {
     });
     return (
       <TaskDiffOverlay
-        data={{ taskId: 't1', prompt: 'Add a CSV export for the accountant', branch: 'vellum/csv-export', shortstat: '2 files changed, 4 insertions(+), 2 deletions(-)', diff, mergeable: true }}
+        data={{
+          taskId: 't1', prompt: 'Add a CSV export for the accountant', branch: 'vellum/csv-export', shortstat: '2 files changed, 4 insertions(+), 2 deletions(-)', diff, mergeable: true,
+          acceptance: [
+            { command: 'npx vitest run src/export', status: 'fail', exitCode: 1, tail: ' FAIL  src/export/csv.test.ts > quotes a payee with a comma\nAssertionError: expected \'Smith, J\' to be \'"Smith, J"\'\n Test Files  1 failed (1)' },
+            { command: 'grep -q amount_minor src/export/csv.ts', status: 'pass', exitCode: 0 },
+            { command: 'npx tsc --noEmit', status: 'not-run', reason: 'the task was stopped' },
+          ],
+        }}
         onClose={() => {}}
         onMerged={() => {}}
       />
@@ -579,8 +586,8 @@ function AttemptsBench() {
   const lane = (id: string, over: object) => ({ id, prompt, mode: 'agent', attemptGroup: 'g1', createdAt: now - 9 * MIN, startedAt: now - 9 * MIN, branch: `vellum/csv-export-${id}`, ...over });
   const kept = stateName === 'kept';
   const tasks = [
-    lane('a1', { status: 'completed', ...(kept ? { landed: 'merged' } : {}), endedAt: now - 4 * MIN, check: { status: 'pass', stages: ['typecheck', 'tests'] }, recentOutput: ['Added src/export/csv.ts with a quoted-field writer and a test for payees with commas in them.'] }),
-    lane('a2', { model: 'qwen3-coder', status: stateName === 'live' ? 'running' : 'completed', ...(stateName === 'live' ? {} : { endedAt: now - 2 * MIN, check: { status: 'fail', stage: 'tests', errorCount: 2 } }), recentOutput: ['Wrote the exporter; two tests fail on the header row order.'], discarded: kept }),
+    lane('a1', { status: 'completed', ...(kept ? { landed: 'merged' } : {}), acceptance: [{ command: 'npx vitest run src/export', status: 'pass', exitCode: 0 }, { command: 'grep -q amount_minor src/export/csv.ts', status: 'pass', exitCode: 0 }], endedAt: now - 4 * MIN, check: { status: 'pass', stages: ['typecheck', 'tests'] }, recentOutput: ['Added src/export/csv.ts with a quoted-field writer and a test for payees with commas in them.'] }),
+    lane('a2', { model: 'qwen3-coder', status: stateName === 'live' ? 'running' : 'completed', acceptance: stateName === 'live' ? [{ command: 'npx vitest run src/export', status: 'pending' }, { command: 'grep -q amount_minor src/export/csv.ts', status: 'pending' }] : [{ command: 'npx vitest run src/export', status: 'fail', exitCode: 1, tail: 'FAIL header row' }, { command: 'grep -q amount_minor src/export/csv.ts', status: 'pass', exitCode: 0 }], ...(stateName === 'live' ? {} : { endedAt: now - 2 * MIN, check: { status: 'fail', stage: 'tests', errorCount: 2 } }), recentOutput: ['Wrote the exporter; two tests fail on the header row order.'], discarded: kept }),
     lane('a3', { model: 'kimi-k2', status: 'failed', endedAt: now - 6 * MIN, error: 'The provider refused the request: rate limited for 60 s.', discarded: kept }),
   ];
   useBackground.setState({ tasks } as never);

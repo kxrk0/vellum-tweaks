@@ -46,6 +46,7 @@ const ACTION: Record<AttentionItem['kind'], TranslationKey> = {
   'session-finished': 'attention.open',
   'task-failed': 'attention.openLog',
   'task-check-failed': 'attention.review',
+  'task-unmet': 'attention.review',
   'task-ready': 'attention.review',
   attempts: 'attention.compare',
 };
@@ -58,6 +59,7 @@ function Icon({ kind }: { kind: AttentionItem['kind'] }) {
     case 'session-failed':
     case 'task-failed':
     case 'task-check-failed':
+    case 'task-unmet':
       return <AlertCircle {...props} className="text-[var(--danger)]" />;
     case 'attempts':
       return <Columns3 {...props} />;
@@ -122,6 +124,8 @@ export function AttentionSection() {
         return item.detail || tt('attention.failed');
       case 'task-check-failed':
         return tt('attention.checksFail');
+      case 'task-unmet':
+        return tt('attention.unmet', { failing: item.failing, total: item.total });
       case 'attempts':
         return tt('attention.choose', { count: item.count });
       case 'task-ready':

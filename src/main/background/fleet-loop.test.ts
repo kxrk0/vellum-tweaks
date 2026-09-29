@@ -95,7 +95,13 @@ function writingModel(file: string, content: string): Provider {
   } as unknown as Provider;
 }
 
-function fleet(provider: Provider, checked: Array<[string, string[]]>) {
+type TerminalRun = (command: string, cwd: string) => Promise<{ id: string; code: number | null; output: string }>;
+
+function fleet(
+  provider: Provider,
+  checked: Array<[string, string[]]>,
+  run: TerminalRun = async () => ({ id: 't', code: 0, output: '' })
+) {
   const workspace = new WorkspaceService();
   workspace.setRoot(repo);
   const mgr = new BackgroundManager(
@@ -112,7 +118,7 @@ function fleet(provider: Provider, checked: Array<[string, string[]]>) {
         mainWindow: null,
         // The user accepts the write, as the default bypass mode does.
         diffQueue: { request: async () => ({ decision: 'apply' }) },
-        terminal: { run: async () => ({ id: 't', code: 0, output: '' }) },
+        terminal: { run },
       }) as never,
     async (worktree, touched): Promise<TaskCheck> => {
       checked.push([worktree, touched]);
@@ -256,6 +262,56 @@ describe('attempts at the same brief', () => {
     if (live.status === 'running' || live.status === 'pending') {
       await expect(mgr.discardTask(task.id)).rejects.toThrow(/still running/);
     }
+  });
+});
+
+/**
+ * `done:` commands: the harness runs them in the worktree once the model is
+ * finished, and the row says pass or fail per line. The model is told the
+ * bar in its brief and never hears the verdict.
+ */
+describe("a task's done-when commands", () => {
+  it('runs each in the worktree after the commit, and keeps pass and fail apart', async () => {
+    const ran: Array<[string, string]> = [];
+    const briefs: string[] = [];
+    const base = writingModel('csv.ts', 'export const csv = 1;\n');
+    const provider = {
+      ...base,
+      stream(req: { messages: Array<{ content: unknown }> }) {
+        briefs.push(JSON.stringify(req.messages[0]?.content ?? ''));
+        return (base.stream as (r: unknown) => AsyncIterable<StreamChunk>)(req);
+      },
+    } as unknown as Provider;
+    const { mgr, settled } = fleet(provider, [], async (command, cwd) => {
+      // Committed before the bar is measured: the branch already has the work.
+      ran.push([command, git(cwd, 'log', '-1', '--format=%s')]);
+      return command === 'npm test' ? { id: 't', code: 0, output: 'ok' } : { id: 't', code: 1, output: 'FAIL header row\n' };
+    });
+    const task = await mgr.dispatch({
+      prompt: 'Add the export',
+      isolateInWorktree: true,
+      acceptance: ['npm test', 'grep -q amount_minor csv.ts'],
+    });
+    await settled(task.id);
+    await new Promise((r) => setTimeout(r, 50));
+    const done = mgr.list().find((t) => t.id === task.id)!;
+    expect(ran).toEqual([
+      ['npm test', 'Add the export'],
+      ['grep -q amount_minor csv.ts', 'Add the export'],
+    ]);
+    expect(done.acceptance).toEqual([
+      { command: 'npm test', status: 'pass', exitCode: 0 },
+      { command: 'grep -q amount_minor csv.ts', status: 'fail', exitCode: 1, tail: 'FAIL header row' },
+    ]);
+    expect(briefs[0]).toContain('grep -q amount_minor csv.ts');
+    // Reported, not steered: no turn after the model's own.
+    expect(briefs).toHaveLength(2);
+  });
+
+  it('refuses a done-when list it could not run, before a worktree is cut', async () => {
+    const { mgr } = fleet(writingModel('x.md', 'x'), []);
+    await expect(mgr.dispatch({ prompt: 'x', isolateInWorktree: true, acceptance: ['a\nb'] })).rejects.toThrow(/one line/);
+    expect(mgr.list()).toHaveLength(0);
   });
 });
 

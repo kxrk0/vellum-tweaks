@@ -200,6 +200,7 @@ const exportMarkdownCommand: SlashCommand = {
 import { toast as toastLib } from '@/lib/toast';
 import { unwrapIpcError } from './ipc-error';
 import { dispatchAttempts, parseAttemptsArgs } from './attempts';
+import { splitAcceptance } from '@shared/acceptance';
 import { digestRequests, MIN_CALLS_FOR_RATE } from '@shared/audit-digest';
 function toast(tone: 'success' | 'error' | 'info', message: string): void {
   toastLib.dispatch(tone, message);
@@ -1018,7 +1019,8 @@ const continueBgCommand: SlashCommand = {
   visible: true,
   aliases: ['handoff-bg'],
   async handler({ rawArgs, clearDraft }) {
-    const instruction = rawArgs.trim();
+    // `done:` lines are the task's bar, run by the harness — not prose for it.
+    const { brief: instruction, commands: acceptance } = splitAcceptance(rawArgs);
     if (!instruction) {
       toast('error', 'Usage: /continue-bg <instruction>');
       return;
@@ -1048,6 +1050,7 @@ const continueBgCommand: SlashCommand = {
         mode: dispatchMode,
         isolate: true,
         autoPr: false,
+        ...(acceptance.length ? { acceptance } : {}),
       });
       toast('success', 'Conversation handed off to a background worktree task.');
       window.dispatchEvent(new CustomEvent('vellum:open-tasks-panel'));

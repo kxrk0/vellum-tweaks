@@ -1561,6 +1561,59 @@ select:focus-visible,
 }
 .vlm-task-check-line.is-fail { color: var(--danger); }
 
+/* === Done when ===================================================
+   A task's own bar: each command as the user typed it, in the mono face
+   because it IS a command, its verdict beside it in words. Colour only on a
+   failure; a failure's last lines follow in the diff overlay. */
+.vlm-acceptance { margin-top: 8px; }
+.vlm-acceptance-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--text-tertiary);
+}
+.vlm-acceptance-score { font-variant-numeric: tabular-nums; color: var(--text-muted); }
+.vlm-acceptance ul { display: flex; flex-direction: column; gap: 3px; margin-top: 4px; }
+.vlm-acceptance-row {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) auto;
+  align-items: baseline;
+  column-gap: 7px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.vlm-acceptance-mark { display: grid; place-items: center; align-self: center; color: var(--text-tertiary); }
+.vlm-acceptance-row.is-fail .vlm-acceptance-mark,
+.vlm-acceptance-row.is-fail .vlm-acceptance-verdict { color: var(--danger); }
+.vlm-acceptance-command {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono, 'Geist Mono Variable', ui-monospace, monospace);
+  font-size: 11.5px;
+  color: var(--text-primary);
+}
+.vlm-acceptance-verdict { font-size: 11.5px; color: var(--text-tertiary); white-space: nowrap; }
+.vlm-acceptance-row.is-not-run .vlm-acceptance-verdict { white-space: normal; }
+.vlm-acceptance-tail {
+  grid-column: 2 / -1;
+  max-height: 160px;
+  overflow: auto;
+  margin: 4px 0 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-faint);
+  border-radius: 6px;
+  background: var(--bg-base);
+  font-family: var(--font-mono, 'Geist Mono Variable', ui-monospace, monospace);
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text-secondary);
+}
+.vlm-attempts-lane .vlm-acceptance { margin-top: 0; }
+
 /* === Attempts comparison ==========================================
    /attempts: N lanes in ONE well, split by hairlines, so the eye compares
    rows across lanes rather than reading N cards. The kept lane carries the

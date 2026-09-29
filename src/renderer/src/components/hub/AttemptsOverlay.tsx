@@ -8,6 +8,7 @@ import { attemptsSettled, keptAttempt, parseShortstat } from '@/lib/attempts';
 import { pluralKey, useT } from '@/i18n';
 import type { TranslationKey } from '@/i18n/en';
 import { TaskCheckMark } from './TaskCheckMark';
+import { AcceptanceList } from './AcceptanceList';
 import type { BackgroundTaskSummary } from '@shared/types';
 
 /**
@@ -170,6 +171,7 @@ export function AttemptsOverlay({
                     <span>{taskCheckSentence(t.check)}</span>
                   </div>
                 )}
+                {t.acceptance && <AcceptanceList results={t.acceptance} compact />}
                 {stat ? (
                   <div className="vlm-attempts-size">
                     <span>{tt(pluralKey('attempts.files', stat.files), { count: stat.files })}</span>

@@ -177,6 +177,10 @@ export function migrate(db: Database.Database): void {
   if (bgCols.length > 0 && !bgCols.some((c) => c.name === 'landed')) {
     db.exec(`ALTER TABLE background_tasks ADD COLUMN landed TEXT`);
   }
+  // ...and its `done:` commands with their verdicts (AcceptanceResult[] as JSON).
+  if (bgCols.length > 0 && !bgCols.some((c) => c.name === 'acceptance_json')) {
+    db.exec(`ALTER TABLE background_tasks ADD COLUMN acceptance_json TEXT`);
+  }
 
   // Migrate the old project-less sentinel to an empty workspace id. Early
   // builds stored standalone chats under 'no-workspace' — a truthy string that

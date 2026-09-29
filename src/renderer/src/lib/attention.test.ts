@@ -67,6 +67,19 @@ describe('attentionItems', () => {
     expect(kinds(input({ tasks: [{ ...lanes[0]!, landed: 'merged' }, lanes[1]!] }))).toEqual([]);
   });
 
+  it("puts the user's own bar first among a task's failures, and waits for it to run", () => {
+    const unmet = task('t1', {
+      check: { status: 'fail', stage: 'tests', errorCount: 1 },
+      acceptance: [
+        { command: 'npm test', status: 'pass', exitCode: 0 },
+        { command: 'grep -q x a.ts', status: 'fail', exitCode: 1, tail: '' },
+      ],
+    });
+    expect(attentionItems(input({ tasks: [unmet] }))).toMatchObject([{ kind: 'task-unmet', failing: 1, total: 2 }]);
+    const running = task('t2', { acceptance: [{ command: 'npm test', status: 'running' }] });
+    expect(kinds(input({ tasks: [running] }))).toEqual([]);
+  });
+
   it('leaves out the chat on screen, a task transcript chat, and anything dismissed', () => {
     expect(
       kinds(

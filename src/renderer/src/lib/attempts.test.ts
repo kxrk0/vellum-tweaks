@@ -4,7 +4,7 @@ import { attemptsSettled, foldAttempts, keptAttempt, parseAttemptsArgs, parseSho
 
 describe('parseAttemptsArgs', () => {
   it('runs N attempts on the chat\'s own model', () => {
-    expect(parseAttemptsArgs('3 Add a CSV export')).toEqual({ ok: true, brief: 'Add a CSV export', models: [null, null, null] });
+    expect(parseAttemptsArgs('3 Add a CSV export')).toEqual({ ok: true, brief: 'Add a CSV export', models: [null, null, null], acceptance: [] });
   });
 
   it('takes the count from the models when none is given', () => {
@@ -12,7 +12,13 @@ describe('parseAttemptsArgs', () => {
       ok: true,
       brief: 'Add it',
       models: ['gpt-oss:120b', 'qwen3-coder'],
+      acceptance: [],
     });
+  });
+
+  it('holds every lane to the same done-when commands', () => {
+    const plan = parseAttemptsArgs('2 Add it\ndone: npm test\ndone: npx tsc --noEmit');
+    expect(plan).toMatchObject({ ok: true, brief: 'Add it', acceptance: ['npm test', 'npx tsc --noEmit'] });
   });
 
   it('cycles the models over a larger count', () => {
@@ -36,6 +42,7 @@ const task = (id: string, over: Record<string, unknown> = {}) =>
     attemptGroup?: string;
     discarded?: boolean;
     landed?: 'merged' | 'pushed';
+    acceptance?: Array<{ command: string; status: 'running' }>;
     check?: { status: 'running' } | { status: 'pass'; stages: [] };
   };
 
@@ -55,6 +62,7 @@ describe('attemptsSettled / keptAttempt', () => {
     expect(attemptsSettled([task('a1'), task('a2', { status: 'running' })])).toBe(false);
     expect(attemptsSettled([task('a1'), task('a2', { check: { status: 'running' } })])).toBe(false);
     expect(attemptsSettled([task('a1'), task('a2', { status: 'failed' })])).toBe(true);
+    expect(attemptsSettled([task('a1', { acceptance: [{ command: 'npm test', status: 'running' }] })])).toBe(false);
   });
 
   it('names the kept attempt by its merge, not by what is left standing', () => {

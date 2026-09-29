@@ -1,4 +1,5 @@
 import type { BackgroundTaskSummary } from '@shared/types';
+import { acceptanceRefusal, splitAcceptance } from '@shared/acceptance';
 
 /**
  * `/attempts` — the same brief, run N times in parallel worktrees, compared
@@ -7,6 +8,7 @@ import type { BackgroundTaskSummary } from '@shared/types';
  *   /attempts 3 Add a CSV export
  *   /attempts --models gpt-oss:120b,qwen3-coder Add a CSV export
  *   /attempts 4 --models a,b Add a CSV export     (models cycle: a b a b)
+ *   done: npx vitest run src/export               (checked on every lane)
  */
 
 /** Each attempt is a whole agent run in a worktree of its own: past four the
@@ -15,7 +17,7 @@ export const MAX_ATTEMPTS = 4;
 export const MIN_ATTEMPTS = 2;
 
 export type AttemptsPlan =
-  | { ok: true; brief: string; models: Array<string | null> }
+  | { ok: true; brief: string; models: Array<string | null>; acceptance: string[] }
   | { ok: false; error: string };
 
 export const ATTEMPTS_USAGE = 'Usage: /attempts <2-4> [--models a,b] <task>';
@@ -46,6 +48,7 @@ export async function dispatchAttempts(
         autoPr: false,
         attemptGroup,
         ...(model ? { model } : {}),
+        ...(plan.acceptance.length ? { acceptance: plan.acceptance } : {}),
       });
       started.push(task.id);
     }
@@ -79,8 +82,11 @@ export function parseAttemptsArgs(raw: string): AttemptsPlan {
     models = flag[1]!.split(',').map((m) => m.trim()).filter(Boolean);
     rest = rest.slice(flag[0].length);
   }
-  const brief = rest.trim();
+  // The same bar on every lane is what makes the lanes comparable.
+  const { brief, commands: acceptance } = splitAcceptance(rest);
   if (!brief) return { ok: false, error: ATTEMPTS_USAGE };
+  const refusal = acceptance.length ? acceptanceRefusal(acceptance) : null;
+  if (refusal) return { ok: false, error: refusal };
 
   const n = count ?? (models.length || null);
   if (n === null) return { ok: false, error: ATTEMPTS_USAGE };
@@ -90,18 +96,24 @@ export function parseAttemptsArgs(raw: string): AttemptsPlan {
   return {
     ok: true,
     brief,
+    acceptance,
     // No models named: every attempt runs on the chat's own model (null).
     models: Array.from({ length: n }, (_, i) => (models.length ? models[i % models.length]! : null)),
   };
 }
 
-type AttemptLike = Pick<BackgroundTaskSummary, 'id' | 'status' | 'createdAt' | 'attemptGroup' | 'discarded' | 'check' | 'landed'>;
+type AttemptLike = Pick<BackgroundTaskSummary, 'id' | 'status' | 'createdAt' | 'attemptGroup' | 'discarded' | 'check' | 'landed' | 'acceptance'>;
 
-/** Every attempt has stopped and its check has answered: only then is the
- *  comparison a fair one, and only then is Keep offered. */
+/** Every attempt has stopped and its check and `done:` commands have
+ *  answered: only then is the comparison a fair one, and only then is Keep
+ *  offered. */
 export function attemptsSettled(group: readonly AttemptLike[]): boolean {
   return group.every(
-    (t) => t.status !== 'running' && t.status !== 'pending' && t.check?.status !== 'running'
+    (t) =>
+      t.status !== 'running' &&
+      t.status !== 'pending' &&
+      t.check?.status !== 'running' &&
+      !t.acceptance?.some((r) => r.status === 'running' || r.status === 'pending')
   );
 }
 
