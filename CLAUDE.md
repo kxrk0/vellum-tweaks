@@ -124,7 +124,7 @@ know where to look.
 - Turn-recovery ladder in `agent.ts` runLoop: `max_tokens` cutoff → auto-continue nudge; `MidStreamError` after visible output → partial salvaged into history (hard-steer salvage shape) + continue nudge — both share `MAX_TRUNCATION_CONTINUES = 3` and emit `user-injected {auto: true}` (rendered as a centred "auto" system note, never a user bubble; live-session only). …→ log
 
 ### Providers
-- `providers/types.ts` — canonical `Provider` interface + `ContentBlock` union (text / thinking / tool_use / tool_result — **Anthropic shape is canonical**). `StreamRequest.effort` comes from `/effort` (desktop app setting, CLI pref, `vellum task --effort`, eval `--effort`; the values are the one list in `shared/reasoning-effort.ts`), read per request through `AgentDeps.effort`; unset sends nothing. `anthropic.ts` maps it to the thinking budget (`low` = none, `medium` 4k, `high` 12k); an OpenAI-compatible provider sends it only through a verified `effortParam` (today Ollama's `reasoning_effort`), and `Provider.honoursEffort` is held equal to `EFFORT_HONOURED_BY` by `reasoning-effort.test.ts`. There is no composer control (the dial was removed at the user's call, 2026-07-05). Usage contract: `inputTokens` is every prompt token billed, cache included; `cacheReadTokens` is a SUBSET of it (adapters fold to this once); an unreported counter stays ABSENT, never `0`. …→ log
+- `providers/types.ts` — canonical `Provider` interface + `ContentBlock` union (text / thinking / tool_use / tool_result — **Anthropic shape is canonical**). `StreamRequest.effort` comes from `/effort` (desktop app setting, CLI pref, `vellum task --effort`, eval `--effort`; the values are the one list in `shared/reasoning-effort.ts`), read per request through `AgentDeps.effort`; unset sends nothing. `anthropic.ts` maps it to the thinking budget (`low` = none, `medium` 4k, `high` 12k); an OpenAI-compatible provider sends it only through a verified `effortParam` (today Ollama's `reasoning_effort`), and `Provider.honoursEffort` is held equal to `EFFORT_HONOURED_BY` by `reasoning-effort.test.ts`. There is no composer control. Usage contract: `inputTokens` is every prompt token billed, cache included; `cacheReadTokens` is a SUBSET of it (adapters fold to this once); an unreported counter stays ABSENT, never `0`. …→ log
 - `providers/anthropic.ts` — native SDK; `AnthropicProvider`. Folds Anthropic's disjoint `input_tokens` / `cache_read_input_tokens` / `cache_creation_input_tokens` into the subset contract above; `cacheWriteTokens` rides in the audit row. …→ log
 - `providers/openai-compatible.ts` — base class; `OpenAIProvider`, `DeepSeekProvider`, `OpenRouterProvider`, `groq.ts` extend it. Translates canonical shape ↔ OpenAI chat-completions.
 - `providers/google.ts` — Gemini, through its OpenAI-compatible endpoint (`GoogleProvider extends OpenAICompatibleProvider`; there is no Google SDK dependency).
@@ -150,9 +150,7 @@ know where to look.
 
 ### Tools — seventeen, on purpose
 
-The registry once held 118. A long tool list competes for attention, and past
-~20 definitions selection accuracy falls (a plausible-looking wrong pick, or
-an invented name). opencode ships 12, Cursor ~15. Shell wrappers are gone —
+A long tool list competes for attention. Shell wrappers are gone —
 `git diff` and `npx tsc --noEmit` are one `execute_command` away. **The bar for
 a new tool: why can't the shell do it?** `registry.test.ts` enforces the
 ceiling. …→ log
@@ -206,13 +204,10 @@ to within 0.15 KB. …→ log
 - `tools/validate-input.ts` — the ARGUMENT half of `tool-name.ts`. `repairNearMissFields` renames a key in two passes: an ALIAS (`ARG_ALIASES` in `agent/tool-aliases.ts`: `file_path`→`path`, `cmd`→`command`) applies to any declared field the call lacks; a NEAR MISS (spelling) only to a `required` field, and an ambiguous one is refused. Never overwrites a field the call already has. …→ log
 - `tools/tool-name.ts` — `sanitizeToolName` / `isLegalToolName`: every provider demands `^[a-zA-Z0-9_-]{1,64}$` over the WHOLE tools array, so ONE illegal name fails the turn (MCP names become `mcp__server__tool`). …→ log
 
-**Removed, subsystems intact.** Gone from the model's reach: the git / gh /
-npm / tsc / eslint / format wrappers, LSP tools, fs-tools, memory tools,
-snapshot tools, background-task tools, index tools, DNA / graph / coverage /
-mutation / audit / architecture / recipe / codemod / handoff / composer tools,
-and the tool-budget + `request_tool` machinery. `GitService`, `SnapshotStore`,
-`VectorStore`, `BackgroundManager`, `MemoryStore` and the rest still serve the
-UI and the main process exactly as before — only the tool surface shrank. …→ log
+**Removed, subsystems intact.** The subsystems behind the removed tools —
+`GitService`, `SnapshotStore`, `VectorStore`, `BackgroundManager`,
+`MemoryStore` and the rest — still serve the UI and the main process; only
+the tool surface shrank. …→ log
 
 **Renderer tool-name sets are not dead code.** `lib/tool-wording.ts`, `ExploreGroup`,
 `MessageBubble` and friends still name removed tools; archived transcripts
@@ -335,7 +330,7 @@ and nothing writes outside that one directory.
 What it saved when it landed is in the log. It LEARNS too: a landed task's pitfalls and decisions (`brain/lesson-harvester.ts`, each quoting a current line) wait in "Needs you"; only kept ones are written. …→ log
 
 ### Verify + architecture + DNA + dependency graph
-- `verify/runner.ts` — `VerificationRunner`. Staged verification — `typecheck`, `lint`, `tests`, `custom` — runs via terminal. Driven by the diff-approval overlay and the `/verify` command. The agent does NOT call it: end-of-turn auto-verify, the plan-stall nudge and self-review were removed (2026-08-17) — they steered the model after it had finished.
+- `verify/runner.ts` — `VerificationRunner`. Staged verification — `typecheck`, `lint`, `tests`, `custom` — runs via terminal. Driven by the diff-approval overlay and the `/verify` command. The agent does not call it. …→ log
 - `architecture/loader.ts` — `ArchitectureLoader`. Reads `.vellum/architecture.yaml`; defines layers, naming rules, forbidden/required imports. `rules:` must be a list, and every rule must be applicable (`architecture/rule-shape.ts`: a known `kind` with its matching block); otherwise the WHOLE file is refused with a reason naming the rule. `evaluateRule` has a `default:` so one unvetted rule cannot abort the rest. …→ log
 - `architecture/validator.ts` — `ArchitectureValidator`. Validates proposed file contents against rules; surfaces `RuleViolation[]` to diff queue and, as an ARCHITECTURE note, to the tool result. On the CLI, `cli/bridge/cli-architecture.ts` builds it (needs the dependency graph; null without one), rebinds on `/workspace` and disposes its watcher; `bridge/arch-probe.ts` is doctor's line. …→ log
 - `dna/scanner.ts` — `DNAScanner`. Workspace fingerprint: naming conventions (files/components/variables), tests (framework/location/pattern), style (indent). Result persisted to `.vellum/dna.json`. Injected into system prompt.
@@ -453,7 +448,6 @@ Monaco IDE surfaces; neither directory exists.
 - **Needs you** (`hub/AttentionSection`, `attentionItems`): derived, never stored — what waits on the user, one action each. A task leaves it once its work `landed` (merged or pushed) or was set aside. …→ log
 - **Task plans** (`/plan-tasks`, `background/task-plans.ts`, `shared/task-plan.ts`): the chat's model drafts a TREE of steps (one parent each); nothing runs until Start. A step starts when its parent is `done`, from the parent's branch; Merge all goes parents first. …→ log
 - **Done when** (`shared/acceptance.ts`): a brief's `done: <command>` lines become `acceptance`, run in the worktree after the commit and reported per line — never sent back to the model. …→ log
-- The composer fleet button dispatches under the composer's ACTIVE mode (design drafts spawn design tasks) and splits all-list-line drafts into one task per item (`splitTaskList`).
 
 ### Notifications + evidence
 - `core/notify.ts` — OS notifications, only-unfocused, gated by `appSettings.osNotifications`: task finished/failed, diff approval waiting, long (>30s) turn done. Click focuses the window.
@@ -516,7 +510,7 @@ it may be reached by a string path. Already gone: ~~`components/TokenMeter.tsx`~
 
 ### Renderer components by area
 
-- `chat/` — the composer is `components/ChatInput.tsx` (not under `chat/`), and it carries only what sends: no fleet dispatch button, no undo-last-turn button (user call 2026-09-02). Those live in the fleet task list, `/undo` and the turn card's Undo. …→ log
+- `chat/` — the composer is `components/ChatInput.tsx` (not under `chat/`), and it carries only what sends: no fleet dispatch button, no undo-last-turn button. Those live in the fleet task list, `/undo` and the turn card's Undo. …→ log
 - `message/FitTable.tsx` — every Markdown table, chat and document: it fits its box with words whole, or stacks each row with the column names above its cells. Nothing in a transcript or a document scrolls sideways. A ```findings fence (the review briefs' closing block, `lib/review-findings.ts`) renders as `chat/FindingsCard`: rows that open the file at the line, Fix per row and for every blocker and major, and `/fix-pr` for a pull request's.
 - `chat/ExploreGroup` — a run of tool calls, CLOSED until the user opens it (`openOverride === true` is the whole rule: nothing auto-opens or auto-folds, failures included). While the turn or run is live (`growing || run.live`) it shows `chat/RunOrb.tsx` (`thinking-orbs`): the theme comes from `orbThemeFor` (this app's theme, not the OS), the animation from `orbStateFor` (the in-flight call's class), paused — not removed — under reduced motion, `aria-hidden`. …→ log
 - `hub/` — `HubLayout` (sidebar + center + `HubRightRail`), `HubTopBar` (38px on the sidebar surface: `BrandMark` + wordmark + MenuBar, crumbs `repo › chat` with a pulsing dot while busy; the MenuBar drives eight items by SYNTHESISING a keystroke on `window`, so `menu-keystrokes.test.ts` holds the two sides together — `e.key` is case-sensitive), `HubSidebar` (New chat / Search, Needs you / Repositories / Tasks / Chats / Archived, license tier in the account row), `HubCenter` (welcome: `ProjectPicker` when no repo is bound, else ContextBar + composer + `SuggestedTasks`; conversation: `TranscriptBanner` + `CommitAction` + composer), `HubRightRail` (40px icon strip ↔ resizable panel 280–720 `vlm-rail-width`; `RailTab` is `git` | `preview` | `terminal` | `editor` | `artifacts` — the Browser tab's id is `preview`, and `editor` exists ONLY while a file is open; `RETIRED_TABS` carries a persisted `files` or `browser` across), `ChangesPanel`, `RailTerminalPane`, `ProjectsSection`, `ChatRowList`, `TasksSection`, `TaskDiffOverlay`, `TaskLogOverlay`. …→ log
@@ -562,7 +556,7 @@ it may be reached by a string path. Already gone: ~~`components/TokenMeter.tsx`~
 - Tailwind via `tailwind.config.mjs`. Font stack: `sans` → Geist Variable, `mono` → Geist Mono Variable, `editorial` → Newsreader Variable (italic serif for thinking blocks).
 - Color tokens in `globals.css` (dark, NEUTRAL two-level — user swatches, Claude Code's register). …→ log
 - Helper classes: `vlm-mono-caps` (Geist Mono 10.5px caps + tracking 0.18em + muted), `vlm-h1` / `vlm-h2`, `vlm-rise` keyframe (8px slide-up + fade in 320ms), `vlm-toast-success/error/info`, `vlm-quickfile-*`, `vlm-shortcut-overlay-*`. Only classes in `globals.css` belong on this line; `docs-accuracy.test.ts` holds it. The `token-usage` event has no renderer reader on purpose — `vellum task --json` streams it.
-- **Design language: full monochrome** (user call 2026-07-05): warm graphite surfaces, `--accent` = the strongest ink of each theme (dark `#ECE7DC` / light `#1A1916` / hc `#FFFFFF`) — the old gilt `#C0A062` is retired. Functional status colours (success/warning/danger) stay. Light + high-contrast `[data-theme]` variants exist; trust `globals.css :root` over any doc.
+- **Design language: full monochrome**: warm graphite surfaces, `--accent` = the strongest ink of each theme (dark `#ECE7DC` / light `#1A1916` / hc `#FFFFFF`). Functional status colours (success/warning/danger) stay. Light + high-contrast `[data-theme]` variants exist; trust `globals.css :root` over any doc.
 
 ## Persistence layout
 
