@@ -5,6 +5,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { stripComments } from '@shared/strip-comments';
 import { ApiServer } from '../../main/api-server/server';
+import { freePort } from '../../main/api-server/free-port';
 
 vi.mock('electron', () => ({
   app: {
@@ -40,7 +41,7 @@ vi.mock('electron', () => ({
  * keep trying something that could never come true.
  */
 
-const PORT = 38_600 + Math.floor(Math.random() * 100);
+let PORT = 0;
 let token = '';
 let server: ApiServer;
 
@@ -88,6 +89,7 @@ describe('the routes a host answers depend on what it was handed', () => {
   describe('wired, which is what the CLI can supply', () => {
     beforeAll(async () => {
       server = new ApiServer(deps(true));
+      PORT = await freePort();
       const status = await server.start(PORT);
       token = status.token ?? '';
     });
@@ -110,11 +112,12 @@ describe('the routes a host answers depend on what it was handed', () => {
 
   describe('unwired, which is what `vellum serve` was', () => {
     let bare: ApiServer;
-    const barePort = PORT + 50;
+    let barePort = 0;
     let bareToken = '';
 
     beforeAll(async () => {
       bare = new ApiServer(deps(false));
+      barePort = await freePort();
       const status = await bare.start(barePort);
       bareToken = status.token ?? '';
     });

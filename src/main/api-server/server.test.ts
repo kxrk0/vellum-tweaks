@@ -2,6 +2,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import http from 'node:http';
 import { ApiServer, isLocalhostHost, isLocalhostOrigin } from './server';
+import { freePort } from './free-port';
 
 // Electron's `app` is unavailable in vitest's node env — stub the version call.
 vi.mock('electron', () => ({
@@ -11,7 +12,7 @@ vi.mock('electron', () => ({
   },
 }));
 
-const PORT = 38_400 + Math.floor(Math.random() * 100);
+let PORT = 0;
 let dispatcherCalls: string[] = [];
 let authToken = '';
 let readOnlyToken = '';
@@ -101,6 +102,7 @@ describe('ApiServer', () => {
         },
       }),
     });
+    PORT = await freePort();
     const st = await server.start(PORT);
     authToken = st.token ?? '';
     readOnlyToken = st.readToken ?? '';
@@ -443,11 +445,9 @@ describe('where the tokens live', () => {
     chatDispatcher: () => null,
   });
 
-  const PORT_A = 38_700 + Math.floor(Math.random() * 90);
-
   it('reports the path it wrote to, and nothing once stopped', async () => {
     const server = new ApiServer(minimalDeps());
-    const started = await server.start(PORT_A);
+    const started = await server.start(await freePort());
     expect(started.tokenPath).toBeTruthy();
     expect(started.tokenPath).toContain('api-server-token');
     const stopped = await server.stop();
@@ -462,7 +462,7 @@ describe('where the tokens live', () => {
     process.env.TMPDIR = '/no/such/directory/vlm-token-test';
     const server = new ApiServer(minimalDeps());
     try {
-      const started = await server.start(PORT_A + 1);
+      const started = await server.start(await freePort());
       expect(started.running).toBe(true);
       expect(started.token).toBeTruthy();
       expect(started.tokenPath).toBeNull();
@@ -486,8 +486,6 @@ describe('GET /v1/events', () => {
    * live: the headers a proxy reads, a frame that survives a newline in the
    * model's prose, and the teardown when the client hangs up.
    */
-  const PORT_E = 38_900 + Math.floor(Math.random() * 90);
-
   const deps = (
     subscribe: ((cb: (e: unknown) => void) => () => void) | null
   ): any => ({
@@ -539,9 +537,10 @@ describe('GET /v1/events', () => {
         return () => { live -= 1; };
       })
     );
-    const started = await server.start(PORT_E);
+    const port = await freePort();
+    const started = await server.start(port);
     try {
-      const w = watch(PORT_E, started.token ?? '', 2);
+      const w = watch(port, started.token ?? '', 2);
       // The subscription is made when the request lands, not when it is made.
       await new Promise((r) => setTimeout(r, 200));
       expect(live).toBe(1);
@@ -564,14 +563,15 @@ describe('GET /v1/events', () => {
 
   it('says so rather than hanging when the host has no agent', async () => {
     const server = new ApiServer(deps(null));
-    const started = await server.start(PORT_E + 1);
+    const port = await freePort();
+    const started = await server.start(port);
     try {
       const body = await new Promise<{ status: number; text: string }>((resolve, reject) => {
         http
           .get(
             {
               host: '127.0.0.1',
-              port: PORT_E + 1,
+              port,
               path: '/v1/events',
               headers: { Authorization: `Bearer ${started.token}` },
             },
@@ -592,11 +592,12 @@ describe('GET /v1/events', () => {
 
   it('refuses a watcher with no token', async () => {
     const server = new ApiServer(deps(() => () => {}));
-    const started = await server.start(PORT_E + 2);
+    const port = await freePort();
+    const started = await server.start(port);
     try {
       const status = await new Promise<number>((resolve, reject) => {
         http
-          .get({ host: '127.0.0.1', port: PORT_E + 2, path: '/v1/events' }, (res) => {
+          .get({ host: '127.0.0.1', port, path: '/v1/events' }, (res) => {
             res.resume();
             resolve(res.statusCode ?? 0);
           })
@@ -616,8 +617,6 @@ describe('POST /v1/chat/abort', () => {
    * given the wrong work ran to the agent's sixty-minute wall clock on the
    * user's own provider budget and the only way out was to kill the server.
    */
-  const PORT_A = 39_100 + Math.floor(Math.random() * 90);
-
   const deps = (abort: (() => boolean) | null): any => ({
     chatPersistence: null,
     workspace: { getRoot: () => null },
@@ -653,14 +652,15 @@ describe('POST /v1/chat/abort', () => {
         return was;
       })
     );
-    const started = await server.start(PORT_A);
+    const port = await freePort();
+    const started = await server.start(port);
     try {
-      const first = await post(PORT_A, started.token ?? '', '/v1/chat/abort');
+      const first = await post(port, started.token ?? '', '/v1/chat/abort');
       expect(first.status).toBe(200);
       expect(JSON.parse(first.text).aborted).toBe(true);
 
       // Nothing running is an ANSWER, not a failure.
-      const second = await post(PORT_A, started.token ?? '', '/v1/chat/abort');
+      const second = await post(port, started.token ?? '', '/v1/chat/abort');
       expect(second.status).toBe(200);
       expect(JSON.parse(second.text).aborted).toBe(false);
       expect(calls).toBe(2);
@@ -671,9 +671,10 @@ describe('POST /v1/chat/abort', () => {
 
   it('says so on a host with no agent', async () => {
     const server = new ApiServer(deps(null));
-    const started = await server.start(PORT_A + 1);
+    const port = await freePort();
+    const started = await server.start(port);
     try {
-      const out = await post(PORT_A + 1, started.token ?? '', '/v1/chat/abort');
+      const out = await post(port, started.token ?? '', '/v1/chat/abort');
       expect(out.status).toBe(503);
       expect(out.text).toMatch(/no agent/i);
     } finally {
@@ -687,9 +688,10 @@ describe('POST /v1/chat/abort', () => {
    */
   it('refuses the read-only token', async () => {
     const server = new ApiServer(deps(() => true));
-    const started = await server.start(PORT_A + 2);
+    const port = await freePort();
+    const started = await server.start(port);
     try {
-      const out = await post(PORT_A + 2, started.readToken ?? '', '/v1/chat/abort');
+      const out = await post(port, started.readToken ?? '', '/v1/chat/abort');
       expect(out.status).toBe(403);
     } finally {
       await server.stop();
