@@ -40,7 +40,6 @@ import { FileOpenListener } from './components/listeners/FileOpenListener';
 import { WorkspaceSwitcherOverlay } from './components/overlays/WorkspaceSwitcherOverlay';
 import { GitHubRepoOverlay } from './components/hub/GitHubRepoOverlay';
 import { McpConnectionsOverlay } from './components/overlays/McpConnectionsOverlay';
-import { AutomationsOverlay } from './components/overlays/AutomationsOverlay';
 import { ErrorBoundary } from './components/error/ErrorBoundary';
 import { HooksFiredListener } from './components/listeners/HooksFiredListener';
 import { DialogFocusGuard } from './components/DialogFocusGuard';
@@ -60,6 +59,9 @@ const TaskPlanOverlay = lazy(() =>
 );
 const LessonsOverlay = lazy(() =>
   import('./components/hub/LessonsOverlay').then((m) => ({ default: m.LessonsOverlay }))
+);
+const AutomationsOverlay = lazy(() =>
+  import('./components/overlays/AutomationsOverlay').then((m) => ({ default: m.AutomationsOverlay }))
 );
 const Settings = lazy(() =>
   import('./components/Settings').then((m) => ({ default: m.Settings }))
@@ -681,7 +683,7 @@ export function App() {
       <ErrorBoundary fallback={() => null}><WorkspaceSwitcherOverlay /></ErrorBoundary>
       <ErrorBoundary fallback={() => null}><GitHubRepoOverlay /></ErrorBoundary>
       <ErrorBoundary fallback={() => null}><McpConnectionsOverlay /></ErrorBoundary>
-      <ErrorBoundary fallback={() => null}><AutomationsOverlay /></ErrorBoundary>
+      <ErrorBoundary fallback={() => null}><Suspense fallback={null}><AutomationsOverlay /></Suspense></ErrorBoundary>
       <ErrorBoundary fallback={() => null}><Suspense fallback={null}><TaskPlanOverlay /></Suspense></ErrorBoundary>
       <ErrorBoundary fallback={() => null}><Suspense fallback={null}><LessonsOverlay /></Suspense></ErrorBoundary>
       {/* One trap for every role="dialog" in the window. Nineteen panels
