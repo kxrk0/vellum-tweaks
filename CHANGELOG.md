@@ -1,3 +1,20 @@
+## v0.4.8 — 2026-09-29
+
+Six changes, most of them in cli.
+
+**Cli.** Hand the CLI's database connection to getDb. Answer writes on hosts with nobody to approve them.
+
+_Four smaller changes across renderer, remote and serve; one internal change._
+
+### Everything in this release
+
+- **renderer**: the remote tasks section loads after first paint
+- **remote**: see and drive runner tasks from the desktop
+- **serve**: run worktree tasks on the runner, behind /v1/tasks
+- **cli**: hand the CLI's database connection to getDb
+- **cli**: answer writes on hosts with nobody to approve them
+- **fleet**: fail a task whose turn ended in an error
+
 ## v0.4.7 — 2026-09-29
 
 Six changes, most of them in renderer and brain.

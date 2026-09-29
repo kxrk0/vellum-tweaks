@@ -17,7 +17,7 @@ code over either file when they disagree; the log is not gated.
 ## What this is
 
 **Vellum Code** — agentic AI coding companion. Standalone Electron app
-(no VSCode dependency despite the stale README). `package.json` v0.4.7,
+(no VSCode dependency despite the stale README). `package.json` v0.4.8,
 MIT licensed, single-instance, frameless 1320×860 dark window
 (`#101010`, the pre-paint colour `theme-mirror.test.ts` holds against
 `--bg-base`), HashRouter renderer. Bin alias `vellum` → `bin/vellum-cli.mjs`.
