@@ -519,6 +519,8 @@ export interface VellumCodeApi {
     probe(payload: { name: string; url: string; token: string }): Promise<import('@shared/types').RunnerProbe>;
     /** Fetch a finished task's branch from the runner into this repository. */
     taskBring(name: string, id: string): Promise<{ branch: string; commits: number }>;
+    /** Write a finished task's changes into this repository's tree, uncommitted. */
+    taskApply(name: string, id: string): Promise<{ files: number }>;
   };
   /** Welcome-screen suggested tasks (churn + git status templates). */
   suggestions: {
@@ -529,6 +531,8 @@ export interface VellumCodeApi {
     list(): Promise<BackgroundTaskSummary[]>;
     dispatch(req: BackgroundDispatchRequest): Promise<BackgroundTaskSummary>;
     abort(id: string): Promise<void>;
+    /** Write the task's changes into the working tree, uncommitted. */
+    apply(id: string): Promise<{ files: number }>;
     merge(id: string): Promise<void>;
     diff(id: string): Promise<{ branch: string; shortstat: string; diff: string }>;
     /** Open a PR from a finished task's branch; returns the URL. */

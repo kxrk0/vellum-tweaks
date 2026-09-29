@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { X, GitBranch, GitMerge, GitPullRequest } from 'lucide-react';
+import { X, FileDiff, GitBranch, GitMerge, GitPullRequest } from 'lucide-react';
 import { toast } from '@/lib/toast';
 import {
   numberHunkLines,
@@ -19,6 +19,7 @@ import { TaskCheckMark } from './TaskCheckMark';
 import type { AcceptanceResult, TaskCheck } from '@shared/types';
 import { AcceptanceList } from './AcceptanceList';
 import { buildConflictResolvePrompt } from '@shared/merge-conflict-brief';
+import { useLayout } from '@/stores/layout';
 
 // Left in, the task diff's two markers parse as context lines of the last
 // hunk and take notes as if they were code; they are split on instead.
@@ -145,6 +146,33 @@ export function TaskDiffOverlay({
     }
   };
 
+  /**
+   * The change written into the user's tree, uncommitted — to read in
+   * Changes, edit, and commit as theirs. Merge lands it as the task's commit
+   * instead; this is for the user who wants the last word.
+   */
+  const [applying, setApplying] = useState(false);
+  const applyHere = async (): Promise<void> => {
+    setApplying(true);
+    try {
+      const { files } = data.runner
+        ? await window.api.remote.taskApply(data.runner, data.taskId)
+        : await window.api.background.apply(data.taskId);
+      toast.success(tt(pluralKey('task.applied', files), { count: files }), {
+        label: tt('task.openChanges'),
+        onClick: () => {
+          useLayout.getState().setRailTab('git');
+          useLayout.getState().setRailOpen(true);
+        },
+      });
+      onClose();
+    } catch (err) {
+      toast.error(unwrapIpcError(err));
+    } finally {
+      setApplying(false);
+    }
+  };
+
   const merge = async (): Promise<void> => {
     if (!(await confirmMergeAgainstCheck(data.check))) return;
     try {
@@ -247,6 +275,18 @@ export function TaskDiffOverlay({
             >
               <GitPullRequest size={13} aria-hidden />
               {tt('prfix.push', { n: data.pullRequest })}
+            </button>
+          )}
+          {data.mergeable && !data.conflicts && (
+            <button
+              type="button"
+              disabled={applying}
+              onClick={() => void applyHere()}
+              title={tt('task.applyHint')}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[var(--border)] px-3 py-1.5 text-[12px] font-medium text-text-secondary hover:text-text-primary disabled:opacity-40"
+            >
+              <FileDiff size={13} aria-hidden />
+              {tt('task.apply')}
             </button>
           )}
           {data.mergeable && data.runner && (

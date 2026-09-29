@@ -21,6 +21,7 @@ import {
   probeRunner,
   runnerBranchName,
   runnerBundle,
+  runnerScratchRef,
   runnerCall,
   type RunnerTarget,
 } from './remote-client';
@@ -29,6 +30,7 @@ import { loadAppSettingsSync, saveAppSettings } from '../settings/app-settings';
 import { logger } from '../core/logger';
 import { notifyUser } from '../core/notify';
 import { importBranchBundle } from '../git/branch-bundle';
+import { applyToTree } from '../background/apply-to-tree';
 
 /**
  * Remote runners — dispatch a prompt to another machine's `vellum serve`.
@@ -327,8 +329,18 @@ export function registerRemoteHandlers(
       const target = await targetOf(name);
       const { branch, bytes } = await runnerBundle(target, taskPath(id, 'bundle'));
       const local = runnerBranchName(target.runner.name, branch);
-      const { commits } = await importBranchBundle(root, bytes, `refs/heads/${branch}`, local);
+      const { commits } = await importBranchBundle(root, bytes, `refs/heads/${branch}`, `refs/heads/${local}`);
       return { branch: local, commits };
     }
   );
+
+  ipcMain.handle(IPC.Remote.TaskApply, async (_e, name: unknown, id: unknown): Promise<{ files: number }> => {
+    const root = workspaceRoot();
+    if (!root) throw new Error('Open the repository the task worked on first — its changes are written into that folder.');
+    const target = await targetOf(name);
+    const { branch, bytes } = await runnerBundle(target, taskPath(id, 'bundle'));
+    const scratch = runnerScratchRef(target.runner.name, branch);
+    await importBranchBundle(root, bytes, `refs/heads/${branch}`, scratch, { force: true });
+    return applyToTree(root, scratch);
+  });
 }

@@ -642,6 +642,9 @@ export const IPC = {
     Abort: 'background:abort',
     /** invoke(id: string): void — merge worktree branch into current branch. */
     Merge: 'background:merge',
+    /** invoke(id: string): { files } — write the task's changes into the
+     *  working tree, uncommitted, instead of merging its branch. */
+    Apply: 'background:apply',
     /** invoke(id: string): { branch, shortstat, diff } — review a worktree
      *  task's changes (committed vs merge-base + uncommitted) before merging. */
     Diff: 'background:diff',
@@ -784,7 +787,10 @@ export const IPC = {
     /** invoke(name: string, id: string): { branch; commits } — fetches a
      *  finished task's branch from the runner into this repository, under
      *  `runner/<name>/`. */
-    TaskBring: 'remote:task-bring'
+    TaskBring: 'remote:task-bring',
+    /** invoke(name: string, id: string): { files } — writes a finished task's
+     *  changes into this repository's tree, uncommitted. */
+    TaskApply: 'remote:task-apply'
   },
 
   /**

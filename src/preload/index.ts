@@ -1077,6 +1077,8 @@ export const api = {
       ipcRenderer.invoke(IPC.Remote.Probe, payload),
     taskBring: (name: string, id: string): Promise<{ branch: string; commits: number }> =>
       ipcRenderer.invoke(IPC.Remote.TaskBring, name, id),
+    taskApply: (name: string, id: string): Promise<{ files: number }> =>
+      ipcRenderer.invoke(IPC.Remote.TaskApply, name, id),
   },
 
   suggestions: {
@@ -1096,6 +1098,7 @@ export const api = {
     abort: (id: string): Promise<void> =>
       ipcRenderer.invoke(IPC.Background.Abort, id),
     /** invoke(id): void — merge worktree branch into the current branch. */
+    apply: (id: string): Promise<{ files: number }> => ipcRenderer.invoke(IPC.Background.Apply, id),
     merge: (id: string): Promise<void> =>
       ipcRenderer.invoke(IPC.Background.Merge, id),
     /** invoke(id): review a worktree task's changes before merging. */

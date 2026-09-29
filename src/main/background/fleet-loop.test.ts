@@ -214,6 +214,33 @@ describe('the fleet loop, end to end', () => {
     expect(fs.existsSync(row.worktreePath!)).toBe(true);
   }, 60_000);
 
+  it('applies the work into your tree uncommitted, for you to commit', async () => {
+    const { mgr, settled } = fleet(writingModel('src/hello.ts', 'export const hello = 1;\n'), []);
+    const task = await mgr.dispatch({ prompt: 'Add a hello module', isolateInWorktree: true });
+    await settled(task.id);
+    const head = git(repo, 'rev-parse', 'HEAD');
+
+    expect(await mgr.applyTask(task.id)).toEqual({ files: 1 });
+    expect(fs.readFileSync(path.join(repo, 'src/hello.ts'), 'utf8').replace(/\r\n/g, '\n')).toBe('export const hello = 1;\n');
+    // Yours to commit: no commit made, nothing staged.
+    expect(git(repo, 'rev-parse', 'HEAD')).toBe(head);
+    expect(git(repo, 'status', '--porcelain')).toBe('?? src/');
+    const row = mgr.list().find((t) => t.id === task.id)!;
+    expect(row.landed).toBe('applied');
+    expect(fs.existsSync(row.worktreePath!)).toBe(true);
+  }, 60_000);
+
+  it('refuses to apply what would not apply cleanly, and writes nothing', async () => {
+    const { mgr, settled } = fleet(writingModel('notes.md', 'from the task\n'), []);
+    const task = await mgr.dispatch({ prompt: 'Add notes', isolateInWorktree: true });
+    await settled(task.id);
+    fs.writeFileSync(path.join(repo, 'notes.md'), 'from you, not committed\n');
+
+    await expect(mgr.applyTask(task.id)).rejects.toThrow(/do not apply cleanly to your tree, so nothing was written/);
+    expect(fs.readFileSync(path.join(repo, 'notes.md'), 'utf8')).toBe('from you, not committed\n');
+    expect(mgr.list().find((t) => t.id === task.id)!.landed).toBeUndefined();
+  }, 60_000);
+
   it('will not start a merge on top of one of yours, nor undo it', async () => {
     const { mgr, settled } = fleet(writingModel('src/hello.ts', 'export const hello = 1;\n'), []);
     const task = await mgr.dispatch({ prompt: 'Add a hello module', isolateInWorktree: true });
@@ -532,17 +559,28 @@ describe("a runner's fleet", () => {
     const laptop = path.join(parent, 'laptop');
     git(parent, 'clone', '-q', repo, laptop);
     const { branch, bundle } = await served.bundle(sent.id);
-    const { commits } = await importBranchBundle(laptop, bundle, `refs/heads/${branch}`, 'runner/box/brought');
+    const { commits } = await importBranchBundle(laptop, bundle, `refs/heads/${branch}`, 'refs/heads/runner/box/brought');
     expect(commits).toBe(1);
     expect(git(laptop, 'show', 'runner/box/brought:src/brought.ts')).toBe('export const brought = 1;');
     // The laptop's own tree did not move.
     expect(git(laptop, 'rev-parse', '--abbrev-ref', 'HEAD')).toBe('main');
 
+    // Apply from a runner goes through a scratch ref of ours, rewritten on
+    // every look, and never through a branch the user sees.
+    const { applyToTree } = await import('./apply-to-tree');
+    await importBranchBundle(laptop, bundle, `refs/heads/${branch}`, 'refs/vellum/runner/box/brought', { force: true });
+    await importBranchBundle(laptop, bundle, `refs/heads/${branch}`, 'refs/vellum/runner/box/brought', { force: true });
+    expect(await applyToTree(laptop, 'refs/vellum/runner/box/brought')).toEqual({ files: 1 });
+    expect(fs.readFileSync(path.join(laptop, 'src/brought.ts'), 'utf8').replace(/\r\n/g, '\n')).toBe('export const brought = 1;\n');
+    await expect(importBranchBundle(laptop, bundle, `refs/heads/${branch}`, 'refs/heads/main', { force: true })).rejects.toThrow(
+      /only refs\/vellum\/ is ours to rewrite/
+    );
+
     const stranger = path.join(parent, 'stranger');
     fs.mkdirSync(stranger);
     git(stranger, 'init', '-q', '-b', 'main');
     git(stranger, '-c', 'user.name=x', '-c', 'user.email=x@x.invalid', 'commit', '-q', '--allow-empty', '-m', 'other');
-    await expect(importBranchBundle(stranger, bundle, `refs/heads/${branch}`, 'runner/box/brought')).rejects.toThrow(
+    await expect(importBranchBundle(stranger, bundle, `refs/heads/${branch}`, 'refs/heads/runner/box/brought')).rejects.toThrow(
       /does not have the commit the task started from/
     );
   }, 60_000);

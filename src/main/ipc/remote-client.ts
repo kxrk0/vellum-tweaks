@@ -62,6 +62,11 @@ export function runnerBranchName(runner: string, branch: string): string {
   return `runner/${who}/${branch.replace(/^vellum\//, '')}`;
 }
 
+/** Our own scratch ref for a runner task's branch: what Apply diffs, never a branch the user sees. */
+export function runnerScratchRef(runner: string, branch: string): string {
+  return `refs/vellum/${runnerBranchName(runner, branch)}`;
+}
+
 async function runnerResponse({ runner, token }: RunnerTarget, path: string, opts: RunnerRequest): Promise<Response> {
   const timeoutMs = opts.timeoutMs ?? RUNNER_TIMEOUT_MS;
   let res: Response;

@@ -386,7 +386,7 @@ export interface BackgroundTaskSummary {
   discarded?: boolean;
   /** Where the task's work went: merged into the user's branch, or pushed
    *  to the pull request it fixes. Absent while it is still waiting on them. */
-  landed?: 'merged' | 'pushed';
+  landed?: 'merged' | 'pushed' | 'applied';
   /** The brief's `done:` commands and what each said in the worktree. */
   acceptance?: AcceptanceResult[];
   /** The task plan step this task is (TaskPlan.id, TaskPlanNode.id). */

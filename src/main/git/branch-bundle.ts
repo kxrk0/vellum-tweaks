@@ -56,16 +56,19 @@ export async function createBranchBundle(root: string, branch: string, base: str
 }
 
 /**
- * Writes `sourceRef` from a bundle into `root` as `localBranch`. Never forced:
- * git moves an existing branch only forward and never the checked-out one, and
- * its refusal is the answer.
+ * Writes `sourceRef` from a bundle into `root` as `destRef`. A branch is never
+ * forced: git moves it only forward and never the checked-out one, and its
+ * refusal is the answer. `force` is for a scratch ref of our own under
+ * `refs/vellum/`, which is rewritten on every look.
  */
 export async function importBranchBundle(
   root: string,
   bytes: Uint8Array,
   sourceRef: string,
-  localBranch: string
+  destRef: string,
+  opts: { force?: boolean } = {}
 ): Promise<{ commits: number }> {
+  if (opts.force && !destRef.startsWith('refs/vellum/')) throw new Error(`Refusing to force ${destRef}: only refs/vellum/ is ours to rewrite.`);
   const file = scratchFile();
   await fs.writeFile(file, bytes);
   try {
@@ -77,11 +80,11 @@ export async function importBranchBundle(
       );
     }
     try {
-      await run(root, ['fetch', '--no-tags', '-q', file, `${sourceRef}:refs/heads/${localBranch}`]);
+      await run(root, ['fetch', '--no-tags', '-q', file, `${opts.force ? '+' : ''}${sourceRef}:${destRef}`]);
     } catch (err) {
-      throw new Error(`git would not write ${localBranch}: ${gitReason(err)}`);
+      throw new Error(`git would not write ${destRef.replace(/^refs\/heads\//, '')}: ${gitReason(err)}`);
     }
-    const { stdout } = await run(root, ['rev-list', '--count', `HEAD..refs/heads/${localBranch}`]);
+    const { stdout } = await run(root, ['rev-list', '--count', `HEAD..${destRef}`]);
     return { commits: Number(stdout.trim()) || 0 };
   } finally {
     await fs.rm(file, { force: true });

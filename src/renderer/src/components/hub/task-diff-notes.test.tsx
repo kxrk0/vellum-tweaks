@@ -98,6 +98,35 @@ describe('a task diff', () => {
   });
 });
 
+describe('applying a task to your tree', () => {
+  it('writes it through this machine for a local task and through the runner for a remote one', async () => {
+    const apply = vi.fn().mockResolvedValue({ files: 2 });
+    const taskApply = vi.fn().mockResolvedValue({ files: 1 });
+    (window as unknown as { api: unknown }).api = { background: { dispatch, apply, merge: vi.fn(), openPR: vi.fn() }, remote: { taskApply } };
+    const base = { taskId: 'task-1', prompt: 'Add a CSV export', branch: 'vellum/csv-export', shortstat: '', diff: committed, mergeable: true };
+    const { unmount } = render(<TaskDiffOverlay data={base} onClose={() => {}} onMerged={() => {}} />);
+    fireEvent.click(screen.getByText('Apply to my tree'));
+    await waitFor(() => expect(apply).toHaveBeenCalledWith('task-1'));
+    unmount();
+
+    render(<TaskDiffOverlay data={{ ...base, runner: 'box' }} onClose={() => {}} onMerged={() => {}} />);
+    fireEvent.click(screen.getByText('Apply to my tree'));
+    await waitFor(() => expect(taskApply).toHaveBeenCalledWith('box', 'task-1'));
+    expect(apply).toHaveBeenCalledTimes(1);
+  });
+
+  it('is not offered while merging would conflict', () => {
+    render(
+      <TaskDiffOverlay
+        data={{ taskId: 't', prompt: 'p', branch: 'b', shortstat: '', diff: committed, mergeable: true, conflicts: { base: 'main', files: ['a'] } }}
+        onClose={() => {}}
+        onMerged={() => {}}
+      />
+    );
+    expect(screen.queryByText('Apply to my tree')).toBeNull();
+  });
+});
+
 describe('a task that would conflict', () => {
   it('offers to hand the conflict back instead of Merge, as a follow-up in its worktree', async () => {
     const merge = vi.fn();

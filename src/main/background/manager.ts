@@ -20,6 +20,7 @@ import type { AcceptanceResult, BackgroundTaskStatus, BackgroundTaskSummary, Tas
 import type { GitService } from '../git/service';
 import { createBranchBundle } from '../git/branch-bundle';
 import { currentBranch, mergeConflicts, mergeInProgress } from './merge-preflight';
+import { applyToTree } from './apply-to-tree';
 import { WorkspaceService } from '../workspace/service';
 import { logger } from '../core/logger';
 import { loadEnvManifest } from '../env-manifest/loader';
@@ -166,8 +167,9 @@ export interface BackgroundTask {
   model?: string;
   /** Set aside after another attempt was kept: worktree and branch removed. */
   discarded?: boolean;
-  /** Merged by `mergeTask`, or pushed by `pushToPullRequest`. */
-  landed?: 'merged' | 'pushed';
+  /** Merged by `mergeTask`, pushed by `pushToPullRequest`, or written into
+   *  the user's tree uncommitted by `applyTask`. */
+  landed?: 'merged' | 'pushed' | 'applied';
   /** The brief's `done:` commands, run by the harness when the task ends. */
   acceptance?: AcceptanceResult[];
   /** The task plan step this task is (background/task-plans.ts). */
@@ -336,7 +338,7 @@ export class BackgroundManager {
           attemptGroup: (r.attempt_group as string | null) ?? undefined,
           model: (r.model as string | null) ?? undefined,
           discarded: r.discarded ? true : undefined,
-          landed: r.landed === 'merged' || r.landed === 'pushed' ? r.landed : undefined,
+          landed: r.landed === 'merged' || r.landed === 'pushed' || r.landed === 'applied' ? r.landed : undefined,
           acceptance: parseStoredAcceptance(r.acceptance_json),
           planId: (r.plan_id as string | null) ?? undefined,
           planNode: (r.plan_node as string | null) ?? undefined,
@@ -679,6 +681,32 @@ export class BackgroundManager {
         );
       }
     }
+  }
+
+  /**
+   * The task's changes written into the user's tree, uncommitted, for them
+   * to review in Changes and commit as their own. The worktree and branch
+   * stay: a follow-up can still build on them.
+   */
+  async applyTask(id: string): Promise<{ files: number }> {
+    const task = this.tasks.get(id);
+    if (!task) throw new Error(`No background task with id "${id}".`);
+    if (task.status !== 'completed') throw new Error(`Task ${id} is not completed (status: ${task.status}).`);
+    if (!task.branch) throw new Error(`Task ${id} was not run in an isolated worktree.`);
+    if (task.pullRequest) throw new Error(prTaskMergeRefusal(task.pullRequest));
+    const workspaceRoot = this.agentDepsFactory().workspace.getRoot();
+    if (!workspaceRoot) throw new Error('No workspace open; cannot apply.');
+    if (await mergeInProgress(workspaceRoot)) {
+      throw new Error('Your repository is in the middle of a merge of its own. Finish it or run `git merge --abort`, then apply this task.');
+    }
+    // Anything still only on the worktree's disk is part of what it did.
+    const committed = await this.commitWork(task);
+    if (committed) throw new Error(`Nothing was applied: the task's changes could not be committed — ${committed}`);
+    const outcome = await applyToTree(workspaceRoot, task.branch);
+    task.landed = 'applied';
+    task.conflicts = undefined;
+    this.broadcastUpdate();
+    return outcome;
   }
 
   /**
