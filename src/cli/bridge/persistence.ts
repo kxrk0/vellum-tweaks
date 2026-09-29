@@ -14,7 +14,7 @@ import os from 'node:os';
 import { createRequire } from 'node:module';
 import Database from 'better-sqlite3';
 import { ChatPersistence, workspaceIdFromPath } from '../../main/persistence/chat-store';
-import { migrate } from '../../main/persistence/db';
+import { adoptDb, migrate } from '../../main/persistence/db';
 
 let cached: { db: Database.Database; persistence: ChatPersistence } | null = null;
 
@@ -56,6 +56,7 @@ export function getCliPersistence(): ChatPersistence {
   db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');
   migrate(db);
+  adoptDb(db);
 
   const persistence = new ChatPersistence(db);
   cached = { db, persistence };
@@ -64,6 +65,7 @@ export function getCliPersistence(): ChatPersistence {
 
 export function closeCliPersistence(): void {
   if (!cached) return;
+  adoptDb(null);
   try {
     cached.db.close();
   } catch {

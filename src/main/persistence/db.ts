@@ -49,6 +49,18 @@ function backupIfDue(db: Database.Database, dbPath: string): void {
   }
 }
 
+/**
+ * A host that opened the file itself hands its connection over. The CLI loads
+ * better-sqlite3 through a host-ABI `nativeBinding` (cli/bridge/persistence.ts);
+ * the plain constructor below would load the Electron-ABI build and throw, and
+ * every `getDb()` caller — the fleet's task table among them — would degrade
+ * to memory on the host that most needs its tasks to outlive a restart.
+ * Null when that host closes it.
+ */
+export function adoptDb(db: Database.Database | null): void {
+  dbInstance = db;
+}
+
 export function getDb(): Database.Database {
   if (dbInstance) return dbInstance;
   const dbPath = path.join(app.getPath('userData'), 'vellum.db');
