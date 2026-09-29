@@ -642,6 +642,9 @@ export const IPC = {
     /** invoke(id: string): { branch } — push a `/fix-pr` task's commits to its
      *  pull request's branch, never forced (background/pr-task.ts). */
     PushToPr: 'background:push-to-pr',
+    /** invoke(id: string): void — set aside a finished attempt: remove its
+     *  worktree and branch, keep the row and its transcript. */
+    Discard: 'background:discard',
     /** Main → renderer broadcast: BackgroundTaskSummary[] after any state change. */
     Update: 'background:update',
     /** Main → renderer broadcast: { id, line } — streamed output from a running task. */

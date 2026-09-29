@@ -1561,6 +1561,113 @@ select:focus-visible,
 }
 .vlm-task-check-line.is-fail { color: var(--danger); }
 
+/* === Attempts comparison ==========================================
+   /attempts: N lanes in ONE well, split by hairlines, so the eye compares
+   rows across lanes rather than reading N cards. The kept lane carries the
+   only ink rule; a lane set aside fades but stays, so the choice is legible
+   afterwards. Below 720px the lanes stack. */
+.vlm-attempts-panel {
+  width: min(960px, calc(100vw - 48px));
+  max-height: 80vh;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-default);
+  border-radius: 12px;
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-pop);
+}
+.vlm-attempts-head { display: flex; align-items: flex-start; gap: 12px; padding: 14px 14px 12px 16px; }
+.vlm-attempts-brief {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: break-word;
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--text-primary);
+}
+.vlm-attempts-sub { margin-top: 2px; font-size: 11.5px; color: var(--text-tertiary); }
+.vlm-attempts-lanes {
+  display: grid;
+  grid-template-columns: repeat(var(--lanes, 2), minmax(0, 1fr));
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0 12px;
+  border: 1px solid var(--border-faint);
+  border-radius: 10px;
+  background: var(--bg-base);
+}
+.vlm-attempts-lane {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px 14px 14px;
+}
+.vlm-attempts-lane + .vlm-attempts-lane { border-left: 1px solid var(--border-faint); }
+.vlm-attempts-lane.is-kept::before {
+  content: '';
+  position: absolute;
+  inset: -1px 0 auto;
+  height: 2px;
+  background: var(--accent);
+}
+.vlm-attempts-lane.is-set-aside { opacity: 0.5; }
+.vlm-attempts-model {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+.vlm-attempts-status,
+.vlm-attempts-size {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+.vlm-attempts-dot { width: 6px; height: 6px; flex: none; border-radius: 50%; }
+.vlm-attempts-time { margin-left: auto; color: var(--text-tertiary); }
+.vlm-attempts-lane .vlm-task-check-line { margin-top: 0; }
+.vlm-attempts-summary {
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: break-word;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-tertiary);
+}
+.vlm-attempts-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; padding-top: 4px; }
+.vlm-attempts-btn {
+  padding: 5px 10px;
+  border: 1px solid var(--border-default);
+  border-radius: 7px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  transition: background-color 120ms ease, color 120ms ease;
+}
+.vlm-attempts-btn:hover:not(:disabled) { background: var(--vlm-soft-bg-hover); color: var(--text-primary); }
+.vlm-attempts-btn.is-primary { border-color: transparent; background: var(--accent); color: var(--bg-base); font-weight: 500; }
+.vlm-attempts-btn.is-primary:hover:not(:disabled) { background: var(--accent); color: var(--bg-base); opacity: 0.9; }
+.vlm-attempts-btn:disabled { opacity: 0.4; cursor: default; }
+.vlm-attempts-foot { padding: 10px 16px 14px; font-size: 11.5px; color: var(--text-tertiary); }
+@media (max-width: 720px) {
+  .vlm-attempts-lanes { grid-template-columns: minmax(0, 1fr); }
+  .vlm-attempts-lane + .vlm-attempts-lane { border-left: 0; border-top: 1px solid var(--border-faint); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vlm-attempts-btn { transition: none; }
+}
+
 /* === Automations panel ===========================================
    /automations, in the /mcp register. A row leads with WHEN, as a sentence
    in the secondary ink — the one thing a schedule is trusted on — and the

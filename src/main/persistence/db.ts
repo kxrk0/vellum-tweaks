@@ -161,6 +161,17 @@ export function migrate(db: Database.Database): void {
   if (bgCols.length > 0 && !bgCols.some((c) => c.name === 'check_json')) {
     db.exec(`ALTER TABLE background_tasks ADD COLUMN check_json TEXT`);
   }
+  // ...and best-of-N: which attempts belong together, the model each ran on,
+  // and whether one was set aside.
+  if (bgCols.length > 0 && !bgCols.some((c) => c.name === 'attempt_group')) {
+    db.exec(`ALTER TABLE background_tasks ADD COLUMN attempt_group TEXT`);
+  }
+  if (bgCols.length > 0 && !bgCols.some((c) => c.name === 'model')) {
+    db.exec(`ALTER TABLE background_tasks ADD COLUMN model TEXT`);
+  }
+  if (bgCols.length > 0 && !bgCols.some((c) => c.name === 'discarded')) {
+    db.exec(`ALTER TABLE background_tasks ADD COLUMN discarded INTEGER`);
+  }
 
   // Migrate the old project-less sentinel to an empty workspace id. Early
   // builds stored standalone chats under 'no-workspace' — a truthy string that

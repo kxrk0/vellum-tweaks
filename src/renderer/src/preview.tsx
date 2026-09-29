@@ -20,6 +20,8 @@ import { AutomationsOverlay } from './components/overlays/AutomationsOverlay';
 import { registerBuiltInCommands } from './lib/command-bootstrap';
 import { AnnotatedDiff } from './components/hub/AnnotatedDiff';
 import { TaskDiffOverlay } from './components/hub/TaskDiffOverlay';
+import { AttemptsOverlay } from './components/hub/AttemptsOverlay';
+import { useBackground } from './stores/background';
 import { TASK_DIFF_UNCOMMITTED_MARKER } from '@shared/hunk-split';
 import { useReviewNotes } from './stores/review-notes';
 import { numberHunkLines } from '@shared/hunk-split';
@@ -331,6 +333,9 @@ function Bench() {
   if (component === 'automations') {
     return <AutomationsBench />;
   }
+  if (component === 'attempts') {
+    return <AttemptsBench />;
+  }
   if (component === 'quickfile') {
     return <QuickFileBench />;
   }
@@ -557,6 +562,29 @@ function QuickFileBench() {
     window.dispatchEvent(new CustomEvent('vellum:open-file-picker'));
   }, []);
   return <QuickFileOverlay />;
+}
+
+/** Three attempts at one brief. `s=live` (one still running), `s=settled`
+ *  (default: ready to choose), `s=kept` (the first kept, the others set aside). */
+function AttemptsBench() {
+  const now = Date.now();
+  const MIN = 60_000;
+  const prompt = 'Add a CSV export for the accountant: one row per transaction, amounts in minor units, a header row.';
+  const lane = (id: string, over: object) => ({ id, prompt, mode: 'agent', attemptGroup: 'g1', createdAt: now - 9 * MIN, startedAt: now - 9 * MIN, branch: `vellum/csv-export-${id}`, ...over });
+  const kept = stateName === 'kept';
+  const tasks = [
+    lane('a1', { status: 'completed', endedAt: now - 4 * MIN, check: { status: 'pass', stages: ['typecheck', 'tests'] }, recentOutput: ['Added src/export/csv.ts with a quoted-field writer and a test for payees with commas in them.'] }),
+    lane('a2', { model: 'qwen3-coder', status: stateName === 'live' ? 'running' : 'completed', ...(stateName === 'live' ? {} : { endedAt: now - 2 * MIN, check: { status: 'fail', stage: 'tests', errorCount: 2 } }), recentOutput: ['Wrote the exporter; two tests fail on the header row order.'], discarded: kept }),
+    lane('a3', { model: 'kimi-k2', status: 'failed', endedAt: now - 6 * MIN, error: 'The provider refused the request: rate limited for 60 s.', discarded: kept }),
+  ];
+  useBackground.setState({ tasks } as never);
+  (window as unknown as { api: unknown }).api = {
+    background: {
+      onUpdate: () => () => {},
+      diff: async (id: string) => ({ branch: `vellum/csv-export-${id}`, diff: '', shortstat: id === 'a1' ? ' 3 files changed, 64 insertions(+), 2 deletions(-)' : ' 2 files changed, 41 insertions(+)' }),
+    },
+  };
+  return <AttemptsOverlay group="g1" onClose={() => {}} onViewDiff={() => {}} />;
 }
 
 /** `s=list` (default), `s=empty`, `s=form`. */

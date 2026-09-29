@@ -451,6 +451,7 @@ Monaco IDE surfaces; neither directory exists.
 - The task diff overlay takes notes on its lines (`hub/AnnotatedDiff`, notes scoped `task:<id>` so they never mix with the Changes panel's); Request changes sends them as a follow-up in the same worktree. The two markers `taskDiff` writes into the text are `TASK_DIFF_*` in `shared/hunk-split.ts`, split on rather than shown.
 - Every dispatch creates an ARCHIVED transcript chat (`task.chatId`) and wires the task agent's persistence to it — full history reviewable from the task row (FileText action); the sidebar Archived section filters these out. Opening one shows a TranscriptBanner (messages there run in the MAIN workspace — continuation belongs to `/follow-up`).
 - Follow-up (`resumeTaskId` on `BackgroundDispatchRequest`) adopts a finished task's worktree + branch; a preamble (prev brief + outcome) rides to the new agent via `followUpPreambles`.
+- **Attempts** (`/attempts`, `lib/attempts.ts`): one brief in 2–4 worktrees under one `attemptGroup`, each on its own `model` (validated with `modelKnownTo` before a worktree is cut). The Tasks list folds a group into one row; `hub/AttemptsOverlay` compares the lanes and offers Keep only once every lane has settled — Keep merges that lane, then `discardTask` removes each other lane's worktree and branch (`discarded`, persisted). A diff opened from an attempt has no Merge of its own.
 - The composer fleet button dispatches under the composer's ACTIVE mode (design drafts spawn design tasks) and splits all-list-line drafts into one task per item (`splitTaskList`).
 
 ### Notifications + evidence
@@ -469,7 +470,7 @@ Monaco IDE surfaces; neither directory exists.
 - Overlays mounted at root: `ShortcutOverlay`, `ConversationSearchOverlay`, `QuickFileOverlay`, `WorkspaceSwitcherOverlay`, `HooksFiredListener`, `SpendBlockedModal`, settings modal, conversation graph, recipe palette, command palette
 - Each overlay wrapped in its own `ErrorBoundary` so a single crash doesn't unmount the app
 - `DialogFocusGuard` (mounted beside them) is ONE focus trap for every dialog
-  in the window. 25 panels carry `role="dialog"`. It watches the document: the
+  in the window. 26 panels carry `role="dialog"`. It watches the document: the
   last `[role="dialog"]` is the top one, focus moves into it, Tab cycles inside,
   closing restores focus; a panel that focuses its own field keeps that focus.
   Do not add per-panel traps (~~`hooks/useDialogFocus.ts`~~ is gone). …→ log
@@ -488,7 +489,7 @@ read them; those surfaces call the IPC directly. …→ log
 ### Renderer lib (`lib/`)
 
 - `host.ts` — `class Host` + `window.api` typing via hand-written `VellumCodeApi` interface (drift-prone; keep synced with `preload/index.ts`).
-- `slash-commands.ts` — registry of 119 slash commands + alias-aware fuzzy filter. …→ log
+- `slash-commands.ts` — registry of 120 slash commands + alias-aware fuzzy filter. …→ log
 - `undo-redo.ts` — behavioural tests over a simulated snapshot backend.
 - Code-block Apply: `MarkdownCodeBlock` shows an Apply action on path-tagged fences (```ts title=src/foo.ts) → `IPC.Snippet.Apply` (`ipc/snippet-apply.ts`) → the SAME DiffApprovalQueue as agent writes → written on accept/edit. ASK mode instructs the model to title-tag ONLY complete-file blocks (a tagged partial would truncate the file).
 - `auto-mode.ts` — `classifyPromptForMode(text)` rule-based permission mode classifier (destructive verbs → `ask`, edit verbs → `accept-edits`, read verbs → `bypass-permissions`); handles English + Turkish.

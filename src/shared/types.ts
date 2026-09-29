@@ -378,6 +378,12 @@ export interface BackgroundTaskSummary {
   error?: string;
   /** The project's own checks, run in the task's worktree once it finished. */
   check?: TaskCheck;
+  /** Set when the task is one of N attempts at the same brief. */
+  attemptGroup?: string;
+  /** The model it ran on, when it was not the dispatcher's. */
+  model?: string;
+  /** The attempt was set aside: its worktree and branch are gone. */
+  discarded?: boolean;
 }
 
 /**
@@ -462,6 +468,11 @@ export interface BackgroundDispatchRequest {
   resumeTaskId?: string;
   /** Fix this pull request: the worktree is cut from its head. */
   pullRequest?: number;
+  /** One of N attempts at the same task, each in its own worktree; the
+   *  group id ties them together for comparison. */
+  attemptGroup?: string;
+  /** Run on this model of the active provider instead of the dispatcher's. */
+  model?: string;
 }
 
 /* ============================================================

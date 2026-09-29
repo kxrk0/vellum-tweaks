@@ -11,6 +11,8 @@ import { useT } from '@/i18n';
 import { TaskDiffOverlay, type TaskDiffData } from './TaskDiffOverlay';
 import { TaskLogOverlay } from './TaskLogOverlay';
 import { TaskCheckMark } from './TaskCheckMark';
+import { AttemptsOverlay } from './AttemptsOverlay';
+import { attemptsSettled, foldAttempts, keptAttempt } from '@/lib/attempts';
 import { confirmMergeAgainstCheck } from '@/lib/task-check';
 import type { BackgroundTaskSummary } from '@shared/types';
 
@@ -33,6 +35,14 @@ function dotColor(status: BackgroundTaskSummary['status']): string {
   }
 }
 
+/** One dot for a group: live while any lane runs, the kept lane's once one
+ *  is kept, failed only when every lane failed. */
+function groupStatus(group: BackgroundTaskSummary[]): BackgroundTaskSummary['status'] {
+  if (!attemptsSettled(group)) return 'running';
+  if (keptAttempt(group)) return 'completed';
+  return group.every((t) => t.status === 'failed') ? 'failed' : 'completed';
+}
+
 function elapsed(t: BackgroundTaskSummary): string {
   const start = t.startedAt ?? t.createdAt;
   const end = t.endedAt ?? Date.now();
@@ -48,6 +58,7 @@ export function TasksSection() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [diffView, setDiffView] = useState<TaskDiffData | null>(null);
   const [logTaskId, setLogTaskId] = useState<string | null>(null);
+  const [attemptsGroup, setAttemptsGroup] = useState<string | null>(null);
   const sectionRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -83,7 +94,8 @@ export function TasksSection() {
         branch: d.branch,
         shortstat: d.shortstat,
         diff: d.diff,
-        mergeable: t.status === 'completed' && !t.pullRequest,
+        // An attempt is merged by keeping it, so the losers go with it.
+        mergeable: t.status === 'completed' && !t.pullRequest && !t.attemptGroup,
         ...(t.pullRequest ? { pullRequest: t.pullRequest } : {}),
         ...(t.check ? { check: t.check } : {}),
       });
@@ -143,7 +155,35 @@ export function TasksSection() {
       </button>
       {!collapsed && (
         <div className="flex flex-col px-1">
-          {ordered.slice(0, 12).map((t) => {
+          {foldAttempts(ordered).slice(0, 12).map((item) => {
+            if (item.kind === 'attempts') {
+              const status = groupStatus(item.tasks);
+              return (
+                <div
+                  key={item.group}
+                  role="button"
+                  tabIndex={0}
+                  className="group/task vlm-hub-chat-row cursor-pointer"
+                  onClick={() => setAttemptsGroup(item.group)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setAttemptsGroup(item.group);
+                    }
+                  }}
+                  title={tt('attempts.compare')}
+                >
+                  <span
+                    aria-hidden
+                    className={`h-1.5 w-1.5 shrink-0 rounded-full ${status === 'running' ? 'animate-pulse' : ''}`}
+                    style={{ background: dotColor(status) }}
+                  />
+                  <span className="vlm-hub-chat-title">{item.tasks[0]!.prompt}</span>
+                  <span className="vlm-hub-chat-time">{tt('attempts.count', { count: item.tasks.length })}</span>
+                </div>
+              );
+            }
+            const t = item.task;
             const live = t.status === 'running' || t.status === 'pending';
             // A `/fix-pr` task is pushed to its PR, never merged into your
             // branch (that would merge the PR) or opened as a PR of its own.
@@ -279,6 +319,11 @@ export function TasksSection() {
             );
           })}
         </div>
+      )}
+      {/* The diff opens IN PLACE of the comparison and hands back to it on
+          close: two dialogs stacked would split the focus trap. */}
+      {attemptsGroup && !diffView && (
+        <AttemptsOverlay group={attemptsGroup} onClose={() => setAttemptsGroup(null)} onViewDiff={(t) => void openDiff(t)} />
       )}
       {diffView && (
         <TaskDiffOverlay

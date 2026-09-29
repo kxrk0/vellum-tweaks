@@ -184,3 +184,75 @@ describe('the fleet loop, end to end', () => {
     expect(fs.readFileSync(path.join(done.worktreePath!, 'src/hello.ts'), 'utf8')).toBe('export const hello = 1;\n');
   }, 60_000);
 });
+
+/**
+ * Best-of-N: several attempts at one brief, each in its own worktree. Keep
+ * merges one and sets the others aside — their worktrees and branches go,
+ * or every comparison would leave N-1 checkouts behind.
+ */
+describe('attempts at the same brief', () => {
+  it('keeps one: merged into your tree, the other set aside with its worktree and branch', async () => {
+    const provider = writingModel('notes.md', 'attempt\n');
+    const { mgr, settled } = fleet(provider, []);
+    const a = await mgr.dispatch({ prompt: 'Add notes', isolateInWorktree: true, attemptGroup: 'g1' });
+    await settled(a.id);
+    const b = await mgr.dispatch({ prompt: 'Add notes', isolateInWorktree: true, attemptGroup: 'g1' });
+    await settled(b.id);
+
+    const group = mgr.list().filter((t) => t.attemptGroup === 'g1');
+    expect(group.map((t) => t.status)).toEqual(['completed', 'completed']);
+    const loserWorktree = mgr.list().find((t) => t.id === b.id)!.worktreePath!;
+    const loserBranch = mgr.list().find((t) => t.id === b.id)!.branch!;
+
+    await mgr.mergeTask(a.id);
+    await mgr.discardTask(b.id);
+
+    // Checked out through the machine's autocrlf, so compared by content.
+    expect(fs.readFileSync(path.join(repo, 'notes.md'), 'utf8').replace(/\r\n/g, '\n')).toBe('attempt\n');
+    expect(fs.existsSync(loserWorktree)).toBe(false);
+    expect(git(repo, 'branch', '--list', loserBranch)).toBe('');
+    const loser = mgr.list().find((t) => t.id === b.id)!;
+    expect(loser.discarded).toBe(true);
+    expect(loser.worktreePath).toBeUndefined();
+  });
+
+  it('refuses a model the provider does not list, before a worktree is cut', async () => {
+    const provider = { ...writingModel('x.md', 'x'), models: [{ id: 'scripted' }] } as unknown as Provider;
+    const { mgr } = fleet(provider, []);
+    await expect(
+      mgr.dispatch({ prompt: 'x', isolateInWorktree: true, attemptGroup: 'g2', model: 'no-such-model' })
+    ).rejects.toThrow(/has no model "no-such-model"/);
+    expect(mgr.list()).toHaveLength(0);
+  });
+
+  it('runs an attempt on the model it was given, not the dispatcher\'s', async () => {
+    const asked: string[] = [];
+    const base = writingModel('m.md', 'm');
+    const provider = {
+      ...base,
+      models: [{ id: 'scripted' }, { id: 'scripted-large' }],
+      stream(req: { model: string }) {
+        asked.push(req.model);
+        return (base.stream as (r: unknown) => AsyncIterable<StreamChunk>)(req);
+      },
+    } as unknown as Provider;
+    const { mgr, settled } = fleet(provider, []);
+    const task = await mgr.dispatch({ prompt: 'm', isolateInWorktree: true, attemptGroup: 'g4', model: 'scripted-large' });
+    await settled(task.id);
+    expect(asked.length).toBeGreaterThan(0);
+    expect(new Set(asked)).toEqual(new Set(['scripted-large']));
+    expect(mgr.list().find((t) => t.id === task.id)!.model).toBe('scripted-large');
+  });
+
+  it('will not set aside an attempt that is still running', async () => {
+    const provider = writingModel('y.md', 'y');
+    const { mgr } = fleet(provider, []);
+    const task = await mgr.dispatch({ prompt: 'y', isolateInWorktree: true, attemptGroup: 'g3' });
+    // dispatch returns before the run has settled; the row is live.
+    const live = mgr.list().find((t) => t.id === task.id)!;
+    if (live.status === 'running' || live.status === 'pending') {
+      await expect(mgr.discardTask(task.id)).rejects.toThrow(/still running/);
+    }
+  });
+});
+

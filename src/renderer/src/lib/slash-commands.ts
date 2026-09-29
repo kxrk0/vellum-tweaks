@@ -199,6 +199,7 @@ const exportMarkdownCommand: SlashCommand = {
 // '@/lib/toast' and use toast.success / toast.error / toast.info directly.
 import { toast as toastLib } from '@/lib/toast';
 import { unwrapIpcError } from './ipc-error';
+import { dispatchAttempts, parseAttemptsArgs } from './attempts';
 import { digestRequests, MIN_CALLS_FOR_RATE } from '@shared/audit-digest';
 function toast(tone: 'success' | 'error' | 'info', message: string): void {
   toastLib.dispatch(tone, message);
@@ -978,6 +979,37 @@ const fixPrCommand: SlashCommand = {
 
 // /continue-bg — hand the current conversation off to a background worktree
 // task, carrying the recent context along (the Codex continue-in-cloud move).
+// /attempts — the same brief in N worktrees at once, compared side by side
+// from the Tasks list, and one of them kept.
+const attemptsCommand: SlashCommand = {
+  id: 'attempts',
+  label: '/attempts',
+  description: 'Run a task 2-4 times in parallel worktrees, then compare and keep one',
+  args: [
+    { name: 'count', description: 'How many attempts, 2 to 4', required: false },
+    { name: 'task', description: 'What to do', required: true },
+  ],
+  visible: true,
+  aliases: ['best-of', 'race'],
+  async handler({ rawArgs, clearDraft }) {
+    const plan = parseAttemptsArgs(rawArgs);
+    if (!plan.ok) {
+      toast('error', plan.error);
+      return;
+    }
+    const { mode, provider, modelsByProvider } = useChat.getState();
+    const catalogue = modelsByProvider[provider];
+    try {
+      await dispatchAttempts(plan, mode === 'design' ? 'design' : 'agent', catalogue ? catalogue.map((m) => m.id) : null);
+      clearDraft();
+      toast('success', `${plan.models.length} attempts started, each in its own worktree. Compare them from Tasks.`);
+      window.dispatchEvent(new CustomEvent('vellum:open-tasks-panel'));
+    } catch (err) {
+      toast('error', unwrapIpcError(err));
+    }
+  },
+};
+
 const continueBgCommand: SlashCommand = {
   id: 'continue-bg',
   label: '/continue-bg',
@@ -4881,6 +4913,7 @@ export const slashCommands: SlashCommand[] = [
   btwCommand,
   tellCommand,
   continueBgCommand,
+  attemptsCommand,
   remoteCommand,
   remotePeekCommand,
   remoteWatchCommand,

@@ -510,6 +510,8 @@ export interface VellumCodeApi {
     openPR(id: string): Promise<string>;
     /** Push a /fix-pr task's commits to its pull request's branch. */
     pushToPr(id: string): Promise<{ branch: string }>;
+    /** Set aside a finished attempt: its worktree and branch are removed. */
+    discard(id: string): Promise<void>;
     onUpdate(cb: (tasks: BackgroundTaskSummary[]) => void): () => void;
     onOutput(cb: (payload: { id: string; line: string }) => void): () => void;
   };

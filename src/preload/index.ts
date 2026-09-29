@@ -1071,6 +1071,9 @@ export const api = {
     /** invoke(id): push a /fix-pr task's commits to its pull request. */
     pushToPr: (id: string): Promise<{ branch: string }> =>
       ipcRenderer.invoke(IPC.Background.PushToPr, id),
+    /** invoke(id): remove a finished attempt's worktree and branch. */
+    discard: (id: string): Promise<void> =>
+      ipcRenderer.invoke(IPC.Background.Discard, id),
     /** Subscribe to task-list snapshot broadcasts. Returns unsubscribe fn. */
     onUpdate: (cb: (tasks: BackgroundTaskSummary[]) => void): (() => void) => {
       const handler = (

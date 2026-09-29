@@ -19,6 +19,8 @@ export function registerBackgroundHandlers(manager: BackgroundManager): void {
         autoOpenPR: req.autoPr,
         resumeTaskId: req.resumeTaskId,
         ...(req.pullRequest !== undefined ? { pullRequest: req.pullRequest } : {}),
+        ...(req.attemptGroup ? { attemptGroup: req.attemptGroup } : {}),
+        ...(req.model ? { model: req.model } : {}),
       });
       return toSummary(task);
     }
@@ -31,6 +33,8 @@ export function registerBackgroundHandlers(manager: BackgroundManager): void {
   ipcMain.handle(IPC.Background.Merge, async (_e, id: string): Promise<void> => {
     await manager.mergeTask(id);
   });
+
+  ipcMain.handle(IPC.Background.Discard, (_e, id: string): Promise<void> => manager.discardTask(id));
 
   ipcMain.handle(IPC.Background.PushToPr, (_e, id: string): Promise<{ branch: string }> =>
     manager.pushToPullRequest(id)

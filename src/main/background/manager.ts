@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { modelKnownTo } from '../agent/subagent-manager';
 import { TASK_DIFF_TRUNCATED_NOTE, TASK_DIFF_UNCOMMITTED_MARKER } from '@shared/hunk-split';
 import { existsSync } from 'node:fs';
 import { exec, execFile } from 'node:child_process';
@@ -92,6 +93,9 @@ export function taskDeps(parent: AgentDeps, task: BackgroundTask): AgentDeps {
     fileStateTracker: new FileStateTracker(),
     // Bound to the dispatcher; `dispatch` builds the task its own.
     compactor: undefined,
+    // An attempt may run on another model of the same provider; the key and
+    // the provider handle are the dispatcher's either way.
+    ...(task.model ? { model: task.model } : {}),
     // Persist into the task's own archived transcript chat when one was
     // created at dispatch; otherwise run transcript-less as before.
     chatPersistence: task.chatId ? parent.chatPersistence : undefined,
@@ -134,6 +138,12 @@ export interface BackgroundTask {
   pullRequest?: number;
   /** What the project's own checks said in the worktree once it finished. */
   check?: TaskCheck;
+  /** One of N attempts at the same brief (`/attempts`). */
+  attemptGroup?: string;
+  /** Runs on this model of the active provider instead of the dispatcher's. */
+  model?: string;
+  /** Set aside after another attempt was kept: worktree and branch removed. */
+  discarded?: boolean;
   recentOutput: string[];
   agent?: Agent;
 }
@@ -154,6 +164,9 @@ export function taskSummary(t: BackgroundTask): BackgroundTaskSummary {
     prUrl: t.prUrl,
     ...(t.pullRequest ? { pullRequest: t.pullRequest } : {}),
     ...(t.check ? { check: t.check } : {}),
+    ...(t.attemptGroup ? { attemptGroup: t.attemptGroup } : {}),
+    ...(t.model ? { model: t.model } : {}),
+    ...(t.discarded ? { discarded: true } : {}),
     recentOutput: t.recentOutput,
     error: t.error,
   };
@@ -191,6 +204,10 @@ export interface DispatchOpts {
   /** Fix this pull request: the worktree is cut from its head (pr-task.ts).
    *  Implies isolation, and never falls back to the main tree. */
   pullRequest?: number;
+  /** One of N attempts at the same brief; see `BackgroundTask.attemptGroup`. */
+  attemptGroup?: string;
+  /** A model of the active provider to run on instead of the dispatcher's. */
+  model?: string;
 }
 
 export class BackgroundManager {
@@ -260,6 +277,9 @@ export class BackgroundManager {
           chatId: (r.chat_id as string | null) ?? undefined,
           pullRequest: isPullRequestNumber(r.pull_request) ? r.pull_request : undefined,
           check: parseStoredCheck(r.check_json),
+          attemptGroup: (r.attempt_group as string | null) ?? undefined,
+          model: (r.model as string | null) ?? undefined,
+          discarded: r.discarded ? true : undefined,
           recentOutput: (() => {
             try {
               const parsed: unknown = JSON.parse(String(r.recent_output ?? '[]'));
@@ -286,8 +306,8 @@ export class BackgroundManager {
       getDb()
         .prepare(
           `INSERT OR REPLACE INTO background_tasks
-           (id, prompt, mode, status, worktree_path, branch, created_at, started_at, ended_at, result, error, pr_url, recent_output, chat_id, pull_request, check_json)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+           (id, prompt, mode, status, worktree_path, branch, created_at, started_at, ended_at, result, error, pr_url, recent_output, chat_id, pull_request, check_json, attempt_group, model, discarded)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .run(
           t.id,
@@ -305,7 +325,10 @@ export class BackgroundManager {
           JSON.stringify(t.recentOutput.slice(-50)),
           t.chatId ?? null,
           t.pullRequest ?? null,
-          t.check && t.check.status !== 'running' ? JSON.stringify(t.check) : null
+          t.check && t.check.status !== 'running' ? JSON.stringify(t.check) : null,
+          t.attemptGroup ?? null,
+          t.model ?? null,
+          t.discarded ? 1 : null
         );
     } catch {
       // Best-effort — see class note.
@@ -328,6 +351,16 @@ export class BackgroundManager {
     if (opts.pullRequest !== undefined && !isPullRequestNumber(opts.pullRequest)) {
       throw new Error(`"${String(opts.pullRequest)}" is not a pull request number.`);
     }
+    if (opts.model) {
+      // Refused here, with the provider's name, rather than as a 404 minutes
+      // into a worktree the user is waiting on.
+      const parent = this.agentDepsFactory();
+      if (!modelKnownTo(parent.provider, opts.model, parent.model)) {
+        throw new Error(
+          `${parent.provider.displayName} has no model "${opts.model}". Pick one it lists in the model picker.`
+        );
+      }
+    }
     const id = randomUUID();
     const slug = id.slice(0, 8);
     const resolvedMode: ModeId = opts.mode ?? 'agent';
@@ -340,6 +373,8 @@ export class BackgroundManager {
       createdAt: Date.now(),
       recentOutput: [],
       ...(opts.pullRequest ? { pullRequest: opts.pullRequest } : {}),
+      ...(opts.attemptGroup ? { attemptGroup: opts.attemptGroup } : {}),
+      ...(opts.model ? { model: opts.model } : {}),
     };
     // Full transcript: give the task its own ARCHIVED chat so its agent
     // persists real history — reviewable from the task row, invisible in
@@ -520,6 +555,33 @@ export class BackgroundManager {
         );
       }
     }
+  }
+
+  /**
+   * Set a finished attempt aside: its worktree and its branch are removed,
+   * the row and its transcript stay. What Keep does to the attempts it did
+   * not keep — without it every best-of-N run left N-1 sibling checkouts and
+   * `vellum/bg-*` branches behind.
+   */
+  async discardTask(id: string): Promise<void> {
+    const task = this.tasks.get(id);
+    if (!task) throw new Error(`No background task with id "${id}".`);
+    if (task.status === 'running' || task.status === 'pending') {
+      throw new Error(`Task ${id.slice(0, 8)} is still running; stop it before setting it aside.`);
+    }
+    const workspaceRoot = this.agentDepsFactory().workspace.getRoot();
+    if (!workspaceRoot) throw new Error('No workspace open; cannot remove the attempt\'s worktree.');
+    const git = this.gitService.for(workspaceRoot);
+    if (task.worktreePath) {
+      await git.raw(['worktree', 'remove', task.worktreePath, '--force']);
+      task.worktreePath = undefined;
+    }
+    if (task.branch) {
+      await git.raw(['branch', '-D', task.branch]);
+      task.branch = undefined;
+    }
+    task.discarded = true;
+    this.broadcastUpdate();
   }
 
   /** Review a worktree task's changes before merging: committed work vs the
