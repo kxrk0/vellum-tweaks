@@ -43,7 +43,7 @@ sub-commands. See the **CLI** section at the bottom.
 | `npm run test:e2e` | Playwright (`e2e/app.spec.ts`) |
 | `npm run build` | typecheck → `electron-vite build` → `out/` |
 | `npm run build:win` / `:mac` / `:linux` / `:all` | electron-builder installers into `release/` |
-| `npm run release` | changelog → build → `electron-builder --win --publish never` → `scripts/publish-release.mjs`, which signs each installer into its feed with the key at `~/.vellum-release/update-signing-key.pem` (`scripts/update-signing.mjs`; refuses without it — never regenerate it, installs trust the old one), scp's the artifacts to the update feed (installer → blockmap → `latest.yml` **last**) and checksums each one. There is no `build:win:publish`: the generic provider is download-only, so `--publish always` uploads nothing |
+| `npm run release` | `scripts/release-preflight.mjs` (archive token, signing and feed keys, a prompt-free origin — before anything builds) → changelog → build → `electron-builder --win --publish never` → `scripts/publish-release.mjs`, which signs each installer into its feed with the key at `~/.vellum-release/update-signing-key.pem` (`scripts/update-signing.mjs`; refuses without it — never regenerate it, installs trust the old one), scp's the artifacts to the update feed (installer → blockmap → `latest.yml` **last**) and checksums each one. There is no `build:win:publish`: the generic provider is download-only, so `--publish always` uploads nothing |
 
 Single test file: `npx vitest run <path>` (add `--config vitest.web.config.ts` for renderer tests). Single test by name: `... -t "name"` — exposed as the `/test-name <pattern>` slash.
 

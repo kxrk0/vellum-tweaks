@@ -23,7 +23,7 @@
     "build:cli": "node scripts/build-cli.mjs",
     "prepack": "node scripts/build-cli.mjs",
     "build:win": "npm run build && electron-builder --win",
-    "release": "node scripts/generate-changelog.mjs && npm run build && electron-builder --win --publish never && node scripts/publish-release.mjs",
+    "release": "node scripts/release-preflight.mjs && node scripts/generate-changelog.mjs && npm run build && electron-builder --win --publish never && node scripts/publish-release.mjs",
     "deploy:site": "node scripts/deploy-site.mjs",
     "build:mac": "npm run build && electron-builder --mac",
     "build:linux": "npm run build && electron-builder --linux",

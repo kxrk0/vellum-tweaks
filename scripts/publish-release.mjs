@@ -40,9 +40,9 @@ import { readFileSync, writeFileSync, readdirSync, statSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
-import { homedir } from 'node:os';
 import yaml from 'js-yaml';
 import { readSigningKey, signUpdate, signingKeyPath } from './update-signing.mjs';
+import { archiveToken, feedKeyPath } from './release-preflight.mjs';
 
 /**
  * Releases move in the third number, and that is a decision (user call,
@@ -99,7 +99,7 @@ const cfg = {
   // does. Leaving this null meant ssh fell back to a default key name that
   // does not exist here, and a release that had already built, signed and
   // written its notes died on "Permission denied (publickey)".
-  key: process.env.VELLUM_FEED_KEY || join(homedir(), '.ssh', 'vellumcode_vds'),
+  key: feedKeyPath(),
   archiveRepo: process.env.VELLUM_ARCHIVE_REPO || 'kxrk0/vellum-code-releases',
   skipArchive: process.env.VELLUM_SKIP_ARCHIVE === '1',
   skipSite: process.env.VELLUM_SKIP_SITE === '1',
@@ -110,15 +110,6 @@ const cfg = {
  * missing token after 175 MB has gone up the wire wastes the upload and, worse,
  * tempts whoever hit it into skipping the backup to avoid doing it again.
  */
-function archiveToken() {
-  if (process.env.GH_TOKEN) return process.env.GH_TOKEN;
-  try {
-    return execFileSync('gh', ['auth', 'token'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-  } catch {
-    return null;
-  }
-}
-
 const ghToken = cfg.skipArchive ? null : archiveToken();
 if (!cfg.skipArchive && !ghToken) {
   console.error('[publish] No GH_TOKEN and `gh auth token` failed — cannot write the archive.');
