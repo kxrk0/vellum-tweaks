@@ -1,3 +1,15 @@
+## v0.4.18 — 2026-09-30
+
+Three changes, most of them in attention and palette.
+
+_Three smaller changes across attention, palette and ui; four internal changes._
+
+### Everything in this release
+
+- **attention**: say when code search fell back to matching words
+- **palette**: the built-in commands in the reader's language
+- **ui**: what the first headless shots of the sidebar and rail showed
+
 ## v0.4.17 — 2026-09-30
 
 Five changes, most of them in chat and index.
