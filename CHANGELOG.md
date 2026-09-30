@@ -1,13 +1,47 @@
 ## v0.4.16 — 2026-09-30
 
-Three changes, most of them in sentinel.
+31 changes, most of them in sentinel and fleet.
 
-**Sentinel.** Read markers only where a comment opens with one, and show the project map. A standing goal for the project, and an agent that works toward it.
+**Sentinel.** Rest for today. Choose what it reads. A runner's sentinel shows when it looked and its week. 14 more changes here.
 
-_One smaller change across marginalia; one internal change._
+**Fleet.** A task the sentinel started says so on its row. "Explain it plainly" on a task's diff. Undo a merged task, with new commits and nothing lost. Four more changes here.
+
+**Marginalia.** The user removes a wrong note, adds their own, and searches. Read the project brain in its own rail tab, not a composer pill.
+
+**Attention.** A green task the sentinel held says why, not "ready". Say once that GitHub is signed out, instead of every failure saying it.
+
+_Three smaller changes across remote, welcome and changes; twelve internal changes._
 
 ### Everything in this release
 
+- **marginalia**: the user removes a wrong note, adds their own, and searches
+- **sentinel**: rest for today
+- **sentinel**: choose what it reads
+- **fleet**: a task the sentinel started says so on its row
+- **remote**: a runner's new sentinel proposal is a notification
+- **sentinel**: a runner's sentinel shows when it looked and its week
+- **sentinel**: why it held work, in the reader's language
+- **sentinel**: start a proposal on a runner, from this machine's sentinel
+- **welcome**: offer a goal where the sentinel has none
+- **attention**: a green task the sentinel held says why, not "ready"
+- **sentinel**: its whole history, in its settings
+- **fleet**: "Explain it plainly" on a task's diff
+- **attention**: say once that GitHub is signed out, instead of every failure saying it
+- **sentinel**: wait while the user is working
+- **sentinel**: goals the repository invites, offered when there is none yet
+- **fleet**: undo a merged task, with new commits and nothing lost
+- **fleet**: a fleet's fetch and push never open a sign-in window
+- **fleet**: merge a task without fetching - its branch is local
+- **changes**: say in plain words what commit, push and stage do
+- **sentinel**: a runner's proposals wait in Needs you too
+- **sentinel**: the report card counts what its patrols cost
+- **fleet**: ask the model through the one path a request is allowed to leave by
+- **sentinel**: open a proposal, read what it will do, change it before it starts
+- **sentinel**: one sentence on where the project stands against its goal
+- **sentinel**: its week in one line - proposed, started, added to the project
+- **sentinel**: a runner keeps its own sentinel, patrolling with the laptop shut
+- **sentinel**: its proposals wait in Needs you, and a patrol says so when the app is behind
+- **fleet**: say what each landing button does to the project, git word in brackets
 - **marginalia**: read the project brain in its own rail tab, not a composer pill
 - **sentinel**: read markers only where a comment opens with one, and show the project map
 - **sentinel**: a standing goal for the project, and an agent that works toward it
