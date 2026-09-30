@@ -175,6 +175,7 @@ export const ko: Record<TranslationKey, string> = {
   'task.previewStarting': '시작 중…',
   'task.previewing': '작업의 worktree에서 {url}로 실행 중입니다.',
   'task.previewStop': '중지',
+  'task.openTerminal': 'worktree에서 터미널 열기',
   'task.fix': '고치게 하기',
   'task.fixHint': '실패한 내용을 작업에 돌려보냅니다. 같은 worktree에서 고치고 done-when 줄을 다시 실행합니다',
   'task.fixSent': '실패한 내용과 함께 작업으로 돌려보냈습니다. 같은 worktree에서 계속합니다.',

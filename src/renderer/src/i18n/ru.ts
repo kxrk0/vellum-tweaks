@@ -176,6 +176,7 @@ export const ru: Record<TranslationKey, string> = {
   'task.previewStarting': 'Запуск…',
   'task.previewing': 'Работает на {url}, из worktree задачи.',
   'task.previewStop': 'Остановить',
+  'task.openTerminal': 'Открыть терминал в её worktree',
   'task.fix': 'Пусть исправит',
   'task.fixHint': 'Вернуть задаче то, что упало: она исправит это в том же worktree, и её строки done-when запустятся снова',
   'task.fixSent': 'Возвращено задаче вместе с тем, что упало. Она продолжает в том же worktree.',

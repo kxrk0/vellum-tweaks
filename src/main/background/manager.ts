@@ -882,6 +882,15 @@ export class BackgroundManager {
     return { url };
   }
 
+  /** Where a task's worktree is on disk, to open a shell in: never taken from
+   *  the renderer, which is only trusted with the id. */
+  worktreeOf(id: string): string {
+    const task = this.tasks.get(id);
+    if (!task) throw new Error(`No background task with id "${id}".`);
+    if (!task.worktreePath || !existsSync(task.worktreePath)) throw new Error('This task has no worktree on disk any more.');
+    return task.worktreePath;
+  }
+
   /** Stop a task's dev server and wait until it is gone, so its worktree can
    *  be removed; nothing to stop is not an error. */
   async stopPreview(id: string): Promise<void> {

@@ -176,6 +176,7 @@ export const es: Record<TranslationKey, string> = {
   'task.previewStarting': 'Arrancando…',
   'task.previewing': 'Funcionando en {url}, desde el worktree de la tarea.',
   'task.previewStop': 'Detener',
+  'task.openTerminal': 'Abrir una terminal en su worktree',
   'task.fix': 'Que lo arregle',
   'task.fixHint': 'Devuelve a la tarea lo que falló: lo arregla en el mismo worktree y sus líneas done-when se ejecutan de nuevo',
   'task.fixSent': 'Devuelta a la tarea con lo que falló. Sigue en el mismo worktree.',

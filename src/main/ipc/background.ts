@@ -11,7 +11,12 @@ export function filesArg(only: unknown): string[] | undefined {
   return only;
 }
 
-export function registerBackgroundHandlers(manager: BackgroundManager): void {
+/** The one terminal call this needs; the desktop's TerminalManager answers it. */
+interface ShellOpener {
+  create(opts: { cwd: string; title: string }): Promise<{ id: string }>;
+}
+
+export function registerBackgroundHandlers(manager: BackgroundManager, terminals: ShellOpener): void {
   ipcMain.handle(IPC.Background.List, (): BackgroundTaskSummary[] => {
     return manager.list().map(toSummary);
   });
@@ -67,6 +72,13 @@ export function registerBackgroundHandlers(manager: BackgroundManager): void {
   ipcMain.handle(IPC.Background.MergeReady, (): Promise<{ merged: number; stoppedAt?: { taskId: string; reason: string } }> =>
     manager.mergeReady()
   );
+
+  ipcMain.handle(IPC.Background.OpenTerminal, async (_e, id: string): Promise<{ sessionId: string }> => {
+    const cwd = manager.worktreeOf(id);
+    const task = manager.list().find((t) => t.id === id);
+    const { id: sessionId } = await terminals.create({ cwd, title: `task ${task?.branch ?? id.slice(0, 8)}` });
+    return { sessionId };
+  });
 
   ipcMain.handle(IPC.Background.Tidy, (): Promise<{ removed: number; kept: number }> => manager.tidyWorktrees());
 

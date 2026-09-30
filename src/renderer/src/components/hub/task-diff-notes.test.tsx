@@ -146,6 +146,24 @@ describe('applying a task to your tree', () => {
   });
 });
 
+describe('a terminal in the task’s worktree', () => {
+  it('opens a shell there and hands it to the terminal dock', async () => {
+    const openTerminal = vi.fn().mockResolvedValue({ sessionId: 's9' });
+    (window as unknown as { api: unknown }).api = { background: { dispatch, openTerminal, merge: vi.fn(), openPR: vi.fn() } };
+    const adopted: unknown[] = [];
+    const onAdopt = (e: Event): void => void adopted.push((e as CustomEvent).detail);
+    window.addEventListener('vlm:terminal-adopt', onAdopt);
+    try {
+      render(<TaskDiffOverlay data={{ taskId: 'task-1', prompt: 'p', branch: 'b', shortstat: '', diff: committed, mergeable: true }} onClose={() => {}} onMerged={() => {}} />);
+      fireEvent.click(screen.getByLabelText('Open a terminal in its worktree'));
+      await waitFor(() => expect(adopted).toEqual([{ sessionId: 's9' }]));
+      expect(openTerminal).toHaveBeenCalledWith('task-1');
+    } finally {
+      window.removeEventListener('vlm:terminal-adopt', onAdopt);
+    }
+  });
+});
+
 describe('asking about a task’s change', () => {
   it('shows the answer above the diff, and offers no question for a runner’s task', async () => {
     const askAboutTask = vi.fn().mockResolvedValue('It writes the header row once.');

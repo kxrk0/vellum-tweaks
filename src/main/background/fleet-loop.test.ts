@@ -322,9 +322,12 @@ describe('the fleet loop, end to end', () => {
     // Already up: the same address, no second server.
     expect(await mgr.previewTask(task.id)).toEqual({ url: 'http://localhost:5174/' });
     expect(started).toHaveLength(1);
+    // A shell for it opens where its work is, and nowhere once that is gone.
+    expect(mgr.worktreeOf(task.id)).toBe(worktree);
 
     await mgr.discardTask(task.id);
     expect(stopped).toEqual(['bg1']);
+    expect(() => mgr.worktreeOf(task.id)).toThrow(/no worktree on disk/);
   }, 60_000);
 
   it('refuses to apply what would not apply cleanly, and writes nothing', async () => {

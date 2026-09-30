@@ -176,6 +176,7 @@ export const tr: Record<TranslationKey, string> = {
   'task.previewStarting': 'Başlıyor…',
   'task.previewing': '{url} adresinde, görevin worktree’sinden çalışıyor.',
   'task.previewStop': 'Durdur',
+  'task.openTerminal': 'Worktree’sinde terminal aç',
   'task.fix': 'Düzeltsin',
   'task.fixHint': 'Düşeni göreve geri gönder: aynı worktree’de düzeltir, done-when satırları yeniden koşar',
   'task.fixSent': 'Düşen şeyle birlikte göreve geri gönderildi. Aynı worktree’de devam ediyor.',

@@ -183,6 +183,7 @@ export const en = {
   'task.previewStarting': 'Starting…',
   'task.previewing': 'Running at {url}, from the task’s worktree.',
   'task.previewStop': 'Stop',
+  'task.openTerminal': 'Open a terminal in its worktree',
   'task.fix': 'Let it fix',
   'task.fixHint': 'Send what failed back to the task: it fixes it in the same worktree, and its done-when lines run again',
   'task.fixSent': 'Sent back to the task with what failed. It continues in the same worktree.',

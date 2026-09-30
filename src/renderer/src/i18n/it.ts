@@ -176,6 +176,7 @@ export const it: Record<TranslationKey, string> = {
   'task.previewStarting': 'Avvio…',
   'task.previewing': 'In esecuzione su {url}, dal worktree dell’attività.',
   'task.previewStop': 'Ferma',
+  'task.openTerminal': 'Apri un terminale nel suo worktree',
   'task.fix': 'Lascia che lo sistemi',
   'task.fixHint': 'Rimanda all’attività ciò che è fallito: lo sistema nello stesso worktree e le sue righe done-when girano di nuovo',
   'task.fixSent': 'Rimandata all’attività con ciò che è fallito. Continua nello stesso worktree.',

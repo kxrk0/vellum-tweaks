@@ -175,6 +175,7 @@ export const zh: Record<TranslationKey, string> = {
   'task.previewStarting': '启动中…',
   'task.previewing': '正在从任务的 worktree 运行于 {url}。',
   'task.previewStop': '停止',
+  'task.openTerminal': '在其 worktree 中打开终端',
   'task.fix': '让它修复',
   'task.fixHint': '把失败的内容退回给任务:它在同一个 worktree 中修复,并重新运行 done-when 行',
   'task.fixSent': '已连同失败内容退回给任务。它在同一个 worktree 中继续。',

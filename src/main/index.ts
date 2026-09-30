@@ -1093,7 +1093,7 @@ if (!gotLock) {
     subagentManagerInstance = chatResult.subagentManager;
     backgroundManagerInstance = chatResult.backgroundManager;
     registerSubagentHandlers(subagentManagerInstance);
-    registerBackgroundHandlers(backgroundManagerInstance);
+    registerBackgroundHandlers(backgroundManagerInstance, terminalManager);
     // Task plans (`/plan-tasks`): each step a fleet task, started when its
     // parent is done. The runner listens to the fleet itself.
     const taskPlans = new TaskPlanRunner(

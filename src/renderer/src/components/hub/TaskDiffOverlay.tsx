@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { X, FileDiff, GitBranch, GitMerge, GitPullRequest, MonitorPlay, Wrench } from 'lucide-react';
+import { X, FileDiff, GitBranch, GitMerge, GitPullRequest, MonitorPlay, SquareTerminal, Wrench } from 'lucide-react';
 import { toast } from '@/lib/toast';
 import {
   numberHunkLines,
@@ -270,6 +270,18 @@ export function TaskDiffOverlay({
     }
   };
 
+  /** A shell in the task's worktree, opened in the terminal dock: to run or
+   *  poke at its work by hand before landing it. This machine's tasks only. */
+  const openTerminal = async (): Promise<void> => {
+    try {
+      const { sessionId } = await window.api.background.openTerminal(data.taskId);
+      window.dispatchEvent(new CustomEvent('vlm:terminal-adopt', { detail: { sessionId } }));
+      onClose();
+    } catch (err) {
+      toast.error(unwrapIpcError(err));
+    }
+  };
+
   const merge = async (): Promise<void> => {
     if (!(await confirmMergeAgainstCheck(data.check))) return;
     try {
@@ -390,6 +402,17 @@ export function TaskDiffOverlay({
             >
               <Wrench size={13} aria-hidden />
               {tt('task.fix')}
+            </button>
+          )}
+          {!data.runner && (
+            <button
+              type="button"
+              onClick={() => void openTerminal()}
+              className="shrink-0 rounded p-1.5 text-text-muted hover:bg-[var(--bg-elevated)] hover:text-text-secondary"
+              title={tt('task.openTerminal')}
+              aria-label={tt('task.openTerminal')}
+            >
+              <SquareTerminal size={14} aria-hidden />
             </button>
           )}
           {data.mergeable && !data.runner && (

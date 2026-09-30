@@ -175,6 +175,7 @@ export const ja: Record<TranslationKey, string> = {
   'task.previewStarting': '起動中…',
   'task.previewing': 'タスクの worktree から {url} で実行中です。',
   'task.previewStop': '停止',
+  'task.openTerminal': 'worktree でターミナルを開く',
   'task.fix': '修正させる',
   'task.fixHint': '失敗した内容をタスクに戻します。同じ worktree で修正し、done-when の行を再実行します',
   'task.fixSent': '失敗した内容とともにタスクに戻しました。同じ worktree で続行します。',

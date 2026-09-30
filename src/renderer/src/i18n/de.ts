@@ -176,6 +176,7 @@ export const de: Record<TranslationKey, string> = {
   'task.previewStarting': 'Startet…',
   'task.previewing': 'Läuft unter {url}, aus dem Worktree der Aufgabe.',
   'task.previewStop': 'Stoppen',
+  'task.openTerminal': 'Terminal in seinem Worktree öffnen',
   'task.fix': 'Beheben lassen',
   'task.fixHint': 'Das Fehlgeschlagene an die Aufgabe zurückgeben: Sie behebt es im selben Worktree, und ihre done-when-Zeilen laufen erneut',
   'task.fixSent': 'Mit dem Fehlgeschlagenen an die Aufgabe zurückgegeben. Sie macht im selben Worktree weiter.',

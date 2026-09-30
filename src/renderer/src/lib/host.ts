@@ -545,6 +545,8 @@ export interface VellumCodeApi {
     retry(id: string): Promise<BackgroundTaskSummary>;
     /** Drop the worktrees and branches nothing needs any more; rows stay. */
     tidy(): Promise<{ removed: number; kept: number }>;
+    /** A shell in the task's worktree, for the terminal dock to adopt. */
+    openTerminal(id: string): Promise<{ sessionId: string }>;
     /** Merge every task ready on its own, oldest first; stops at the first that will not. */
     mergeReady(): Promise<{ merged: number; stoppedAt?: { taskId: string; reason: string } }>;
     /** The lane of an attempts race the model would keep, and why. */
