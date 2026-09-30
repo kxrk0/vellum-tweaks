@@ -113,7 +113,9 @@ describe('previewing a task with a real dev server', () => {
       const worktree = mgr.list().find((t) => t.id === task.id)!.worktreePath!;
       fs.mkdirSync(path.join(worktree, 'node_modules'));
 
-      const { url } = await mgr.previewTask(task.id);
+      const preview = await mgr.previewTask(task.id);
+      if (!preview.ok) throw new Error(`preview refused: ${preview.reason}`);
+      const { url } = preview;
       // The terminal sniffer spells a loopback address as localhost.
       expect(url).toMatch(/^http:\/\/(?:localhost|127\.0\.0\.1):\d+\/?$/);
       expect(await (await fetch(url, { signal: AbortSignal.timeout(5_000) })).text()).toBe('the task page');

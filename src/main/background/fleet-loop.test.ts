@@ -370,12 +370,12 @@ describe('the fleet loop, end to end', () => {
     await settled(task.id);
     const worktree = mgr.list().find((t) => t.id === task.id)!.worktreePath!;
 
-    await expect(mgr.previewTask(task.id)).rejects.toThrow(/no node_modules/);
+    expect(await mgr.previewTask(task.id)).toMatchObject({ ok: false, code: 'no-dependencies', reason: expect.stringMatching(/no node_modules/) });
     fs.mkdirSync(path.join(worktree, 'node_modules'));
-    expect(await mgr.previewTask(task.id)).toEqual({ url: 'http://localhost:5174/' });
+    expect(await mgr.previewTask(task.id)).toEqual({ ok: true, url: 'http://localhost:5174/' });
     expect(started).toEqual([['npm run dev', worktree]]);
     // Already up: the same address, no second server.
-    expect(await mgr.previewTask(task.id)).toEqual({ url: 'http://localhost:5174/' });
+    expect(await mgr.previewTask(task.id)).toEqual({ ok: true, url: 'http://localhost:5174/' });
     expect(started).toHaveLength(1);
     // A shell for it opens where its work is, and nowhere once that is gone.
     expect(mgr.worktreeOf(task.id)).toBe(worktree);

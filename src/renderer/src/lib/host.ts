@@ -562,7 +562,7 @@ export interface VellumCodeApi {
     /** A clicked OS notification about a task: open that task. */
     onOpenFromNotification(cb: (target: import('@shared/types').NotificationTarget) => void): () => void;
     /** Start the task's dev server in its worktree; answers its URL. */
-    preview(id: string): Promise<{ url: string }>;
+    preview(id: string): Promise<import('@shared/types').TaskPreviewResult>;
     stopPreview(id: string): Promise<void>;
     merge(id: string): Promise<void>;
     diff(id: string): Promise<{ branch: string; shortstat: string; diff: string }>;

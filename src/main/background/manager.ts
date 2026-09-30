@@ -60,6 +60,8 @@ import { taskPrBody, taskPrTitle } from './task-pr';
 import { issueBlock, issueSource, issueTaskTitle, issueViewArgs, parseIssue } from './issue-task';
 import { CHECK_FIELDS, checksOutputIsUsable, parseCheckRuns } from '../gh/check-parse';
 import { acceptanceBrief, acceptanceRefusal } from '@shared/acceptance';
+import { NoWorkspaceError } from './no-workspace-error';
+import type { TaskPreviewResult } from '@shared/types';
 import { notRun, parseStoredAcceptance, pendingAcceptance, runAcceptance } from './acceptance-run';
 
 const execFileAsync = promisify(execFile);
@@ -533,13 +535,13 @@ export class BackgroundManager {
     // Isolation without a workspace would silently degrade to running in
     // no-man's-land — refuse up front; the composer surfaces the message.
     if ((opts.isolateInWorktree || opts.pullRequest !== undefined) && !this.agentDepsFactory().workspace.getRoot()) {
-      throw new Error('Open a workspace before dispatching background tasks.');
+      throw new NoWorkspaceError();
     }
     if (opts.issue !== undefined && !isPullRequestNumber(opts.issue)) {
       throw new Error(`"${String(opts.issue)}" is not an issue number.`);
     }
     if (opts.issue !== undefined && !this.agentDepsFactory().workspace.getRoot()) {
-      throw new Error('Open a workspace before dispatching background tasks.');
+      throw new NoWorkspaceError();
     }
     if (opts.pullRequest !== undefined && !isPullRequestNumber(opts.pullRequest)) {
       throw new Error(`"${String(opts.pullRequest)}" is not a pull request number.`);
@@ -918,31 +920,35 @@ export class BackgroundManager {
     this.broadcastUpdate();
   }
 
-  async previewTask(id: string): Promise<{ url: string }> {
+  async previewTask(id: string): Promise<TaskPreviewResult> {
     const task = this.tasks.get(id);
     if (!task) throw new Error(`No background task with id "${id}".`);
-    if (!task.worktreePath || !existsSync(task.worktreePath)) throw new Error('This task has no worktree to run.');
+    if (!task.worktreePath || !existsSync(task.worktreePath)) return { ok: false, code: 'no-copy', reason: 'This task has no worktree to run.' };
     const terminal = this.agentDepsFactory().terminal;
     if (!terminal.startBackground) throw new Error('This host cannot run a process in the background.');
     const running = this.previews.get(id);
-    if (running && terminal.listBackground?.().some((s) => s.id === running.sessionId && s.running)) return { url: running.url };
+    if (running && terminal.listBackground?.().some((s) => s.id === running.sessionId && s.running)) return { ok: true, url: running.url };
     const plan = await previewPlan(task.worktreePath);
-    if (!plan.ok) throw new Error(plan.reason);
+    if (!plan.ok) return plan;
     const started = await terminal.startBackground(plan.command, task.worktreePath, PREVIEW_SETTLE_MS);
     const url = started.newUrls[0];
     if (!url) {
       terminal.stopBackground?.(started.id);
       const tail = started.output.trim().split('\n').slice(-3).join(' ').trim();
-      throw new Error(
-        started.running
+      return {
+        ok: false,
+        code: started.running ? 'no-address' : 'exited',
+        reason: started.running
           ? `\`${plan.command}\` printed no address within ${PREVIEW_SETTLE_MS / 1000}s, so it was stopped.${tail ? ` It said: ${tail}` : ''}`
-          : `\`${plan.command}\` exited.${tail ? ` It said: ${tail}` : ''}`
-      );
+          : `\`${plan.command}\` exited.${tail ? ` It said: ${tail}` : ''}`,
+        command: plan.command,
+        ...(tail ? { detail: tail } : {}),
+      };
     }
     this.previews.set(id, { sessionId: started.id, url });
     task.recentOutput.push(`[preview] ${plan.command} → ${url}`);
     this.broadcastUpdate();
-    return { url };
+    return { ok: true, url };
   }
 
   /** Where a task's worktree is on disk, to open a shell in: never taken from

@@ -538,6 +538,20 @@ export interface Automation {
   armedAt: number;
 }
 
+/**
+ * What Preview answered. A refusal the user can act on is a result with a
+ * code the interface words; `reason` is its English, `detail` what the dev
+ * server printed last. Only a host fault (no such task, no background
+ * runner) still throws.
+ */
+export type TaskPreviewResult =
+  | { ok: true; url: string }
+  | { ok: false; code: TaskPreviewRefusal; reason: string; command?: string; detail?: string };
+export type TaskPreviewRefusal = 'no-copy' | 'no-manifest' | 'no-script' | 'no-dependencies' | 'no-address' | 'exited';
+
+/** no-folder: nothing was open to run in; task-failed: the task it started failed; could-not-start: the dispatch refused. */
+export type AutomationErrorKind = 'no-folder' | 'task-failed' | 'could-not-start';
+
 /** An automation as the list shows it: what it is, and what it last did. */
 export interface AutomationView extends Automation {
   /** Next scheduled run; null for `on-commit` and for a disabled one. */
@@ -547,6 +561,8 @@ export interface AutomationView extends Automation {
   lastTaskId?: string;
   /** Why the last run could not start, in words. */
   lastError?: string;
+  /** What kind of failure that was, for the interface to word; `lastError` is its English (and the task's own message). */
+  lastErrorKind?: AutomationErrorKind;
   /** A run's task is still going — the next one waits for it. */
   running: boolean;
 }

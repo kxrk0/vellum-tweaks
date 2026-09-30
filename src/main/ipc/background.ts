@@ -2,6 +2,7 @@ import { ipcMain } from 'electron';
 import { IPC } from '@shared/ipc-channels';
 import { taskSummary as toSummary, type BackgroundManager } from '../background/manager';
 import type { BackgroundTaskSummary, BackgroundDispatchRequest } from '@shared/types';
+import type { TaskPreviewResult } from '@shared/types';
 import { getCurrentChatId } from './chat';
 
 /** A renderer-sent file list, or none for the whole change. */
@@ -57,7 +58,7 @@ export function registerBackgroundHandlers(manager: BackgroundManager, terminals
     manager.applyTask(id, filesArg(only))
   );
 
-  ipcMain.handle(IPC.Background.Preview, (_e, id: string): Promise<{ url: string }> => manager.previewTask(id));
+  ipcMain.handle(IPC.Background.Preview, (_e, id: string): Promise<TaskPreviewResult> => manager.previewTask(id));
 
   ipcMain.handle(IPC.Background.StopPreview, (_e, id: string): Promise<void> => manager.stopPreview(id));
 

@@ -11,12 +11,12 @@ import {
 import { AnnotatedDiff } from './AnnotatedDiff';
 import { FilePath } from '@/components/FilePath';
 import { buildReviewNotesMessage, notesIn, taskScope, useReviewNotes } from '@/stores/review-notes';
-import { pluralKey, useT } from '@/i18n';
+import { pluralKey, useT, type TranslationKey } from '@/i18n';
 import { pushTaskToPullRequest } from '@/lib/pr-fix';
 import { unwrapIpcError } from '@/lib/ipc-error';
 import { confirmMergeAgainstCheck, taskCheckSentence } from '@/lib/task-check';
 import { TaskCheckMark } from './TaskCheckMark';
-import type { AcceptanceResult, TaskCheck, TaskUsage } from '@shared/types';
+import type { AcceptanceResult, TaskCheck, TaskUsage, TaskPreviewResult } from '@shared/types';
 import { TaskUsageLine } from './TaskUsageLine';
 import { AcceptanceList } from './AcceptanceList';
 import { buildConflictResolvePrompt } from '@shared/merge-conflict-brief';
@@ -24,6 +24,28 @@ import { buildTaskFixPrompt } from '@shared/task-fix-brief';
 import { useLayout } from '@/stores/layout';
 import { usePreview } from '@/stores/preview';
 import { AssistantText } from '@/components/message/AssistantBody';
+
+/** Why Preview could not start, in the reader's language; what the server printed last rides along as it came. */
+function previewRefusal(
+  r: Extract<TaskPreviewResult, { ok: false }>,
+  tt: (key: TranslationKey, vars?: Record<string, string | number>) => string
+): string {
+  const said = r.detail ? ` ${tt('task.previewSaid', { detail: r.detail })}` : '';
+  switch (r.code) {
+    case 'no-copy':
+      return tt('task.previewNoCopy');
+    case 'no-manifest':
+      return tt('task.previewNoManifest');
+    case 'no-script':
+      return tt('task.previewNoScript');
+    case 'no-dependencies':
+      return tt('task.previewNoDependencies');
+    case 'no-address':
+      return tt('task.previewNoAddress', { command: r.command ?? '' }) + said;
+    case 'exited':
+      return tt('task.previewExited', { command: r.command ?? '' }) + said;
+  }
+}
 
 // Left in, the task diff's two markers parse as context lines of the last
 // hunk and take notes as if they were code; they are split on instead.
@@ -201,7 +223,12 @@ export function TaskDiffOverlay({
   const previewTask = async (): Promise<void> => {
     setPreviewing(true);
     try {
-      const { url } = await window.api.background.preview(data.taskId);
+      const result = await window.api.background.preview(data.taskId);
+      if (!result.ok) {
+        toast.error(previewRefusal(result, tt));
+        return;
+      }
+      const { url } = result;
       usePreview.getState().setDevServers([url]);
       usePreview.getState().setActive(url);
       useLayout.getState().setRailTab('preview');

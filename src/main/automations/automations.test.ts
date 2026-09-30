@@ -17,6 +17,7 @@ import {
   type WatchedPr,
 } from './pr-watch';
 import { labelledIssueArgs, parseIssueNumbers, type IssueWatch } from './issue-watch';
+import { NoWorkspaceError } from '../background/no-workspace-error';
 import type { Automation } from '@shared/types';
 
 const HOUR = 3_600_000;
@@ -227,7 +228,30 @@ describe('the scheduler', () => {
     s.setWorkspaceRoot('C:/repo');
     const saved = s.save(every('hourly'));
     await s.runNow(saved.ok ? saved.automation.id : '');
-    expect(s.list()[0]).toMatchObject({ lastError: 'Open a workspace before dispatching background tasks.', running: false });
+    expect(s.list()[0]).toMatchObject({ lastError: 'Open a workspace before dispatching background tasks.', lastErrorKind: 'task-failed', running: false });
+  });
+
+  // The kind is what the interface words; the English only rides beside it.
+  it('says a refusal for want of a project is that, and any other refusal a failure to start', async () => {
+    const scheduler = (thrown: Error) =>
+      new AutomationScheduler({
+        store: new AutomationStore(path.join(dir, 'automations-' + thrown.name + '.json')),
+        dispatch: async () => {
+          throw thrown;
+        },
+        taskStatus: () => 'failed',
+        headOf: async () => null,
+        pullRequests: NO_PULL_REQUESTS,
+        issues: NO_ISSUES,
+        now: () => now,
+      });
+    for (const [thrown, kind] of [[new NoWorkspaceError(), 'no-folder'], [new Error('"x" is not an issue number.'), 'could-not-start']] as const) {
+      const s = scheduler(thrown);
+      s.setWorkspaceRoot('C:/repo');
+      const saved = s.save(every('hourly'));
+      await s.runNow(saved.ok ? saved.automation.id : '');
+      expect(s.list()[0]).toMatchObject({ lastError: thrown.message, lastErrorKind: kind });
+    }
   });
 });
 

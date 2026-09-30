@@ -9,6 +9,20 @@ import { confirm } from '@/components/ConfirmDialog';
 import { formatLastRun, formatNextRun, triggerSentence } from '@/lib/automation-wording';
 import { useLocaleStore, useT, type TranslationKey } from '@/i18n';
 
+/** Why the last run did not start, in the reader's language when main said which kind; its English otherwise. */
+function lastErrorLine(a: AutomationView, tt: (key: TranslationKey, vars?: Record<string, string | number>) => string): string {
+  switch (a.lastErrorKind) {
+    case 'no-folder':
+      return tt('automations.error.noFolder');
+    case 'task-failed':
+      return tt('automations.error.taskFailed', { detail: a.lastError ?? '' });
+    case 'could-not-start':
+      return tt('automations.error.couldNotStart', { detail: a.lastError ?? '' });
+    default:
+      return a.lastError ?? '';
+  }
+}
+
 /**
  * AutomationsOverlay — the bound project's automations: fleet tasks that run
  * on a timer, at a time of day, or after each commit. Reached with
@@ -162,7 +176,7 @@ export function AutomationsOverlay() {
       const after = await window.api.automations.runNow(a.id);
       if (!after) return;
       if (after.lastError && after.lastRunAt !== a.lastRunAt) {
-        toast.error(after.lastError);
+        toast.error(lastErrorLine(after, tt));
         return;
       }
       toast.success(tt('automations.started', { name: a.name }));
@@ -473,7 +487,7 @@ export function AutomationsOverlay() {
                         {a.lastRunAt !== undefined ? tt('automations.last', { when: formatLastRun(a.lastRunAt, now, locale) }) : tt('automations.never')}
                       </span>
                     </div>
-                    {a.lastError && <p className="vlm-mcp-error">{a.lastError}</p>}
+                    {a.lastError && <p className="vlm-mcp-error">{lastErrorLine(a, tt)}</p>}
                   </li>
                 ))}
               </ul>

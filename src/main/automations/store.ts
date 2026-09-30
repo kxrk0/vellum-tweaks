@@ -1,6 +1,6 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import type { Automation } from '@shared/types';
+import type { Automation, AutomationErrorKind } from '@shared/types';
 
 /**
  * The user's automations, per workspace root, in userData.
@@ -20,6 +20,8 @@ export interface AutomationRun {
   at: number;
   taskId?: string;
   error?: string;
+  /** What kind of failure `error` is, for the interface to word; the English stays for the log. */
+  errorKind?: AutomationErrorKind;
 }
 
 interface AutomationFile {

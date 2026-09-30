@@ -3,6 +3,7 @@ import type { Automation, AutomationDraft, AutomationSaveResult, AutomationView 
 import type { AutomationStore } from './store';
 import { isPullRequestTrigger, isWatchTrigger, nextRunFor, validateAutomationDraft } from './schedule';
 import type { IssueWatch } from './issue-watch';
+import { NoWorkspaceError } from '../background/no-workspace-error';
 import { autoReviewSignal, checksSignal, mentionSignal, PR_POLL_MS, reviewSignal, type PrComment, type PrSignal, type PullRequestWatch, type WatchedPr } from './pr-watch';
 
 /**
@@ -106,6 +107,7 @@ export class AutomationScheduler {
       ...(run?.at !== undefined ? { lastRunAt: run.at } : {}),
       ...(run?.taskId ? { lastTaskId: run.taskId } : {}),
       ...(run?.error ? { lastError: run.error } : {}),
+      ...(run?.errorKind ? { lastErrorKind: run.errorKind } : {}),
       running: this.isRunning(a),
     };
   }
@@ -300,10 +302,14 @@ export class AutomationScheduler {
       this.deps.store.recordRun(a.id, {
         at,
         taskId: task.id,
-        ...(task.status === 'failed' ? { error: task.error ?? 'The task failed to start.' } : {}),
+        ...(task.status === 'failed' ? { error: task.error ?? 'The task failed to start.', errorKind: 'task-failed' as const } : {}),
       });
     } catch (err) {
-      this.deps.store.recordRun(a.id, { at, error: err instanceof Error ? err.message : String(err) });
+      this.deps.store.recordRun(a.id, {
+        at,
+        error: err instanceof Error ? err.message : String(err),
+        errorKind: err instanceof NoWorkspaceError ? 'no-folder' : 'could-not-start',
+      });
     } finally {
       this.dispatching.delete(a.id);
       this.deps.onChange?.();

@@ -1133,7 +1133,7 @@ export const api = {
       ipcRenderer.on(IPC.Background.OpenFromNotification, listener);
       return () => ipcRenderer.removeListener(IPC.Background.OpenFromNotification, listener);
     },
-    preview: (id: string): Promise<{ url: string }> => ipcRenderer.invoke(IPC.Background.Preview, id),
+    preview: (id: string): Promise<import('@shared/types').TaskPreviewResult> => ipcRenderer.invoke(IPC.Background.Preview, id),
     stopPreview: (id: string): Promise<void> => ipcRenderer.invoke(IPC.Background.StopPreview, id),
     merge: (id: string): Promise<void> =>
       ipcRenderer.invoke(IPC.Background.Merge, id),
