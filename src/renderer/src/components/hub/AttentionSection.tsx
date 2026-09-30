@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertCircle, BookMarked, CircleCheck, Columns3, GitMerge, GitPullRequest, KeyRound, ListTree, MessageCircleQuestion, Radar, X } from 'lucide-react';
+import { AlertCircle, BookMarked, CircleCheck, Columns3, GitMerge, GitPullRequest, KeyRound, ListTree, MessageCircleQuestion, Radar, SearchX, X } from 'lucide-react';
 import { useBackground } from '@/stores/background';
 import { useChat } from '@/stores/chat';
 import { useChatSessions } from '@/stores/chat-sessions';
@@ -8,7 +8,7 @@ import { useRemoteFleet } from '@/stores/remote-fleet';
 import { useGitConnection } from '@/stores/git-connection';
 import { attentionItems, type AttentionItem } from '@/lib/attention';
 import { heldSentence } from '@/lib/sentinel-held';
-import type { PendingLessons, SentinelView } from '@shared/types';
+import type { IndexStatus, PendingLessons, SentinelView } from '@shared/types';
 import { pluralKey, useT } from '@/i18n';
 import type { TranslationKey } from '@/i18n/en';
 import { openSession } from './ProjectsSection';
@@ -62,6 +62,7 @@ const ACTION: Record<AttentionItem['kind'], TranslationKey> = {
   sentinel: 'attention.review',
   'remote-sentinel': 'attention.review',
   'github-signed-out': 'attention.signIn',
+  'index-refused': 'attention.openSettings',
 };
 
 function Icon({ kind }: { kind: AttentionItem['kind'] }) {
@@ -90,6 +91,8 @@ function Icon({ kind }: { kind: AttentionItem['kind'] }) {
       return <Radar {...props} />;
     case 'github-signed-out':
       return <KeyRound {...props} className="text-[var(--warning)]" />;
+    case 'index-refused':
+      return <SearchX {...props} className="text-[var(--warning)]" />;
     case 'task-ready':
       return <GitMerge {...props} />;
     default:
@@ -109,7 +112,27 @@ export function AttentionSection() {
   const [dismissed, setDismissed] = useState(loadDismissed);
   const [lessons, setLessons] = useState<PendingLessons[]>([]);
   const [sentinel, setSentinel] = useState<SentinelView | null>(null);
+  const [index, setIndex] = useState<IndexStatus | null>(null);
   const workspaceRoot = useChat((s) => s.workspaceRoot);
+
+  // The index is main's; re-read at the end of every pass and on every error it reports.
+  useEffect(() => {
+    const read = (): void => {
+      window.api.index
+        .getStatus()
+        .then(setIndex)
+        .catch((err: unknown) => console.warn('[attention] index status could not be read:', err));
+    };
+    read();
+    const offError = window.api.index.onError(read);
+    const offProgress = window.api.index.onProgress((p) => {
+      if (p.state !== 'running') read();
+    });
+    return () => {
+      offError();
+      offProgress();
+    };
+  }, [workspaceRoot]);
 
   // Lessons are main's (a model call per landed task); re-read when it says so.
   useEffect(() => {
@@ -137,8 +160,8 @@ export function AttentionSection() {
   }, [workspaceRoot]);
 
   const items = useMemo(
-    () => attentionItems({ tasks, outcomes, sessions, activeChatId, dismissed, lessons, remoteFleets, sentinel, remoteSentinels, connection }),
-    [tasks, outcomes, sessions, activeChatId, dismissed, lessons, remoteFleets, sentinel, remoteSentinels, connection]
+    () => attentionItems({ tasks, outcomes, sessions, activeChatId, dismissed, lessons, remoteFleets, sentinel, remoteSentinels, connection, index }),
+    [tasks, outcomes, sessions, activeChatId, dismissed, lessons, remoteFleets, sentinel, remoteSentinels, connection, index]
   );
 
   const act = useCallback((item: AttentionItem): void => {
@@ -165,6 +188,9 @@ export function AttentionSection() {
         return;
       case 'github-signed-out':
         window.dispatchEvent(new CustomEvent('vlm:open-settings', { detail: { tab: 'git' } }));
+        return;
+      case 'index-refused':
+        window.dispatchEvent(new CustomEvent('vlm:open-settings', { detail: { tab: 'general' } }));
         return;
       case 'task-failed':
         window.dispatchEvent(new CustomEvent('vellum:open-task-log', { detail: { taskId: item.taskId } }));
@@ -231,6 +257,8 @@ export function AttentionSection() {
         return tt('attention.remoteSentinel', { count: item.count, runner: item.runner });
       case 'github-signed-out':
         return tt('attention.githubSignedOut');
+      case 'index-refused':
+        return tt('attention.indexRefused', { name: item.title });
       case 'task-ready':
         if (item.held) return heldSentence(item.held, tt) ?? tt('attention.readyMerge');
         return item.pullRequest !== undefined ? tt('attention.readyPush', { n: item.pullRequest }) : tt('attention.readyMerge');
@@ -255,7 +283,8 @@ export function AttentionSection() {
                 <Icon kind={item.kind} />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="vlm-attention-title">{item.title}</span>
+                {/* The embedder's name alone does not say what broke; the row leads with what the user loses. */}
+                <span className="vlm-attention-title">{item.kind === 'index-refused' ? tt('attention.indexTitle') : item.title}</span>
                 <span className="vlm-attention-sentence">{sentence(item)}</span>
               </span>
               <span className="vlm-attention-action">{tt(ACTION[item.kind])}</span>

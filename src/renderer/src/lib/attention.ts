@@ -1,4 +1,4 @@
-import type { BackgroundTaskSummary, ChatSession, GitConnection, PendingLessons, RemoteFleet, SentinelView } from '@shared/types';
+import type { BackgroundTaskSummary, ChatSession, GitConnection, PendingLessons, RemoteFleet, SentinelView, IndexStatus } from '@shared/types';
 import type { SessionOutcome } from '@/stores/attention';
 import { attemptsSettled, keptAttempt } from './attempts';
 import type { HeldFacts } from './sentinel-held';
@@ -31,7 +31,8 @@ export type AttentionItem =
   | { key: string; kind: 'remote-attempts'; runner: string; group: string; title: string; count: number; at: number }
   | { key: string; kind: 'sentinel'; title: string; count: number; at: number }
   | { key: string; kind: 'remote-sentinel'; runner: string; title: string; count: number; at: number }
-  | { key: string; kind: 'github-signed-out'; title: string; at: number };
+  | { key: string; kind: 'github-signed-out'; title: string; at: number }
+  | { key: string; kind: 'index-refused'; title: string; at: number };
 
 const RANK: Record<AttentionItem['kind'], number> = {
   question: 0,
@@ -51,6 +52,7 @@ const RANK: Record<AttentionItem['kind'], number> = {
   'remote-sentinel': 2,
   // It blocks work that has not failed yet: pull requests, issues, pushes.
   'github-signed-out': 1,
+  'index-refused': 1,
   'session-finished': 3,
 };
 
@@ -72,6 +74,8 @@ export interface AttentionInput {
   connection?: GitConnection | null;
   /** When the connection was last read — the row's age. */
   connectionAt?: number;
+  /** The code index's state: an embedding account that refused to pay is waiting on the user. */
+  index?: IndexStatus | null;
 }
 
 function isLive(t: BackgroundTaskSummary): boolean {
@@ -224,6 +228,11 @@ export function attentionItems(input: AttentionInput): AttentionItem[] {
   if (conn && onGitHub && !conn.github.login) {
     const remote = conn.remotes.find((r) => /github\.com[/:]/i.test(r.url))!;
     items.push({ key: 'github-signed-out', kind: 'github-signed-out', title: remote.url.replace(/^.*github\.com[/:]/i, '').replace(/\.git$/, ''), at: input.connectionAt ?? 0 });
+  }
+
+  // Code search quietly fell back to matching words; only a top-up or another embedder brings meaning back.
+  if (input.index?.accountRefused) {
+    items.push({ key: 'index-refused', kind: 'index-refused', title: input.index.embedder?.name ?? 'Code index', at: 0 });
   }
 
   for (const l of input.lessons ?? []) {

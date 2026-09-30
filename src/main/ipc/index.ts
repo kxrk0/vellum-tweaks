@@ -55,6 +55,7 @@ export function registerIndexHandlers(
       count: store.count(),
       progress: pipeline.getProgress(),
       lastError: pipeline.getLastError(),
+      accountRefused: pipeline.isAccountRefused(),
       embedder: embedder ? { name: embedder.displayName, model: embedder.modelId } : null,
     };
   });

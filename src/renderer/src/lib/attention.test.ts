@@ -258,6 +258,22 @@ describe('a GitHub repository with nobody signed in', () => {
   });
 });
 
+// Code search fell back to matching words when the embedding account ran dry,
+// and the only place that said so was a Settings row nobody had open.
+describe('an embedding account that refused to pay', () => {
+  const idx = (accountRefused: boolean) =>
+    ({ count: 0, progress: { state: 'error', current: 0, total: 0 }, lastError: 'no credit', accountRefused, embedder: { name: 'OpenRouter', model: 'openai/text-embedding-3-small' } }) as never;
+
+  it('waits on the user once, naming the embedder', () => {
+    expect(attentionItems(input({ index: idx(true) }))).toEqual([{ key: 'index-refused', kind: 'index-refused', title: 'OpenRouter', at: 0 }]);
+  });
+
+  it('is not there once a walk gets through, or before the status is read', () => {
+    expect(attentionItems(input({ index: idx(false) }))).toEqual([]);
+    expect(attentionItems(input({ index: null }))).toEqual([]);
+  });
+});
+
 describe('a green task the sentinel left for the user', () => {
   it('words a held code in the reader\'s language, and a stored sentence as it was', async () => {
     const { heldSentence } = await import('./sentinel-held');

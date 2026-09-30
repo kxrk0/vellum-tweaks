@@ -178,6 +178,11 @@ export class IndexingPipeline {
   /** The clock the refusal hold reads; a test moves it instead of waiting an hour. */
   now: () => number = () => Date.now();
 
+  /** An account refusal no walk has got past yet (see `refusedAccount`). */
+  isAccountRefused(): boolean {
+    return this.refusedAccount !== null;
+  }
+
   getLastError(): string | null {
     return this.lastError;
   }
@@ -342,6 +347,8 @@ export class IndexingPipeline {
     }
 
     this.walkedRoot = this.workspace.getRoot();
+    // A walk that got through means the account pays again.
+    this.refusedAccount = null;
     this.setState('idle');
     this.broadcast(IPC.Index.Progress, this.getProgress());
   }

@@ -813,6 +813,12 @@ export interface IndexStatus {
    * is why".
    */
   lastError: string | null;
+  /**
+   * The embedding account answered that it cannot pay, and no walk has
+   * succeeded since: `search_code` is matching words, not meaning. Said in
+   * Needs you, because the Settings row it also shows in is not open.
+   */
+  accountRefused: boolean;
 }
 
 export type EmbedderProvider = 'openai' | 'openrouter' | 'voyage' | 'ollama' | 'local';

@@ -813,6 +813,12 @@ function AttentionBench() {
       ],
       onLessonsChanged: () => () => {},
     },
+    // The embedding account ran out: code search matches words until it is topped up.
+    index: {
+      getStatus: async () => ({ count: 0, progress: { state: 'error', current: 0, total: 0 }, lastError: 'no credit', accountRefused: true, embedder: { name: 'OpenRouter', model: 'openai/text-embedding-3-small' } }),
+      onError: () => () => {},
+      onProgress: () => () => {},
+    },
   };
   return (
     <div className="vlm-hub-sidebar" style={{ width: 280, height: '100vh' }}>

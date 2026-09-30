@@ -259,6 +259,23 @@ describe('an embedding account that cannot pay', () => {
     expect(e.calls()).toBe(4);
   });
 
+  it('says the account refused until a walk gets through', async () => {
+    const { pipeline } = pipelineOver({ 'src/a.ts': 'export const a = 1;\n' });
+    const embedder = new LocalHashEmbedder();
+    const real = embedder.embed.bind(embedder);
+    let paying = false;
+    embedder.embed = async (texts, signal) => {
+      if (!paying) throw Object.assign(new Error('402 Insufficient credits.'), { status: 402 });
+      return real(texts, signal);
+    };
+    pipeline.setEmbedder(embedder);
+    await pipeline.runFullReindex();
+    expect(pipeline.isAccountRefused()).toBe(true);
+    paying = true;
+    await pipeline.runFullReindex();
+    expect(pipeline.isAccountRefused()).toBe(false);
+  });
+
   it('still walks past an ordinary failure', async () => {
     const { pipeline } = pipelineOver({
       'src/a.ts': 'export const a = 1;\n',
