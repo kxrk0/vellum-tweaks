@@ -1224,7 +1224,7 @@ if (!gotLock) {
     const signalSources = gitSignalSources(ghPullRequestWatch);
     const sentinel = new RepoSentinel({
       store: sentinelStore,
-      signals: (root) => gatherSignals(root, signalSources),
+      signals: (root) => gatherSignals(root, signalSources, () => brainStore.promptMap()),
       ask: (system, user) => fleet.askModel(system, user),
       dispatch: (_root, p, brief) => {
         const issue = p.ref?.startsWith('issue#') ? Number(p.ref.slice(6)) : undefined;

@@ -60,18 +60,32 @@ export function parseIssueList(stdout: string): string[] {
   });
 }
 
+const QUOTED_MARKER = /`[^`]*\b(TODO|FIXME|HACK|XXX)\b[^`]*`/;
+
 /** `git grep -n` lines, trimmed to `path:line: text`. */
 export function parseMarkers(stdout: string): string[] {
   return stdout
     .split('\n')
     .map((l) => l.trim())
     .filter(Boolean)
+    // A marker quoted in backticks is a comment ABOUT markers, not one.
+    .filter((l) => !QUOTED_MARKER.test(l))
     .slice(0, MARKERS_SHOWN)
     .map((l) => {
       const m = /^(.+?):(\d+):\s*(.*)$/.exec(l);
       return clip(m ? `${m[1]}:${m[2]}: ${m[3]!.trim()}` : l);
     });
 }
+
+/**
+ * A marker that opens a comment, in a file that is code: prose and tests
+ * mention TODO without meaning one (measured on this repository: every
+ * plain match was docs, a test fixture, a locale string or this file).
+ */
+export const MARKER_GREP_ARGS = [
+  'grep', '-n', '-I', '-E', '(//|#|/\\*|\\*|<!--|--)[[:space:]]*(TODO|FIXME|HACK|XXX)\\b',
+  '--', '.', ':(exclude,glob)**/*.md', ':(exclude,glob)**/*.test.*', ':(exclude,glob)**/*.spec.*',
+];
 
 export const gitSignalSources = (pullRequests: SignalSources['pullRequests']): SignalSources => ({
   async commits(root) {
@@ -96,7 +110,7 @@ export const gitSignalSources = (pullRequests: SignalSources['pullRequests']): S
   },
   async markers(root) {
     try {
-      const { stdout } = await execFileAsync('git', ['grep', '-n', '-I', '-E', '\\b(TODO|FIXME|HACK|XXX)\\b'], {
+      const { stdout } = await execFileAsync('git', MARKER_GREP_ARGS, {
         cwd: root,
         timeout: LOCAL_GIT_TIMEOUT_MS,
         maxBuffer: 8 * 1024 * 1024,
@@ -110,7 +124,17 @@ export const gitSignalSources = (pullRequests: SignalSources['pullRequests']): S
   pullRequests,
 });
 
-export async function gatherSignals(root: string, sources: SignalSources): Promise<PatrolSignals> {
+/** The Marginalia map the model is shown, cut here: it is the one fact about
+ *  the project's shape a patrol has, not the place to read it whole. */
+export const MAP_SHOWN_CHARS = 4_000;
+
+/**
+ * `projectMap` is the project brain's map section (Marginalia) when one has
+ * been built — which directory is what. Without it the model proposes work
+ * on a repository it has only seen the commit subjects of (a live patrol on
+ * this one guessed "five locale files"; there are eleven).
+ */
+export async function gatherSignals(root: string, sources: SignalSources, projectMap: () => Promise<string>): Promise<PatrolSignals> {
   const unavailable: SentinelSignal[] = [];
   const section = (id: SentinelSignal, title: string, lines: string[] | null, empty: string): string[] => {
     if (lines === null) {
@@ -119,7 +143,8 @@ export async function gatherSignals(root: string, sources: SignalSources): Promi
     }
     return [`## ${title}`, ...(lines.length ? lines.map((l) => `- ${l}`) : [empty]), ''];
   };
-  const [commits, issues, markers, prs] = await Promise.all([
+  const [map, commits, issues, markers, prs] = await Promise.all([
+    projectMap().catch(() => ''),
     sources.commits(root),
     sources.issues(root),
     sources.markers(root),
@@ -133,7 +158,9 @@ export async function gatherSignals(root: string, sources: SignalSources): Promi
       if (failing?.length) red.push(clip(`pr#${pr.number}: ${failing.join(', ')}`));
     }
   }
+  const mapText = map.trim();
   const text = [
+    ...(mapText ? ['## Project map (Marginalia)', mapText.length > MAP_SHOWN_CHARS ? `${mapText.slice(0, MAP_SHOWN_CHARS)}\n[… cut]` : mapText, ''] : []),
     ...section('commits', 'Recent commits', commits, '(none)'),
     ...section('issues', 'Open issues', issues, '(none)'),
     ...section('checks', 'Pull requests with failing checks', red, '(none)'),

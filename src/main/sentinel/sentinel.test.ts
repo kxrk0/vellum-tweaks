@@ -18,7 +18,10 @@ import {
   validateSentinelConfig,
   type ParsedProposal,
 } from './proposals';
-import { gatherSignals, parseIssueList, parseMarkers, type SignalSources } from './signals';
+import { execFileSync } from 'node:child_process';
+import { gatherSignals, gitSignalSources, parseIssueList, parseMarkers, type SignalSources } from './signals';
+
+const noPullRequests: SignalSources['pullRequests'] = { openPullRequests: async () => [], failingChecks: async () => [] };
 import { SentinelStore } from './store';
 import { RepoSentinel, type SentinelDeps } from './sentinel';
 
@@ -211,7 +214,27 @@ describe('what a patrol looks at', () => {
   it('words issues with their labels and markers as path:line', () => {
     expect(parseIssueList('[{"number":3,"title":"Crash  on\\nempty","labels":[{"name":"bug"}]},{"title":"no number"}]')).toEqual(['#3 Crash on empty [bug]']);
     expect(parseIssueList('nope')).toEqual([]);
-    expect(parseMarkers('src/a.ts:12:  // TODO: handle quotes\n\n')).toEqual(['src/a.ts:12: // TODO: handle quotes']);
+    expect(parseMarkers('src/a.ts:12:  // TODO: handle quotes\n\nsrc/p.ts:3:   * `// TODO` returning {ok: false}\n')).toEqual(['src/a.ts:12: // TODO: handle quotes']);
+  });
+
+  it('finds a marker only where a comment opens with it, and never in prose or tests', async () => {
+    const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'vlm-markers-'));
+    try {
+      const write = (rel: string, text: string): void => {
+        fs.mkdirSync(path.dirname(path.join(repo, rel)), { recursive: true });
+        fs.writeFileSync(path.join(repo, rel), text);
+      };
+      write('src/a.ts', 'const x = 1; // TODO: handle quotes\nconst label = "TODO notes";\n');
+      write('src/b.py', '# FIXME retry on 502\n');
+      write('README.md', '<!-- TODO in prose -->\n');
+      write('src/a.test.ts', '// TODO in a test\n');
+      execFileSync('git', ['init', '-q'], { cwd: repo });
+      execFileSync('git', ['add', '.'], { cwd: repo });
+      const markers = await gitSignalSources(noPullRequests).markers(repo);
+      expect(markers).toEqual(['src/a.ts:1: const x = 1; // TODO: handle quotes', 'src/b.py:1: # FIXME retry on 502']);
+    } finally {
+      fs.rmSync(repo, { recursive: true, force: true });
+    }
   });
 
   it('says which sources could not answer instead of reporting them empty', async () => {
@@ -227,7 +250,8 @@ describe('what a patrol looks at', () => {
         failingChecks: async (_r, n) => (n === 5 ? ['test (ubuntu)'] : ['never asked']),
       },
     };
-    const s = await gatherSignals('/r', sources);
+    const s = await gatherSignals('/r', sources, async () => '- src/export — 4 files · entry csv.ts');
+    expect(s.text).toMatch(/^## Project map \(Marginalia\)\n- src\/export/);
     expect(s.unavailable).toEqual(['issues']);
     expect(s.text).toContain('## Recent commits\n- abc Fix export');
     expect(s.text).toContain('- pr#5: test (ubuntu)');
