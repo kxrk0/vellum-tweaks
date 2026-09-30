@@ -322,7 +322,7 @@ function ServerCard({
             )}
             {state === 'error' && status?.lastError && (
               <span className="shrink-0 font-mono text-[10px] text-danger truncate max-w-[200px]" title={status.lastError}>
-                {status.lastError}
+                {t('mcp.couldNotConnect', { detail: status.lastError })}
               </span>
             )}
           </div>

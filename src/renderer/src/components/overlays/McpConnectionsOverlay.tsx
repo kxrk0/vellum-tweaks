@@ -282,7 +282,7 @@ export function McpConnectionsOverlay() {
                   {endpoint}
                 </div>
                 {cfg.enabled && status.state === 'error' && status.lastError && (
-                  <p className="vlm-mcp-error">{status.lastError}</p>
+                  <p className="vlm-mcp-error">{tt('mcp.couldNotConnect', { detail: status.lastError })}</p>
                 )}
                 {isOpen && (
                   <ul className="vlm-mcp-tools">

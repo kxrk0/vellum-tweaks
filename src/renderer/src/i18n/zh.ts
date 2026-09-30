@@ -1735,6 +1735,7 @@ export const zh: Record<TranslationKey, string> = {
   'mcpPanel.toolCount': '{count} 个工具',
   'mcpPanel.disabled': '已关闭',
   'mcpPanel.reconnect': '重新连接',
+  'mcp.couldNotConnect': '无法连接：{detail}',
   'mcpPanel.disconnect': '关闭',
   'mcpPanel.connect': '开启',
   'mcpPanel.noTools': '该服务器没有提供工具。',

@@ -1751,6 +1751,7 @@ export const en = {
   'mcpPanel.toolCount': '{count} tools',
   'mcpPanel.disabled': 'off',
   'mcpPanel.reconnect': 'Reconnect',
+  'mcp.couldNotConnect': 'Could not connect: {detail}',
   'mcpPanel.disconnect': 'Turn off',
   'mcpPanel.connect': 'Turn on',
   'mcpPanel.noTools': 'This server brought no tools.',

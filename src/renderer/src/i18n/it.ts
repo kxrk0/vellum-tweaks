@@ -1742,6 +1742,7 @@ export const it: Record<TranslationKey, string> = {
   'mcpPanel.toolCount': '{count} strumenti',
   'mcpPanel.disabled': 'spento',
   'mcpPanel.reconnect': 'Riconnetti',
+  'mcp.couldNotConnect': 'Connessione non riuscita: {detail}',
   'mcpPanel.disconnect': 'Spegni',
   'mcpPanel.connect': 'Accendi',
   'mcpPanel.noTools': 'Questo server non ha portato strumenti.',

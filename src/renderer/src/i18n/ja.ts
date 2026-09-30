@@ -1738,6 +1738,7 @@ export const ja: Record<TranslationKey, string> = {
   'mcpPanel.toolCount': 'ツール {count} 件',
   'mcpPanel.disabled': 'オフ',
   'mcpPanel.reconnect': '再接続',
+  'mcp.couldNotConnect': '接続できませんでした: {detail}',
   'mcpPanel.disconnect': 'オフにする',
   'mcpPanel.connect': 'オンにする',
   'mcpPanel.noTools': 'このサーバーはツールを提供していません。',

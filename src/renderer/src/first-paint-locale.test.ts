@@ -20,4 +20,12 @@ describe('the first paint', () => {
     expect(render).toBeGreaterThan(ready);
     expect(entry.slice(ready, render)).toMatch(/\.then\(/);
   });
+
+  // After the first paint, a language chosen in Settings reaches those same
+  // components only because the root re-renders on it.
+  it('and a later language switch re-renders from the root', () => {
+    const app = stripComments(readFileSync(join(__dirname, 'App.tsx'), 'utf8'));
+    const body = app.slice(app.indexOf('export function App()'));
+    expect(body.slice(0, 400)).toMatch(/useLocaleStore\(\(s\) => [^)]*s\.locale[^)]*s\.rev/);
+  });
 });

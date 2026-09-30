@@ -1,7 +1,7 @@
 import { memo, useEffect, useMemo, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import { ChevronRight, Layers, AlertCircle, Ban, X, FileText } from 'lucide-react';
-import { t } from '@/i18n';
+import { useT } from '@/i18n';
 import { confirm } from '@/components/ConfirmDialog';
 import { toast } from '@/lib/toast';
 import { cn } from '@/lib/cn';
@@ -60,6 +60,9 @@ function lastText(transcript: ChatTimelineState | undefined): string {
 }
 
 function SubagentRowInner({ subagent }: { subagent: SubagentSummary }) {
+  // memo keeps the row from re-rendering with its parent, so a language chosen
+  // later reaches it only through this subscription.
+  const tt = useT();
   const [open, setOpen] = useState(false);
   const transcript = useSubagents((s) => s.transcripts[subagent.id]);
   const live = subagent.status === 'pending' || subagent.status === 'running';
@@ -83,16 +86,16 @@ function SubagentRowInner({ subagent }: { subagent: SubagentSummary }) {
 
   const abort = async (): Promise<void> => {
     const ok = await confirm({
-      title: t('sub.abortConfirmTitle', { type: subagent.agentType }),
-      body: t('sub.abortConfirmBody'),
-      confirmLabel: t('sub.abort'),
+      title: tt('sub.abortConfirmTitle', { type: subagent.agentType }),
+      body: tt('sub.abortConfirmBody'),
+      confirmLabel: tt('sub.abort'),
     });
     if (!ok) return;
     try {
       await window.api.subagents.abort(subagent.id);
-      toast.info(t('sub.aborted', { type: subagent.agentType }));
+      toast.info(tt('sub.aborted', { type: subagent.agentType }));
     } catch {
-      toast.error(t('sub.abortFailed'));
+      toast.error(tt('sub.abortFailed'));
     }
   };
 
@@ -127,8 +130,8 @@ function SubagentRowInner({ subagent }: { subagent: SubagentSummary }) {
           <button
             type="button"
             className="vlm-sub-abort"
-            aria-label={t('sub.abortAria')}
-            title={t('sub.abortTitle')}
+            aria-label={tt('sub.abortAria')}
+            title={tt('sub.abortTitle')}
             onClick={() => void abort()}
           >
             <X className="h-3 w-3" strokeWidth={2} />
@@ -143,7 +146,7 @@ function SubagentRowInner({ subagent }: { subagent: SubagentSummary }) {
               <div className="vlm-explore-row-wrap">
                 <div className="vlm-explore-row">
                   <span className="vlm-explore-row-label text-text-muted">
-                    {live ? t('sub.starting') : t('sub.noTranscript')}
+                    {live ? tt('sub.starting') : tt('sub.noTranscript')}
                   </span>
                 </div>
               </div>

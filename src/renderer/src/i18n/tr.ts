@@ -1742,6 +1742,7 @@ export const tr: Record<TranslationKey, string> = {
   'mcpPanel.toolCount': '{count} araç',
   'mcpPanel.disabled': 'kapalı',
   'mcpPanel.reconnect': 'Yeniden bağlan',
+  'mcp.couldNotConnect': 'Bağlanamadı: {detail}',
   'mcpPanel.disconnect': 'Kapat',
   'mcpPanel.connect': 'Aç',
   'mcpPanel.noTools': 'Bu sunucu araç getirmedi.',

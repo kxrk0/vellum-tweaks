@@ -29,7 +29,7 @@ import { handleDeepLink } from '@/lib/deep-link-handler';
 import { registerBuiltInCommands } from '@/lib/command-bootstrap';
 import { useSnapshots } from '@/stores/snapshots';
 import { undoOnce } from '@/lib/undo-redo';
-import { t } from '@/i18n';
+import { t, useLocaleStore } from '@/i18n';
 import { RecipePalette } from './components/recipes/RecipePalette';
 import { UpdateCard } from './components/updater/UpdateCard';
 import { HubLayout } from './components/hub/HubLayout';
@@ -85,6 +85,11 @@ const ConversationGraph = lazy(() =>
  * onboarding, settings) are still rendered above the Hub shell.
  */
 export function App() {
+  // Subscribed at the root so a language switch re-renders the whole tree once:
+  // more than twenty components read `t()` at render without `useT()`, and would
+  // otherwise keep the language they last painted in until something else
+  // changed. A memoised component still needs `useT()` of its own.
+  useLocaleStore((s) => `${s.locale}:${s.rev}`);
   const initialised = useChat((s) => s.initialised);
   const setInit = useChat((s) => s.setInit);
   const setBusy = useChat((s) => s.setBusy);

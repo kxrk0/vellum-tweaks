@@ -1742,6 +1742,7 @@ export const ru: Record<TranslationKey, string> = {
   'mcpPanel.toolCount': 'инструментов: {count}',
   'mcpPanel.disabled': 'выкл',
   'mcpPanel.reconnect': 'Переподключить',
+  'mcp.couldNotConnect': 'Не удалось подключиться: {detail}',
   'mcpPanel.disconnect': 'Выключить',
   'mcpPanel.connect': 'Включить',
   'mcpPanel.noTools': 'Этот сервер не дал инструментов.',

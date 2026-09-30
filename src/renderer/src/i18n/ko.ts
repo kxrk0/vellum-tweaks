@@ -1738,6 +1738,7 @@ export const ko: Record<TranslationKey, string> = {
   'mcpPanel.toolCount': '도구 {count}개',
   'mcpPanel.disabled': '꺼짐',
   'mcpPanel.reconnect': '다시 연결',
+  'mcp.couldNotConnect': '연결하지 못했습니다: {detail}',
   'mcpPanel.disconnect': '끄기',
   'mcpPanel.connect': '켜기',
   'mcpPanel.noTools': '이 서버는 도구를 제공하지 않았습니다.',
