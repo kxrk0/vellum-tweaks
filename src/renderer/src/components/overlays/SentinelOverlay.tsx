@@ -1,0 +1,238 @@
+import { useCallback, useEffect, useId, useState, type ReactElement } from 'react';
+import { createPortal } from 'react-dom';
+import { Loader2, Radar, X } from 'lucide-react';
+import type { SentinelConfig, SentinelFinishTier, SentinelStartTier } from '@shared/types';
+import { toast } from '@/lib/toast';
+import { unwrapIpcError } from '@/lib/ipc-error';
+import { useT, type TranslationKey } from '@/i18n';
+
+/**
+ * SentinelOverlay — the sentinel's three answers, given once: what the
+ * project should become, whether it may start work itself, and what becomes
+ * of work that finished green. Plus the paths no task of its may touch —
+ * the "never" the harness enforces, not a wish in a prompt.
+ *
+ * Every choice says in plain words what it does to the user's project; the
+ * git word is in brackets for whoever knows it. Main validates; this only
+ * collects. Opened by `vlm:open-sentinel` (the section's goal line and gear).
+ */
+
+/** The cadences main's `SENTINEL_CADENCES_MINUTES` accepts. */
+const CADENCES: ReadonlyArray<{ minutes: number; key: TranslationKey }> = [
+  { minutes: 30, key: 'sentinel.every30' },
+  { minutes: 60, key: 'sentinel.every60' },
+  { minutes: 180, key: 'sentinel.every180' },
+  { minutes: 1440, key: 'sentinel.everyDay' },
+];
+const STARTS: ReadonlyArray<{ tier: SentinelStartTier; key: TranslationKey }> = [
+  { tier: 'ask', key: 'sentinel.startAsk' },
+  { tier: 'auto', key: 'sentinel.startAuto' },
+];
+const FINISHES: ReadonlyArray<{ tier: SentinelFinishTier; key: TranslationKey; hint: TranslationKey }> = [
+  { tier: 'ask', key: 'sentinel.finishAsk', hint: 'sentinel.finishAskHint' },
+  { tier: 'merge', key: 'sentinel.finishMerge', hint: 'sentinel.finishMergeHint' },
+  { tier: 'pr', key: 'sentinel.finishPr', hint: 'sentinel.finishPrHint' },
+];
+const BLANK: SentinelConfig = { goal: '', enabled: true, everyMinutes: 180, start: 'ask', finish: 'ask', neverTouch: [] };
+
+export function SentinelOverlay(): ReactElement | null {
+  const tt = useT();
+  const ids = useId();
+  const [open, setOpen] = useState(false);
+  const [form, setForm] = useState<SentinelConfig>(BLANK);
+  const [neverText, setNeverText] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    const show = (): void => {
+      setError(null);
+      window.api.sentinel
+        .get()
+        .then((v) => {
+          const config = v.config ?? BLANK;
+          setForm(config);
+          setNeverText(config.neverTouch.join('\n'));
+          setOpen(true);
+        })
+        .catch((err: unknown) => toast.error(unwrapIpcError(err)));
+    };
+    window.addEventListener('vlm:open-sentinel', show);
+    return () => window.removeEventListener('vlm:open-sentinel', show);
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      setOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open]);
+
+  const save = useCallback(async (): Promise<void> => {
+    setSaving(true);
+    try {
+      const neverTouch = neverText.split(/[\n,]/).map((s) => s.trim()).filter(Boolean);
+      const result = await window.api.sentinel.save({ ...form, neverTouch });
+      if (!result.ok) {
+        setError(result.reason);
+        return;
+      }
+      toast.success(tt('sentinel.saved'));
+      setOpen(false);
+    } catch (err) {
+      setError(unwrapIpcError(err));
+    } finally {
+      setSaving(false);
+    }
+  }, [form, neverText, tt]);
+
+  if (!open) return null;
+  const patch = (p: Partial<SentinelConfig>): void => {
+    setForm((f) => ({ ...f, ...p }));
+    setError(null);
+  };
+  const finishHint = FINISHES.find((f) => f.tier === form.finish)!.hint;
+
+  return createPortal(
+    <div
+      className="vlm-quickfile-backdrop"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) setOpen(false);
+      }}
+      role="dialog"
+      aria-modal="true"
+      aria-label={tt('sentinel.title')}
+    >
+      <div className="vlm-mcp-panel vlm-auto-panel">
+        <header className="vlm-mcp-head">
+          <Radar size={13} strokeWidth={1.8} aria-hidden />
+          <span className="flex-1">{tt('sentinel.title')}</span>
+          <button type="button" className="vlm-mcp-icon-btn" onClick={() => setOpen(false)} title={tt('common.cancel')} aria-label={tt('common.cancel')}>
+            <X size={12} strokeWidth={2} aria-hidden />
+          </button>
+        </header>
+        <form
+          className="vlm-auto-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void save();
+          }}
+        >
+          <p className="vlm-auto-hint">{tt('sentinel.intro')}</p>
+
+          <label className="vlm-auto-field" htmlFor={`${ids}-goal`}>
+            {tt('sentinel.goalLabel')}
+          </label>
+          <textarea
+            id={`${ids}-goal`}
+            className="vlm-auto-input vlm-auto-prompt"
+            rows={3}
+            maxLength={2000}
+            value={form.goal}
+            placeholder={tt('sentinel.goalPlaceholder')}
+            onChange={(e) => patch({ goal: e.target.value })}
+            autoFocus
+          />
+
+          <span className="vlm-auto-field" id={`${ids}-every`}>
+            {tt('sentinel.everyLabel')}
+          </span>
+          <div className="vlm-auto-choices" role="radiogroup" aria-labelledby={`${ids}-every`}>
+            {CADENCES.map((c) => (
+              <button
+                key={c.minutes}
+                type="button"
+                role="radio"
+                aria-checked={form.everyMinutes === c.minutes}
+                className={`vlm-auto-choice${form.everyMinutes === c.minutes ? ' is-on' : ''}`}
+                onClick={() => patch({ everyMinutes: c.minutes })}
+              >
+                {tt(c.key)}
+              </button>
+            ))}
+          </div>
+          <p className="vlm-auto-hint">{tt('sentinel.everyHint')}</p>
+
+          <span className="vlm-auto-field" id={`${ids}-start`}>
+            {tt('sentinel.startLabel')}
+          </span>
+          <div className="vlm-auto-choices" role="radiogroup" aria-labelledby={`${ids}-start`}>
+            {STARTS.map((s) => (
+              <button
+                key={s.tier}
+                type="button"
+                role="radio"
+                aria-checked={form.start === s.tier}
+                className={`vlm-auto-choice${form.start === s.tier ? ' is-on' : ''}`}
+                onClick={() => patch({ start: s.tier })}
+              >
+                {tt(s.key)}
+              </button>
+            ))}
+          </div>
+          <p className="vlm-auto-hint">{tt('sentinel.startHint')}</p>
+
+          <span className="vlm-auto-field" id={`${ids}-finish`}>
+            {tt('sentinel.finishLabel')}
+          </span>
+          <div className="vlm-auto-choices" role="radiogroup" aria-labelledby={`${ids}-finish`}>
+            {FINISHES.map((f) => (
+              <button
+                key={f.tier}
+                type="button"
+                role="radio"
+                aria-checked={form.finish === f.tier}
+                className={`vlm-auto-choice${form.finish === f.tier ? ' is-on' : ''}`}
+                onClick={() => patch({ finish: f.tier })}
+              >
+                {tt(f.key)}
+              </button>
+            ))}
+          </div>
+          <p className="vlm-auto-hint">{tt(finishHint)}</p>
+
+          <label className="vlm-auto-field" htmlFor={`${ids}-never`}>
+            {tt('sentinel.neverLabel')}
+          </label>
+          <textarea
+            id={`${ids}-never`}
+            className="vlm-auto-input"
+            rows={2}
+            value={neverText}
+            placeholder="db/migrations/**&#10;.env"
+            onChange={(e) => {
+              setNeverText(e.target.value);
+              setError(null);
+            }}
+          />
+          <p className="vlm-auto-hint">{tt('sentinel.neverHint')}</p>
+
+          <label className="vlm-auto-inline">
+            <input type="checkbox" checked={form.enabled} onChange={(e) => patch({ enabled: e.target.checked })} />
+            <span>{tt('sentinel.enabled')}</span>
+          </label>
+
+          {error && (
+            <p className="vlm-mcp-error vlm-auto-form-error" role="alert">
+              {error}
+            </p>
+          )}
+          <div className="vlm-auto-form-actions">
+            <button type="button" className="vlm-auto-btn" onClick={() => setOpen(false)}>
+              {tt('common.cancel')}
+            </button>
+            <button type="submit" className="vlm-auto-btn is-primary" disabled={saving}>
+              {saving && <Loader2 size={12} className="animate-spin" aria-hidden />}
+              {tt('sentinel.save')}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>,
+    document.body
+  );
+}

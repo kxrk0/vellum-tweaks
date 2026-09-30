@@ -529,6 +529,79 @@ export interface AutomationDraft {
 
 export type AutomationSaveResult = { ok: true; automation: AutomationView } | { ok: false; reason: string };
 
+/* ============================================================
+   Sentinel — a standing goal for the bound project            */
+/* ============================================================ */
+
+/** Whether the sentinel starts the tasks it proposes, or waits for a yes. */
+export type SentinelStartTier = 'auto' | 'ask';
+/** What happens to a sentinel task that finished green: wait for the user,
+ *  merge it into the checked-out branch, or open a pull request for it. */
+export type SentinelFinishTier = 'ask' | 'merge' | 'pr';
+/** What a proposal was drawn from. Every source but `goal` can go quiet
+ *  after the user keeps turning it down. */
+export type SentinelSource = 'goal' | 'issue' | 'checks' | 'marker';
+export type SentinelDismissReason = 'not-needed' | 'wrong' | 'later';
+export type SentinelOutcome = 'landed' | 'published' | 'discarded' | 'failed';
+/** What a patrol reads: git's log and markers, gh's issues and red checks. */
+export type SentinelSignal = 'commits' | 'issues' | 'checks' | 'markers';
+
+export interface SentinelConfig {
+  /** What the owner wants this repository to become, in their words. */
+  goal: string;
+  enabled: boolean;
+  everyMinutes: number;
+  start: SentinelStartTier;
+  finish: SentinelFinishTier;
+  /** Globs no sentinel task may change; one that does never finishes on its own. */
+  neverTouch: string[];
+}
+
+export interface SentinelProposal {
+  id: string;
+  title: string;
+  brief: string;
+  reason: string;
+  source: SentinelSource;
+  /** `issue#12` or `pr#7` when it answers one; null otherwise. */
+  ref: string | null;
+  /** `done:` commands the task is judged by. */
+  done: string[];
+  createdAt: number;
+  state: 'open' | 'started' | 'dismissed';
+  taskId?: string;
+  startedBy?: 'sentinel' | 'user';
+  dismissReason?: SentinelDismissReason;
+  outcome?: SentinelOutcome;
+  /** Why a green task was left for the user instead of finished. */
+  held?: string;
+  settledAt?: number;
+}
+
+export interface SentinelPatrol {
+  at: number;
+  result: 'proposed' | 'nothing-new' | 'waiting' | 'failed';
+  /** How many were proposed, or why nothing was. */
+  detail: string;
+  /** Signal sources that could not answer (gh signed out, not a repository). */
+  unavailable: SentinelSignal[];
+}
+
+export interface SentinelView {
+  root: string | null;
+  /** Null until the user gives this project a goal. */
+  config: SentinelConfig | null;
+  /** Open and running ones first, then the most recent settled. */
+  proposals: SentinelProposal[];
+  lastPatrol: SentinelPatrol | null;
+  patrolling: boolean;
+  nextPatrolAt: number | null;
+  /** Sources the user has turned down often enough that they are not proposed. */
+  muted: SentinelSource[];
+}
+
+export type SentinelSaveResult = { ok: true; view: SentinelView } | { ok: false; reason: string };
+
 /**
  * One step of a task plan (shared/task-plan.ts): a fleet task with its own
  * brief and `done:` bar. `parent` is the step it builds on — its worktree is

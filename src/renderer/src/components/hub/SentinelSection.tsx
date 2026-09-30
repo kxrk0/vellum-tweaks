@@ -1,0 +1,283 @@
+import { useCallback, useEffect, useState, type ReactElement } from 'react';
+import { ChevronRight, RefreshCw, Settings2 } from 'lucide-react';
+import type { SentinelDismissReason, SentinelProposal, SentinelSignal, SentinelSource, SentinelView } from '@shared/types';
+import { useChat } from '@/stores/chat';
+import { useBackground } from '@/stores/background';
+import { useGitConnection } from '@/stores/git-connection';
+import { toast } from '@/lib/toast';
+import { unwrapIpcError } from '@/lib/ipc-error';
+import { formatLastRun } from '@/lib/automation-wording';
+import { useLocaleStore, useT, type TranslationKey } from '@/i18n';
+import { taskDotColor } from './TasksSection';
+
+/**
+ * SentinelSection — the repository sentinel in the sidebar: the goal in one
+ * line, when it last looked, and what it proposes, each with one yes and one
+ * no. It speaks in outcomes ("merged into your project"), not in git's
+ * vocabulary, because the person this is for may not know what a worktree is
+ * and should not have to.
+ *
+ * A proposal it started becomes an ordinary task — its row opens the same
+ * log or diff the Tasks section opens. Settled ones stay for a little while
+ * as a record of what it did; the rest of its memory is in main.
+ *
+ * Only inside a git repository, like the rest of the fleet.
+ */
+
+const SOURCE_KEY: Record<SentinelSource, TranslationKey> = {
+  goal: 'sentinel.sourceGoal',
+  issue: 'sentinel.sourceIssue',
+  checks: 'sentinel.sourceChecks',
+  marker: 'sentinel.sourceMarker',
+};
+const DISMISS_KEY: Record<SentinelDismissReason, TranslationKey> = {
+  'not-needed': 'sentinel.dismissNotNeeded',
+  wrong: 'sentinel.dismissWrong',
+  later: 'sentinel.dismissLater',
+};
+const UNAVAILABLE_KEY: Record<SentinelSignal, TranslationKey> = {
+  commits: 'sentinel.sourceCommits',
+  issues: 'sentinel.sourceIssue',
+  checks: 'sentinel.sourceChecks',
+  markers: 'sentinel.sourceMarker',
+};
+/** Settled proposals the section keeps showing; the overlay holds no more. */
+const SETTLED_SHOWN = 3;
+const CLOCK_MS = 30_000;
+
+const openSettings = (): void => {
+  window.dispatchEvent(new CustomEvent('vlm:open-sentinel'));
+};
+
+export function SentinelSection(): ReactElement | null {
+  const tt = useT();
+  const locale = useLocaleStore((s) => s.locale);
+  const workspaceRoot = useChat((s) => s.workspaceRoot);
+  const isRepo = useGitConnection((s) => s.loaded && (s.connection?.isRepo ?? false));
+  const tasks = useBackground((s) => s.tasks);
+  const [view, setView] = useState<SentinelView | null>(null);
+  const [collapsed, setCollapsed] = useState(false);
+  const [dismissing, setDismissing] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (!workspaceRoot || !isRepo) {
+      setView(null);
+      return;
+    }
+    let live = true;
+    window.api.sentinel
+      .get()
+      .then((v) => {
+        if (live) setView(v);
+      })
+      .catch((err: unknown) => toast.error(unwrapIpcError(err)));
+    const off = window.api.sentinel.onChanged((v) => setView(v));
+    return () => {
+      live = false;
+      off();
+    };
+  }, [workspaceRoot, isRepo]);
+
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), CLOCK_MS);
+    return () => clearInterval(id);
+  }, []);
+
+  const act = useCallback(async (key: string, fn: () => Promise<SentinelView>): Promise<void> => {
+    setBusy(key);
+    try {
+      setView(await fn());
+    } catch (err) {
+      toast.error(unwrapIpcError(err));
+    } finally {
+      setBusy(null);
+    }
+  }, []);
+
+  if (!view?.root) return null;
+  const { config } = view;
+
+  const statusLine = (): string => {
+    if (view.patrolling) return tt('sentinel.looking');
+    if (!config?.enabled) return tt('sentinel.paused');
+    const last = view.lastPatrol;
+    if (!last) return tt('sentinel.firstLook');
+    const ago = formatLastRun(last.at, now, locale);
+    const head =
+      last.result === 'failed'
+        ? tt('sentinel.lookFailed', { ago, detail: last.detail })
+        : last.result === 'waiting'
+          ? tt('sentinel.lookWaiting', { ago })
+          : tt('sentinel.lastLook', { ago });
+    return last.unavailable.length ? `${head} · ${tt('sentinel.unavailable', { what: last.unavailable.map((u) => tt(UNAVAILABLE_KEY[u])).join(', ') })}` : head;
+  };
+
+  const open = view.proposals.filter((p) => p.state === 'open');
+  const started = view.proposals.filter((p) => p.state === 'started' && !p.outcome);
+  const settled = view.proposals.filter((p) => p.state === 'dismissed' || p.outcome).slice(0, SETTLED_SHOWN);
+
+  const startedLine = (p: SentinelProposal): { text: string; status: 'running' | 'completed' | 'failed' } => {
+    const t = tasks.find((x) => x.id === p.taskId);
+    if (!t || t.status === 'pending' || t.status === 'running') return { text: tt('sentinel.working'), status: 'running' };
+    if (t.status === 'failed' || t.status === 'aborted') return { text: tt('sentinel.outcomeFailed'), status: 'failed' };
+    return { text: p.held ?? tt('sentinel.readyForYou'), status: 'completed' };
+  };
+
+  const openTask = (p: SentinelProposal): void => {
+    const t = tasks.find((x) => x.id === p.taskId);
+    if (!t) return;
+    const event = t.status === 'completed' ? 'vellum:open-task-diff' : 'vellum:open-task-log';
+    window.dispatchEvent(new CustomEvent(event, { detail: { taskId: t.id } }));
+  };
+
+  const settledWord = (p: SentinelProposal): string =>
+    p.state === 'dismissed'
+      ? tt('sentinel.outcomeDismissed')
+      : p.outcome === 'landed'
+        ? tt('sentinel.outcomeLanded')
+        : p.outcome === 'published'
+          ? tt('sentinel.outcomePublished')
+          : p.outcome === 'discarded'
+            ? tt('sentinel.outcomeDiscarded')
+            : tt('sentinel.outcomeFailed');
+
+  return (
+    <section className="vlm-hub-section vlm-sentinel">
+      <div className="group/sentinel-head relative">
+        <button
+          type="button"
+          className="vlm-hub-section-header vlm-hub-section-toggle"
+          onClick={() => setCollapsed((c) => !c)}
+          aria-expanded={!collapsed}
+        >
+          <span className="vlm-hub-section-label">{tt('sentinel.title')}</span>
+          <ChevronRight className={`vlm-hub-section-caret ${collapsed ? '' : 'rotate-90'}`} strokeWidth={2} />
+        </button>
+        {config && (
+          <button
+            type="button"
+            className="vlm-tasks-tidy is-second"
+            onClick={() => void act('patrol', () => window.api.sentinel.patrolNow())}
+            disabled={view.patrolling}
+            title={tt('sentinel.lookNow')}
+            aria-label={tt('sentinel.lookNow')}
+          >
+            <RefreshCw size={11} className={view.patrolling ? 'animate-spin' : ''} aria-hidden />
+          </button>
+        )}
+        <button
+          type="button"
+          className="vlm-tasks-tidy"
+          onClick={openSettings}
+          title={tt('sentinel.settings')}
+          aria-label={tt('sentinel.settings')}
+        >
+          <Settings2 size={11} aria-hidden />
+        </button>
+      </div>
+
+      {!collapsed && (
+        <div className="vlm-sentinel-body">
+          {!config ? (
+            <>
+              <p className="vlm-sentinel-note">{tt('sentinel.emptyBody')}</p>
+              <button type="button" className="vlm-sentinel-link" onClick={openSettings}>
+                {tt('sentinel.setGoal')}
+              </button>
+            </>
+          ) : (
+            <>
+              <button type="button" className="vlm-sentinel-goal" onClick={openSettings} title={config.goal}>
+                {config.goal}
+              </button>
+              <p className="vlm-sentinel-note" aria-live="polite">
+                {statusLine()}
+              </p>
+
+              {open.map((p) => (
+                <div key={p.id} className="vlm-sentinel-item">
+                  <p className="vlm-sentinel-title">{p.title}</p>
+                  {p.reason && <p className="vlm-sentinel-reason">{p.reason}</p>}
+                  {p.held && <p className="vlm-sentinel-reason is-held">{p.held}</p>}
+                  {dismissing === p.id ? (
+                    <div className="vlm-sentinel-actions" role="group" aria-label={tt('sentinel.dismissWhy')}>
+                      {(Object.keys(DISMISS_KEY) as SentinelDismissReason[]).map((reason) => (
+                        <button
+                          key={reason}
+                          type="button"
+                          className="vlm-sentinel-btn"
+                          onClick={() => {
+                            setDismissing(null);
+                            void act(p.id, async () => window.api.sentinel.dismiss(p.id, reason));
+                          }}
+                        >
+                          {tt(DISMISS_KEY[reason])}
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="vlm-sentinel-actions">
+                      <button
+                        type="button"
+                        className="vlm-sentinel-btn is-primary"
+                        disabled={busy === p.id}
+                        onClick={() => void act(p.id, () => window.api.sentinel.start(p.id))}
+                      >
+                        {tt('sentinel.start')}
+                      </button>
+                      <button type="button" className="vlm-sentinel-btn" onClick={() => setDismissing(p.id)}>
+                        {tt('sentinel.dismiss')}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))}
+
+              {started.map((p) => {
+                const line = startedLine(p);
+                return (
+                  <button key={p.id} type="button" className="vlm-sentinel-run" onClick={() => openTask(p)}>
+                    <span
+                      aria-hidden
+                      className={`vlm-sentinel-dot${line.status === 'running' ? ' animate-pulse' : ''}`}
+                      style={{ background: taskDotColor(line.status) }}
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className="vlm-sentinel-title">{p.title}</span>
+                      <span className="vlm-sentinel-reason">{line.text}</span>
+                    </span>
+                  </button>
+                );
+              })}
+
+              {settled.map((p) => (
+                <p key={p.id} className="vlm-sentinel-past" title={p.title}>
+                  <span className="truncate">{p.title}</span>
+                  <span className="vlm-sentinel-past-word">{settledWord(p)}</span>
+                </p>
+              ))}
+
+              {view.muted.length > 0 && (
+                <p className="vlm-sentinel-note">
+                  {tt('sentinel.muted', { sources: view.muted.map((s) => tt(SOURCE_KEY[s])).join(', ') })}{' '}
+                  {view.muted.map((s) => (
+                    <button
+                      key={s}
+                      type="button"
+                      className="vlm-sentinel-link"
+                      onClick={() => void act(`unmute-${s}`, () => window.api.sentinel.unmute(s))}
+                    >
+                      {tt('sentinel.unmute', { source: tt(SOURCE_KEY[s]) })}
+                    </button>
+                  ))}
+                </p>
+              )}
+            </>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}

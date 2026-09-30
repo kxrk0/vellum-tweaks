@@ -62,7 +62,7 @@ Standard Electron split:
   `nodeIntegration: false`, `contextIsolation: true`, `sandbox: true`,
   `webSecurity: true`. The renderer reaches main **exclusively** through
   `window.api.*`. 1.7 K lines, mirrors the IPC namespaces.
-- **`src/shared/`** — `ipc-channels.ts` (the `IPC` constant: 73
+- **`src/shared/`** — `ipc-channels.ts` (the `IPC` constant: 74
   top-level namespaces × N channels each) and `types.ts` (~3.0 K lines
   of DTOs shared across the boundary). Path alias `@shared/*`.
 - **`src/renderer/src/`** — React 19 + Tailwind + Zustand. Aliases
@@ -428,7 +428,7 @@ What it saved when it landed is in the log. It LEARNS too: a landed task's pitfa
   against the stub. …→ log
 
 ### IPC
-- `ipc/*.ts` — one file per top-level namespace. 65 files mirror the 73 namespaces in `shared/ipc-channels.ts` — the count is every non-test file in the directory, so it includes the helpers that live beside their handlers (`remote-events.ts`, `remote-url.ts`) rather than registrars alone. Each exports `registerXHandlers(deps...)`; `main/index.ts` calls them in order.
+- `ipc/*.ts` — one file per top-level namespace. 66 files mirror the 74 namespaces in `shared/ipc-channels.ts` — the count is every non-test file in the directory, so it includes the helpers that live beside their handlers (`remote-events.ts`, `remote-url.ts`) rather than registrars alone. Each exports `registerXHandlers(deps...)`; `main/index.ts` calls them in order.
 - `ipc/chat.ts` — biggest one (~2.5 K lines). Single source of truth for the chat lifecycle: `SendMessage`, `SendRichMessage`, `Abort`, `Reset`, `ChangeMode`, `ChangeModel`, `EditAndResubmit`, `Fork`, `GetAIAuthorshipForFile`, all of `IPC.ChatSessions.*` including `SendTo`, the auto-titler, memory-suggestion extraction, the @terminal / @codebase / auto-context expanders, and the `getChatDispatcher()` module-level singleton the HTTP API uses to route POST `/v1/chat/send` through the same pipeline as IPC. …→ log
 
 ### Parallel sessions (in ipc/chat.ts)
@@ -474,7 +474,7 @@ What it saved when it landed is in the log. It LEARNS too: a landed task's pitfa
 - Overlays mounted at root: `ShortcutOverlay`, `ConversationSearchOverlay`, `QuickFileOverlay`, `WorkspaceSwitcherOverlay`, `HooksFiredListener`, `SpendBlockedModal`, settings modal, conversation graph, recipe palette, command palette
 - Each overlay wrapped in its own `ErrorBoundary` so a single crash doesn't unmount the app
 - `DialogFocusGuard` (mounted beside them) is ONE focus trap for every dialog
-  in the window. 29 panels carry `role="dialog"`. It watches the document: the
+  in the window. 30 panels carry `role="dialog"`. It watches the document: the
   last `[role="dialog"]` is the top one, focus moves into it, Tab cycles inside,
   closing restores focus; a panel that focuses its own field keeps that focus.
   Do not add per-panel traps (~~`hooks/useDialogFocus.ts`~~ is gone). …→ log
@@ -638,7 +638,7 @@ Decision flows through `PermissionEngine.decide(tool, input)` → result drives 
 ### The boot race, and why an early invoke waits
 
 `main/index.ts` calls `createWindow()` and then keeps registering, with awaits
-in between: **61 of the 61 `register*Handlers` groups run AFTER the window
+in between: **62 of the 62 `register*Handlers` groups run AFTER the window
 opens.** First paint comes first on purpose, so the renderer can ask before a
 handler exists.
 

@@ -577,6 +577,16 @@ export interface VellumCodeApi {
     runNow(id: string): Promise<import('@shared/types').AutomationView | null>;
     onChanged(cb: () => void): () => void;
   };
+  /** The repository sentinel — a standing goal and its proposals. */
+  sentinel: {
+    get(): Promise<import('@shared/types').SentinelView>;
+    save(config: Partial<import('@shared/types').SentinelConfig>): Promise<import('@shared/types').SentinelSaveResult>;
+    patrolNow(): Promise<import('@shared/types').SentinelView>;
+    start(id: string): Promise<import('@shared/types').SentinelView>;
+    dismiss(id: string, reason: import('@shared/types').SentinelDismissReason): Promise<import('@shared/types').SentinelView>;
+    unmute(source: import('@shared/types').SentinelSource): Promise<import('@shared/types').SentinelView>;
+    onChanged(cb: (view: import('@shared/types').SentinelView) => void): () => void;
+  };
   /** Subagent dispatch — Phase 14D. */
   subagents: {
     list(): Promise<SubagentSummary[]>;

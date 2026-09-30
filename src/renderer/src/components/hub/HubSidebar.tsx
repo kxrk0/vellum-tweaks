@@ -34,6 +34,8 @@ import { tierLabel } from '@/lib/tier-label';
 
 // Renders nothing until a runner is configured, which most sessions never
 // do: its chunk loads after first paint (the main bundle sits at its budget).
+// Nothing to show outside a git repository; its chunk loads after first paint.
+const SentinelSection = lazy(() => import('./SentinelSection').then((m) => ({ default: m.SentinelSection })));
 const RemoteTasksSection = lazy(() =>
   import('./RemoteTasksSection').then((m) => ({ default: m.RemoteTasksSection }))
 );
@@ -261,6 +263,9 @@ export function HubSidebar() {
 
       <div className="vlm-hub-sidebar-scroll">
         <AttentionSection />
+        <Suspense fallback={null}>
+          <SentinelSection />
+        </Suspense>
         <ProjectsSection onNewProject={() => void handleAddProject()} />
         <TasksSection />
         <Suspense fallback={null}>

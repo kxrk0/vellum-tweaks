@@ -699,6 +699,27 @@ export const IPC = {
   },
 
   /**
+   * The repository sentinel (main/sentinel/): a standing goal for the bound
+   * project and the proposals it makes toward it.
+   */
+  Sentinel: {
+    /** invoke(): SentinelView */
+    Get: 'sentinel:get',
+    /** invoke(config: Partial<SentinelConfig>): SentinelSaveResult */
+    Save: 'sentinel:save',
+    /** invoke(): SentinelView — look now instead of at the next cadence. */
+    PatrolNow: 'sentinel:patrol-now',
+    /** invoke(proposalId): SentinelView — start its fleet task. */
+    Start: 'sentinel:start',
+    /** invoke(proposalId, reason: SentinelDismissReason): SentinelView */
+    Dismiss: 'sentinel:dismiss',
+    /** invoke(source: SentinelSource): SentinelView — bring a quiet source back. */
+    Unmute: 'sentinel:unmute',
+    /** Main → renderer broadcast: SentinelView after any change. */
+    Changed: 'sentinel:changed'
+  },
+
+  /**
    * Workspace-derived suggested tasks — welcome-screen chips built from
    * churn + git status templates (no model call).
    */

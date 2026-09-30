@@ -10,6 +10,11 @@ import type {
   AutomationDraft,
   AutomationSaveResult,
   AutomationView,
+  SentinelConfig,
+  SentinelDismissReason,
+  SentinelSaveResult,
+  SentinelSource,
+  SentinelView,
   ImportCandidate,
   CrashReport,
   DeepLink,
@@ -1162,6 +1167,21 @@ export const api = {
       const handler = (): void => cb();
       ipcRenderer.on(IPC.Automations.Changed, handler);
       return () => ipcRenderer.off(IPC.Automations.Changed, handler);
+    },
+  },
+
+  /** The repository sentinel — a standing goal and its proposals. */
+  sentinel: {
+    get: (): Promise<SentinelView> => ipcRenderer.invoke(IPC.Sentinel.Get),
+    save: (config: Partial<SentinelConfig>): Promise<SentinelSaveResult> => ipcRenderer.invoke(IPC.Sentinel.Save, config),
+    patrolNow: (): Promise<SentinelView> => ipcRenderer.invoke(IPC.Sentinel.PatrolNow),
+    start: (id: string): Promise<SentinelView> => ipcRenderer.invoke(IPC.Sentinel.Start, id),
+    dismiss: (id: string, reason: SentinelDismissReason): Promise<SentinelView> => ipcRenderer.invoke(IPC.Sentinel.Dismiss, id, reason),
+    unmute: (source: SentinelSource): Promise<SentinelView> => ipcRenderer.invoke(IPC.Sentinel.Unmute, source),
+    onChanged: (cb: (view: SentinelView) => void): (() => void) => {
+      const handler = (_e: Electron.IpcRendererEvent, view: SentinelView): void => cb(view);
+      ipcRenderer.on(IPC.Sentinel.Changed, handler);
+      return () => ipcRenderer.off(IPC.Sentinel.Changed, handler);
     },
   },
 

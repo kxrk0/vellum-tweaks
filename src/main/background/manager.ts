@@ -963,7 +963,7 @@ export class BackgroundManager {
   }
 
   /** One tool-less request to the working model, bounded in time. */
-  private async askModel(system: string, user: string): Promise<string> {
+  async askModel(system: string, user: string): Promise<string> {
     const deps = this.agentDepsFactory();
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), JUDGE_TIMEOUT_MS);

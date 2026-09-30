@@ -96,7 +96,12 @@ import { MCPManager } from './mcp/manager';
 import { registerMcpHandlers } from './ipc/mcp';
 import { SubagentManager } from './agent/subagent-manager';
 import { registerSubagentHandlers } from './ipc/subagents';
-import type { BackgroundManager } from './background/manager';
+import { taskSummary, type BackgroundManager } from './background/manager';
+import { SentinelStore } from './sentinel/store';
+import { RepoSentinel } from './sentinel/sentinel';
+import { gatherSignals, gitSignalSources } from './sentinel/signals';
+import { changedFilesOf } from './sentinel/proposals';
+import { registerSentinelHandlers } from './ipc/sentinel';
 import { registerBackgroundHandlers } from './ipc/background';
 import { registerAutomationHandlers } from './ipc/automations';
 import { AutomationStore } from './automations/store';
@@ -208,6 +213,7 @@ let gitStatusPoller: GitStatusPoller | null = null;
 let subagentManagerInstance: SubagentManager | null = null;
 let backgroundManagerInstance: BackgroundManager | null = null;
 let automationScheduler: AutomationScheduler | null = null;
+let repoSentinel: RepoSentinel | null = null;
 
 /**
  * Returns the live BrowserWindow, throwing if it is null or already destroyed.
@@ -1210,6 +1216,52 @@ if (!gotLock) {
       _prevOnWorkspaceChangedForAutomations(root);
       scheduler.setWorkspaceRoot(root || null);
     };
+
+    // The repository sentinel — a standing goal for the bound project. Its
+    // proposals become ordinary fleet tasks; what it adds is the deciding.
+    const sentinelStore = new SentinelStore(path.join(app.getPath('userData'), 'sentinel.json'));
+    if (sentinelStore.loadFailure) console.warn('[sentinel]', sentinelStore.loadFailure);
+    const signalSources = gitSignalSources(ghPullRequestWatch);
+    const sentinel = new RepoSentinel({
+      store: sentinelStore,
+      signals: (root) => gatherSignals(root, signalSources),
+      ask: (system, user) => fleet.askModel(system, user),
+      dispatch: (_root, p, brief) => {
+        const issue = p.ref?.startsWith('issue#') ? Number(p.ref.slice(6)) : undefined;
+        const pr = p.ref?.startsWith('pr#') ? Number(p.ref.slice(3)) : undefined;
+        const acceptance = p.done.length ? { acceptance: p.done } : {};
+        // An issue is read into the brief at dispatch as fenced data, with the
+        // egress seatbelt armed — the same path /fix-issue takes.
+        if (issue) return fleet.dispatch({ prompt: brief, mode: 'agent', isolateInWorktree: true, autoOpenPR: false, issue, ...acceptance });
+        if (pr) {
+          return fleet.dispatch({
+            prompt: `${brief}\n\n${p.source === 'checks' ? buildCiFixPrompt(pr) : buildPrFixPrompt(pr, null)}`,
+            mode: 'agent',
+            isolateInWorktree: true,
+            autoOpenPR: false,
+            pullRequest: pr,
+            ...(p.source === 'checks' ? { fixChecks: true } : {}),
+            ...acceptance,
+          });
+        }
+        return fleet.dispatch({ prompt: brief, mode: 'agent', isolateInWorktree: true, autoOpenPR: false, ...acceptance });
+      },
+      tasks: () => fleet.list().map(taskSummary),
+      changedFiles: async (id) => changedFilesOf((await fleet.taskDiff(id)).diff),
+      merge: (id) => fleet.mergeTask(id),
+      openPr: (id) => fleet.openPRFor(id),
+      onChange: () => sendToWindow(IPC.Sentinel.Changed, sentinel.view()),
+    });
+    repoSentinel = sentinel;
+    sentinel.setWorkspaceRoot(workspace.getRoot());
+    sentinel.start();
+    fleet.onChange(() => void sentinel.onTasksChanged());
+    registerSentinelHandlers(sentinel);
+    const _prevOnWorkspaceChangedForSentinel = onWorkspaceChanged;
+    onWorkspaceChanged = (root: string): void => {
+      _prevOnWorkspaceChangedForSentinel(root);
+      sentinel.setWorkspaceRoot(root || null);
+    };
     registerRemoteHandlers(store, () => mainWindow, async () => {
       const root = workspace.getRoot();
       if (!root) return null;
@@ -1468,6 +1520,7 @@ if (!gotLock) {
   app.on('window-all-closed', () => {
     subagentManagerInstance?.abortAll();
     automationScheduler?.stop();
+    repoSentinel?.stop();
     backgroundManagerInstance?.abortAll();
     terminalManager?.disposeAll();
     gitStatusPoller?.stop();
