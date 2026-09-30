@@ -166,6 +166,32 @@ export function SentinelProposalItem({
   );
 }
 
+type Tt = (key: TranslationKey, vars?: Record<string, string | number>) => string;
+
+/** When it last looked and how that went — the line under the goal, here and for a runner. */
+export function sentinelStatus(view: SentinelView, now: number, locale: string, tt: Tt): string {
+  if (view.patrolling) return tt('sentinel.looking');
+  if (!view.config?.enabled) return tt('sentinel.paused');
+  if (view.waitingOn) return tt(view.waitingOn === 'chat' ? 'sentinel.waitingChat' : 'sentinel.waitingChanges');
+  const last = view.lastPatrol;
+  if (!last) return tt('sentinel.firstLook');
+  const ago = formatLastRun(last.at, now, locale);
+  const head =
+    last.result === 'failed'
+      ? tt('sentinel.lookFailed', { ago, detail: last.detail })
+      : last.result === 'waiting'
+        ? tt('sentinel.lookWaiting', { ago })
+        : tt('sentinel.lastLook', { ago });
+  return last.unavailable.length ? `${head} · ${tt('sentinel.unavailable', { what: last.unavailable.map((u) => tt(UNAVAILABLE_KEY[u])).join(', ') })}` : head;
+}
+
+/** Its week in one line, or null for a week in which it did nothing. An older runner sends no week. */
+export function weekLine(view: SentinelView, tt: Tt): string | null {
+  const w = view.week;
+  if (!w || w.proposed + w.started + w.landed + (w.asked ?? 0) === 0) return null;
+  return tt('sentinel.week', { ...w, asked: w.asked ?? 0 });
+}
+
 /** A proposal's state in one word or two, as the section and the history say it. */
 export function proposalWord(p: SentinelProposal, tt: (key: TranslationKey) => string): string {
   if (p.state === 'open') return tt('sentinel.stateOpen');
@@ -254,21 +280,7 @@ export function SentinelSection(): ReactElement | null {
   if (!view?.root) return null;
   const { config } = view;
 
-  const statusLine = (): string => {
-    if (view.patrolling) return tt('sentinel.looking');
-    if (!config?.enabled) return tt('sentinel.paused');
-    if (view.waitingOn) return tt(view.waitingOn === 'chat' ? 'sentinel.waitingChat' : 'sentinel.waitingChanges');
-    const last = view.lastPatrol;
-    if (!last) return tt('sentinel.firstLook');
-    const ago = formatLastRun(last.at, now, locale);
-    const head =
-      last.result === 'failed'
-        ? tt('sentinel.lookFailed', { ago, detail: last.detail })
-        : last.result === 'waiting'
-          ? tt('sentinel.lookWaiting', { ago })
-          : tt('sentinel.lastLook', { ago });
-    return last.unavailable.length ? `${head} · ${tt('sentinel.unavailable', { what: last.unavailable.map((u) => tt(UNAVAILABLE_KEY[u])).join(', ') })}` : head;
-  };
+  const statusLine = (): string => sentinelStatus(view, now, locale, tt);
 
   const open = view.proposals.filter((p) => p.state === 'open');
   const started = view.proposals.filter((p) => p.state === 'started' && !p.outcome);
@@ -359,9 +371,7 @@ export function SentinelSection(): ReactElement | null {
               <p className="vlm-sentinel-note" aria-live="polite">
                 {statusLine()}
               </p>
-              {view.week.proposed + view.week.started + view.week.landed + view.week.asked > 0 && (
-                <p className="vlm-sentinel-note">{tt('sentinel.week', { ...view.week })}</p>
-              )}
+              {weekLine(view, tt) && <p className="vlm-sentinel-note">{weekLine(view, tt)}</p>}
 
               {open.map((p) => (
                 <SentinelProposalItem

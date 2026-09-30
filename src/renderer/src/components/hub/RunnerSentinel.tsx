@@ -2,8 +2,8 @@ import { useCallback, useEffect, useState, type ReactElement } from 'react';
 import type { RunnerSentinelCall, SentinelView } from '@shared/types';
 import { toast } from '@/lib/toast';
 import { unwrapIpcError } from '@/lib/ipc-error';
-import { useT } from '@/i18n';
-import { SentinelProposalItem } from './SentinelSection';
+import { useLocaleStore, useT } from '@/i18n';
+import { SentinelProposalItem, sentinelStatus, weekLine } from './SentinelSection';
 import { useRemoteFleet } from '@/stores/remote-fleet';
 
 /**
@@ -21,6 +21,7 @@ const NO_SENTINEL = /no sentinel on this host|Not found/;
 /** `hidden` keeps it reading while its section is folded, so Needs you still hears of it. */
 export function RunnerSentinel({ runner, hidden = false }: { runner: string; hidden?: boolean }): ReactElement | null {
   const tt = useT();
+  const locale = useLocaleStore((s) => s.locale);
   const [view, setView] = useState<SentinelView | null>(null);
   const [absent, setAbsent] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
@@ -78,6 +79,8 @@ export function RunnerSentinel({ runner, hidden = false }: { runner: string; hid
         {view.config.goal}
       </button>
       {view.progress && <p className="vlm-sentinel-progress">{view.progress.text}</p>}
+      <p className="vlm-sentinel-note">{sentinelStatus(view, Date.now(), locale, tt)}</p>
+      {weekLine(view, tt) && <p className="vlm-sentinel-note">{weekLine(view, tt)}</p>}
       {running > 0 && <p className="vlm-sentinel-note">{tt('sentinel.runnerWorking', { count: running })}</p>}
       {open.map((p) => (
         <SentinelProposalItem

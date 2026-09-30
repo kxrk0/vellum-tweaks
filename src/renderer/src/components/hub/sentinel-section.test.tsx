@@ -278,6 +278,8 @@ describe("a runner's sentinel", () => {
     expect(await screen.findByText('Make the CSV export reliable')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Start' }));
     await waitFor(() => expect(remoteCalls).toContainEqual(['box', { action: 'start', id: 'p1' }]));
+    expect(screen.getByText(/^Last looked/)).toBeTruthy();
+    expect(screen.getByText(/^This week: 5 proposed/)).toBeTruthy();
   });
 
   it('shows nothing for a runner that has no sentinel', async () => {
