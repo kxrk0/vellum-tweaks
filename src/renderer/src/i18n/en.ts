@@ -266,6 +266,8 @@ export const en = {
   'lessons.kept': 'Added {count} to the project brain.',
   'attention.lessons': '{count} lessons for the project brain',
   'attention.sentinel': 'The sentinel has {count} proposals waiting for a yes or a no',
+  'attention.signIn': 'Sign in',
+  'attention.githubSignedOut': 'Not signed in to GitHub: pull requests, issues and pushes for this repository will fail until you sign in again.',
   'attention.remoteSentinel': 'The sentinel on {runner} has {count} proposals waiting',
   'taskplan.steps': '{count} steps',
   'taskplan.draftedBy': 'drafted by {model}',

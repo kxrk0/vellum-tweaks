@@ -259,6 +259,8 @@ export const pt: Record<TranslationKey, string> = {
   'lessons.kept': '{count} adicionadas ao cérebro do projeto.',
   'attention.lessons': '{count} lições para o cérebro do projeto',
   'attention.sentinel': 'A sentinela tem {count} propostas esperando um sim ou um não',
+  'attention.signIn': 'Entrar',
+  'attention.githubSignedOut': 'Sem login no GitHub: pull requests, issues e pushes deste repositório vão falhar até você entrar de novo.',
   'attention.remoteSentinel': 'A sentinela em {runner} tem {count} propostas esperando',
   'taskplan.steps': '{count} passos',
   'taskplan.draftedBy': 'redigido por {model}',

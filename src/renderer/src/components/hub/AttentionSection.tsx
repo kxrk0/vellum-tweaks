@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertCircle, BookMarked, CircleCheck, Columns3, GitMerge, GitPullRequest, ListTree, MessageCircleQuestion, Radar, X } from 'lucide-react';
+import { AlertCircle, BookMarked, CircleCheck, Columns3, GitMerge, GitPullRequest, KeyRound, ListTree, MessageCircleQuestion, Radar, X } from 'lucide-react';
 import { useBackground } from '@/stores/background';
 import { useChat } from '@/stores/chat';
 import { useChatSessions } from '@/stores/chat-sessions';
 import { useAttention } from '@/stores/attention';
 import { useRemoteFleet } from '@/stores/remote-fleet';
+import { useGitConnection } from '@/stores/git-connection';
 import { attentionItems, type AttentionItem } from '@/lib/attention';
 import type { PendingLessons, SentinelView } from '@shared/types';
 import { pluralKey, useT } from '@/i18n';
@@ -59,6 +60,7 @@ const ACTION: Record<AttentionItem['kind'], TranslationKey> = {
   'remote-attempts': 'attention.compare',
   sentinel: 'attention.review',
   'remote-sentinel': 'attention.review',
+  'github-signed-out': 'attention.signIn',
 };
 
 function Icon({ kind }: { kind: AttentionItem['kind'] }) {
@@ -85,6 +87,8 @@ function Icon({ kind }: { kind: AttentionItem['kind'] }) {
     case 'sentinel':
     case 'remote-sentinel':
       return <Radar {...props} />;
+    case 'github-signed-out':
+      return <KeyRound {...props} className="text-[var(--warning)]" />;
     case 'task-ready':
       return <GitMerge {...props} />;
     default:
@@ -100,6 +104,7 @@ export function AttentionSection() {
   const activeChatId = useChatSessions((s) => s.activeChatId);
   const remoteFleets = useRemoteFleet((s) => s.fleets);
   const remoteSentinels = useRemoteFleet((s) => s.sentinels);
+  const connection = useGitConnection((s) => (s.loaded ? s.connection : null));
   const [dismissed, setDismissed] = useState(loadDismissed);
   const [lessons, setLessons] = useState<PendingLessons[]>([]);
   const [sentinel, setSentinel] = useState<SentinelView | null>(null);
@@ -131,8 +136,8 @@ export function AttentionSection() {
   }, [workspaceRoot]);
 
   const items = useMemo(
-    () => attentionItems({ tasks, outcomes, sessions, activeChatId, dismissed, lessons, remoteFleets, sentinel, remoteSentinels }),
-    [tasks, outcomes, sessions, activeChatId, dismissed, lessons, remoteFleets, sentinel, remoteSentinels]
+    () => attentionItems({ tasks, outcomes, sessions, activeChatId, dismissed, lessons, remoteFleets, sentinel, remoteSentinels, connection }),
+    [tasks, outcomes, sessions, activeChatId, dismissed, lessons, remoteFleets, sentinel, remoteSentinels, connection]
   );
 
   const act = useCallback((item: AttentionItem): void => {
@@ -156,6 +161,9 @@ export function AttentionSection() {
         return;
       case 'remote-sentinel':
         window.dispatchEvent(new CustomEvent('vlm:show-runner-sentinel', { detail: { runner: item.runner } }));
+        return;
+      case 'github-signed-out':
+        window.dispatchEvent(new CustomEvent('vlm:open-settings', { detail: { tab: 'git' } }));
         return;
       case 'task-failed':
         window.dispatchEvent(new CustomEvent('vellum:open-task-log', { detail: { taskId: item.taskId } }));
@@ -220,6 +228,8 @@ export function AttentionSection() {
         return tt('attention.sentinel', { count: item.count });
       case 'remote-sentinel':
         return tt('attention.remoteSentinel', { count: item.count, runner: item.runner });
+      case 'github-signed-out':
+        return tt('attention.githubSignedOut');
       case 'task-ready':
         return item.pullRequest !== undefined ? tt('attention.readyPush', { n: item.pullRequest }) : tt('attention.readyMerge');
       default:

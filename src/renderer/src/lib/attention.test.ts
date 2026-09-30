@@ -237,3 +237,23 @@ describe("a runner's sentinel in Needs you", () => {
     expect(items).toEqual([{ key: 'remote-sentinel:box:r1', kind: 'remote-sentinel', runner: 'box', title: 'Fix CI', count: 1, at: 3 }]);
   });
 });
+
+describe('a GitHub repository with nobody signed in', () => {
+  const conn = (over: Record<string, unknown>) =>
+    ({
+      gitAvailable: true, gitVersion: '2.45', identity: { name: 'o', email: 'o@e' }, isRepo: true, branch: 'main', upstream: null, ahead: 0, behind: 0,
+      remotes: [{ name: 'origin', url: 'https://github.com/kxrk0/vellum-code.git' }],
+      github: { cliInstalled: true, login: null, tokenSource: null, scopes: [] },
+      ...over,
+    }) as never;
+
+  it('waits on the user once, naming the repository', () => {
+    expect(attentionItems(input({ connection: conn({}) }))).toEqual([{ key: 'github-signed-out', kind: 'github-signed-out', title: 'kxrk0/vellum-code', at: 0 }]);
+  });
+
+  it('is not there when signed in, when the remote is not GitHub, or outside a repository', () => {
+    expect(attentionItems(input({ connection: conn({ github: { cliInstalled: true, login: 'kxrk0', tokenSource: 'gh', scopes: [] } }) }))).toEqual([]);
+    expect(attentionItems(input({ connection: conn({ remotes: [{ name: 'origin', url: 'git@gitlab.com:a/b.git' }] }) }))).toEqual([]);
+    expect(attentionItems(input({ connection: conn({ isRepo: false }) }))).toEqual([]);
+  });
+});

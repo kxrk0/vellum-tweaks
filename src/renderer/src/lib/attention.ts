@@ -1,4 +1,4 @@
-import type { BackgroundTaskSummary, ChatSession, PendingLessons, RemoteFleet, SentinelView } from '@shared/types';
+import type { BackgroundTaskSummary, ChatSession, GitConnection, PendingLessons, RemoteFleet, SentinelView } from '@shared/types';
 import type { SessionOutcome } from '@/stores/attention';
 import { attemptsSettled, keptAttempt } from './attempts';
 
@@ -29,7 +29,8 @@ export type AttentionItem =
   | { key: string; kind: 'remote-ready'; runner: string; taskId: string; title: string; failing: number; total: number; at: number }
   | { key: string; kind: 'remote-attempts'; runner: string; group: string; title: string; count: number; at: number }
   | { key: string; kind: 'sentinel'; title: string; count: number; at: number }
-  | { key: string; kind: 'remote-sentinel'; runner: string; title: string; count: number; at: number };
+  | { key: string; kind: 'remote-sentinel'; runner: string; title: string; count: number; at: number }
+  | { key: string; kind: 'github-signed-out'; title: string; at: number };
 
 const RANK: Record<AttentionItem['kind'], number> = {
   question: 0,
@@ -47,6 +48,8 @@ const RANK: Record<AttentionItem['kind'], number> = {
   'remote-attempts': 2,
   sentinel: 2,
   'remote-sentinel': 2,
+  // It blocks work that has not failed yet: pull requests, issues, pushes.
+  'github-signed-out': 1,
   'session-finished': 3,
 };
 
@@ -64,6 +67,10 @@ export interface AttentionInput {
   sentinel?: SentinelView | null;
   /** Each runner's sentinel, by runner name. */
   remoteSentinels?: Readonly<Record<string, SentinelView>>;
+  /** The bound repository's wiring: a GitHub remote with nobody signed in is waiting on the user. */
+  connection?: GitConnection | null;
+  /** When the connection was last read — the row's age. */
+  connectionAt?: number;
 }
 
 function isLive(t: BackgroundTaskSummary): boolean {
@@ -200,6 +207,15 @@ export function attentionItems(input: AttentionInput): AttentionItem[] {
     if (!open.length) continue;
     const newest = open.reduce((a, b) => (b.createdAt > a.createdAt ? b : a));
     items.push({ key: `remote-sentinel:${runner}:${newest.id}`, kind: 'remote-sentinel', runner, title: newest.title, count: open.length, at: newest.createdAt });
+  }
+
+  // Pull requests, issues and a fleet's pushes all need a GitHub login; without
+  // one they fail one by one, each with its own error. Said once, here, instead.
+  const conn = input.connection;
+  const onGitHub = conn?.isRepo && conn.remotes.some((r) => /github\.com[/:]/i.test(r.url));
+  if (conn && onGitHub && !conn.github.login) {
+    const remote = conn.remotes.find((r) => /github\.com[/:]/i.test(r.url))!;
+    items.push({ key: 'github-signed-out', kind: 'github-signed-out', title: remote.url.replace(/^.*github\.com[/:]/i, '').replace(/\.git$/, ''), at: input.connectionAt ?? 0 });
   }
 
   for (const l of input.lessons ?? []) {

@@ -259,6 +259,8 @@ export const ru: Record<TranslationKey, string> = {
   'lessons.kept': 'Добавлено в «мозг» проекта: {count}.',
   'attention.lessons': 'Уроков для «мозга» проекта: {count}',
   'attention.sentinel': 'У стража {count} предложений ждут ответа «да» или «нет»',
+  'attention.signIn': 'Войти',
+  'attention.githubSignedOut': 'Вход в GitHub не выполнен: pull request, issues и push этого репозитория будут падать, пока вы не войдёте снова.',
   'attention.remoteSentinel': 'У стража на {runner} ждут {count} предложений',
   'taskplan.steps': 'Шагов: {count}',
   'taskplan.draftedBy': 'составил {model}',

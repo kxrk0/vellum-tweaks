@@ -258,6 +258,8 @@ export const ko: Record<TranslationKey, string> = {
   'lessons.kept': '프로젝트 두뇌에 {count}개를 추가했습니다.',
   'attention.lessons': '프로젝트 두뇌를 위한 교훈 {count}개',
   'attention.sentinel': '센티널의 제안 {count}개가 승인 여부를 기다립니다',
+  'attention.signIn': '로그인',
+  'attention.githubSignedOut': 'GitHub에 로그인되어 있지 않습니다. 다시 로그인할 때까지 이 저장소의 풀 리퀘스트, 이슈, 푸시는 실패합니다.',
   'attention.remoteSentinel': '{runner}의 센티널 제안 {count}개가 기다립니다',
   'taskplan.steps': '{count}단계',
   'taskplan.draftedBy': '{model}이(가) 작성',

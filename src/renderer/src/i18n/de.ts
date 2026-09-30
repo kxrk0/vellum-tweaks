@@ -259,6 +259,8 @@ export const de: Record<TranslationKey, string> = {
   'lessons.kept': '{count} zum Projektgedächtnis hinzugefügt.',
   'attention.lessons': '{count} Lektionen für das Projektgedächtnis',
   'attention.sentinel': 'Der Wächter hat {count} Vorschläge, die auf ein Ja oder Nein warten',
+  'attention.signIn': 'Anmelden',
+  'attention.githubSignedOut': 'Nicht bei GitHub angemeldet: Pull Requests, Issues und Pushes dieses Repositorys schlagen fehl, bis du dich wieder anmeldest.',
   'attention.remoteSentinel': 'Der Wächter auf {runner} hat {count} wartende Vorschläge',
   'taskplan.steps': '{count} Schritte',
   'taskplan.draftedBy': 'entworfen von {model}',
