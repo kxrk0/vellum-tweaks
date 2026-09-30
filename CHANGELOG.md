@@ -1,3 +1,15 @@
+## v0.4.19 — 2026-09-30
+
+Three changes, most of them in fleet and i18n.
+
+_Three smaller changes across fleet, i18n and copy; one internal change._
+
+### Everything in this release
+
+- **fleet**: the task diff facts scroll on their own past a third of the screen
+- **i18n**: why a task was not checked, in the reader's language
+- **copy**: say "the task's copy of the project", not worktree, where people read it
+
 ## v0.4.18 — 2026-09-30
 
 Three changes, most of them in attention and palette.
