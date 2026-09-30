@@ -437,7 +437,7 @@ export function TasksSection() {
                     disabled={busyId !== null}
                     onClick={(e) => { e.stopPropagation(); void merge(t); }}
                     className="hidden shrink-0 rounded p-0.5 text-text-muted hover:bg-[var(--bg-elevated)] hover:text-text-secondary group-hover/task:inline-grid disabled:opacity-40"
-                    title={tt('hub.taskMerge')}
+                    title={tt('hub.taskMergeHint')}
                     aria-label={tt('hub.taskMerge')}
                   >
                     <GitMerge size={11} />

@@ -1307,6 +1307,7 @@ export const it: Record<TranslationKey, string> = {
   'remote.discardTitle': 'Rimuovere il worktree di questa attività?',
   'remote.discardBody': 'Il worktree e il branch {branch} vengono eliminati su {runner}. Il lavoro che non è in una pull request va perso.',
   'hub.taskMerge': 'Unisci il branch nel workspace',
+  'hub.taskMergeHint': 'Aggiunge le modifiche dell’attività al branch aperto. Prima si controllano i conflitti, e nulla viene inviato a GitHub.',
   'hub.taskPrView': 'Vedi PR',
   'hub.taskPrCreate': 'Crea PR',
   'hub.taskAbort': 'Interrompi attività',

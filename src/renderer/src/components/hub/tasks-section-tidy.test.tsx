@@ -54,7 +54,7 @@ describe('the Tasks header', () => {
         <ConfirmHost />
       </>
     );
-    fireEvent.click(screen.getByLabelText('Merge 2 ready tasks'));
+    fireEvent.click(screen.getByLabelText('Add 2 ready tasks to my project'));
     fireEvent.click(await screen.findByRole('button', { name: 'Merge them' }));
     await waitFor(() => expect(mergeReady).toHaveBeenCalledTimes(1));
   });

@@ -1305,6 +1305,7 @@ export const ja: Record<TranslationKey, string> = {
   'remote.discardTitle': 'このタスクの worktree を削除しますか?',
   'remote.discardBody': '{runner} 上の worktree とブランチ {branch} が削除されます。プルリクエストにない作業は失われます。',
   'hub.taskMerge': 'ブランチをワークスペースにマージ',
+  'hub.taskMergeHint': 'タスクの変更を開いているブランチに追加します。先に競合を確認し、GitHub には何も送りません。',
   'hub.taskPrView': 'PRを表示',
   'hub.taskPrCreate': 'PRを作成',
   'hub.taskAbort': 'タスクを中止',

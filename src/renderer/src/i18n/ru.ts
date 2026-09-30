@@ -1307,6 +1307,7 @@ export const ru: Record<TranslationKey, string> = {
   'remote.discardTitle': 'Удалить worktree этой задачи?',
   'remote.discardBody': 'Worktree и ветка {branch} удаляются на {runner}. Работа, которой нет в pull request, теряется.',
   'hub.taskMerge': 'Влить ветку в рабочее пространство',
+  'hub.taskMergeHint': 'Добавляет изменения задачи в открытую ветку. Сначала проверяются конфликты, на GitHub ничего не отправляется.',
   'hub.taskPrView': 'Открыть PR',
   'hub.taskPrCreate': 'Создать PR',
   'hub.taskAbort': 'Прервать задачу',

@@ -1307,6 +1307,7 @@ export const de: Record<TranslationKey, string> = {
   'remote.discardTitle': 'Worktree dieser Aufgabe entfernen?',
   'remote.discardBody': 'Worktree und Branch {branch} werden auf {runner} gelöscht. Arbeit, die in keinem Pull Request steckt, geht verloren.',
   'hub.taskMerge': 'Branch in den Workspace mergen',
+  'hub.taskMergeHint': 'Übernimmt die Änderungen der Aufgabe in deinen geöffneten Branch. Konflikte werden vorher geprüft, und nichts geht an GitHub.',
   'hub.taskPrView': 'PR ansehen',
   'hub.taskPrCreate': 'PR erstellen',
   'hub.taskAbort': 'Aufgabe abbrechen',

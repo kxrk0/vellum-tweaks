@@ -1302,6 +1302,7 @@ export const zh: Record<TranslationKey, string> = {
   'remote.discardTitle': '删除此任务的 worktree?',
   'remote.discardBody': '{runner} 上的 worktree 和分支 {branch} 将被删除。未进入拉取请求的工作会丢失。',
   'hub.taskMerge': '将分支合并到工作区',
+  'hub.taskMergeHint': '把任务的改动加入你当前打开的分支。会先检查冲突，不会向 GitHub 发送任何内容。',
   'hub.taskPrView': '查看 PR',
   'hub.taskPrCreate': '创建 PR',
   'hub.taskAbort': '中止任务',

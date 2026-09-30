@@ -55,8 +55,8 @@ function open(diff: string) {
 describe('a task diff', () => {
   it('shows committed and uncommitted work apart, and says when it was cut', () => {
     open(`${committed}${TASK_DIFF_UNCOMMITTED_MARKER}${uncommitted}${TASK_DIFF_TRUNCATED_NOTE}`);
-    expect(screen.getByText('Committed')).toBeTruthy();
-    expect(screen.getByText('Uncommitted in the worktree')).toBeTruthy();
+    expect(screen.getByText('Saved on the task’s branch')).toBeTruthy();
+    expect(screen.getByText('In the task’s copy, not saved yet')).toBeTruthy();
     expect(screen.getByText(/cut at 200 KB/)).toBeTruthy();
     // The markers are not code: no line of the diff carries them.
     const rows = [...document.querySelectorAll('.vlm-changes-row')].map((r) => r.textContent);
@@ -108,13 +108,13 @@ describe('applying a task to your tree', () => {
     (window as unknown as { api: unknown }).api = { background: { dispatch, apply, merge: vi.fn(), openPR: vi.fn() }, remote: { taskApply } };
     const base = { taskId: 'task-1', prompt: 'Add a CSV export', branch: 'vellum/csv-export', shortstat: '', diff: committed, mergeable: true };
     const { unmount } = render(<TaskDiffOverlay data={base} onClose={() => {}} onMerged={() => {}} />);
-    fireEvent.click(screen.getByText('Apply to my tree'));
+    fireEvent.click(screen.getByText('Copy into my files'));
     // The whole change names no files.
     await waitFor(() => expect(apply).toHaveBeenCalledWith('task-1', undefined));
     unmount();
 
     render(<TaskDiffOverlay data={{ ...base, runner: 'box' }} onClose={() => {}} onMerged={() => {}} />);
-    fireEvent.click(screen.getByText('Apply to my tree'));
+    fireEvent.click(screen.getByText('Copy into my files'));
     await waitFor(() => expect(taskApply).toHaveBeenCalledWith('box', 'task-1', undefined));
     expect(apply).toHaveBeenCalledTimes(1);
   });
@@ -129,8 +129,8 @@ describe('applying a task to your tree', () => {
         onMerged={() => {}}
       />
     );
-    fireEvent.click(screen.getByLabelText('Apply src/rows.ts to your tree'));
-    fireEvent.click(screen.getByText('Apply 1 of 2 files'));
+    fireEvent.click(screen.getByLabelText('Copy src/rows.ts into your files'));
+    fireEvent.click(screen.getByText('Copy 1 of 2 files'));
     await waitFor(() => expect(apply).toHaveBeenCalledWith('task-1', ['src/export.ts']));
   });
 
@@ -142,7 +142,7 @@ describe('applying a task to your tree', () => {
         onMerged={() => {}}
       />
     );
-    expect(screen.queryByText('Apply to my tree')).toBeNull();
+    expect(screen.queryByText('Copy into my files')).toBeNull();
   });
 });
 
@@ -258,7 +258,7 @@ describe('a task that would conflict', () => {
       />
     );
     expect(screen.getByText(/would conflict in src\/export\.ts/)).toBeTruthy();
-    expect(screen.queryByText('Merge branch into workspace')).toBeNull();
+    expect(screen.queryByText('Add to my project (merge)')).toBeNull();
     fireEvent.click(screen.getByText('Let it resolve'));
     await waitFor(() => expect(dispatch).toHaveBeenCalledTimes(1));
     const req = dispatch.mock.calls[0]![0];
@@ -285,7 +285,7 @@ describe("a runner task's diff", () => {
           onMerged={() => {}}
         />
       );
-      expect(screen.queryByText('Merge branch into workspace')).toBeNull();
+      expect(screen.queryByText('Add to my project (merge)')).toBeNull();
       fireEvent.click(screen.getByText('Bring here'));
       await waitFor(() => expect(taskBring).toHaveBeenCalledWith('box', 'task-1'));
       await waitFor(() => expect(toasts.some((t) => t.message.includes('runner/box/csv-export'))).toBe(true));

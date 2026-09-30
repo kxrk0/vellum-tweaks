@@ -466,6 +466,7 @@ export function TaskDiffOverlay({
             <button
               type="button"
               onClick={() => void merge()}
+              title={tt('hub.taskMergeHint')}
               className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[var(--accent)] px-3 py-1.5 text-[12px] font-medium text-[var(--bg-base)]"
             >
               <GitMerge size={13} aria-hidden />

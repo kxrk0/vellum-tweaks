@@ -1305,6 +1305,7 @@ export const ko: Record<TranslationKey, string> = {
   'remote.discardTitle': '이 작업의 worktree를 삭제할까요?',
   'remote.discardBody': '{runner}에서 worktree와 {branch} 브랜치가 삭제됩니다. 풀 리퀘스트에 없는 작업은 사라집니다.',
   'hub.taskMerge': '브랜치를 워크스페이스에 병합',
+  'hub.taskMergeHint': '작업의 변경을 열려 있는 브랜치에 추가합니다. 먼저 충돌을 확인하며 GitHub에는 아무것도 보내지 않습니다.',
   'hub.taskPrView': 'PR 보기',
   'hub.taskPrCreate': 'PR 만들기',
   'hub.taskAbort': '작업 중단',
