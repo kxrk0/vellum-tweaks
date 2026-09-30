@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type ReactElement } from 'react';
 import { ChevronRight, RefreshCw, Settings2 } from 'lucide-react';
-import type { SentinelDismissReason, SentinelProposal, SentinelSignal, SentinelSource, SentinelView } from '@shared/types';
+import type { SentinelDismissReason, SentinelProposal, SentinelProposalEdit, SentinelSignal, SentinelSource, SentinelView } from '@shared/types';
 import { useChat } from '@/stores/chat';
 import { useBackground } from '@/stores/background';
 import { useGitConnection } from '@/stores/git-connection';
@@ -58,16 +58,55 @@ export function SentinelProposalItem({
 }: {
   proposal: SentinelProposal;
   busy: boolean;
-  onStart: () => void;
+  onStart: (edit?: SentinelProposalEdit) => void;
   onDismiss: (reason: SentinelDismissReason) => void;
 }): ReactElement {
   const tt = useT();
+  const ids = useId();
   const [asking, setAsking] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [brief, setBrief] = useState(p.brief);
+  const [doneText, setDoneText] = useState(p.done.join('\n'));
+  const done = doneText.split('\n').map((d) => d.trim()).filter(Boolean);
+  const changed = editing && (brief.trim() !== p.brief || done.join('\n') !== p.done.join('\n'));
   return (
     <div className="vlm-sentinel-item">
-      <p className="vlm-sentinel-title">{p.title}</p>
+      <button type="button" className="vlm-sentinel-title vlm-sentinel-toggle" aria-expanded={expanded} onClick={() => setExpanded((e) => !e)}>
+        {p.title}
+      </button>
       {p.reason && <p className="vlm-sentinel-reason">{p.reason}</p>}
       {p.held && <p className="vlm-sentinel-reason is-held">{p.held}</p>}
+      {expanded && !editing && (
+        <div className="vlm-sentinel-detail">
+          <p className="vlm-sentinel-brief">{p.brief}</p>
+          {p.done.length > 0 && (
+            <>
+              <p className="vlm-sentinel-note">{tt('sentinel.doneLabel')}</p>
+              <ul className="vlm-sentinel-done">
+                {p.done.map((d) => (
+                  <li key={d}>{d}</li>
+                ))}
+              </ul>
+            </>
+          )}
+          <button type="button" className="vlm-sentinel-link" onClick={() => setEditing(true)}>
+            {tt('sentinel.edit')}
+          </button>
+        </div>
+      )}
+      {expanded && editing && (
+        <div className="vlm-sentinel-detail">
+          <label className="vlm-sentinel-note" htmlFor={`${ids}-brief`}>
+            {tt('sentinel.briefLabel')}
+          </label>
+          <textarea id={`${ids}-brief`} className="vlm-auto-input vlm-sentinel-edit" rows={4} value={brief} onChange={(e) => setBrief(e.target.value)} />
+          <label className="vlm-sentinel-note" htmlFor={`${ids}-done`}>
+            {tt('sentinel.doneLabel')}
+          </label>
+          <textarea id={`${ids}-done`} className="vlm-auto-input vlm-sentinel-edit is-mono" rows={2} value={doneText} onChange={(e) => setDoneText(e.target.value)} />
+        </div>
+      )}
       {asking ? (
         <div className="vlm-sentinel-actions" role="group" aria-label={tt('sentinel.dismissWhy')}>
           {(Object.keys(DISMISS_KEY) as SentinelDismissReason[]).map((reason) => (
@@ -86,8 +125,13 @@ export function SentinelProposalItem({
         </div>
       ) : (
         <div className="vlm-sentinel-actions">
-          <button type="button" className="vlm-sentinel-btn is-primary" disabled={busy} onClick={onStart}>
-            {tt('sentinel.start')}
+          <button
+            type="button"
+            className="vlm-sentinel-btn is-primary"
+            disabled={busy}
+            onClick={() => onStart(changed ? { brief: brief.trim(), done } : undefined)}
+          >
+            {changed ? tt('sentinel.startEdited') : tt('sentinel.start')}
           </button>
           <button type="button" className="vlm-sentinel-btn" onClick={() => setAsking(true)}>
             {tt('sentinel.dismiss')}
@@ -268,7 +312,7 @@ export function SentinelSection(): ReactElement | null {
                   key={p.id}
                   proposal={p}
                   busy={busy === p.id}
-                  onStart={() => void act(p.id, () => window.api.sentinel.start(p.id))}
+                  onStart={(edit) => void act(p.id, () => window.api.sentinel.start(p.id, edit))}
                   onDismiss={(reason) => void act(p.id, () => window.api.sentinel.dismiss(p.id, reason))}
                 />
               ))}

@@ -4,6 +4,7 @@ import type {
   SentinelConfig,
   SentinelDismissReason,
   SentinelProposal,
+  SentinelProposalEdit,
   SentinelSource,
   SentinelWeek,
 } from '@shared/types';
@@ -201,6 +202,33 @@ export function parsePatrolReply(text: string): PatrolReply | null {
     return [{ title, brief, reason, source, ref, done }];
   });
   return { proposals, progress };
+}
+
+export type EditCheck = { ok: true; value: SentinelProposalEdit } | { ok: false; reason: string };
+
+/**
+ * What the user wrote over a proposal before starting it: a brief that is
+ * still a brief, and `done:` commands the fleet would accept. Absent fields
+ * keep what the sentinel proposed.
+ */
+export function checkProposalEdit(raw: unknown): EditCheck {
+  if (raw === undefined || raw === null) return { ok: true, value: {} };
+  if (typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, reason: 'An edit is an object with a brief and done lines.' };
+  const r = raw as Record<string, unknown>;
+  const value: SentinelProposalEdit = {};
+  if (r.brief !== undefined) {
+    const brief = typeof r.brief === 'string' ? r.brief.trim() : '';
+    if (!brief) return { ok: false, reason: 'Say what the task should do — the brief is empty.' };
+    if (brief.length > MAX_BRIEF_CHARS) return { ok: false, reason: `A brief is at most ${MAX_BRIEF_CHARS} characters.` };
+    value.brief = brief;
+  }
+  if (r.done !== undefined) {
+    const done = Array.isArray(r.done) ? r.done.map((d) => (typeof d === 'string' ? d.trim() : d)).filter((d) => d !== '') : r.done;
+    const refusal = acceptanceRefusal(done);
+    if (refusal) return { ok: false, reason: refusal };
+    value.done = done as string[];
+  }
+  return { ok: true, value };
 }
 
 /** Two proposals for the same thing, worded a little differently, are one. */

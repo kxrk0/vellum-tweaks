@@ -16,9 +16,9 @@ export function registerSentinelHandlers(sentinel: RepoSentinel): void {
 
   ipcMain.handle(IPC.Sentinel.PatrolNow, (): Promise<SentinelView> => sentinel.patrol());
 
-  ipcMain.handle(IPC.Sentinel.Start, (_e, id: unknown): Promise<SentinelView> => {
+  ipcMain.handle(IPC.Sentinel.Start, (_e, id: unknown, edit?: unknown): Promise<SentinelView> => {
     if (typeof id !== 'string') throw new Error('Start needs the proposal id.');
-    return sentinel.startProposal(id);
+    return sentinel.startProposal(id, edit);
   });
 
   ipcMain.handle(IPC.Sentinel.Dismiss, (_e, id: unknown, reason: unknown): SentinelView => {

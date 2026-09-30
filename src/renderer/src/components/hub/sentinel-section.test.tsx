@@ -104,6 +104,21 @@ describe('SentinelSection', () => {
     await waitFor(() => expect(calls).toContainEqual(['dismiss', 'p1', 'wrong']));
   });
 
+  it('opens a proposal to show what it will do, and starts it with what the user changed', async () => {
+    (window as unknown as { api: { sentinel: { start: unknown } } }).api.sentinel.start = async (id: string, edit?: unknown) => {
+      calls.push(['start', id, edit]);
+      return current;
+    };
+    render(<SentinelSection />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Handle quotes in CSV cells' }));
+    expect(screen.getByText('Escape them.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Change it first' }));
+    fireEvent.change(screen.getByLabelText('What it will do'), { target: { value: 'Escape them in the writer only.' } });
+    fireEvent.change(screen.getByLabelText('Done when'), { target: { value: 'npm test -- csv' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Start with my changes' }));
+    await waitFor(() => expect(calls).toContainEqual(['start', 'p1', { brief: 'Escape them in the writer only.', done: ['npm test -- csv'] }]));
+  });
+
   it('reads a started proposal as work in progress, then as waiting for the user with why it was held', async () => {
     current = { ...current, proposals: [proposal({ state: 'started', taskId: 't1' })] };
     useBackground.setState({ tasks: [{ id: 't1', status: 'running' } as BackgroundTaskSummary] } as never);

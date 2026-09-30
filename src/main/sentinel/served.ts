@@ -52,7 +52,7 @@ export function serveSentinel(fleet: SentinelFleet, root: string | null, storeFi
           ? { ok: false, reason: RUNNER_MERGE_REFUSAL }
           : sentinel.save(raw),
       patrol: () => sentinel.patrol(),
-      start: (id) => sentinel.startProposal(id),
+      start: (id, edit) => sentinel.startProposal(id, edit),
       dismiss: (id, reason) => sentinel.dismiss(id, reason),
       unmute: (source) => sentinel.unmute(source),
     },

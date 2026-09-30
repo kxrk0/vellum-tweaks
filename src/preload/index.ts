@@ -15,6 +15,7 @@ import type {
   SentinelSaveResult,
   SentinelSource,
   SentinelView,
+  SentinelProposalEdit,
   RunnerSentinelCall,
   ImportCandidate,
   CrashReport,
@@ -1180,7 +1181,7 @@ export const api = {
     get: (): Promise<SentinelView> => ipcRenderer.invoke(IPC.Sentinel.Get),
     save: (config: Partial<SentinelConfig>): Promise<SentinelSaveResult> => ipcRenderer.invoke(IPC.Sentinel.Save, config),
     patrolNow: (): Promise<SentinelView> => ipcRenderer.invoke(IPC.Sentinel.PatrolNow),
-    start: (id: string): Promise<SentinelView> => ipcRenderer.invoke(IPC.Sentinel.Start, id),
+    start: (id: string, edit?: SentinelProposalEdit): Promise<SentinelView> => ipcRenderer.invoke(IPC.Sentinel.Start, id, edit),
     dismiss: (id: string, reason: SentinelDismissReason): Promise<SentinelView> => ipcRenderer.invoke(IPC.Sentinel.Dismiss, id, reason),
     unmute: (source: SentinelSource): Promise<SentinelView> => ipcRenderer.invoke(IPC.Sentinel.Unmute, source),
     onChanged: (cb: (view: SentinelView) => void): (() => void) => {

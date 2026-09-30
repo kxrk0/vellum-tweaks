@@ -77,7 +77,7 @@ export function RunnerSentinel({ runner }: { runner: string }): ReactElement | n
           key={p.id}
           proposal={p}
           busy={busy === p.id}
-          onStart={() => void call(p.id, { action: 'start', id: p.id })}
+          onStart={(edit) => void call(p.id, { action: 'start', id: p.id, ...(edit ? { edit } : {}) })}
           onDismiss={(reason) => void call(p.id, { action: 'dismiss', id: p.id, reason })}
         />
       ))}

@@ -375,7 +375,7 @@ export function registerRemoteHandlers(
         if (typeof c.id !== 'string' || !c.id) throw new Error(`${c.action} needs the proposal id.`);
         const at = `/v1/sentinel/proposals/${encodeURIComponent(c.id)}/${c.action}`;
         return c.action === 'start'
-          ? runnerCall<SentinelView>(target, at, { method: 'POST', timeoutMs: RUNNER_DISPATCH_TIMEOUT_MS })
+          ? runnerCall<SentinelView>(target, at, { method: 'POST', body: c.edit ?? {}, timeoutMs: RUNNER_DISPATCH_TIMEOUT_MS })
           : runnerCall<SentinelView>(target, at, { method: 'POST', body: { reason: c.reason } });
       }
       default:

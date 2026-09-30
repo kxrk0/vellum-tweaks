@@ -1588,6 +1588,14 @@ select:focus-visible,
 .vlm-sentinel-link:hover { color: var(--text-primary); }
 .vlm-sentinel-item { padding: 8px 8px 6px 0; border-top: 1px solid var(--border-faint); margin-top: 4px; }
 .vlm-sentinel-title { display: block; font-size: 13px; line-height: 1.35; color: var(--text-primary); }
+.vlm-sentinel-toggle { text-align: left; width: 100%; border-radius: 4px; }
+.vlm-sentinel-toggle:hover { text-decoration: underline; text-underline-offset: 2px; }
+.vlm-sentinel-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.vlm-sentinel-detail { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+.vlm-sentinel-brief { font-size: 12px; line-height: 1.5; color: var(--text-secondary); white-space: pre-wrap; }
+.vlm-sentinel-done { display: flex; flex-direction: column; gap: 2px; font-family: var(--font-mono, ui-monospace, monospace); font-size: 11px; color: var(--text-tertiary); }
+.vlm-sentinel-edit { font-size: 12px; }
+.vlm-sentinel-edit.is-mono { font-family: var(--font-mono, ui-monospace, monospace); font-size: 11px; }
 .vlm-sentinel-reason { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 2px; font-size: 11.5px; line-height: 1.45; color: var(--text-tertiary); }
 .vlm-sentinel-reason.is-held { color: var(--warning); }
 .vlm-sentinel-actions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }

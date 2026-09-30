@@ -371,6 +371,18 @@ describe('the sentinel at work', () => {
     await expect(sentinel.startProposal(b!.id)).rejects.toThrow(/no longer waiting/);
   });
 
+  it('starts the brief and done lines the user wrote over it, and refuses ones the fleet would not run', async () => {
+    sentinel.save({ goal: 'Ship v2' });
+    await vi_waitFor(() => sentinel.view().proposals.length === 2);
+    const [a] = sentinel.view().proposals;
+    await expect(sentinel.startProposal(a!.id, { done: ['one\ntwo'] })).rejects.toThrow(/one line/);
+    await expect(sentinel.startProposal(a!.id, { brief: '   ' })).rejects.toThrow(/brief is empty/);
+    expect(dispatched).toEqual([]);
+    await sentinel.startProposal(a!.id, { brief: 'Only the parser, not the writer.', done: ['npm test -- csv'] });
+    expect(dispatched[0]).toContain('Only the parser, not the writer.');
+    expect(sentinel.view().proposals.find((p) => p.id === a!.id)).toMatchObject({ brief: 'Only the parser, not the writer.', done: ['npm test -- csv'], state: 'started' });
+  });
+
   it('starts its own proposals when told it may, two at a time', async () => {
     reply = answer('A', 'B', 'C');
     sentinel.save({ goal: 'Ship v2', start: 'auto' });

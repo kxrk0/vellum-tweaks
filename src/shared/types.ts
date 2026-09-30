@@ -632,11 +632,17 @@ export interface SentinelWeek {
 
 export type SentinelSaveResult = { ok: true; view: SentinelView } | { ok: false; reason: string };
 
+/** What the user changed in a proposal before starting it. */
+export interface SentinelProposalEdit {
+  brief?: string;
+  done?: string[];
+}
+
 /** One thing done to a runner's sentinel (`/v1/sentinel…` on that runner). */
 export type RunnerSentinelCall =
   | { action: 'save'; config: Partial<SentinelConfig> }
   | { action: 'patrol' }
-  | { action: 'start'; id: string }
+  | { action: 'start'; id: string; edit?: SentinelProposalEdit }
   | { action: 'dismiss'; id: string; reason: SentinelDismissReason }
   | { action: 'unmute'; source: SentinelSource };
 

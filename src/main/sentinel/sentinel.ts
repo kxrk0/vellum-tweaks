@@ -4,6 +4,7 @@ import type {
   SentinelDismissReason,
   SentinelOutcome,
   SentinelProposal,
+  SentinelProposalEdit,
   SentinelSaveResult,
   SentinelSignal,
   SentinelSource,
@@ -14,6 +15,7 @@ import type { PatrolSignals } from './signals';
 import {
   admitProposals,
   buildPatrolPrompt,
+  checkProposalEdit,
   DEFAULT_SENTINEL_CONFIG,
   finishDecision,
   MAX_OPEN_PROPOSALS,
@@ -258,21 +260,27 @@ export class RepoSentinel {
     }
   }
 
-  async startProposal(id: string): Promise<SentinelView> {
+  /** Start one on a yes, with what the user changed in it first. */
+  async startProposal(id: string, edit?: unknown): Promise<SentinelView> {
     const root = this.root;
     if (!root) throw new Error('Open a project first.');
-    await this.startIn(root, id, 'user');
+    const checked = checkProposalEdit(edit);
+    if (!checked.ok) throw new Error(checked.reason);
+    await this.startIn(root, id, 'user', checked.value);
     return this.view();
   }
 
-  private async startIn(root: string, id: string, by: 'sentinel' | 'user'): Promise<void> {
+  private async startIn(root: string, id: string, by: 'sentinel' | 'user', edit: SentinelProposalEdit = {}): Promise<void> {
     const rec = this.deps.store.get(root);
-    const p = rec.proposals.find((x) => x.id === id);
-    if (!p || p.state !== 'open') throw new Error('That proposal is no longer waiting.');
+    const found = rec.proposals.find((x) => x.id === id);
+    if (!found || found.state !== 'open') throw new Error('That proposal is no longer waiting.');
+    const p = { ...found, ...edit };
     const task = await this.deps.dispatch(root, p, sentinelBrief(p, rec.config?.neverTouch ?? []));
     this.deps.store.update(root, (r) => {
       const q = r.proposals.find((x) => x.id === id);
       if (!q) return;
+      if (edit.brief !== undefined) q.brief = edit.brief;
+      if (edit.done !== undefined) q.done = edit.done;
       q.state = 'started';
       q.taskId = task.id;
       q.startedBy = by;

@@ -10,14 +10,15 @@ import type { SentinelDismissReason, SentinelSaveResult, SentinelSource, Sentine
  *   POST /v1/sentinel                          → SentinelView  (body: config; 400 with the reason)
  *   POST /v1/sentinel/patrol                   → SentinelView
  *   POST /v1/sentinel/unmute                   → SentinelView  (body: { source })
- *   POST /v1/sentinel/proposals/:id/start      → SentinelView  (409 with the reason)
+ *   POST /v1/sentinel/proposals/:id/start      → SentinelView  (body: edit, optional; 409 with the reason)
  *   POST /v1/sentinel/proposals/:id/dismiss    → SentinelView  (body: { reason })
  */
 export interface ServedSentinel {
   view(): SentinelView;
   save(raw: unknown): SentinelSaveResult;
   patrol(): Promise<SentinelView>;
-  start(id: string): Promise<SentinelView>;
+  /** `edit` is what the user changed first (`SentinelProposalEdit`), checked by the sentinel. */
+  start(id: string, edit?: unknown): Promise<SentinelView>;
   dismiss(id: string, reason: SentinelDismissReason): SentinelView;
   unmute(source: SentinelSource): SentinelView;
 }

@@ -711,7 +711,7 @@ export const IPC = {
     Save: 'sentinel:save',
     /** invoke(): SentinelView — look now instead of at the next cadence. */
     PatrolNow: 'sentinel:patrol-now',
-    /** invoke(proposalId): SentinelView — start its fleet task. */
+    /** invoke(proposalId, edit?: SentinelProposalEdit): SentinelView — start its fleet task. */
     Start: 'sentinel:start',
     /** invoke(proposalId, reason: SentinelDismissReason): SentinelView */
     Dismiss: 'sentinel:dismiss',

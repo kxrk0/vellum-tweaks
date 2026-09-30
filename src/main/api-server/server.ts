@@ -662,7 +662,7 @@ export class ApiServer {
     if (!sentinel) return this.respond(res, 503, { error: 'no sentinel on this host' });
     if (read) return this.respond(res, 200, sentinel.view());
     let body: Record<string, unknown> = {};
-    if (route.kind !== 'patrol' && route.kind !== 'start') {
+    if (route.kind !== 'patrol') {
       try {
         const raw: unknown = JSON.parse((await readJsonBody(req, 64 * 1024)) || '{}');
         body = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
@@ -689,7 +689,7 @@ export class ApiServer {
           }
           return this.respond(res, 200, sentinel.dismiss(route.id, body.reason as SentinelDismissReason));
         case 'start':
-          return this.respond(res, 200, await sentinel.start(route.id));
+          return this.respond(res, 200, await sentinel.start(route.id, Object.keys(body).length ? body : undefined));
       }
     } catch (err) {
       this.respond(res, 409, { error: err instanceof Error ? err.message : String(err) });
