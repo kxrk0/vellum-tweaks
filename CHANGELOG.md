@@ -1,3 +1,17 @@
+## v0.4.16 — 2026-09-30
+
+Three changes, most of them in sentinel.
+
+**Sentinel.** Read markers only where a comment opens with one, and show the project map. A standing goal for the project, and an agent that works toward it.
+
+_One smaller change across marginalia; one internal change._
+
+### Everything in this release
+
+- **marginalia**: read the project brain in its own rail tab, not a composer pill
+- **sentinel**: read markers only where a comment opens with one, and show the project map
+- **sentinel**: a standing goal for the project, and an agent that works toward it
+
 ## v0.4.15 — 2026-09-30
 
 Four changes, most of them in fleet.
