@@ -1,3 +1,14 @@
+## v0.4.20 — 2026-09-30
+
+Two changes, most of them in topbar and i18n.
+
+_Two smaller changes across topbar and i18n; two internal changes._
+
+### Everything in this release
+
+- **topbar**: the centred crumbs measure the room the side clusters leave
+- **i18n**: the menu bar, the welcome tips and the first paint in the reader's language
+
 ## v0.4.19 — 2026-09-30
 
 Three changes, most of them in fleet and i18n.
