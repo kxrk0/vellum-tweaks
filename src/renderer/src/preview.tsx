@@ -282,7 +282,7 @@ function Bench() {
           acceptance: [
             { command: 'npx vitest run src/export', status: 'fail', exitCode: 1, tail: ' FAIL  src/export/csv.test.ts > quotes a payee with a comma\nAssertionError: expected \'Smith, J\' to be \'"Smith, J"\'\n Test Files  1 failed (1)' },
             { command: 'grep -q amount_minor src/export/csv.ts', status: 'pass', exitCode: 0 },
-            { command: 'npx tsc --noEmit', status: 'not-run', reason: 'the task was stopped' },
+            { command: 'npx tsc --noEmit', status: 'not-run', reason: 'the task was stopped', code: 'stopped' },
           ],
         }}
         onClose={() => {}}

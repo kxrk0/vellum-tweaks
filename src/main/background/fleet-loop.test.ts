@@ -259,7 +259,7 @@ describe('the fleet loop, end to end', () => {
     const done = mgr.list().find((t) => t.id === task.id)!;
     expect(done.recentOutput.join('\n')).toContain('could not commit');
     expect(checked).toEqual([]);
-    expect(done.check).toEqual({ status: 'skipped', reason: 'its changes could not be committed' });
+    expect(done.check).toEqual({ status: 'skipped', reason: 'its changes could not be committed', code: 'not-committed' });
 
     await expect(mgr.mergeTask(task.id)).rejects.toThrow(/Nothing was merged.*lint failed/);
     expect(fs.existsSync(path.join(repo, 'src/hello.ts'))).toBe(false);

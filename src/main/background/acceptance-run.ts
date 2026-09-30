@@ -1,4 +1,4 @@
-import type { AcceptanceResult } from '@shared/types';
+import type { AcceptanceNotRunCode, AcceptanceResult } from '@shared/types';
 import { stripAnsi } from '../terminal/ansi';
 
 /**
@@ -29,9 +29,19 @@ export function pendingAcceptance(commands: readonly string[]): AcceptanceResult
   return commands.map((command) => ({ command, status: 'pending' }));
 }
 
+/** The English each code keeps beside it, for logs, the CLI and a runner's JSON. */
+const NOT_RUN_REASON: Record<AcceptanceNotRunCode, string> = {
+  'app-closed': 'the app closed before it ran',
+  'timed-out': 'the task timed out',
+  stopped: 'the task was stopped',
+  failed: 'the task failed',
+  'no-folder': 'no folder is open to run it in',
+};
+
 /** Every command still waiting, marked as not run and why. */
-export function notRun(results: readonly AcceptanceResult[], reason: string): AcceptanceResult[] {
-  return results.map((r) => (r.status === 'pending' || r.status === 'running' ? { command: r.command, status: 'not-run', reason } : r));
+export function notRun(results: readonly AcceptanceResult[], code: AcceptanceNotRunCode): AcceptanceResult[] {
+  const reason = NOT_RUN_REASON[code];
+  return results.map((r) => (r.status === 'pending' || r.status === 'running' ? { command: r.command, status: 'not-run', reason, code } : r));
 }
 
 /**
@@ -78,7 +88,7 @@ export function parseStoredAcceptance(raw: unknown): AcceptanceResult[] | undefi
       (r): r is AcceptanceResult =>
         typeof r === 'object' && r !== null && typeof (r as AcceptanceResult).command === 'string' && typeof (r as AcceptanceResult).status === 'string'
     );
-    return results.length > 0 ? notRun(results, 'the app closed before it ran') : undefined;
+    return results.length > 0 ? notRun(results, 'app-closed') : undefined;
   } catch {
     return undefined;
   }

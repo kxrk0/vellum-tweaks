@@ -469,7 +469,17 @@ export type AcceptanceResult =
   | { command: string; status: 'running' }
   | { command: string; status: 'pass'; exitCode: 0 }
   | { command: string; status: 'fail'; exitCode: number | null; tail: string }
-  | { command: string; status: 'not-run'; reason: string };
+  | { command: string; status: 'not-run'; reason: string; code?: AcceptanceNotRunCode };
+
+/**
+ * Why a done-when line did not run, as a code the interface words in the
+ * reader's language; `reason` keeps the English for logs, the CLI and a
+ * runner older than the code.
+ */
+export type AcceptanceNotRunCode = 'app-closed' | 'timed-out' | 'stopped' | 'failed' | 'no-folder';
+
+/** Why a finished task was not checked, the same way: `detail` carries the error text, `stage` the stage. */
+export type CheckSkipCode = 'off' | 'nothing-applies' | 'no-dependencies' | 'stage-error' | 'no-changes' | 'not-committed' | 'check-error';
 
 /**
  * A finished task's verification, run in its worktree — the evidence the
@@ -480,7 +490,7 @@ export type TaskCheck =
   | { status: 'running' }
   | { status: 'pass'; stages: VerifyStage[] }
   | { status: 'fail'; stage: VerifyStage; errorCount: number | null }
-  | { status: 'skipped'; reason: string };
+  | { status: 'skipped'; reason: string; code?: CheckSkipCode; stage?: VerifyStage; detail?: string };
 
 /** What the Browser tab's "open in your browser" got back. A refusal always
  *  says why, so the button never fails without a word. */

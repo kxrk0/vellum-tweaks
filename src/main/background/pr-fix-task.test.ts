@@ -185,7 +185,7 @@ describe('checking a finished task', () => {
     tasks.set('t3', { ...done });
     await check('t3');
     expect(checker).not.toHaveBeenCalled();
-    expect(tasks.get('t3')!.check).toEqual({ status: 'skipped', reason: 'it changed nothing' });
+    expect(tasks.get('t3')!.check).toEqual({ status: 'skipped', reason: 'it changed nothing', code: 'no-changes' });
   });
 
   it('turns a checker that throws into a reason, never a failed task', async () => {

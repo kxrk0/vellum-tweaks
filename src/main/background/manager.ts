@@ -1375,14 +1375,14 @@ export class BackgroundManager {
         task.status = 'failed';
         task.error = `Timed out after ${this.timeoutMs / 60_000} minutes.`;
         task.endedAt = Date.now();
-        if (task.acceptance) task.acceptance = notRun(task.acceptance, 'the task timed out');
+        if (task.acceptance) task.acceptance = notRun(task.acceptance, 'timed-out');
         this.broadcastUpdate();
         return;
       }
 
       if (task.status === 'aborted') {
         task.endedAt = Date.now();
-        if (task.acceptance) task.acceptance = notRun(task.acceptance, 'the task was stopped');
+        if (task.acceptance) task.acceptance = notRun(task.acceptance, 'stopped');
         this.broadcastUpdate();
         return;
       }
@@ -1391,7 +1391,7 @@ export class BackgroundManager {
         task.status = 'failed';
         task.error = turnError;
         task.endedAt = Date.now();
-        if (task.acceptance) task.acceptance = notRun(task.acceptance, 'the task failed');
+        if (task.acceptance) task.acceptance = notRun(task.acceptance, 'failed');
         this.broadcastUpdate();
         notifyUser(this.mainWindow, 'Background task failed', task.prompt, { kind: 'task', taskId: task.id, failed: true });
         return;
@@ -1414,7 +1414,7 @@ export class BackgroundManager {
       // carry. A failure keeps the work in the worktree; both buttons retry.
       const commitFailure = await this.commitWork(task);
       if (commitFailure) {
-        if (task.check) task.check = { status: 'skipped', reason: 'its changes could not be committed' };
+        if (task.check) task.check = { status: 'skipped', reason: 'its changes could not be committed', code: 'not-committed' };
       } else {
         await this.checkTask(task);
         await this.checkConflicts(task);
@@ -1436,7 +1436,7 @@ export class BackgroundManager {
       task.status = 'failed';
       task.error = err instanceof Error ? err.message : String(err);
       task.endedAt = Date.now();
-      if (task.acceptance) task.acceptance = notRun(task.acceptance, 'the task failed');
+      if (task.acceptance) task.acceptance = notRun(task.acceptance, 'failed');
       this.broadcastUpdate();
       notifyUser(this.mainWindow, 'Background task failed', task.prompt, { kind: 'task', taskId: task.id, failed: true });
     } finally {
@@ -1848,9 +1848,10 @@ export class BackgroundManager {
     this.broadcastUpdate();
     try {
       const touched = await this.changedFiles(task, root);
-      task.check = touched.length === 0 ? { status: 'skipped', reason: 'it changed nothing' } : await this.checker(task.worktreePath, touched);
+      task.check = touched.length === 0 ? { status: 'skipped', reason: 'it changed nothing', code: 'no-changes' } : await this.checker(task.worktreePath, touched);
     } catch (err) {
-      task.check = { status: 'skipped', reason: `the check could not run: ${err instanceof Error ? err.message : String(err)}` };
+      const detail = err instanceof Error ? err.message : String(err);
+      task.check = { status: 'skipped', reason: `the check could not run: ${detail}`, code: 'check-error', detail };
     }
     this.broadcastUpdate();
   }
@@ -1882,7 +1883,7 @@ export class BackgroundManager {
     if (!task.acceptance?.length) return;
     const cwd = task.worktreePath ?? this.agentDepsFactory().workspace.getRoot();
     if (!cwd) {
-      task.acceptance = notRun(task.acceptance, 'no folder is open to run it in');
+      task.acceptance = notRun(task.acceptance, 'no-folder');
       return;
     }
     const terminal = this.agentDepsFactory().terminal;

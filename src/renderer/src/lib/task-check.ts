@@ -1,6 +1,33 @@
-import type { TaskCheck } from '@shared/types';
+import type { CheckSkipCode, TaskCheck, VerifyStage } from '@shared/types';
 import { confirm } from '@/components/ConfirmDialog';
-import { t } from '@/i18n';
+import { t, type TranslationKey } from '@/i18n';
+
+/** A stage by what it checks, not by its config name ("typecheck, tests" inside a Turkish sentence). */
+const STAGE_KEY: Record<VerifyStage, TranslationKey> = {
+  typecheck: 'taskcheck.stage.typecheck',
+  lint: 'taskcheck.stage.lint',
+  tests: 'taskcheck.stage.tests',
+  custom: 'taskcheck.stage.custom',
+};
+export function stageWord(stage: VerifyStage): string {
+  return t(STAGE_KEY[stage]);
+}
+
+const SKIP_KEY: Record<CheckSkipCode, TranslationKey> = {
+  off: 'taskcheck.skip.off',
+  'nothing-applies': 'taskcheck.skip.nothingApplies',
+  'no-dependencies': 'taskcheck.skip.noDependencies',
+  'stage-error': 'taskcheck.skip.stageError',
+  'no-changes': 'taskcheck.skip.noChanges',
+  'not-committed': 'taskcheck.skip.notCommitted',
+  'check-error': 'taskcheck.skip.checkError',
+};
+
+/** Why it was not checked, in the reader's language when main sent a code; its English otherwise (an older runner). */
+function skipReason(check: Extract<TaskCheck, { status: 'skipped' }>): string {
+  if (!check.code) return check.reason;
+  return t(SKIP_KEY[check.code], { stage: check.stage ? stageWord(check.stage) : '', detail: check.detail ?? '' });
+}
 
 /** What a finished task's checks said, in one sentence the row can carry. */
 export function taskCheckSentence(check: TaskCheck): string {
@@ -8,13 +35,13 @@ export function taskCheckSentence(check: TaskCheck): string {
     case 'running':
       return t('taskcheck.running');
     case 'pass':
-      return t('taskcheck.pass', { stages: check.stages.join(', ') });
+      return t('taskcheck.pass', { stages: check.stages.map(stageWord).join(', ') });
     case 'fail':
       return check.errorCount
-        ? t('taskcheck.failCount', { stage: check.stage, count: check.errorCount })
-        : t('taskcheck.fail', { stage: check.stage });
+        ? t('taskcheck.failCount', { stage: stageWord(check.stage), count: check.errorCount })
+        : t('taskcheck.fail', { stage: stageWord(check.stage) });
     case 'skipped':
-      return t('taskcheck.skipped', { reason: check.reason });
+      return t('taskcheck.skipped', { reason: skipReason(check) });
   }
 }
 

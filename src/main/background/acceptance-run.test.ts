@@ -37,7 +37,7 @@ describe('parseStoredAcceptance', () => {
     ]);
     expect(parseStoredAcceptance(stored)).toEqual([
       { command: 'a', status: 'pass', exitCode: 0 },
-      { command: 'b', status: 'not-run', reason: 'the app closed before it ran' },
+      { command: 'b', status: 'not-run', reason: 'the app closed before it ran', code: 'app-closed' },
     ]);
     expect(parseStoredAcceptance(null)).toBeUndefined();
     expect(parseStoredAcceptance('not json')).toBeUndefined();

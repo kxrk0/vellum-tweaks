@@ -1,6 +1,15 @@
 import { CircleAlert, CircleCheck, CircleDashed, CircleMinus, Loader2 } from 'lucide-react';
-import { useT } from '@/i18n';
-import type { AcceptanceResult } from '@shared/types';
+import { useT, type TranslationKey } from '@/i18n';
+import type { AcceptanceNotRunCode, AcceptanceResult } from '@shared/types';
+
+/** A done-when line that did not run, by why — in the reader's language (`reason` is the English an older runner sends). */
+const NOT_RUN_KEY: Record<AcceptanceNotRunCode, TranslationKey> = {
+  'app-closed': 'acceptance.notRun.appClosed',
+  'timed-out': 'acceptance.notRun.timedOut',
+  stopped: 'acceptance.notRun.stopped',
+  failed: 'acceptance.notRun.failed',
+  'no-folder': 'acceptance.notRun.noFolder',
+};
 
 /**
  * A task's `done:` commands and what each said in its worktree. The command
@@ -31,7 +40,7 @@ export function AcceptanceList({ results, compact = false }: { results: readonly
                   ? tt('acceptance.running')
                   : r.status === 'pending'
                     ? tt('acceptance.pending')
-                    : tt('acceptance.notRun', { reason: r.reason });
+                    : tt('acceptance.notRun', { reason: r.code ? tt(NOT_RUN_KEY[r.code]) : r.reason });
           return (
             <li key={i} className={`vlm-acceptance-row is-${r.status}`}>
               <span className="vlm-acceptance-mark">

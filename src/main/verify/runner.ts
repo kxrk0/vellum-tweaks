@@ -240,14 +240,14 @@ export class VerificationRunner {
    * changed; `testFiles` the targeted tests for it, when the tests stage is on.
    */
   async checkIn(cwd: string, touched: readonly string[], testFiles: readonly string[]): Promise<TaskCheck> {
-    if (!this.config.enabled) return { status: 'skipped', reason: 'verification is turned off in settings' };
+    if (!this.config.enabled) return { status: 'skipped', reason: 'verification is turned off in settings', code: 'off' };
     const facts = await readApplicabilityFacts(cwd, touched);
     const stages = applicableStages(this.getAutoStages(), facts);
-    if (stages.length === 0) return { status: 'skipped', reason: 'no check applies to what it changed' };
+    if (stages.length === 0) return { status: 'skipped', reason: 'no check applies to what it changed', code: 'nothing-applies' };
     // A fresh worktree has no dependencies unless env.yaml installs them, and
     // `npx tsc` there fails on the missing package, not on the task's code.
     if (await missingDependencies(cwd)) {
-      return { status: 'skipped', reason: 'its worktree has no node_modules — add an install step to .vellum/env.yaml setup' };
+      return { status: 'skipped', reason: 'its worktree has no node_modules — add an install step to .vellum/env.yaml setup', code: 'no-dependencies' };
     }
     const signal = new AbortController().signal;
     const ran: VerifyStage[] = [];
@@ -267,10 +267,11 @@ export class VerificationRunner {
         }
         ran.push(stage);
       } catch (err) {
-        return { status: 'skipped', reason: `${stage} could not run: ${err instanceof Error ? err.message : String(err)}` };
+        const detail = err instanceof Error ? err.message : String(err);
+        return { status: 'skipped', reason: `${stage} could not run: ${detail}`, code: 'stage-error', stage, detail };
       }
     }
-    return ran.length > 0 ? { status: 'pass', stages: ran } : { status: 'skipped', reason: 'no check applies to what it changed' };
+    return ran.length > 0 ? { status: 'pass', stages: ran } : { status: 'skipped', reason: 'no check applies to what it changed', code: 'nothing-applies' };
   }
 
   // ─── Private helpers ──────────────────────────────────────────────────────
