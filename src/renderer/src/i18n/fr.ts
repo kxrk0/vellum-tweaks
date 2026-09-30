@@ -1725,6 +1725,8 @@ export const fr: Record<TranslationKey, string> = {
   'sentinel.neverHint': 'Un chemin ou motif par ligne. Une tâche qui en modifie un n’est jamais terminée seule.',
   'sentinel.enabled': 'Surveille ce projet',
   'sentinel.save': 'Enregistrer',
+  'sentinel.looksLabel': 'Que doit-elle lire ?',
+  'sentinel.looksHint': 'Elle lit toujours les commits récents. Une source retirée n’est jamais interrogée — aucun appel à GitHub pour elle.',
   'sentinel.startedItself': 'La sentinelle l’a lancée d’elle-même',
   'sentinel.heldPullRequest': 'Elle modifie une pull request, où seul toi pousses.',
   'sentinel.heldNeverTouch': 'Elle a modifié {detail}, qu’elle ne doit jamais toucher.',

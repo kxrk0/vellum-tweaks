@@ -83,7 +83,9 @@ describe('the settings the user gives it', () => {
 
   it('fills the defaults and keeps only a cadence it offers', () => {
     const r = validateSentinelConfig({ goal: 'Ship v2' });
-    expect(r).toEqual({ ok: true, value: { goal: 'Ship v2', enabled: true, everyMinutes: 180, start: 'ask', finish: 'ask', neverTouch: [] } });
+    expect(r).toEqual({ ok: true, value: { goal: 'Ship v2', enabled: true, everyMinutes: 180, start: 'ask', finish: 'ask', neverTouch: [], looksAt: ['issues', 'checks', 'markers'] } });
+    expect(validateSentinelConfig({ goal: 'x', looksAt: ['markers', 'issues'] }).ok && validateSentinelConfig({ goal: 'x', looksAt: ['markers', 'issues'] })).toMatchObject({ value: { looksAt: ['issues', 'markers'] } });
+    expect(validateSentinelConfig({ goal: 'x', looksAt: ['vibes'] }).ok).toBe(false);
     expect(validateSentinelConfig({ goal: 'x', everyMinutes: 5 }).ok).toBe(false);
     expect(validateSentinelConfig({ goal: 'x', finish: 'push' }).ok).toBe(false);
   });
@@ -611,5 +613,33 @@ describe('goals a repository invites', () => {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe('what the owner lets a patrol read', () => {
+  it('never asks a source that is turned off, and does not call it unreadable', async () => {
+    const asked: string[] = [];
+    const sources: SignalSources = {
+      commits: async () => ['abc x'],
+      issues: async () => {
+        asked.push('issues');
+        return null;
+      },
+      markers: async () => {
+        asked.push('markers');
+        return [];
+      },
+      pullRequests: {
+        openPullRequests: async () => {
+          asked.push('prs');
+          return [];
+        },
+        failingChecks: async () => [],
+      },
+    };
+    const s = await gatherSignals('/r', sources, async () => '', ['markers']);
+    expect(asked).toEqual(['markers']);
+    expect(s.unavailable).toEqual([]);
+    expect(s.text).not.toContain('Open issues');
   });
 });

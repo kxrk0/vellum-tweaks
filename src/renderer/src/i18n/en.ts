@@ -1735,6 +1735,8 @@ export const en = {
   'sentinel.neverHint': 'One path or pattern per line. A task that changes one of these is never finished on its own.',
   'sentinel.enabled': 'Watching this project',
   'sentinel.save': 'Save',
+  'sentinel.looksLabel': 'What should it read?',
+  'sentinel.looksHint': 'It always reads the recent commits. A source left out is never asked — no call to GitHub for it.',
   'sentinel.startedItself': 'The sentinel started this on its own',
   'sentinel.heldPullRequest': 'It changes a pull request, which only you push to.',
   'sentinel.heldNeverTouch': 'It changed {detail}, which it must never touch.',

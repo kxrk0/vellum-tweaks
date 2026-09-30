@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useState, type ReactElement } from 'react';
 import { createPortal } from 'react-dom';
 import { History, Loader2, Radar, X } from 'lucide-react';
-import type { SentinelConfig, SentinelFinishTier, SentinelGoalIdea, SentinelProposal, SentinelStartTier } from '@shared/types';
+import type { SentinelConfig, SentinelFinishTier, SentinelGoalIdea, SentinelLookable, SentinelProposal, SentinelStartTier } from '@shared/types';
 import { proposalWord } from '../hub/SentinelSection';
 import { heldSentence } from '@/lib/sentinel-held';
 import { toast } from '@/lib/toast';
@@ -48,7 +48,12 @@ const DISMISS_WORD: Record<NonNullable<SentinelProposal['dismissReason']>, Trans
   wrong: 'sentinel.dismissWrong',
   later: 'sentinel.dismissLater',
 };
-const BLANK: SentinelConfig = { goal: '', enabled: true, everyMinutes: 180, start: 'ask', finish: 'ask', neverTouch: [] };
+const LOOKABLE: ReadonlyArray<{ id: SentinelLookable; key: TranslationKey }> = [
+  { id: 'issues', key: 'sentinel.sourceIssue' },
+  { id: 'checks', key: 'sentinel.sourceChecks' },
+  { id: 'markers', key: 'sentinel.sourceMarker' },
+];
+const BLANK: SentinelConfig = { goal: '', enabled: true, everyMinutes: 180, start: 'ask', finish: 'ask', neverTouch: [], looksAt: ['issues', 'checks', 'markers'] };
 
 export function SentinelOverlay(): ReactElement | null {
   const tt = useT();
@@ -71,7 +76,8 @@ export function SentinelOverlay(): ReactElement | null {
       setRunner(target);
       (target ? window.api.remote.sentinelGet(target) : window.api.sentinel.get())
         .then((v) => {
-          const config = v.config ?? BLANK;
+          // A goal saved before `looksAt` existed reads everything, as it did.
+          const config = { ...BLANK, ...(v.config ?? {}) };
           setForm(config);
           setNeverText(config.neverTouch.join('\n'));
           setOpen(true);
@@ -274,6 +280,28 @@ export function SentinelOverlay(): ReactElement | null {
             ))}
           </div>
           <p className="vlm-auto-hint">{tt(finishHint)}</p>
+
+          <span className="vlm-auto-field" id={`${ids}-looks`}>
+            {tt('sentinel.looksLabel')}
+          </span>
+          <div className="vlm-auto-choices" role="group" aria-labelledby={`${ids}-looks`}>
+            {LOOKABLE.map((l) => {
+              const on = form.looksAt.includes(l.id);
+              return (
+                <button
+                  key={l.id}
+                  type="button"
+                  role="checkbox"
+                  aria-checked={on}
+                  className={`vlm-auto-choice${on ? ' is-on' : ''}`}
+                  onClick={() => patch({ looksAt: on ? form.looksAt.filter((x) => x !== l.id) : [...form.looksAt, l.id] })}
+                >
+                  {tt(l.key)}
+                </button>
+              );
+            })}
+          </div>
+          <p className="vlm-auto-hint">{tt('sentinel.looksHint')}</p>
 
           <label className="vlm-auto-field" htmlFor={`${ids}-never`}>
             {tt('sentinel.neverLabel')}

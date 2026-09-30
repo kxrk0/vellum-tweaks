@@ -1721,6 +1721,8 @@ export const ja: Record<TranslationKey, string> = {
   'sentinel.neverHint': '1行に1つのパスまたはパターン。これらを変更したタスクは自動で完了されません。',
   'sentinel.enabled': 'このプロジェクトを見守り中',
   'sentinel.save': '保存',
+  'sentinel.looksLabel': '何を読みますか？',
+  'sentinel.looksHint': '最近のコミットは常に読みます。外したソースには一切問い合わせず、そのための GitHub 呼び出しもしません。',
   'sentinel.startedItself': 'センチネルが自分で開始しました',
   'sentinel.heldPullRequest': 'プルリクエストを変更します。そこへのプッシュはあなただけが行います。',
   'sentinel.heldNeverTouch': '絶対に触れてはいけない {detail} を変更しました。',

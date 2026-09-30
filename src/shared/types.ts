@@ -587,7 +587,11 @@ export interface SentinelConfig {
   finish: SentinelFinishTier;
   /** Globs no sentinel task may change; one that does never finishes on its own. */
   neverTouch: string[];
+  /** What a patrol reads besides the commits: a source left out is never asked. */
+  looksAt: SentinelLookable[];
 }
+
+export type SentinelLookable = 'issues' | 'checks' | 'markers';
 
 export interface SentinelProposal {
   id: string;

@@ -4,6 +4,7 @@ import type {
   SentinelConfig,
   SentinelDismissReason,
   SentinelHeldCode,
+  SentinelLookable,
   SentinelProposal,
   SentinelProposalEdit,
   SentinelSource,
@@ -50,12 +51,15 @@ export const SENTINEL_DISMISS_REASONS: readonly SentinelDismissReason[] = ['not-
 const MUTABLE: readonly SentinelSource[] = ['issue', 'checks', 'marker'];
 const REF = /^(issue|pr)#([1-9]\d{0,8})$/;
 
+export const SENTINEL_LOOKABLE: readonly SentinelLookable[] = ['issues', 'checks', 'markers'];
+
 export const DEFAULT_SENTINEL_CONFIG: Omit<SentinelConfig, 'goal'> = {
   enabled: true,
   everyMinutes: DEFAULT_CADENCE_MINUTES,
   start: 'ask',
   finish: 'ask',
   neverTouch: [],
+  looksAt: [...SENTINEL_LOOKABLE],
 };
 
 export type ConfigCheck = { ok: true; value: SentinelConfig } | { ok: false; reason: string };
@@ -80,9 +84,14 @@ export function validateSentinelConfig(raw: unknown): ConfigCheck {
   if (!Array.isArray(rawNever)) return { ok: false, reason: 'Paths it must never touch are a list.' };
   const neverTouch = [...new Set(rawNever.map((g) => (typeof g === 'string' ? g.trim().replace(/\\/g, '/') : '')).filter(Boolean))];
   if (neverTouch.length > MAX_NEVER_TOUCH) return { ok: false, reason: `At most ${MAX_NEVER_TOUCH} paths it must never touch.` };
+  const rawLooks = r.looksAt ?? SENTINEL_LOOKABLE;
+  if (!Array.isArray(rawLooks) || rawLooks.some((l) => !SENTINEL_LOOKABLE.includes(l as SentinelLookable))) {
+    return { ok: false, reason: `It looks at ${SENTINEL_LOOKABLE.join(', ')}.` };
+  }
+  const looksAt = SENTINEL_LOOKABLE.filter((l) => rawLooks.includes(l));
   return {
     ok: true,
-    value: { goal, enabled: r.enabled !== false, everyMinutes: everyMinutes as number, start, finish, neverTouch },
+    value: { goal, enabled: r.enabled !== false, everyMinutes: everyMinutes as number, start, finish, neverTouch, looksAt },
   };
 }
 

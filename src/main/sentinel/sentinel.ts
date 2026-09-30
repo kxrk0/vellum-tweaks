@@ -7,6 +7,7 @@ import type {
   SentinelProposalEdit,
   SentinelHeldCode,
   SentinelHold,
+  SentinelLookable,
   SentinelSaveResult,
   SentinelSignal,
   SentinelSource,
@@ -67,7 +68,8 @@ const LIVE = new Set(['pending', 'running']);
 
 export interface SentinelDeps {
   store: SentinelStore;
-  signals(root: string): Promise<PatrolSignals>;
+  /** What a patrol reads: the commits always, and the sources the owner lets it. */
+  signals(root: string, looksAt: readonly SentinelLookable[]): Promise<PatrolSignals>;
   /** One tool-less request to the working model. */
   ask(system: string, user: string): Promise<string>;
   /** Start the fleet task for a proposal. */
@@ -214,7 +216,7 @@ export class RepoSentinel {
         finish('waiting', `${open.length} proposals are waiting for you.`, []);
         return this.view();
       }
-      const signals = await this.deps.signals(root);
+      const signals = await this.deps.signals(root, config.looksAt ?? DEFAULT_SENTINEL_CONFIG.looksAt);
       const muted = mutedSources(rec.proposals, rec.unmutedAt);
       const digest = patrolDigest(config.goal, signals.text, muted, config.neverTouch);
       if (digest === rec.digest && rec.lastAskedAt && this.now() - rec.lastAskedAt < UNCHANGED_REASK_MS) {

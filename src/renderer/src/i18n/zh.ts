@@ -1718,6 +1718,8 @@ export const zh: Record<TranslationKey, string> = {
   'sentinel.neverHint': '每行一个路径或模式。修改了其中任何一项的任务永远不会自动完成。',
   'sentinel.enabled': '正在关注这个项目',
   'sentinel.save': '保存',
+  'sentinel.looksLabel': '要读取哪些内容？',
+  'sentinel.looksHint': '始终读取最近的提交。关闭的来源从不查询——也不会为它调用 GitHub。',
   'sentinel.startedItself': '这是哨兵自己开始的',
   'sentinel.heldPullRequest': '它修改的是一个拉取请求，那里只有你能推送。',
   'sentinel.heldNeverTouch': '它改动了绝不能碰的 {detail}。',

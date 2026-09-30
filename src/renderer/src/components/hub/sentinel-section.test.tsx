@@ -16,7 +16,7 @@ import type { BackgroundTaskSummary, GitConnection, SentinelConfig, SentinelProp
  */
 
 const T0 = Date.now();
-const CONFIG: SentinelConfig = { goal: 'Make the CSV export reliable', enabled: true, everyMinutes: 180, start: 'ask', finish: 'ask', neverTouch: [] };
+const CONFIG: SentinelConfig = { goal: 'Make the CSV export reliable', enabled: true, everyMinutes: 180, start: 'ask', finish: 'ask', neverTouch: [], looksAt: ['issues', 'checks', 'markers'] };
 
 const proposal = (over: Partial<SentinelProposal>): SentinelProposal => ({
   id: 'p1',
@@ -210,12 +210,13 @@ describe('SentinelOverlay', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Start on its own' }));
     fireEvent.click(screen.getByRole('radio', { name: 'Add it to my project (merge)' }));
     expect(screen.getByText(/only when its checks passed/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'TODO notes' }));
     fireEvent.change(screen.getByLabelText('Never touch'), { target: { value: 'db/migrations/**\n.env, secrets/*' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() =>
       expect(calls).toContainEqual([
         'save',
-        { goal: 'Ship v2', enabled: true, everyMinutes: 60, start: 'auto', finish: 'merge', neverTouch: ['db/migrations/**', '.env', 'secrets/*'] },
+        { goal: 'Ship v2', enabled: true, everyMinutes: 60, start: 'auto', finish: 'merge', neverTouch: ['db/migrations/**', '.env', 'secrets/*'], looksAt: ['issues', 'checks'] },
       ])
     );
   });
@@ -307,7 +308,7 @@ describe("a runner's sentinel", () => {
     await waitFor(() =>
       expect(remoteCalls).toContainEqual([
         'box',
-        { action: 'save', config: { goal: 'Keep CI green', enabled: true, everyMinutes: 180, start: 'ask', finish: 'pr', neverTouch: [] } },
+        { action: 'save', config: { goal: 'Keep CI green', enabled: true, everyMinutes: 180, start: 'ask', finish: 'pr', neverTouch: [], looksAt: ['issues', 'checks', 'markers'] } },
       ])
     );
   });

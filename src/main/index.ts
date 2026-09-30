@@ -1229,7 +1229,7 @@ if (!gotLock) {
     const signalSources = gitSignalSources(ghPullRequestWatch);
     const sentinel = new RepoSentinel({
       store: sentinelStore,
-      signals: (root) => gatherSignals(root, signalSources, () => brainStore.promptMap()),
+      signals: (root, looksAt) => gatherSignals(root, signalSources, () => brainStore.promptMap(), looksAt),
       ask: (system, user) => fleet.askModel(system, user),
       dispatch: (_root, p, brief) => fleet.dispatch(proposalDispatch(p, brief)),
       tasks: () => fleet.list().map(taskSummary),

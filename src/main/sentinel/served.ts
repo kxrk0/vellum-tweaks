@@ -30,7 +30,7 @@ export function serveSentinel(fleet: SentinelFleet, root: string | null, storeFi
   const signalSources = gitSignalSources(ghPullRequestWatch);
   const sentinel = new RepoSentinel({
     store,
-    signals: (r) => gatherSignals(r, signalSources, () => promptMapAt(r)),
+    signals: (r, looksAt) => gatherSignals(r, signalSources, () => promptMapAt(r), looksAt),
     ask: (system, user) => fleet.askModel(system, user),
     dispatch: (_r, p, brief) => fleet.dispatch({ ...proposalDispatch(p, brief), requireWorktree: true }),
     tasks: () => fleet.list().map(taskSummary),

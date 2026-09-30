@@ -1,7 +1,9 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { GIT_NETWORK_TIMEOUT_MS } from '../background/pr-task';
-import type { SentinelSignal } from '@shared/types';
+import type { SentinelLookable, SentinelSignal } from '@shared/types';
+
+const SKIPPED = Symbol('skipped');
 import type { PullRequestWatch } from '../automations/pr-watch';
 
 const execFileAsync = promisify(execFile);
@@ -134,9 +136,17 @@ export const MAP_SHOWN_CHARS = 4_000;
  * on a repository it has only seen the commit subjects of (a live patrol on
  * this one guessed "five locale files"; there are eleven).
  */
-export async function gatherSignals(root: string, sources: SignalSources, projectMap: () => Promise<string>): Promise<PatrolSignals> {
+export async function gatherSignals(
+  root: string,
+  sources: SignalSources,
+  projectMap: () => Promise<string>,
+  /** The sources the owner lets it read; one left out is never asked (no gh call for it). */
+  looksAt: readonly SentinelLookable[] = ['issues', 'checks', 'markers']
+): Promise<PatrolSignals> {
   const unavailable: SentinelSignal[] = [];
-  const section = (id: SentinelSignal, title: string, lines: string[] | null, empty: string): string[] => {
+  const section = (id: SentinelSignal, title: string, lines: string[] | null | typeof SKIPPED, empty: string): string[] => {
+    // A source the owner turned off is neither read nor reported as unreadable.
+    if (lines === SKIPPED) return [];
     if (lines === null) {
       unavailable.push(id);
       return [];
@@ -146,12 +156,12 @@ export async function gatherSignals(root: string, sources: SignalSources, projec
   const [map, commits, issues, markers, prs] = await Promise.all([
     projectMap().catch(() => ''),
     sources.commits(root),
-    sources.issues(root),
-    sources.markers(root),
-    sources.pullRequests.openPullRequests(root),
+    looksAt.includes('issues') ? sources.issues(root) : Promise.resolve(SKIPPED),
+    looksAt.includes('markers') ? sources.markers(root) : Promise.resolve(SKIPPED),
+    looksAt.includes('checks') ? sources.pullRequests.openPullRequests(root) : Promise.resolve(SKIPPED),
   ]);
-  let red: string[] | null = null;
-  if (prs !== null) {
+  let red: string[] | null | typeof SKIPPED = prs === SKIPPED ? SKIPPED : null;
+  if (prs !== null && prs !== SKIPPED) {
     red = [];
     for (const pr of prs.filter((p) => !p.crossRepository).slice(0, PRS_CHECKED)) {
       const failing = await sources.pullRequests.failingChecks(root, pr.number);
