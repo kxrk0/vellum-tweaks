@@ -53,6 +53,7 @@ const TAB_LABEL: Record<string, string> = {
   terminal: 'Terminal',
   editor: 'Editor',
   artifacts: 'Artifacts',
+  brain: 'Marginalia',
 };
 
 describe('README claims', () => {

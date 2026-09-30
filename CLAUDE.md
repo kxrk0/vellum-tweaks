@@ -306,8 +306,7 @@ Writing is a deliberate act routed through the diff queue; nothing here commits
 and nothing writes outside that one directory.
 
 - `brain/brain-store.ts` — the store and the build. Picks distill targets
-  (`MAX_DISTILL_TARGETS` 10 — the ceiling is attention, not cost: a model
-  asked about forty files answers about four), falls back to a bounded scan
+  (`MAX_DISTILL_TARGETS` 10), falls back to a bounded scan
   (`MAX_FALLBACK_SCAN` 60) only for a project with no git history AND no
   parsable imports, and refuses a section below `MIN_CLAIMS_PER_SECTION` as a
   bad sample rather than an empty repository.
@@ -315,7 +314,7 @@ and nothing writes outside that one directory.
   frontmatter that survives a round trip.
 - `brain/anchors.ts` — every claim carries `path`, `line`, and a hash of that
   line's trimmed content, so a claim can say whether the code it was drawn from
-  has moved under it. That is what keeps the document from becoming folklore.
+  has moved under it.
 - `brain/symbols.ts` / `survey.ts` / `purposes.ts` / `distiller.ts` — the four
   passes that turn the import graph, git churn and the files themselves into
   claims; `distiller.ts` is the only one that spends a model call, on the
@@ -327,7 +326,7 @@ and nothing writes outside that one directory.
   supporting cast: context the prompt builder folds in, the age gate that stops
   a stale map being presented as current, and the model handle.
 
-What it saved when it landed is in the log. It LEARNS too: a landed task's pitfalls and decisions (`brain/lesson-harvester.ts`, each quoting a current line) wait in "Needs you"; only kept ones are written. …→ log
+What it saved when it landed is in the log. It LEARNS too: a landed task's pitfalls and decisions (`brain/lesson-harvester.ts`, each quoting a current line) wait in "Needs you"; only kept ones are written. It is read in the rail's Marginalia tab (`hub/MarginaliaPanel`, `IPC.Brain.Read`: every claim with its line), inside a repository only; the sentinel's patrol is shown its map. …→ log
 
 ### Verify + architecture + DNA + dependency graph
 - `verify/runner.ts` — `VerificationRunner`. Staged verification — `typecheck`, `lint`, `tests`, `custom` — runs via terminal. Driven by the diff-approval overlay and the `/verify` command. The agent does not call it. …→ log
@@ -441,6 +440,9 @@ What it saved when it landed is in the log. It LEARNS too: a landed task's pitfa
 ### Automations (automations/)
 - `automations/scheduler.ts` — `AutomationScheduler`: the bound project's scheduled fleet tasks — `every` N minutes, `daily` at HH:MM, `on-commit` (a HEAD move on the same branch), and watchers polled every `PR_POLL_MS`, each state fixed once (`prSeen`): `pr-review` / `pr-checks` / `pr-mention` / `pr-auto-review` over the user's open PRs (`pr-watch.ts`; a `@vellum` comment counts only from the account gh is signed in as; a review runs read-only and the harness posts its findings, on their lines where the diff shows them, `background/pr-auto-review.ts`) and `issue-label` (`issue-watch.ts`, a `/fix-issue` task each). A run missed while the app was closed happens ONCE; a run whose last task is live is skipped; only the bound folder's automations run. `schedule.ts` is the pure half; `store.ts` keeps them in `userData/automations.json` — never in the repository, where opening a folder would start agent runs. `/automations` opens `AutomationsOverlay`. …→ log
 
+### Sentinel (sentinel/)
+- `sentinel/sentinel.ts` — `RepoSentinel`: a standing goal for the bound project (`hub/SentinelSection`, `SentinelOverlay`). Every `everyMinutes` a patrol reads `signals.ts` (Marginalia map, commits, issues, red PR checks, comment-opening TODOs), asks the working model (`BackgroundManager.askModel`) and keeps what is new; an unchanged repository asks nothing. The user's three answers: start `auto|ask` (at most `MAX_SENTINEL_RUNNING`), finish `ask|merge|pr`, and `neverTouch` globs the harness enforces at landing (`finishDecision`: checks must PASS). `proposals.ts` is the pure half and the learning: a dismissed idea stays out, a source turned down thrice goes quiet (`mutedSources`). State in `userData/sentinel.json`. …→ log
+
 ### Fleet (background/manager.ts) — beyond the basics
 - A task's deps are `taskDeps(parent, task)`, the same rule `childDeps` states: the task gets its OWN `fileStateTracker` and `compactor`, never the dispatcher's. `subagentManager` is cleared (recursion guard). …→ log
 - **A task's work is committed by the harness, never left to the model** (`background/task-commit.ts`): on completion, and again before Merge and Create PR, everything in the worktree is committed onto the task's branch (subject = the brief's first line). A failed commit (a hook, no identity) keeps the worktree and names git's reason — Merge never removes a worktree that still holds uncommitted work. `fleet-loop.test.ts` walks the whole loop against a real repository — dispatch, write, commit, check, merge, cleanup — because every step had a unit test while the loop deleted the work.
@@ -483,7 +485,7 @@ What it saved when it landed is in the log. It LEARNS too: a landed task's pitfa
 
 `chat.ts` (`useChat`) — the heart: `turns: Turn[]`, `toolCalls: Record<id, ToolCallView>`, `provider`, `model`, `mode`, `draft`, `workspaceRoot`, `busy`, `configuredProviders`. `applyAgentEvent()` reducer for the `chat:agent-event` stream.
 
-Other stores: `chat-sessions` (multi-session list + active id), `attention` (how a background chat's last turn ended), `editor` (multi-pane Monaco state), `editor-settings`, `context` (inspector sections), `debug` (DAP state), `diff` (active diff approval), `git` (status summary), `git-connection` (the wiring around the tree — refreshed on `workspace.onRootChanged`), `agent-cursor` (where the agent last touched the browser tab), `layout` (left/right pane sizes), `license`, `orgPolicy`, `permissions`, `pinned-chats`, `pr`, `projects`, `review-notes` (notes on Changes-panel diff lines, sent to the agent as one review by `sendReviewNotes`), `scope` (per-chat sticky), `security`, `snapshots`, `spend`, `starred` (per-message bookmarks), `subagents`, `terminal` (xterm session map), `updater`, `workspaceSettings`, `background`, `remote-fleet` (every runner's tasks, last poll).
+Other stores: `chat-sessions`, `attention` (how a background chat's last turn ended), `editor`, `editor-settings`, `context`, `debug`, `diff`, `git`, `git-connection` (the wiring around the tree — refreshed on `workspace.onRootChanged`), `agent-cursor` (where the agent last touched the browser tab), `layout`, `license`, `orgPolicy`, `permissions`, `pinned-chats`, `pr`, `projects`, `review-notes` (notes on Changes-panel diff lines, sent to the agent as one review by `sendReviewNotes`), `scope`, `security`, `snapshots`, `spend`, `starred`, `subagents`, `terminal`, `updater`, `workspaceSettings`, `background`, `remote-fleet` (every runner's tasks, last poll).
 
 **What is scoped to what, and where it is cleared.** A store that describes the BOUND FOLDER is cleared together in `useChat.setWorkspaceRoot` (git status, PR, preview's dev/file sources, review notes) and the rail editor's tabs close in `FileOpenListener`. …→ log
 
@@ -508,7 +510,7 @@ it may be reached by a string path. Already gone: ~~`components/TokenMeter.tsx`~
 - `chat/` — the composer is `components/ChatInput.tsx` (not under `chat/`), and it carries only what sends: no fleet dispatch button, no undo-last-turn button. Those live in the fleet task list, `/undo` and the turn card's Undo. …→ log
 - `message/FitTable.tsx` — every Markdown table, chat and document: it fits its box with words whole, or stacks each row with the column names above its cells. Nothing in a transcript or a document scrolls sideways. A ```findings fence (the review briefs' closing block, `lib/review-findings.ts`) renders as `chat/FindingsCard`: rows that open the file at the line, Fix per row and for every blocker and major, and `/fix-pr` for a pull request's.
 - `chat/ExploreGroup` — a run of tool calls, CLOSED until the user opens it (`openOverride === true` is the whole rule: nothing auto-opens or auto-folds, failures included). While the turn or run is live (`growing || run.live`) it shows `chat/RunOrb.tsx` (`thinking-orbs`): the theme comes from `orbThemeFor` (this app's theme, not the OS), the animation from `orbStateFor` (the in-flight call's class), paused — not removed — under reduced motion, `aria-hidden`. …→ log
-- `hub/` — `HubLayout` (sidebar + center + `HubRightRail`), `HubTopBar` (38px on the sidebar surface: `BrandMark` + wordmark + MenuBar, crumbs `repo › chat` with a pulsing dot while busy; the MenuBar drives eight items by SYNTHESISING a keystroke on `window`, so `menu-keystrokes.test.ts` holds the two sides together — `e.key` is case-sensitive), `HubSidebar` (New chat / Search, Needs you / Repositories / Tasks / Chats / Archived, license tier in the account row), `HubCenter` (welcome: `ProjectPicker` when no repo is bound, else ContextBar + composer + `SuggestedTasks`; conversation: `TranscriptBanner` + `CommitAction` + composer), `HubRightRail` (40px icon strip ↔ resizable panel 280–720 `vlm-rail-width`; `RailTab` is `git` | `preview` | `terminal` | `editor` | `artifacts` — the Browser tab's id is `preview`, and `editor` exists ONLY while a file is open; `RETIRED_TABS` carries a persisted `files` or `browser` across), `ChangesPanel`, `RailTerminalPane`, `ProjectsSection`, `ChatRowList`, `TasksSection`, `TaskDiffOverlay`, `TaskLogOverlay`. …→ log
+- `hub/` — `HubLayout` (sidebar + center + `HubRightRail`), `HubTopBar` (38px on the sidebar surface: `BrandMark` + wordmark + MenuBar, crumbs `repo › chat` with a pulsing dot while busy; the MenuBar drives eight items by SYNTHESISING a keystroke on `window`, so `menu-keystrokes.test.ts` holds the two sides together — `e.key` is case-sensitive), `HubSidebar` (New chat / Search, Needs you / Sentinel / Repositories / Tasks / Chats / Archived, license tier in the account row), `HubCenter` (welcome: `ProjectPicker` when no repo is bound, else ContextBar + composer + `SuggestedTasks`; conversation: `TranscriptBanner` + `CommitAction` + composer), `HubRightRail` (40px icon strip ↔ resizable panel 280–720 `vlm-rail-width`; `RailTab` is `git` | `preview` | `terminal` | `editor` | `artifacts` | `brain` — the Browser tab's id is `preview`, and `editor` exists ONLY while a file is open; `RETIRED_TABS` carries a persisted `files` or `browser` across), `ChangesPanel`, `RailTerminalPane`, `ProjectsSection`, `ChatRowList`, `TasksSection`, `TaskDiffOverlay`, `TaskLogOverlay`. …→ log
 - `chat/ContextBar` — branch ▾ (git:branches IPC + checkout w/ dirty-tree guard) / Local ▾ (remote runners → /remote prefill). No workspace pill: the sidebar's Repositories is the one place a project is chosen. With no root the bar renders nothing and `hub/ProjectPicker` is the welcome (projects with a root + "Open a folder…", sharing `lib/add-project.ts` with the sidebar's "+"). …→ log
 - ~~`editor/`~~ — REMOVED in the Codex transformation (no Monaco IDE surfaces). Reading code happens in the rail editor (`RailEditorPane` + `useEditorTabs`, Monaco, editable). `peekFile()` from anywhere — tool cards, diagnostics rows, search hits — dispatches `vlm:peek-file`; `FileOpenListener` turns it into a rail tab and switches the rail to it. …→ log
 - `overlays/` — `QuickFileOverlay` (Ctrl+P), `WorkspaceSwitcherOverlay` (Ctrl+Shift+W), `ShortcutOverlay` (Ctrl+/), `ConversationSearchOverlay`, `SettingsOverlay`, `RecipePaletteOverlay`, `CommandPaletteOverlay` (Ctrl+Shift+P), `ConversationGraph` (Ctrl+Shift+G — Time Machine), `SpendBlockedModal`, `ShareOverlay`, `OutlineOverlay`, `McpConnectionsOverlay` (`/mcp` → `vlm:open-mcp`: every server's live state, its tools, reconnect and a PERSISTED on/off), `GitHubRepoOverlay` (clone from GitHub / publish this folder — `vlm:clone-repo`, `vlm:publish-repo`), more
@@ -803,9 +805,6 @@ loader hook (`src/cli/stubs/electron-stub.mjs`, whose `app.getVersion()` reads
   **`shared/provider-env.ts`** — one map, typed `Record<ProviderId, string>`,
   so a provider added to the union without a variable does not compile. Every
   surface that lists providers or env vars reads that map. …→ log
-- Fixing a bug? The story goes in the commit message and, if it explains a
-  rule, in `docs/engineering-log.md` under the matching heading. Here, state
-  only the rule it leaves behind, in the present tense.
 
 ## Don'ts (also in CLAUDE.md root + global)
 - No premature abstraction — three similar lines beats a wrong abstraction

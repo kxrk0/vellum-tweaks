@@ -10,7 +10,8 @@ A chat-first agent that reads your project, makes the change, verifies it,
 and reports back — with the whole operation visible:
 
 - **Agents Window layout** — collapsible left sidebar, centered chat column,
-  and a right tool rail (Changes / Browser / Terminal / Artifacts, plus Editor
+  and a right tool rail (Changes / Browser / Terminal / Artifacts, Marginalia in a git
+  repository, plus Editor
   only while a file is open) that collapses to a 40px icon strip. The composer's context bar
   pins the branch (guarded checkout) and remote runners; the repository is
   chosen in the sidebar.
@@ -49,6 +50,11 @@ and reports back — with the whole operation visible:
   day, or after each commit on the current branch. Each run is an ordinary
   task (worktree, transcript, review before merge). Runs while the app is
   open; a run missed while it was closed happens once when it opens.
+- **Sentinel** — give the project a goal and it proposes the next pieces of
+  work toward it, from the repository, its issues and its red checks. You
+  decide once whether it starts them itself, what happens to work that
+  finished green (left for you, merged, or opened as a pull request), and
+  which paths it must never touch. It learns from what you keep and skip.
 - **Cockpit extras** — deep PR review
   (`/review-pr` with a confirmed-post gate), `/fix-tests` greening loop,
   welcome-screen suggested tasks from churn + git status, OS notifications
