@@ -1,6 +1,7 @@
 import type { BackgroundTaskSummary, ChatSession, GitConnection, PendingLessons, RemoteFleet, SentinelView } from '@shared/types';
 import type { SessionOutcome } from '@/stores/attention';
 import { attemptsSettled, keptAttempt } from './attempts';
+import type { HeldFacts } from './sentinel-held';
 
 /**
  * What is waiting on the user, across every chat and fleet task, as one list
@@ -21,7 +22,7 @@ export type AttentionItem =
   | { key: string; kind: 'task-unmet'; taskId: string; title: string; failing: number; total: number; at: number }
   | { key: string; kind: 'task-conflicts'; taskId: string; title: string; base: string; count: number; at: number }
   | { key: string; kind: 'attempts'; group: string; title: string; count: number; at: number }
-  | { key: string; kind: 'task-ready'; taskId: string; title: string; pullRequest?: number; held?: string; at: number }
+  | { key: string; kind: 'task-ready'; taskId: string; title: string; pullRequest?: number; held?: HeldFacts; at: number }
   | { key: string; kind: 'session-finished'; chatId: string; title: string; at: number }
   | { key: string; kind: 'plan-ready'; planId: string; title: string; count: number; at: number }
   | { key: string; kind: 'lessons'; taskId: string; title: string; count: number; at: number }
@@ -85,7 +86,11 @@ function isLive(t: BackgroundTaskSummary): boolean {
 export function attentionItems(input: AttentionInput): AttentionItem[] {
   const items: AttentionItem[] = [];
   // Why the sentinel left a green task for the user, by task — the row says it instead of "ready".
-  const heldBy = new Map((input.sentinel?.proposals ?? []).flatMap((p) => (p.taskId && p.held && !p.outcome ? [[p.taskId, p.held] as const] : [])));
+  const heldBy = new Map(
+    (input.sentinel?.proposals ?? []).flatMap((p) =>
+      p.taskId && (p.held || p.heldCode) && !p.outcome ? [[p.taskId, { held: p.held, heldCode: p.heldCode, heldDetail: p.heldDetail }] as const] : []
+    )
+  );
   const taskChats = new Set(input.tasks.flatMap((t) => (t.chatId ? [t.chatId] : [])));
   const titleOf = new Map(input.sessions.map((s) => [s.id, s.title]));
 

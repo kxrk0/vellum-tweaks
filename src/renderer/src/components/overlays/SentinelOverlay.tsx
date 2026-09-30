@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { History, Loader2, Radar, X } from 'lucide-react';
 import type { SentinelConfig, SentinelFinishTier, SentinelGoalIdea, SentinelProposal, SentinelStartTier } from '@shared/types';
 import { proposalWord } from '../hub/SentinelSection';
+import { heldSentence } from '@/lib/sentinel-held';
 import { toast } from '@/lib/toast';
 import { unwrapIpcError } from '@/lib/ipc-error';
 import { useLocaleStore, useT, type TranslationKey } from '@/i18n';
@@ -178,7 +179,7 @@ export function SentinelOverlay(): ReactElement | null {
                   <p className="vlm-auto-hint">
                     {new Date(p.createdAt).toLocaleDateString(locale)}
                     {p.dismissReason ? ` · ${tt(DISMISS_WORD[p.dismissReason])}` : ''}
-                    {p.held ? ` · ${p.held}` : ''}
+                    {heldSentence(p, tt) ? ` · ${heldSentence(p, tt)}` : ''}
                   </p>
                 </li>
               ))}

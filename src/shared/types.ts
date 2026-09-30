@@ -564,6 +564,10 @@ export type SentinelFinishTier = 'ask' | 'merge' | 'pr';
  *  after the user keeps turning it down. */
 export type SentinelSource = 'goal' | 'issue' | 'checks' | 'marker';
 export type SentinelDismissReason = 'not-needed' | 'wrong' | 'later';
+/** Why the sentinel left something for the user: a pull request only they push to, a path it
+ *  must never touch, checks not green / not run / not passed, nothing changed, or a finish or
+ *  start that failed (the detail says git's or the fleet's reason). */
+export type SentinelHeldCode = 'pull-request' | 'never-touch' | 'not-green' | 'checks-not-run' | 'checks-not-passed' | 'nothing-changed' | 'finish-failed' | 'start-failed';
 /** `undone`: it landed, and the owner took it back out — the strongest no. */
 /** `sent`: handed to a runner to do there — this machine no longer follows it. */
 export type SentinelOutcome = 'landed' | 'published' | 'discarded' | 'failed' | 'undone' | 'sent';
@@ -601,8 +605,11 @@ export interface SentinelProposal {
   runner?: string;
   dismissReason?: SentinelDismissReason;
   outcome?: SentinelOutcome;
-  /** Why a green task was left for the user instead of finished. */
+  /** Why a green task was left for the user instead of finished, in English (logs, history). */
   held?: string;
+  /** The same, as a code the interface words in the reader's language; `heldDetail` fills it in. */
+  heldCode?: SentinelHeldCode;
+  heldDetail?: string;
   settledAt?: number;
 }
 

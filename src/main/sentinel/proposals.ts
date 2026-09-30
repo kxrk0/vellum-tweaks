@@ -3,6 +3,7 @@ import type {
   BackgroundTaskSummary,
   SentinelConfig,
   SentinelDismissReason,
+  SentinelHeldCode,
   SentinelProposal,
   SentinelProposalEdit,
   SentinelSource,
@@ -338,7 +339,10 @@ export function changedFilesOf(diff: string): string[] {
   return [...files];
 }
 
-export type FinishDecision = { action: 'merge' | 'pr' } | { action: 'hold'; reason: string } | { action: 'none' };
+export type FinishDecision =
+  | { action: 'merge' | 'pr' }
+  | { action: 'hold'; reason: string; code: SentinelHeldCode; detail?: string }
+  | { action: 'none' };
 
 /**
  * Whether a finished sentinel task lands on its own. Only a task the user
@@ -353,13 +357,18 @@ export function finishDecision(task: BackgroundTaskSummary, config: SentinelConf
   if (task.check?.status === 'running' || (task.acceptance ?? []).some((r) => r.status === 'pending' || r.status === 'running')) {
     return { action: 'none' };
   }
-  if (task.pullRequest) return { action: 'hold', reason: 'It changes a pull request, which only you push to.' };
+  if (task.pullRequest) return { action: 'hold', code: 'pull-request', reason: 'It changes a pull request, which only you push to.' };
   const touched = changedFiles.filter((f) => config.neverTouch.some((g) => globMatch(g, f)));
-  if (touched.length) return { action: 'hold', reason: `It changed ${touched.slice(0, 3).join(', ')}, which it must never touch.` };
-  if (!readyToMerge(task)) return { action: 'hold', reason: 'Its checks or done-when lines are not green.' };
-  if (task.check?.status !== 'pass') {
-    return { action: 'hold', reason: task.check?.status === 'skipped' ? `Its checks did not run: ${task.check.reason}` : 'Its checks have not passed.' };
+  if (touched.length) {
+    const paths = touched.slice(0, 3).join(', ');
+    return { action: 'hold', code: 'never-touch', detail: paths, reason: `It changed ${paths}, which it must never touch.` };
   }
-  if (changedFiles.length === 0) return { action: 'hold', reason: 'It changed nothing.' };
+  if (!readyToMerge(task)) return { action: 'hold', code: 'not-green', reason: 'Its checks or done-when lines are not green.' };
+  if (task.check?.status !== 'pass') {
+    return task.check?.status === 'skipped'
+      ? { action: 'hold', code: 'checks-not-run', detail: task.check.reason, reason: `Its checks did not run: ${task.check.reason}` }
+      : { action: 'hold', code: 'checks-not-passed', reason: 'Its checks have not passed.' };
+  }
+  if (changedFiles.length === 0) return { action: 'hold', code: 'nothing-changed', reason: 'It changed nothing.' };
   return { action: config.finish };
 }

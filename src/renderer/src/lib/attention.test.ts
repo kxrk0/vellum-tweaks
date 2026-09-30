@@ -259,6 +259,14 @@ describe('a GitHub repository with nobody signed in', () => {
 });
 
 describe('a green task the sentinel left for the user', () => {
+  it('words a held code in the reader\'s language, and a stored sentence as it was', async () => {
+    const { heldSentence } = await import('./sentinel-held');
+    const tt = (key: string, vars?: Record<string, string | number>) => `${key}:${vars?.detail ?? ''}`;
+    expect(heldSentence({ heldCode: 'never-touch', heldDetail: 'db/x.sql' }, tt as never)).toBe('sentinel.heldNeverTouch:db/x.sql');
+    expect(heldSentence({ held: 'Old English reason.' }, tt as never)).toBe('Old English reason.');
+    expect(heldSentence({}, tt as never)).toBeNull();
+  });
+
   it('says why it was held instead of calling it ready', () => {
     const sentinel = {
       root: '/r', config: null, lastPatrol: null, patrolling: false, nextPatrolAt: null, muted: [],
@@ -266,6 +274,6 @@ describe('a green task the sentinel left for the user', () => {
     } as never;
     const items = attentionItems(input({ tasks: [task('held-1')], sentinel }));
     const row = items.find((i) => i.kind === 'task-ready');
-    expect(row && 'held' in row ? row.held : null).toBe('It changed db/schema.sql, which it must never touch.');
+    expect(row && 'held' in row ? row.held : null).toEqual({ held: 'It changed db/schema.sql, which it must never touch.', heldCode: undefined, heldDetail: undefined });
   });
 });

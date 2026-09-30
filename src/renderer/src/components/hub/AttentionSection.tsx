@@ -7,6 +7,7 @@ import { useAttention } from '@/stores/attention';
 import { useRemoteFleet } from '@/stores/remote-fleet';
 import { useGitConnection } from '@/stores/git-connection';
 import { attentionItems, type AttentionItem } from '@/lib/attention';
+import { heldSentence } from '@/lib/sentinel-held';
 import type { PendingLessons, SentinelView } from '@shared/types';
 import { pluralKey, useT } from '@/i18n';
 import type { TranslationKey } from '@/i18n/en';
@@ -231,7 +232,7 @@ export function AttentionSection() {
       case 'github-signed-out':
         return tt('attention.githubSignedOut');
       case 'task-ready':
-        if (item.held) return item.held;
+        if (item.held) return heldSentence(item.held, tt) ?? tt('attention.readyMerge');
         return item.pullRequest !== undefined ? tt('attention.readyPush', { n: item.pullRequest }) : tt('attention.readyMerge');
       default:
         return tt('attention.finished');

@@ -5,6 +5,7 @@ import type {
   SentinelOutcome,
   SentinelProposal,
   SentinelProposalEdit,
+  SentinelHeldCode,
   SentinelHold,
   SentinelSaveResult,
   SentinelSignal,
@@ -278,7 +279,11 @@ export class RepoSentinel {
         // A proposal the fleet refused stays waiting, with why, for the user.
         this.deps.store.update(root, (r) => {
           const q = r.proposals.find((x) => x.id === p.id);
-          if (q) q.held = `Could not start it: ${err instanceof Error ? err.message : String(err)}`;
+          if (!q) return;
+          const why = err instanceof Error ? err.message : String(err);
+          q.held = `Could not start it: ${why}`;
+          q.heldCode = 'start-failed';
+          q.heldDetail = why;
         });
         this.changed();
         break;
@@ -345,6 +350,8 @@ export class RepoSentinel {
       q.startedBy = by;
       q.settledAt = this.now();
       delete q.held;
+      delete q.heldCode;
+      delete q.heldDetail;
     });
     this.changed();
   }
@@ -434,21 +441,25 @@ export class RepoSentinel {
     const config = this.deps.store.get(root).config;
     if (!config) return;
     this.finishing.add(proposal.id);
-    let held: string | null = null;
+    let held: { text: string; code: SentinelHeldCode; detail?: string } | null = null;
     try {
       const decision = finishDecision(task, config, await this.deps.changedFiles(task.id));
-      if (decision.action === 'hold') held = decision.reason;
+      if (decision.action === 'hold') held = { text: decision.reason, code: decision.code, ...(decision.detail ? { detail: decision.detail } : {}) };
       else if (decision.action === 'merge') await this.deps.merge(task.id);
       else if (decision.action === 'pr') await this.deps.openPr(task.id);
     } catch (err) {
-      held = `Could not finish it: ${err instanceof Error ? err.message : String(err)}`;
+      const why = err instanceof Error ? err.message : String(err);
+      held = { text: `Could not finish it: ${why}`, code: 'finish-failed', detail: why };
     } finally {
       this.finishing.delete(proposal.id);
     }
     if (held) {
       this.deps.store.update(root, (r) => {
         const q = r.proposals.find((x) => x.id === proposal.id);
-        if (q) q.held = held!;
+        if (!q) return;
+        q.held = held!.text;
+        q.heldCode = held!.code;
+        if (held!.detail) q.heldDetail = held!.detail;
       });
       this.changed();
     }

@@ -10,6 +10,7 @@ import { formatLastRun } from '@/lib/automation-wording';
 import { useLocaleStore, useT, type TranslationKey } from '@/i18n';
 import { taskDotColor } from './TasksSection';
 import { confirm } from '@/components/ConfirmDialog';
+import { heldSentence } from '@/lib/sentinel-held';
 
 /**
  * SentinelSection — the repository sentinel in the sidebar: the goal in one
@@ -84,7 +85,7 @@ export function SentinelProposalItem({
         {p.title}
       </button>
       {p.reason && <p className="vlm-sentinel-reason">{p.reason}</p>}
-      {p.held && <p className="vlm-sentinel-reason is-held">{p.held}</p>}
+      {heldSentence(p, tt) && <p className="vlm-sentinel-reason is-held">{heldSentence(p, tt)}</p>}
       {expanded && !editing && (
         <div className="vlm-sentinel-detail">
           <p className="vlm-sentinel-brief">{p.brief}</p>
@@ -277,7 +278,7 @@ export function SentinelSection(): ReactElement | null {
     const t = tasks.find((x) => x.id === p.taskId);
     if (!t || t.status === 'pending' || t.status === 'running') return { text: tt('sentinel.working'), status: 'running' };
     if (t.status === 'failed' || t.status === 'aborted') return { text: tt('sentinel.outcomeFailed'), status: 'failed' };
-    return { text: p.held ?? tt('sentinel.readyForYou'), status: 'completed' };
+    return { text: heldSentence(p, tt) ?? tt('sentinel.readyForYou'), status: 'completed' };
   };
 
   const openTask = (p: SentinelProposal): void => {

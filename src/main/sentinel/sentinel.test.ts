@@ -196,13 +196,13 @@ describe('whether a green task finishes on its own', () => {
     expect(finishDecision(task(), config({ finish: 'merge' }), ['a.ts'])).toEqual({ action: 'merge' });
     expect(finishDecision(task(), config({ finish: 'pr' }), ['a.ts'])).toEqual({ action: 'pr' });
     const skipped = finishDecision(task({ check: { status: 'skipped', reason: 'no node_modules' } }), config({ finish: 'merge' }), ['a.ts']);
-    expect(skipped).toEqual({ action: 'hold', reason: 'Its checks did not run: no node_modules' });
+    expect(skipped).toEqual({ action: 'hold', code: 'checks-not-run', detail: 'no node_modules', reason: 'Its checks did not run: no node_modules' });
     expect(finishDecision(task({ check: { status: 'fail', stage: 'typecheck', errorCount: 2 } }), config({ finish: 'merge' }), ['a.ts']).action).toBe('hold');
   });
 
   it('holds one that touched a path it must never touch, or a pull request', () => {
     const r = finishDecision(task(), config({ finish: 'merge', neverTouch: ['db/migrations/**'] }), ['src/a.ts', 'db/migrations/001.sql']);
-    expect(r).toEqual({ action: 'hold', reason: 'It changed db/migrations/001.sql, which it must never touch.' });
+    expect(r).toEqual({ action: 'hold', code: 'never-touch', detail: 'db/migrations/001.sql', reason: 'It changed db/migrations/001.sql, which it must never touch.' });
     expect(finishDecision(task({ pullRequest: 7 }), config({ finish: 'merge' }), ['a.ts']).action).toBe('hold');
   });
 
@@ -459,7 +459,7 @@ describe('the sentinel at work', () => {
     changed = ['db/schema.sql'];
     await sentinel.onTasksChanged();
     expect(merged).toHaveLength(1);
-    expect(sentinel.view().proposals.find((p) => p.id === b!.id)?.held).toMatch(/db\/schema\.sql/);
+    expect(sentinel.view().proposals.find((p) => p.id === b!.id)).toMatchObject({ heldCode: 'never-touch', heldDetail: 'db/schema.sql' });
   });
 
   it('asks nothing while enough proposals are waiting, and reports a bad answer as a failed look', async () => {
