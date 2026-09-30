@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertCircle, BookMarked, CircleCheck, Columns3, GitMerge, GitPullRequest, ListTree, MessageCircleQuestion, X } from 'lucide-react';
+import { AlertCircle, BookMarked, CircleCheck, Columns3, GitMerge, GitPullRequest, ListTree, MessageCircleQuestion, Radar, X } from 'lucide-react';
 import { useBackground } from '@/stores/background';
 import { useChat } from '@/stores/chat';
 import { useChatSessions } from '@/stores/chat-sessions';
 import { useAttention } from '@/stores/attention';
 import { useRemoteFleet } from '@/stores/remote-fleet';
 import { attentionItems, type AttentionItem } from '@/lib/attention';
-import type { PendingLessons } from '@shared/types';
+import type { PendingLessons, SentinelView } from '@shared/types';
 import { pluralKey, useT } from '@/i18n';
 import type { TranslationKey } from '@/i18n/en';
 import { openSession } from './ProjectsSection';
@@ -57,6 +57,7 @@ const ACTION: Record<AttentionItem['kind'], TranslationKey> = {
   'remote-failed': 'attention.review',
   'remote-ready': 'attention.review',
   'remote-attempts': 'attention.compare',
+  sentinel: 'attention.review',
 };
 
 function Icon({ kind }: { kind: AttentionItem['kind'] }) {
@@ -80,6 +81,8 @@ function Icon({ kind }: { kind: AttentionItem['kind'] }) {
       return <ListTree {...props} />;
     case 'lessons':
       return <BookMarked {...props} />;
+    case 'sentinel':
+      return <Radar {...props} />;
     case 'task-ready':
       return <GitMerge {...props} />;
     default:
@@ -96,6 +99,8 @@ export function AttentionSection() {
   const remoteFleets = useRemoteFleet((s) => s.fleets);
   const [dismissed, setDismissed] = useState(loadDismissed);
   const [lessons, setLessons] = useState<PendingLessons[]>([]);
+  const [sentinel, setSentinel] = useState<SentinelView | null>(null);
+  const workspaceRoot = useChat((s) => s.workspaceRoot);
 
   // Lessons are main's (a model call per landed task); re-read when it says so.
   useEffect(() => {
@@ -109,9 +114,22 @@ export function AttentionSection() {
     return window.api.brain.onLessonsChanged(read);
   }, []);
 
+  // The sentinel's proposals are main's too, and follow the bound folder.
+  useEffect(() => {
+    if (!workspaceRoot) {
+      setSentinel(null);
+      return;
+    }
+    window.api.sentinel
+      .get()
+      .then(setSentinel)
+      .catch((err: unknown) => console.warn('[attention] sentinel could not be read:', err));
+    return window.api.sentinel.onChanged(setSentinel);
+  }, [workspaceRoot]);
+
   const items = useMemo(
-    () => attentionItems({ tasks, outcomes, sessions, activeChatId, dismissed, lessons, remoteFleets }),
-    [tasks, outcomes, sessions, activeChatId, dismissed, lessons, remoteFleets]
+    () => attentionItems({ tasks, outcomes, sessions, activeChatId, dismissed, lessons, remoteFleets, sentinel }),
+    [tasks, outcomes, sessions, activeChatId, dismissed, lessons, remoteFleets, sentinel]
   );
 
   const act = useCallback((item: AttentionItem): void => {
@@ -129,6 +147,9 @@ export function AttentionSection() {
         return;
       case 'lessons':
         window.dispatchEvent(new CustomEvent('vlm:open-lessons', { detail: { taskId: item.taskId } }));
+        return;
+      case 'sentinel':
+        window.dispatchEvent(new CustomEvent('vlm:show-sentinel'));
         return;
       case 'task-failed':
         window.dispatchEvent(new CustomEvent('vellum:open-task-log', { detail: { taskId: item.taskId } }));
@@ -189,6 +210,8 @@ export function AttentionSection() {
         return tt('attention.planReady', { count: item.count });
       case 'lessons':
         return tt('attention.lessons', { count: item.count });
+      case 'sentinel':
+        return tt('attention.sentinel', { count: item.count });
       case 'task-ready':
         return item.pullRequest !== undefined ? tt('attention.readyPush', { n: item.pullRequest }) : tt('attention.readyMerge');
       default:

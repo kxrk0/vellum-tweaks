@@ -70,6 +70,8 @@ export interface SentinelDeps {
   changedFiles(taskId: string): Promise<string[]>;
   merge(taskId: string): Promise<void>;
   openPr(taskId: string): Promise<string>;
+  /** A patrol kept new proposals — the desktop says so when it is not in front. */
+  proposed(proposals: readonly SentinelProposal[]): void;
   now?: () => number;
   onChange?: () => void;
 }
@@ -208,12 +210,13 @@ export class RepoSentinel {
         return this.view();
       }
       const now = this.now();
-      const admitted = admitProposals(parsed, rec.proposals, muted, now);
-      finish(admitted.length ? 'proposed' : 'nothing-new', admitted.length ? `${admitted.length} new` : 'Nothing worth doing right now.', signals.unavailable, (r) => {
+      const fresh = admitProposals(parsed, rec.proposals, muted, now).map((p): SentinelProposal => ({ ...p, id: randomUUID(), createdAt: now, state: 'open' }));
+      finish(fresh.length ? 'proposed' : 'nothing-new', fresh.length ? `${fresh.length} new` : 'Nothing worth doing right now.', signals.unavailable, (r) => {
         r.digest = digest;
         r.lastAskedAt = now;
-        r.proposals.push(...admitted.map((p): SentinelProposal => ({ ...p, id: randomUUID(), createdAt: now, state: 'open' })));
+        r.proposals.push(...fresh);
       });
+      if (fresh.length) this.deps.proposed(fresh);
     } catch (err) {
       finish('failed', err instanceof Error ? err.message : String(err), []);
     } finally {

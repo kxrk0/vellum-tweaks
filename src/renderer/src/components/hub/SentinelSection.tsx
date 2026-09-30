@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactElement } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
 import { ChevronRight, RefreshCw, Settings2 } from 'lucide-react';
 import type { SentinelDismissReason, SentinelProposal, SentinelSignal, SentinelSource, SentinelView } from '@shared/types';
 import { useChat } from '@/stores/chat';
@@ -85,6 +85,17 @@ export function SentinelSection(): ReactElement | null {
     return () => clearInterval(id);
   }, []);
 
+  // Needs you and a clicked notification point here.
+  const sectionRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const show = (): void => {
+      setCollapsed(false);
+      sectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    };
+    window.addEventListener('vlm:show-sentinel', show);
+    return () => window.removeEventListener('vlm:show-sentinel', show);
+  }, []);
+
   const act = useCallback(async (key: string, fn: () => Promise<SentinelView>): Promise<void> => {
     setBusy(key);
     try {
@@ -144,7 +155,7 @@ export function SentinelSection(): ReactElement | null {
             : tt('sentinel.outcomeFailed');
 
   return (
-    <section className="vlm-hub-section vlm-sentinel">
+    <section ref={sectionRef} className="vlm-hub-section vlm-sentinel">
       <div className="group/sentinel-head relative">
         <button
           type="button"

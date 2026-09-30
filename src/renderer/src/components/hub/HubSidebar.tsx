@@ -43,6 +43,10 @@ const RemoteTasksSection = lazy(() =>
 /** A clicked notification names a task; the section that owns its overlays
  *  opens it — the diff of a finished one, the log of a failed one. */
 export function openNotificationTarget(target: NotificationTarget): void {
+  if (target.kind === 'sentinel') {
+    window.dispatchEvent(new CustomEvent('vlm:show-sentinel'));
+    return;
+  }
   if (target.kind === 'remote-task') {
     window.dispatchEvent(new CustomEvent('vellum:open-remote-task', { detail: { runner: target.runner, taskId: target.taskId } }));
     return;

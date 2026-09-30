@@ -258,6 +258,7 @@ export const ru: Record<TranslationKey, string> = {
   'lessons.keep': 'Оставить выбранные',
   'lessons.kept': 'Добавлено в «мозг» проекта: {count}.',
   'attention.lessons': 'Уроков для «мозга» проекта: {count}',
+  'attention.sentinel': 'У стража {count} предложений ждут ответа «да» или «нет»',
   'taskplan.steps': 'Шагов: {count}',
   'taskplan.draftedBy': 'составил {model}',
   'taskplan.start': 'Запустить план',

@@ -265,6 +265,7 @@ export const en = {
   'lessons.keep': 'Keep selected',
   'lessons.kept': 'Added {count} to the project brain.',
   'attention.lessons': '{count} lessons for the project brain',
+  'attention.sentinel': 'The sentinel has {count} proposals waiting for a yes or a no',
   'taskplan.steps': '{count} steps',
   'taskplan.draftedBy': 'drafted by {model}',
   'taskplan.start': 'Start the plan',

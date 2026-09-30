@@ -434,7 +434,9 @@ export interface BackgroundTaskSummary {
 /** What a clicked OS notification opens: the task it was about. */
 export type NotificationTarget =
   | { kind: 'task'; taskId: string; failed: boolean }
-  | { kind: 'remote-task'; runner: string; taskId: string };
+  | { kind: 'remote-task'; runner: string; taskId: string }
+  /** The sentinel proposed something: its section, opened. */
+  | { kind: 'sentinel' };
 
 export interface TaskActivity {
   tool: string;

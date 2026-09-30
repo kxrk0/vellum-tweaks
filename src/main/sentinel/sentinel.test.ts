@@ -272,6 +272,7 @@ describe('the sentinel at work', () => {
   let dispatched: string[];
   let merged: string[];
   let changed: string[];
+  let notified: string[][];
   let sentinel: RepoSentinel;
 
   const answer = (...titles: string[]): string =>
@@ -288,6 +289,7 @@ describe('the sentinel at work', () => {
     dispatched = [];
     merged = [];
     changed = ['src/a.ts'];
+    notified = [];
     const deps: SentinelDeps = {
       store,
       signals: async () => ({ text: signalsText, unavailable: [] }),
@@ -307,6 +309,9 @@ describe('the sentinel at work', () => {
         merged.push(id);
       },
       openPr: async () => 'https://github.com/o/r/pull/1',
+      proposed: (list) => {
+        notified.push(list.map((p) => p.title));
+      },
       now: () => now,
     };
     sentinel = new RepoSentinel(deps);
@@ -322,6 +327,7 @@ describe('the sentinel at work', () => {
     const v = sentinel.view();
     expect(v.proposals.map((p) => p.title).sort()).toEqual(['A', 'B']);
     expect(v.lastPatrol).toMatchObject({ result: 'proposed', detail: '2 new' });
+    expect(notified).toEqual([['A', 'B']]);
     expect(dispatched).toEqual([]);
   });
 
@@ -332,6 +338,7 @@ describe('the sentinel at work', () => {
     await sentinel.patrol();
     expect(asks).toHaveLength(1);
     expect(sentinel.view().lastPatrol?.result).toBe('nothing-new');
+    expect(notified).toHaveLength(1);
     signalsText += '\n- def y';
     await sentinel.patrol();
     expect(asks).toHaveLength(2);

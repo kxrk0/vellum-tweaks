@@ -257,6 +257,7 @@ export const zh: Record<TranslationKey, string> = {
   'lessons.keep': '保留所选',
   'lessons.kept': '已向项目大脑添加 {count} 条。',
   'attention.lessons': '给项目大脑的 {count} 条经验',
+  'attention.sentinel': '哨兵有 {count} 条建议等你决定',
   'taskplan.steps': '{count} 个步骤',
   'taskplan.draftedBy': '由 {model} 起草',
   'taskplan.start': '开始计划',

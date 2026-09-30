@@ -205,3 +205,26 @@ describe('a runner’s tasks', () => {
     expect(items.map((i) => i.key)).toEqual(['remote-attempts:box:g']);
   });
 });
+
+describe('the sentinel in Needs you', () => {
+  const view = (proposals: Array<{ id: string; state: 'open' | 'started' | 'dismissed'; createdAt: number; title: string }>) =>
+    ({ root: '/r', config: null, lastPatrol: null, patrolling: false, nextPatrolAt: null, muted: [], proposals }) as never;
+
+  it('is one row for every waiting proposal, keyed on the newest so a dismissal lasts until it proposes again', () => {
+    const items = attentionItems(
+      input({
+        sentinel: view([
+          { id: 'p1', state: 'open', createdAt: 1, title: 'Older' },
+          { id: 'p2', state: 'open', createdAt: 5, title: 'Newest' },
+          { id: 'p3', state: 'started', createdAt: 9, title: 'Running' },
+        ]),
+      })
+    );
+    expect(items).toEqual([{ key: 'sentinel:p2', kind: 'sentinel', title: 'Newest', count: 2, at: 5 }]);
+    expect(attentionItems(input({ dismissed: new Set(['sentinel:p2']), sentinel: view([{ id: 'p2', state: 'open', createdAt: 5, title: 'x' }]) }))).toEqual([]);
+  });
+
+  it('is not there when nothing waits', () => {
+    expect(attentionItems(input({ sentinel: view([{ id: 'p1', state: 'dismissed', createdAt: 1, title: 'x' }]) }))).toEqual([]);
+  });
+});

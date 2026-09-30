@@ -258,6 +258,7 @@ export const de: Record<TranslationKey, string> = {
   'lessons.keep': 'Auswahl behalten',
   'lessons.kept': '{count} zum Projektgedächtnis hinzugefügt.',
   'attention.lessons': '{count} Lektionen für das Projektgedächtnis',
+  'attention.sentinel': 'Der Wächter hat {count} Vorschläge, die auf ein Ja oder Nein warten',
   'taskplan.steps': '{count} Schritte',
   'taskplan.draftedBy': 'entworfen von {model}',
   'taskplan.start': 'Plan starten',

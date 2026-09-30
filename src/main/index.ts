@@ -102,6 +102,7 @@ import { RepoSentinel } from './sentinel/sentinel';
 import { gatherSignals, gitSignalSources } from './sentinel/signals';
 import { changedFilesOf } from './sentinel/proposals';
 import { registerSentinelHandlers } from './ipc/sentinel';
+import { notifyUser } from './core/notify';
 import { registerBackgroundHandlers } from './ipc/background';
 import { registerAutomationHandlers } from './ipc/automations';
 import { AutomationStore } from './automations/store';
@@ -1250,6 +1251,8 @@ if (!gotLock) {
       changedFiles: async (id) => changedFilesOf((await fleet.taskDiff(id)).diff),
       merge: (id) => fleet.mergeTask(id),
       openPr: (id) => fleet.openPRFor(id),
+      proposed: (list) =>
+        notifyUser(getWindow(), list.length === 1 ? 'The sentinel has a proposal' : `The sentinel has ${list.length} proposals`, list[0]!.title, { kind: 'sentinel' }),
       onChange: () => sendToWindow(IPC.Sentinel.Changed, sentinel.view()),
     });
     repoSentinel = sentinel;

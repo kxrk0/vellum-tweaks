@@ -1,4 +1,4 @@
-import type { BackgroundTaskSummary, ChatSession, PendingLessons, RemoteFleet } from '@shared/types';
+import type { BackgroundTaskSummary, ChatSession, PendingLessons, RemoteFleet, SentinelView } from '@shared/types';
 import type { SessionOutcome } from '@/stores/attention';
 import { attemptsSettled, keptAttempt } from './attempts';
 
@@ -27,7 +27,8 @@ export type AttentionItem =
   | { key: string; kind: 'lessons'; taskId: string; title: string; count: number; at: number }
   | { key: string; kind: 'remote-failed'; runner: string; taskId: string; title: string; detail: string; at: number }
   | { key: string; kind: 'remote-ready'; runner: string; taskId: string; title: string; failing: number; total: number; at: number }
-  | { key: string; kind: 'remote-attempts'; runner: string; group: string; title: string; count: number; at: number };
+  | { key: string; kind: 'remote-attempts'; runner: string; group: string; title: string; count: number; at: number }
+  | { key: string; kind: 'sentinel'; title: string; count: number; at: number };
 
 const RANK: Record<AttentionItem['kind'], number> = {
   question: 0,
@@ -43,6 +44,7 @@ const RANK: Record<AttentionItem['kind'], number> = {
   'remote-failed': 1,
   'remote-ready': 2,
   'remote-attempts': 2,
+  sentinel: 2,
   'session-finished': 3,
 };
 
@@ -56,6 +58,8 @@ export interface AttentionInput {
   lessons?: readonly PendingLessons[];
   /** Every runner's tasks as of the last poll. */
   remoteFleets?: readonly RemoteFleet[];
+  /** The bound project's sentinel: its proposals wait for a yes or a no. */
+  sentinel?: SentinelView | null;
 }
 
 function isLive(t: BackgroundTaskSummary): boolean {
@@ -176,6 +180,15 @@ export function attentionItems(input: AttentionInput): AttentionItem[] {
       const at = Math.max(...members.map((t) => t.endedAt ?? t.createdAt));
       items.push({ key: `remote-attempts:${fleet.runner}:${group}`, kind: 'remote-attempts', runner: fleet.runner, group, title: members[0]!.prompt, count: members.length, at });
     }
+  }
+
+  // One row for all of them: the section holds the proposals, this says
+  // they are there. Keyed on the newest, so a dismissal lasts until the
+  // sentinel proposes something new.
+  const waiting = (input.sentinel?.proposals ?? []).filter((p) => p.state === 'open');
+  if (waiting.length) {
+    const newest = waiting.reduce((a, b) => (b.createdAt > a.createdAt ? b : a));
+    items.push({ key: `sentinel:${newest.id}`, kind: 'sentinel', title: newest.title, count: waiting.length, at: newest.createdAt });
   }
 
   for (const l of input.lessons ?? []) {
