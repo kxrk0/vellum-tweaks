@@ -397,6 +397,13 @@ export function getActiveSelection(): { provider: ProviderId; model: string } | 
   return _activeSelection?.() ?? null;
 }
 
+/** The chat on screen, for a task dispatched from it to name where it came from. */
+let _currentChatId: (() => string | null) | null = null;
+
+export function getCurrentChatId(): string | null {
+  return _currentChatId?.() ?? null;
+}
+
 /**
  * The skill catalogue, set once it exists.
  *
@@ -1315,6 +1322,7 @@ export function registerChatHandlers(
   // app, so practically just the one).
   _chatDispatcher = dispatchUserText;
   _activeSelection = () => ({ provider: currentProvider, model: currentModel });
+  _currentChatId = () => currentChatId;
 
   ipcMain.handle(IPC.Chat.SendMessage, (_e, text: string) => dispatchUserText(text));
 

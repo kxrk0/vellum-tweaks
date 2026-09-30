@@ -411,6 +411,8 @@ export interface BackgroundTaskSummary {
   /** The step it is on while it runs: the tool and the few short fields a
    *  row can say it with (path, command, reason — never a file's content). */
   activity?: TaskActivity;
+  /** The chat it was dispatched from: shown above that chat's composer. */
+  originChatId?: string;
 }
 
 /** What a clicked OS notification opens: the task it was about. */

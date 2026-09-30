@@ -208,6 +208,10 @@ export function migrate(db: Database.Database): void {
   if (bgCols.length > 0 && !bgCols.some((c) => c.name === 'usage_json')) {
     db.exec(`ALTER TABLE background_tasks ADD COLUMN usage_json TEXT`);
   }
+  // ...and the chat it was dispatched from, which shows it above its composer.
+  if (bgCols.length > 0 && !bgCols.some((c) => c.name === 'origin_chat_id')) {
+    db.exec(`ALTER TABLE background_tasks ADD COLUMN origin_chat_id TEXT`);
+  }
 
   // Migrate the old project-less sentinel to an empty workspace id. Early
   // builds stored standalone chats under 'no-workspace' — a truthy string that

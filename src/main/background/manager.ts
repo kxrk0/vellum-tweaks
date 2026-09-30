@@ -198,6 +198,8 @@ export interface BackgroundTask {
   retried?: boolean;
   /** The step it is on; cleared when it stops running. */
   activity?: TaskActivity;
+  /** The chat it was dispatched from. */
+  originChatId?: string;
   recentOutput: string[];
   agent?: Agent;
 }
@@ -250,6 +252,7 @@ export function taskSummary(t: BackgroundTask): BackgroundTaskSummary {
     ...(t.queued && t.status === 'pending' ? { queued: true } : {}),
     ...(t.retried ? { retried: true } : {}),
     ...(t.activity && t.status === 'running' ? { activity: t.activity } : {}),
+    ...(t.originChatId ? { originChatId: t.originChatId } : {}),
     recentOutput: t.recentOutput,
     error: t.error,
   };
@@ -338,6 +341,8 @@ export interface DispatchOpts {
   /** With `isolateInWorktree`: carry the user's uncommitted work into the
    *  worktree, after setup, so it is the task's to continue (carry-changes.ts). */
   carryChanges?: boolean;
+  /** The chat it was dispatched from, which shows it while it matters. */
+  originChatId?: string;
 }
 
 export class BackgroundManager {
@@ -432,6 +437,7 @@ export class BackgroundManager {
           planNode: (r.plan_node as string | null) ?? undefined,
           issue: isPullRequestNumber(r.issue) ? r.issue : undefined,
           usage: parseStoredUsage(r.usage_json),
+          originChatId: (r.origin_chat_id as string | null) ?? undefined,
           recentOutput: (() => {
             try {
               const parsed: unknown = JSON.parse(String(r.recent_output ?? '[]'));
@@ -458,8 +464,8 @@ export class BackgroundManager {
       getDb()
         .prepare(
           `INSERT OR REPLACE INTO background_tasks
-           (id, prompt, mode, status, worktree_path, branch, created_at, started_at, ended_at, result, error, pr_url, recent_output, chat_id, pull_request, check_json, attempt_group, model, discarded, landed, acceptance_json, plan_id, plan_node, issue, usage_json)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+           (id, prompt, mode, status, worktree_path, branch, created_at, started_at, ended_at, result, error, pr_url, recent_output, chat_id, pull_request, check_json, attempt_group, model, discarded, landed, acceptance_json, plan_id, plan_node, issue, usage_json, origin_chat_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .run(
           t.id,
@@ -486,7 +492,8 @@ export class BackgroundManager {
           t.planId ?? null,
           t.planNode ?? null,
           t.issue ?? null,
-          t.usage ? JSON.stringify(t.usage) : null
+          t.usage ? JSON.stringify(t.usage) : null,
+          t.originChatId ?? null
         );
     } catch {
       // Best-effort — see class note.
@@ -548,6 +555,7 @@ export class BackgroundManager {
       ...(opts.model ? { model: opts.model } : {}),
       ...(opts.issue ? { issue: opts.issue } : {}),
       ...(opts.pullRequest && opts.reviewOnly ? { reviewOnly: true } : {}),
+      ...(opts.originChatId ? { originChatId: opts.originChatId } : {}),
     };
     // Full transcript: give the task its own ARCHIVED chat so its agent
     // persists real history — reviewable from the task row, invisible in

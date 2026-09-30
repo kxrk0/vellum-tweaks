@@ -2,6 +2,7 @@ import { ipcMain } from 'electron';
 import { IPC } from '@shared/ipc-channels';
 import { taskSummary as toSummary, type BackgroundManager } from '../background/manager';
 import type { BackgroundTaskSummary, BackgroundDispatchRequest } from '@shared/types';
+import { getCurrentChatId } from './chat';
 
 /** A renderer-sent file list, or none for the whole change. */
 export function filesArg(only: unknown): string[] | undefined {
@@ -32,6 +33,8 @@ export function registerBackgroundHandlers(manager: BackgroundManager): void {
         ...(req.attemptGroup ? { attemptGroup: req.attemptGroup } : {}),
         ...(req.model ? { model: req.model } : {}),
         ...(req.carryChanges ? { carryChanges: true } : {}),
+        // The chat on screen asked for it: that chat shows it while it works.
+        ...(getCurrentChatId() ? { originChatId: getCurrentChatId()! } : {}),
       });
       return toSummary(task);
     }

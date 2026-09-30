@@ -177,6 +177,11 @@ describe('the fleet loop, end to end', () => {
     expect(done.check).toEqual({ status: 'pass', stages: ['typecheck'] });
     // What it spent: both of its requests, on the model it ran on.
     expect(done.usage).toEqual({ requests: 2, inputTokens: 2, outputTokens: 2, model: 'scripted' });
+    // Sent from no chat here; one that was carries it (the chat's dock reads it).
+    expect(taskSummary(done).originChatId).toBeUndefined();
+    const fromChat = await mgr.dispatch({ prompt: 'Also this', originChatId: 'chat-7' });
+    expect(taskSummary(mgr.list().find((t) => t.id === fromChat.id)!).originChatId).toBe('chat-7');
+    await mgr.whenDone(fromChat.id);
 
     // The user's tree did not move until Merge.
     expect(fs.existsSync(path.join(repo, 'src/hello.ts'))).toBe(false);
