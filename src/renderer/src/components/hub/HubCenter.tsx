@@ -21,7 +21,6 @@ import { useBackground } from '@/stores/background';
 import { useProjects } from '@/stores/projects';
 import { ChatTimeline } from '../ChatTimeline';
 import { ChatInput } from '../ChatInput';
-import { RunOrb } from '../chat/RunOrb';
 import { openReviewChanges } from '@/lib/open-changes';
 import { TypedHeadline } from './TypedHeadline';
 import { useGit } from '@/stores/git';
@@ -210,13 +209,20 @@ export function HubCenter() {
    * No timer, no minimum: it ends when the session is actually there. A
    * spinner with a floor of its own would make every switch slower than the
    * work it is covering.
+   *
+   * The mark turns on the COMPOSITOR, not on a canvas. The transcript's orb is
+   * drawn frame by frame by this thread's requestAnimationFrame, and opening a
+   * session is exactly when this thread is busy — rebinding the folder,
+   * replaying the history, clearing the folder's stores — so the orb showed
+   * one frame and held it (user screenshot 2026-09-30). A CSS rotation is
+   * carried by the compositor and keeps turning while the page is blocked.
    */
   if (sessionLoading) {
     return (
       <main className="vlm-hub-center">
         <div className="vlm-hub-center-stack">
           <div className="vlm-hub-loading" role="status" aria-busy="true" aria-live="polite">
-            <RunOrb tools={[]} live />
+            <OpeningMark />
             <span className="vlm-hub-loading-text">{t('hub.openingSession')}</span>
           </div>
         </div>
@@ -291,5 +297,20 @@ export function HubCenter() {
         <TerminalPanel />
       </div>
     </main>
+  );
+}
+
+/** Eight points on a ring, fading round it; the ring turns (`vlm-opening-mark`). */
+const OPENING_DOTS = 8;
+function OpeningMark(): React.ReactElement {
+  return (
+    <span className="vlm-opening-mark" aria-hidden>
+      <svg width="20" height="20" viewBox="0 0 20 20">
+        {Array.from({ length: OPENING_DOTS }, (_, i) => {
+          const a = (i / OPENING_DOTS) * Math.PI * 2;
+          return <circle key={i} cx={10 + 7 * Math.sin(a)} cy={10 - 7 * Math.cos(a)} r={1.4} fill="currentColor" opacity={1 - (i / OPENING_DOTS) * 0.85} />;
+        })}
+      </svg>
+    </span>
   );
 }

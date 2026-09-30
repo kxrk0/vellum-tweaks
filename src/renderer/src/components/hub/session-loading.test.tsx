@@ -1,4 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { render, screen } from '@testing-library/react';
 import { useChat } from '@/stores/chat';
 import { HubCenter } from './HubCenter';
@@ -27,13 +29,27 @@ describe('the centre column while a session opens', () => {
     useChat.setState({ sessionLoading: false, turns: [], toolCalls: {}, workspaceRoot: null });
   });
 
-  it('hides the transcript AND the composer, and stands the orb in the middle', () => {
+  it('hides the transcript AND the composer, and stands the mark in the middle', () => {
     useChat.setState({ sessionLoading: true });
     render(<HubCenter />);
     expect(screen.queryByTestId('timeline')).toBeNull();
     expect(screen.queryByTestId('composer')).toBeNull();
     expect(document.querySelector('.vlm-hub-loading')).not.toBeNull();
-    expect(document.querySelector('.vlm-run-orb')).not.toBeNull();
+    expect(document.querySelector('.vlm-opening-mark')).not.toBeNull();
+  });
+
+  // The canvas orb is drawn by this thread's requestAnimationFrame, and this
+  // thread is the one busy opening the session: it showed one frame and held
+  // it (user screenshot 2026-09-30). The mark must turn on the compositor.
+  it('turns without the page thread: no canvas, and a keyframe that only transforms', () => {
+    useChat.setState({ sessionLoading: true });
+    render(<HubCenter />);
+    expect(document.querySelector('.vlm-hub-loading canvas')).toBeNull();
+    const css = readFileSync(join(__dirname, '../../styles/globals.css'), 'utf8');
+    const frames = /@keyframes vlm-opening-turn \{(.*)\}/.exec(css)?.[1] ?? '';
+    expect(frames).toMatch(/transform:/);
+    expect(frames.replace(/transform:[^;}]*/g, '')).not.toMatch(/[a-z-]+\s*:/);
+    expect(css).toMatch(/\.vlm-opening-mark \{[^}]*animation: vlm-opening-turn/);
   });
 
   it('and says it is busy, for a reader who cannot see the motion', () => {

@@ -16570,6 +16570,18 @@ textarea.vlm-settings-input {
   justify-content: center;
   gap: 10px;
 }
+/* Rotation only — a transform the compositor animates on its own thread, so
+   it keeps turning while the page's thread is busy opening the session. */
+.vlm-opening-mark {
+  display: inline-flex;
+  color: var(--text-secondary);
+  animation: vlm-opening-turn 900ms linear infinite;
+  will-change: transform;
+}
+@keyframes vlm-opening-turn { to { transform: rotate(-360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .vlm-opening-mark { animation-duration: 2400ms; }
+}
 .vlm-hub-loading-text {
   font-size: 12px;
   color: var(--text-tertiary);
