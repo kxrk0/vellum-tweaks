@@ -135,7 +135,7 @@ export class RepoSentinel {
 
   view(): SentinelView {
     const root = this.root;
-    if (!root) return { root: null, config: null, proposals: [], lastPatrol: null, patrolling: false, nextPatrolAt: null, muted: [], week: sentinelWeek([], this.now()), progress: null, waitingOn: null };
+    if (!root) return { root: null, config: null, proposals: [], lastPatrol: null, patrolling: false, nextPatrolAt: null, muted: [], week: sentinelWeek([], this.now()), progress: null, waitingOn: null, restingUntil: null };
     const rec = this.deps.store.get(root);
     const live = rec.proposals.filter((p) => p.state === 'open' || (p.state === 'started' && !p.outcome));
     const settled = rec.proposals
@@ -154,6 +154,7 @@ export class RepoSentinel {
       week: sentinelWeek(rec.proposals, this.now(), rec.askedAt),
       progress: rec.progress ?? null,
       waitingOn: this.waitingOn,
+      restingUntil: rec.restUntil && rec.restUntil > this.now() ? rec.restUntil : null,
     };
   }
 
@@ -184,9 +185,26 @@ export class RepoSentinel {
     return { ok: true, view: this.view() };
   }
 
+  private resting(root: string): boolean {
+    const until = this.deps.store.get(root).restUntil;
+    return until !== undefined && until > this.now();
+  }
+
+  /** Rest for `ms` from now — no patrol, nothing started or finished on its own — or wake with null. */
+  rest(ms: number | null): SentinelView {
+    const root = this.root;
+    if (!root) return this.view();
+    this.deps.store.update(root, (r) => {
+      if (ms === null) delete r.restUntil;
+      else r.restUntil = this.now() + ms;
+    });
+    this.changed();
+    return this.view();
+  }
+
   private async tick(): Promise<void> {
     const root = this.root;
-    if (!root || this.patrolling) return;
+    if (!root || this.patrolling || this.resting(root)) return;
     // Work deferred while the user was busy is picked up here, not only on a fleet change.
     await this.onTasksChanged();
     const { config, lastPatrol } = this.deps.store.get(root);
@@ -266,7 +284,7 @@ export class RepoSentinel {
   /** With `start: auto`, start waiting proposals while there is room. */
   private async fillSlots(root: string): Promise<void> {
     const rec = this.deps.store.get(root);
-    if (rec.config?.start !== 'auto' || !rec.config.enabled || this.root !== root) return;
+    if (rec.config?.start !== 'auto' || !rec.config.enabled || this.root !== root || this.resting(root)) return;
     if (!rec.proposals.some((p) => p.state === 'open')) return;
     if (await this.hold('start')) return;
     const tasks = this.deps.tasks();
@@ -423,7 +441,7 @@ export class RepoSentinel {
       });
       this.changed();
     }
-    if (toFinish.length && !(await this.hold('finish'))) {
+    if (toFinish.length && !this.resting(root) && !(await this.hold('finish'))) {
       for (const { proposal, task } of toFinish) await this.finishTask(root, proposal, task);
     }
     await this.fillSlots(root);

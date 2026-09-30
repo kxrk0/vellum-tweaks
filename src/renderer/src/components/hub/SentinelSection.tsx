@@ -172,6 +172,7 @@ type Tt = (key: TranslationKey, vars?: Record<string, string | number>) => strin
 export function sentinelStatus(view: SentinelView, now: number, locale: string, tt: Tt): string {
   if (view.patrolling) return tt('sentinel.looking');
   if (!view.config?.enabled) return tt('sentinel.paused');
+  if (view.restingUntil) return tt('sentinel.resting', { until: new Date(view.restingUntil).toLocaleString(locale, { weekday: 'short', hour: '2-digit', minute: '2-digit' }) });
   if (view.waitingOn) return tt(view.waitingOn === 'chat' ? 'sentinel.waitingChat' : 'sentinel.waitingChanges');
   const last = view.lastPatrol;
   if (!last) return tt('sentinel.firstLook');
@@ -369,7 +370,16 @@ export function SentinelSection(): ReactElement | null {
               </button>
               {view.progress && <p className="vlm-sentinel-progress">{view.progress.text}</p>}
               <p className="vlm-sentinel-note" aria-live="polite">
-                {statusLine()}
+                {statusLine()}{' '}
+                {config.enabled && (
+                  <button
+                    type="button"
+                    className="vlm-sentinel-link"
+                    onClick={() => void act('rest', () => window.api.sentinel.rest(!view.restingUntil))}
+                  >
+                    {view.restingUntil ? tt('sentinel.wake') : tt('sentinel.rest')}
+                  </button>
+                )}
               </p>
               {weekLine(view, tt) && <p className="vlm-sentinel-note">{weekLine(view, tt)}</p>}
 

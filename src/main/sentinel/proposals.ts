@@ -25,6 +25,8 @@ import { globMatch } from '../rules/loader';
 export const SENTINEL_CADENCES_MINUTES = [30, 60, 180, 1440] as const;
 export const DEFAULT_CADENCE_MINUTES = 180;
 export const MAX_GOAL_CHARS = 2_000;
+/** "Rest for today": a day, and no more — a sentinel asleep for a week is one nobody remembers. */
+export const REST_MS = 24 * 60 * 60 * 1000;
 export const MAX_NEVER_TOUCH = 20;
 /** Proposals one patrol may add — past three the user stops reading them. */
 export const MAX_PROPOSALS_PER_PATROL = 3;

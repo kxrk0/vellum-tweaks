@@ -588,6 +588,7 @@ export interface VellumCodeApi {
     patrolNow(): Promise<import('@shared/types').SentinelView>;
     goalIdeas(): Promise<import('@shared/types').SentinelGoalIdea[]>;
     history(): Promise<import('@shared/types').SentinelProposal[]>;
+    rest(rest: boolean): Promise<import('@shared/types').SentinelView>;
     start(id: string, edit?: import('@shared/types').SentinelProposalEdit): Promise<import('@shared/types').SentinelView>;
     send(id: string, runner: string, edit?: import('@shared/types').SentinelProposalEdit): Promise<import('@shared/types').SentinelView>;
     dismiss(id: string, reason: import('@shared/types').SentinelDismissReason): Promise<import('@shared/types').SentinelView>;

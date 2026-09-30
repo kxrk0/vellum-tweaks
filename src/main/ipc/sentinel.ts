@@ -3,7 +3,7 @@ import { IPC } from '@shared/ipc-channels';
 import type { SentinelDismissReason, SentinelGoalIdea, SentinelProposal, SentinelSaveResult, SentinelSource, SentinelView } from '@shared/types';
 import type { RepoSentinel } from '../sentinel/sentinel';
 import { goalIdeas, repoFacts } from '../sentinel/goal-ideas';
-import { SENTINEL_DISMISS_REASONS as DISMISS_REASONS, SENTINEL_SOURCES as SOURCES } from '../sentinel/proposals';
+import { REST_MS, SENTINEL_DISMISS_REASONS as DISMISS_REASONS, SENTINEL_SOURCES as SOURCES } from '../sentinel/proposals';
 
 /**
  * The Sentinel namespace: the bound project's goal, its settings, and what
@@ -17,6 +17,8 @@ export function registerSentinelHandlers(sentinel: RepoSentinel, root: () => str
   });
 
   ipcMain.handle(IPC.Sentinel.Get, (): SentinelView => sentinel.view());
+
+  ipcMain.handle(IPC.Sentinel.Rest, (_e, rest: unknown): SentinelView => sentinel.rest(rest === true ? REST_MS : null));
 
   ipcMain.handle(IPC.Sentinel.History, (): SentinelProposal[] => sentinel.history());
 

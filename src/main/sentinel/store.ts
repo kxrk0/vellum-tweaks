@@ -26,6 +26,8 @@ export interface SentinelRecord {
   /** What the last answered patrol said about where the project stands. */
   progress?: { text: string; at: number };
   unmutedAt: Partial<Record<SentinelSource, number>>;
+  /** The owner asked it to rest until then. */
+  restUntil?: number;
 }
 
 interface SentinelFile {

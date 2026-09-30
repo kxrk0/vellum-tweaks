@@ -1186,6 +1186,7 @@ export const api = {
     patrolNow: (): Promise<SentinelView> => ipcRenderer.invoke(IPC.Sentinel.PatrolNow),
     goalIdeas: (): Promise<SentinelGoalIdea[]> => ipcRenderer.invoke(IPC.Sentinel.GoalIdeas),
     history: (): Promise<SentinelProposal[]> => ipcRenderer.invoke(IPC.Sentinel.History),
+    rest: (rest: boolean): Promise<SentinelView> => ipcRenderer.invoke(IPC.Sentinel.Rest, rest),
     start: (id: string, edit?: SentinelProposalEdit): Promise<SentinelView> => ipcRenderer.invoke(IPC.Sentinel.Start, id, edit),
     send: (id: string, runner: string, edit?: SentinelProposalEdit): Promise<SentinelView> => ipcRenderer.invoke(IPC.Sentinel.Send, id, runner, edit),
     dismiss: (id: string, reason: SentinelDismissReason): Promise<SentinelView> => ipcRenderer.invoke(IPC.Sentinel.Dismiss, id, reason),

@@ -506,6 +506,20 @@ describe('the sentinel at work', () => {
     expect(sentinel.view().proposals.find((p) => p.id === plain.id)).toMatchObject({ state: 'started', outcome: 'sent', runner: 'box', taskId: 'remote-1' });
   });
 
+  it('rests when asked: nothing starts on its own until it is woken', async () => {
+    reply = answer('A');
+    sentinel.save({ goal: 'Ship v2', enabled: false });
+    await sentinel.patrol();
+    const rested = sentinel.rest(24 * 60 * 60 * 1000);
+    expect(rested.restingUntil).toBe(T0 + 24 * 60 * 60 * 1000);
+    sentinel.save({ start: 'auto', enabled: true });
+    await sentinel.onTasksChanged();
+    expect(dispatched).toEqual([]);
+    expect(sentinel.rest(null).restingUntil).toBeNull();
+    await sentinel.onTasksChanged();
+    expect(dispatched).toHaveLength(1);
+  });
+
   it('keeps its memory across a restart', async () => {
     sentinel.save({ goal: 'Ship v2' });
     await vi_waitFor(() => sentinel.view().proposals.length === 2);

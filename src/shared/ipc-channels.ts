@@ -725,6 +725,8 @@ export const IPC = {
     GoalIdeas: 'sentinel:goal-ideas',
     /** invoke(): SentinelProposal[] — everything it proposed here, newest first. */
     History: 'sentinel:history',
+    /** invoke(rest: boolean): SentinelView — rest for a day, or wake now. */
+    Rest: 'sentinel:rest',
     /** Main → renderer broadcast: SentinelView after any change. */
     Changed: 'sentinel:changed'
   },

@@ -60,6 +60,10 @@ function stub(): void {
         return current;
       },
       onChanged: () => () => {},
+      rest: async (on: boolean) => {
+        calls.push(['rest', on]);
+        return current;
+      },
       send: async (id: string, runner: string, edit?: unknown) => {
         calls.push(['send', id, runner, edit]);
         return current;
@@ -168,6 +172,18 @@ describe('SentinelSection', () => {
     const buttons = screen.getAllByRole('button', { name: 'Undo' });
     fireEvent.click(buttons[buttons.length - 1]!);
     await waitFor(() => expect(undone).toEqual(['t9']));
+  });
+
+  it('rests for today on one click, and says until when', async () => {
+    const { unmount } = render(<SentinelSection />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Rest for today' }));
+    await waitFor(() => expect(calls).toContainEqual(['rest', true]));
+    unmount();
+    current = { ...current, restingUntil: T0 + 3_600_000 };
+    render(<SentinelSection />);
+    expect(await screen.findByText(/^Resting until/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Wake it' }));
+    await waitFor(() => expect(calls).toContainEqual(['rest', false]));
   });
 
   it('says it is waiting while the user works', async () => {

@@ -645,6 +645,8 @@ export interface SentinelView {
   progress: { text: string; at: number } | null;
   /** Why it is not starting or finishing work right now: the user is working. */
   waitingOn: SentinelHold | null;
+  /** Resting until then: no patrol, nothing started or finished on its own. Null when awake. */
+  restingUntil: number | null;
 }
 
 /** A chat of the user's is running, or their tree has changes of its own. */
