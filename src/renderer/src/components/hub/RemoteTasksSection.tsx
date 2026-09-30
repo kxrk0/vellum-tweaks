@@ -34,6 +34,15 @@ export function RemoteTasksSection() {
   const fleets = useRemoteFleet((s) => s.fleets);
   const setFleets = useRemoteFleet((s) => s.setFleets);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  // Needs you points at a runner's sentinel: its section unfolds.
+  useEffect(() => {
+    const show = (e: Event): void => {
+      const runner = (e as CustomEvent<{ runner?: string }>).detail?.runner;
+      if (runner) setCollapsed((c) => ({ ...c, [runner]: false }));
+    };
+    window.addEventListener('vlm:show-runner-sentinel', show);
+    return () => window.removeEventListener('vlm:show-runner-sentinel', show);
+  }, []);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [diffView, setDiffView] = useState<TaskDiffData | null>(null);
   const [transcript, setTranscript] = useState<{ runner: string; taskId: string; chatId: string } | null>(null);
@@ -192,6 +201,7 @@ export function RemoteTasksSection() {
               </button>
             )}
             </div>
+            {!fleet.failure && !open && <RunnerSentinel runner={fleet.runner} hidden />}
             {open && (
               <div className="flex flex-col px-1">
                 {!fleet.failure && <RunnerSentinel runner={fleet.runner} />}

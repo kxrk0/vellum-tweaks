@@ -58,6 +58,7 @@ const ACTION: Record<AttentionItem['kind'], TranslationKey> = {
   'remote-ready': 'attention.review',
   'remote-attempts': 'attention.compare',
   sentinel: 'attention.review',
+  'remote-sentinel': 'attention.review',
 };
 
 function Icon({ kind }: { kind: AttentionItem['kind'] }) {
@@ -82,6 +83,7 @@ function Icon({ kind }: { kind: AttentionItem['kind'] }) {
     case 'lessons':
       return <BookMarked {...props} />;
     case 'sentinel':
+    case 'remote-sentinel':
       return <Radar {...props} />;
     case 'task-ready':
       return <GitMerge {...props} />;
@@ -97,6 +99,7 @@ export function AttentionSection() {
   const sessions = useChatSessions((s) => s.sessions);
   const activeChatId = useChatSessions((s) => s.activeChatId);
   const remoteFleets = useRemoteFleet((s) => s.fleets);
+  const remoteSentinels = useRemoteFleet((s) => s.sentinels);
   const [dismissed, setDismissed] = useState(loadDismissed);
   const [lessons, setLessons] = useState<PendingLessons[]>([]);
   const [sentinel, setSentinel] = useState<SentinelView | null>(null);
@@ -128,8 +131,8 @@ export function AttentionSection() {
   }, [workspaceRoot]);
 
   const items = useMemo(
-    () => attentionItems({ tasks, outcomes, sessions, activeChatId, dismissed, lessons, remoteFleets, sentinel }),
-    [tasks, outcomes, sessions, activeChatId, dismissed, lessons, remoteFleets, sentinel]
+    () => attentionItems({ tasks, outcomes, sessions, activeChatId, dismissed, lessons, remoteFleets, sentinel, remoteSentinels }),
+    [tasks, outcomes, sessions, activeChatId, dismissed, lessons, remoteFleets, sentinel, remoteSentinels]
   );
 
   const act = useCallback((item: AttentionItem): void => {
@@ -150,6 +153,9 @@ export function AttentionSection() {
         return;
       case 'sentinel':
         window.dispatchEvent(new CustomEvent('vlm:show-sentinel'));
+        return;
+      case 'remote-sentinel':
+        window.dispatchEvent(new CustomEvent('vlm:show-runner-sentinel', { detail: { runner: item.runner } }));
         return;
       case 'task-failed':
         window.dispatchEvent(new CustomEvent('vellum:open-task-log', { detail: { taskId: item.taskId } }));
@@ -212,6 +218,8 @@ export function AttentionSection() {
         return tt('attention.lessons', { count: item.count });
       case 'sentinel':
         return tt('attention.sentinel', { count: item.count });
+      case 'remote-sentinel':
+        return tt('attention.remoteSentinel', { count: item.count, runner: item.runner });
       case 'task-ready':
         return item.pullRequest !== undefined ? tt('attention.readyPush', { n: item.pullRequest }) : tt('attention.readyMerge');
       default:

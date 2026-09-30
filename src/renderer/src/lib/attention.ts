@@ -28,7 +28,8 @@ export type AttentionItem =
   | { key: string; kind: 'remote-failed'; runner: string; taskId: string; title: string; detail: string; at: number }
   | { key: string; kind: 'remote-ready'; runner: string; taskId: string; title: string; failing: number; total: number; at: number }
   | { key: string; kind: 'remote-attempts'; runner: string; group: string; title: string; count: number; at: number }
-  | { key: string; kind: 'sentinel'; title: string; count: number; at: number };
+  | { key: string; kind: 'sentinel'; title: string; count: number; at: number }
+  | { key: string; kind: 'remote-sentinel'; runner: string; title: string; count: number; at: number };
 
 const RANK: Record<AttentionItem['kind'], number> = {
   question: 0,
@@ -45,6 +46,7 @@ const RANK: Record<AttentionItem['kind'], number> = {
   'remote-ready': 2,
   'remote-attempts': 2,
   sentinel: 2,
+  'remote-sentinel': 2,
   'session-finished': 3,
 };
 
@@ -60,6 +62,8 @@ export interface AttentionInput {
   remoteFleets?: readonly RemoteFleet[];
   /** The bound project's sentinel: its proposals wait for a yes or a no. */
   sentinel?: SentinelView | null;
+  /** Each runner's sentinel, by runner name. */
+  remoteSentinels?: Readonly<Record<string, SentinelView>>;
 }
 
 function isLive(t: BackgroundTaskSummary): boolean {
@@ -189,6 +193,13 @@ export function attentionItems(input: AttentionInput): AttentionItem[] {
   if (waiting.length) {
     const newest = waiting.reduce((a, b) => (b.createdAt > a.createdAt ? b : a));
     items.push({ key: `sentinel:${newest.id}`, kind: 'sentinel', title: newest.title, count: waiting.length, at: newest.createdAt });
+  }
+
+  for (const [runner, view] of Object.entries(input.remoteSentinels ?? {})) {
+    const open = view.proposals.filter((p) => p.state === 'open');
+    if (!open.length) continue;
+    const newest = open.reduce((a, b) => (b.createdAt > a.createdAt ? b : a));
+    items.push({ key: `remote-sentinel:${runner}:${newest.id}`, kind: 'remote-sentinel', runner, title: newest.title, count: open.length, at: newest.createdAt });
   }
 
   for (const l of input.lessons ?? []) {

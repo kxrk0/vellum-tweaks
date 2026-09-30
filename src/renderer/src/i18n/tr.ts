@@ -259,6 +259,7 @@ export const tr: Record<TranslationKey, string> = {
   'lessons.kept': 'Proje beynine {count} ders eklendi.',
   'attention.lessons': 'Proje beyni için {count} ders',
   'attention.sentinel': 'Nöbetçinin {count} önerisi evet ya da hayır bekliyor',
+  'attention.remoteSentinel': '{runner} üzerindeki nöbetçinin {count} önerisi bekliyor',
   'taskplan.steps': '{count} adım',
   'taskplan.draftedBy': '{model} hazırladı',
   'taskplan.start': 'Planı başlat',

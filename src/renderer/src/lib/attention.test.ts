@@ -228,3 +228,12 @@ describe('the sentinel in Needs you', () => {
     expect(attentionItems(input({ sentinel: view([{ id: 'p1', state: 'dismissed', createdAt: 1, title: 'x' }]) }))).toEqual([]);
   });
 });
+
+describe("a runner's sentinel in Needs you", () => {
+  it('is one row per runner with proposals waiting, naming the runner', () => {
+    const view = (id: string) =>
+      ({ root: '/r', config: null, lastPatrol: null, patrolling: false, nextPatrolAt: null, muted: [], proposals: [{ id, state: 'open', createdAt: 3, title: 'Fix CI' }] }) as never;
+    const items = attentionItems(input({ remoteSentinels: { box: view('r1'), idle: { ...(view('r2') as object), proposals: [] } as never } }));
+    expect(items).toEqual([{ key: 'remote-sentinel:box:r1', kind: 'remote-sentinel', runner: 'box', title: 'Fix CI', count: 1, at: 3 }]);
+  });
+});

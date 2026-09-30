@@ -258,6 +258,7 @@ export const ja: Record<TranslationKey, string> = {
   'lessons.kept': 'プロジェクトの頭脳に {count} 件追加しました。',
   'attention.lessons': 'プロジェクトの頭脳への教訓 {count} 件',
   'attention.sentinel': 'センチネルの提案 {count} 件が可否を待っています',
+  'attention.remoteSentinel': '{runner} のセンチネルの提案 {count} 件が待っています',
   'taskplan.steps': '{count} ステップ',
   'taskplan.draftedBy': '{model} が作成',
   'taskplan.start': '計画を開始',

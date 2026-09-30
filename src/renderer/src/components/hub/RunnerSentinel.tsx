@@ -4,6 +4,7 @@ import { toast } from '@/lib/toast';
 import { unwrapIpcError } from '@/lib/ipc-error';
 import { useT } from '@/i18n';
 import { SentinelProposalItem } from './SentinelSection';
+import { useRemoteFleet } from '@/stores/remote-fleet';
 
 /**
  * A runner's sentinel, under that runner's tasks: the goal it keeps, and
@@ -17,11 +18,17 @@ import { SentinelProposalItem } from './SentinelSection';
 const RUNNER_SENTINEL_POLL_MS = 60_000;
 const NO_SENTINEL = /no sentinel on this host|Not found/;
 
-export function RunnerSentinel({ runner }: { runner: string }): ReactElement | null {
+/** `hidden` keeps it reading while its section is folded, so Needs you still hears of it. */
+export function RunnerSentinel({ runner, hidden = false }: { runner: string; hidden?: boolean }): ReactElement | null {
   const tt = useT();
   const [view, setView] = useState<SentinelView | null>(null);
   const [absent, setAbsent] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
+  const setShared = useRemoteFleet((s) => s.setSentinel);
+  useEffect(() => {
+    setShared(runner, absent ? null : view);
+  }, [runner, view, absent, setShared]);
+  useEffect(() => () => setShared(runner, null), [runner, setShared]);
 
   const read = useCallback(async (): Promise<void> => {
     try {
@@ -50,7 +57,7 @@ export function RunnerSentinel({ runner }: { runner: string }): ReactElement | n
     }
   };
 
-  if (absent || !view) return null;
+  if (absent || !view || hidden) return null;
   const openSettings = (): void => {
     window.dispatchEvent(new CustomEvent('vlm:open-sentinel', { detail: { runner } }));
   };
