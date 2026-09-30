@@ -885,6 +885,30 @@ answered in the prompt. The gain is larger on weaker models, which is the point
 
 - **Two sentences moved here from the guide, and the pill that became a tab (2026-09-30).** `MAX_DISTILL_TARGETS` is 10 because the ceiling is attention, not cost: a model asked about forty files answers about four. And the anchors are what keep the document from becoming folklore. The brain was a pill in the composer's row — a count and a menu with Build and Refresh — which made it a setting of the chat box when it is a document about the repository. The user asked for it to move somewhere that made sense as its own part; it is now the rail's Marginalia tab, where each section says what it is in plain words and every claim opens the line it came from. The same wave fed its map to the sentinel's patrol, after a live patrol without it guessed "five locale files" (there are eleven).
 
+- **The module list, as the guide had it before it was folded into two bullets (2026-09-30):**
+
+- `brain/brain-store.ts` — the store and the build. Picks distill targets
+  (`MAX_DISTILL_TARGETS` 10), falls back to a bounded scan
+  (`MAX_FALLBACK_SCAN` 60) only for a project with no git history AND no
+  parsable imports, and refuses a section below `MIN_CLAIMS_PER_SECTION` as a
+  bad sample rather than an empty repository.
+- `brain/brain-doc.ts` — the on-disk format: sections, claims, and the
+  frontmatter that survives a round trip.
+- `brain/anchors.ts` — every claim carries `path`, `line`, and a hash of that
+  line's trimmed content, so a claim can say whether the code it was drawn from
+  has moved under it.
+- `brain/symbols.ts` / `survey.ts` / `purposes.ts` / `distiller.ts` — the four
+  passes that turn the import graph, git churn and the files themselves into
+  claims; `distiller.ts` is the only one that spends a model call, on the
+  model the user is actually working with.
+- `brain/notes.ts` — the per-file notes and pitfalls the turn reads;
+  `read-for-turn.ts` is what `agent.ts` calls, `refresh-touched.ts` re-checks
+  the claims a turn's own writes may have invalidated.
+- `brain/enrich.ts`, `workspace-facts.ts`, `model-call.ts`, `map-age.ts` — the
+  supporting cast: context the prompt builder folds in, the age gate that stops
+  a stale map being presented as current, and the model handle.
+
+
 ### Verify + architecture + DNA + dependency graph
 - `verify/runner.ts` — `VerificationRunner`. Staged verification — `typecheck`, `lint`, `tests`, `custom` — runs via terminal. Driven by the diff-approval overlay and the `/verify` command. The agent does NOT call it: end-of-turn auto-verify, the plan-stall nudge and self-review were all removed (2026-08-17) — they steered the model after it had finished and made it write its closing summary a second time.
 - `architecture/loader.ts` — `ArchitectureLoader`. Reads `.vellum/architecture.yaml`; defines layers, naming rules, forbidden/required imports.

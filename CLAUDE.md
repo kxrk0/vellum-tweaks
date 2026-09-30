@@ -305,26 +305,8 @@ into `.vellum/brain/<section>.md` so they travel in a diff like anything else.
 Writing is a deliberate act routed through the diff queue; nothing here commits
 and nothing writes outside that one directory.
 
-- `brain/brain-store.ts` — the store and the build. Picks distill targets
-  (`MAX_DISTILL_TARGETS` 10), falls back to a bounded scan
-  (`MAX_FALLBACK_SCAN` 60) only for a project with no git history AND no
-  parsable imports, and refuses a section below `MIN_CLAIMS_PER_SECTION` as a
-  bad sample rather than an empty repository.
-- `brain/brain-doc.ts` — the on-disk format: sections, claims, and the
-  frontmatter that survives a round trip.
-- `brain/anchors.ts` — every claim carries `path`, `line`, and a hash of that
-  line's trimmed content, so a claim can say whether the code it was drawn from
-  has moved under it.
-- `brain/symbols.ts` / `survey.ts` / `purposes.ts` / `distiller.ts` — the four
-  passes that turn the import graph, git churn and the files themselves into
-  claims; `distiller.ts` is the only one that spends a model call, on the
-  model the user is actually working with.
-- `brain/notes.ts` — the per-file notes and pitfalls the turn reads;
-  `read-for-turn.ts` is what `agent.ts` calls, `refresh-touched.ts` re-checks
-  the claims a turn's own writes may have invalidated.
-- `brain/enrich.ts`, `workspace-facts.ts`, `model-call.ts`, `map-age.ts` — the
-  supporting cast: context the prompt builder folds in, the age gate that stops
-  a stale map being presented as current, and the model handle.
+- `brain/brain-store.ts` — the store and the build: at most `MAX_DISTILL_TARGETS` (10) files distilled, a bounded scan (`MAX_FALLBACK_SCAN` 60) only with no git history and no parsable imports, and a section under `MIN_CLAIMS_PER_SECTION` refused as a bad sample. `brain/brain-doc.ts` is the on-disk format; `brain/anchors.ts` gives every claim `path`, `line` and a hash of that line, so a claim knows when its code moved.
+- The passes: `brain/symbols.ts` / `survey.ts` / `purposes.ts` / `distiller.ts` (the only one that calls a model, the user's own). A turn reads `brain/notes.ts` through `read-for-turn.ts`; `refresh-touched.ts` re-checks what its writes may have moved. `brain/enrich.ts`, `workspace-facts.ts`, `model-call.ts`, `map-age.ts` (the age gate on a stale map) support them.
 
 What it saved when it landed is in the log. It LEARNS too: a landed task's pitfalls and decisions (`brain/lesson-harvester.ts`, each quoting a current line) wait in "Needs you"; only kept ones are written. It is read in the rail's Marginalia tab (`hub/MarginaliaPanel`, `IPC.Brain.Read`: every claim with its line), inside a repository only; the sentinel's patrol is shown its map. …→ log
 
