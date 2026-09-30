@@ -1720,6 +1720,8 @@ export const ru: Record<TranslationKey, string> = {
   'sentinel.neverHint': 'Один путь или шаблон на строку. Задача, изменившая что-то из них, никогда не завершается сама.',
   'sentinel.enabled': 'Следит за проектом',
   'sentinel.save': 'Сохранить',
+  'sentinel.waitingChat': 'Ждёт, пока идёт ваш чат, — до тех пор ничего не начинает и не завершает сам.',
+  'sentinel.waitingChanges': 'Ждёт: в проекте есть ваши изменения. Готовая работа добавится после их коммита.',
   'sentinel.ideasLabel': 'Цели, к которым располагает проект',
   'sentinel.ideaTests': 'Держать тесты зелёными и добавить тесты туда, где их нет',
   'sentinel.ideaTypes': 'Убрать все ошибки типов и держать typecheck чистым',

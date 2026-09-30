@@ -39,6 +39,8 @@ export function serveSentinel(fleet: SentinelFleet, root: string | null, storeFi
       throw new Error(RUNNER_MERGE_REFUSAL);
     },
     openPr: (id) => fleet.openPRFor(id),
+    // Nobody works at a runner's keyboard: it never waits for a user.
+    holdOff: async () => null,
     proposed: (list) => logger.info(`[sentinel] ${list.length} new proposal(s): ${list.map((p) => p.title).join(' | ')}`),
   });
   sentinel.setWorkspaceRoot(root);

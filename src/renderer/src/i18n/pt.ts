@@ -1720,6 +1720,8 @@ export const pt: Record<TranslationKey, string> = {
   'sentinel.neverHint': 'Um caminho ou padrão por linha. Uma tarefa que mude algum deles nunca é finalizada sozinha.',
   'sentinel.enabled': 'Vigiando este projeto',
   'sentinel.save': 'Salvar',
+  'sentinel.waitingChat': 'Esperando enquanto seu chat roda — até lá não começa nem termina nada sozinha.',
+  'sentinel.waitingChanges': 'Esperando: seu projeto tem mudanças próprias. O trabalho pronto é adicionado depois do commit.',
   'sentinel.ideasLabel': 'Objetivos que este projeto convida',
   'sentinel.ideaTests': 'Manter os testes verdes e adicionar testes onde não há',
   'sentinel.ideaTypes': 'Eliminar todo erro de tipo e manter o typecheck limpo',

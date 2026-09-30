@@ -156,6 +156,12 @@ describe('SentinelSection', () => {
     await waitFor(() => expect(undone).toEqual(['t9']));
   });
 
+  it('says it is waiting while the user works', async () => {
+    current = { ...current, waitingOn: 'changes' };
+    render(<SentinelSection />);
+    expect(await screen.findByText(/your project has changes of its own/)).toBeTruthy();
+  });
+
   it('says which sources it stopped proposing from, and brings one back', async () => {
     current = { ...current, muted: ['marker'] };
     render(<SentinelSection />);

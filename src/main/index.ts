@@ -129,7 +129,7 @@ import { registerDnaHandlers } from './ipc/dna';
 import { registerBrainHandlers, registerLessonHandlers } from './ipc/brain';
 import { BrainStore } from './brain/brain-store';
 import { brainChurn } from './brain/workspace-facts';
-import { getActiveSelection } from './ipc/chat';
+import { chatsRunning, getActiveSelection } from './ipc/chat';
 import { familyForModel } from './providers/model-profile';
 import { makeActiveModelCall } from './brain/model-call';
 import { SkillLoader } from './skills/loader';
@@ -1233,6 +1233,14 @@ if (!gotLock) {
       changedFiles: async (id) => changedFilesOf((await fleet.taskDiff(id)).diff),
       merge: (id) => fleet.mergeTask(id),
       openPr: (id) => fleet.openPRFor(id),
+      holdOff: async (kind) => {
+        if (chatsRunning() > 0) return 'chat';
+        const root = workspace.getRoot();
+        if (kind === 'finish' && root && (await gitService.for(root).raw(['status', '--porcelain', '--untracked-files=no']).catch(() => '')).trim()) {
+          return 'changes';
+        }
+        return null;
+      },
       proposed: (list) =>
         notifyUser(getWindow(), list.length === 1 ? 'The sentinel has a proposal' : `The sentinel has ${list.length} proposals`, list[0]!.title, { kind: 'sentinel' }),
       onChange: () => sendToWindow(IPC.Sentinel.Changed, sentinel.view()),

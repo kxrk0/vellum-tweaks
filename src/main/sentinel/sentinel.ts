@@ -5,6 +5,7 @@ import type {
   SentinelOutcome,
   SentinelProposal,
   SentinelProposalEdit,
+  SentinelHold,
   SentinelSaveResult,
   SentinelSignal,
   SentinelSource,
@@ -76,6 +77,12 @@ export interface SentinelDeps {
   openPr(taskId: string): Promise<string>;
   /** A patrol kept new proposals — the desktop says so when it is not in front. */
   proposed(proposals: readonly SentinelProposal[]): void;
+  /**
+   * Whether to wait before starting or finishing work on its own, because the
+   * user is working: a chat of theirs is running, or (before a finish) their
+   * tree has changes of its own. Waiting is not holding — the next tick asks again.
+   */
+  holdOff(kind: 'start' | 'finish'): Promise<SentinelHold | null>;
   now?: () => number;
   onChange?: () => void;
 }
@@ -93,6 +100,7 @@ export class RepoSentinel {
   private timer: ReturnType<typeof setInterval> | null = null;
   private patrolling: string | null = null;
   private finishing = new Set<string>();
+  private waitingOn: SentinelHold | null = null;
 
   constructor(private readonly deps: SentinelDeps) {}
 
@@ -122,7 +130,7 @@ export class RepoSentinel {
 
   view(): SentinelView {
     const root = this.root;
-    if (!root) return { root: null, config: null, proposals: [], lastPatrol: null, patrolling: false, nextPatrolAt: null, muted: [], week: sentinelWeek([], this.now()), progress: null };
+    if (!root) return { root: null, config: null, proposals: [], lastPatrol: null, patrolling: false, nextPatrolAt: null, muted: [], week: sentinelWeek([], this.now()), progress: null, waitingOn: null };
     const rec = this.deps.store.get(root);
     const live = rec.proposals.filter((p) => p.state === 'open' || (p.state === 'started' && !p.outcome));
     const settled = rec.proposals
@@ -140,6 +148,7 @@ export class RepoSentinel {
       muted: mutedSources(rec.proposals, rec.unmutedAt),
       week: sentinelWeek(rec.proposals, this.now(), rec.askedAt),
       progress: rec.progress ?? null,
+      waitingOn: this.waitingOn,
     };
   }
 
@@ -166,6 +175,8 @@ export class RepoSentinel {
   private async tick(): Promise<void> {
     const root = this.root;
     if (!root || this.patrolling) return;
+    // Work deferred while the user was busy is picked up here, not only on a fleet change.
+    await this.onTasksChanged();
     const { config, lastPatrol } = this.deps.store.get(root);
     if (!config?.enabled) return;
     if (lastPatrol && this.now() - lastPatrol.at < config.everyMinutes * 60_000) return;
@@ -244,6 +255,8 @@ export class RepoSentinel {
   private async fillSlots(root: string): Promise<void> {
     const rec = this.deps.store.get(root);
     if (rec.config?.start !== 'auto' || !rec.config.enabled || this.root !== root) return;
+    if (!rec.proposals.some((p) => p.state === 'open')) return;
+    if (await this.hold('start')) return;
     const tasks = this.deps.tasks();
     let running = rec.proposals.filter((p) => p.state === 'started' && !p.outcome && tasks.some((t) => t.id === p.taskId && LIVE.has(t.status))).length;
     const waiting = rec.proposals.filter((p) => p.state === 'open').sort((a, b) => a.createdAt - b.createdAt);
@@ -359,8 +372,20 @@ export class RepoSentinel {
       });
       this.changed();
     }
-    for (const { proposal, task } of toFinish) await this.finishTask(root, proposal, task);
-    if (settled.length) await this.fillSlots(root);
+    if (toFinish.length && !(await this.hold('finish'))) {
+      for (const { proposal, task } of toFinish) await this.finishTask(root, proposal, task);
+    }
+    await this.fillSlots(root);
+  }
+
+  /** Ask the host whether to wait, and say so in the view when the answer changes. */
+  private async hold(kind: 'start' | 'finish'): Promise<boolean> {
+    const reason = await this.deps.holdOff(kind);
+    if (reason !== this.waitingOn) {
+      this.waitingOn = reason;
+      this.changed();
+    }
+    return reason !== null;
   }
 
   private async finishTask(root: string, proposal: SentinelProposal, task: BackgroundTaskSummary): Promise<void> {

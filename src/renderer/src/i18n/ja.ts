@@ -1716,6 +1716,8 @@ export const ja: Record<TranslationKey, string> = {
   'sentinel.neverHint': '1行に1つのパスまたはパターン。これらを変更したタスクは自動で完了されません。',
   'sentinel.enabled': 'このプロジェクトを見守り中',
   'sentinel.save': '保存',
+  'sentinel.waitingChat': 'チャットの実行中は待機します。それまで自分では何も開始・完了しません。',
+  'sentinel.waitingChanges': '待機中: プロジェクトに未コミットの変更があります。コミット後に完了した作業を追加します。',
   'sentinel.ideasLabel': 'このプロジェクトに合う目標',
   'sentinel.ideaTests': 'テストをグリーンに保ち、テストのないコードに追加する',
   'sentinel.ideaTypes': 'すべての型エラーを直し、型チェックをクリーンに保つ',

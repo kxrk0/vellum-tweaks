@@ -278,6 +278,7 @@ describe('the sentinel at work', () => {
   let merged: string[];
   let changed: string[];
   let notified: string[][];
+  let hold: 'chat' | 'changes' | null;
   let sentinel: RepoSentinel;
 
   const answer = (...titles: string[]): string =>
@@ -295,6 +296,7 @@ describe('the sentinel at work', () => {
     merged = [];
     changed = ['src/a.ts'];
     notified = [];
+    hold = null;
     const deps: SentinelDeps = {
       store,
       signals: async () => ({ text: signalsText, unavailable: [] }),
@@ -317,6 +319,7 @@ describe('the sentinel at work', () => {
       proposed: (list) => {
         notified.push(list.map((p) => p.title));
       },
+      holdOff: async () => hold,
       now: () => now,
     };
     sentinel = new RepoSentinel(deps);
@@ -414,6 +417,28 @@ describe('the sentinel at work', () => {
     expect(asks.at(-1)).toContain(`${a!.title} — merged, then undone by the owner`);
   });
 
+  it('waits while the user is working, and picks the work up once they stop', async () => {
+    hold = 'chat';
+    reply = answer('A');
+    sentinel.save({ goal: 'Ship v2', start: 'auto', finish: 'merge' });
+    await vi_waitFor(() => sentinel.view().proposals.length === 1 && !sentinel.view().patrolling);
+    expect(dispatched).toEqual([]);
+    expect(sentinel.view().waitingOn).toBe('chat');
+    hold = null;
+    await sentinel.onTasksChanged();
+    expect(dispatched).toHaveLength(1);
+    expect(sentinel.view().waitingOn).toBeNull();
+    // Green, but the user's tree has changes of its own: it waits, it does not hold.
+    tasks[0] = { ...tasks[0]!, status: 'completed', check: { status: 'pass', stages: [] } };
+    hold = 'changes';
+    await sentinel.onTasksChanged();
+    expect(merged).toEqual([]);
+    expect(sentinel.view().proposals[0]?.held).toBeUndefined();
+    hold = null;
+    await sentinel.onTasksChanged();
+    expect(merged).toEqual([tasks[0]!.id]);
+  });
+
   it('merges a green task on its own only when told it may, and holds one that touched a forbidden path', async () => {
     sentinel.save({ goal: 'Ship v2', finish: 'merge', neverTouch: ['db/**'] });
     await vi_waitFor(() => sentinel.view().proposals.length === 2);
@@ -501,6 +526,7 @@ describe('changing what happens to finished work', () => {
           return 'u';
         },
         proposed: () => {},
+        holdOff: async () => null,
       });
       s.setWorkspaceRoot('/r');
       s.save({ goal: 'G', enabled: false });

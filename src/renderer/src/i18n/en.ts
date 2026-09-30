@@ -1730,6 +1730,8 @@ export const en = {
   'sentinel.neverHint': 'One path or pattern per line. A task that changes one of these is never finished on its own.',
   'sentinel.enabled': 'Watching this project',
   'sentinel.save': 'Save',
+  'sentinel.waitingChat': 'Waiting while your chat runs — it starts and finishes nothing on its own until then.',
+  'sentinel.waitingChanges': 'Waiting: your project has changes of its own. Finished work is added once they are committed.',
   'sentinel.ideasLabel': 'Goals this project invites',
   'sentinel.ideaTests': 'Keep the tests green, and add tests where the code has none',
   'sentinel.ideaTypes': 'Clear every type error and keep the typecheck clean',

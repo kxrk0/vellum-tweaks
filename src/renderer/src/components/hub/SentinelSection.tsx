@@ -210,6 +210,7 @@ export function SentinelSection(): ReactElement | null {
   const statusLine = (): string => {
     if (view.patrolling) return tt('sentinel.looking');
     if (!config?.enabled) return tt('sentinel.paused');
+    if (view.waitingOn) return tt(view.waitingOn === 'chat' ? 'sentinel.waitingChat' : 'sentinel.waitingChanges');
     const last = view.lastPatrol;
     if (!last) return tt('sentinel.firstLook');
     const ago = formatLastRun(last.at, now, locale);

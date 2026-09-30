@@ -1716,6 +1716,8 @@ export const ko: Record<TranslationKey, string> = {
   'sentinel.neverHint': '한 줄에 경로나 패턴 하나. 이 중 하나를 바꾼 작업은 절대 스스로 마무리되지 않습니다.',
   'sentinel.enabled': '이 프로젝트를 지켜보는 중',
   'sentinel.save': '저장',
+  'sentinel.waitingChat': '채팅이 실행되는 동안 기다립니다. 그때까지 스스로 시작하거나 마무리하지 않습니다.',
+  'sentinel.waitingChanges': '대기 중: 프로젝트에 직접 한 변경이 있습니다. 커밋되면 끝난 작업을 추가합니다.',
   'sentinel.ideasLabel': '이 프로젝트에 맞는 목표',
   'sentinel.ideaTests': '테스트를 계속 통과시키고, 테스트가 없는 코드에 추가하기',
   'sentinel.ideaTypes': '모든 타입 오류를 고치고 타입 체크를 깨끗하게 유지하기',

@@ -1713,6 +1713,8 @@ export const zh: Record<TranslationKey, string> = {
   'sentinel.neverHint': '每行一个路径或模式。修改了其中任何一项的任务永远不会自动完成。',
   'sentinel.enabled': '正在关注这个项目',
   'sentinel.save': '保存',
+  'sentinel.waitingChat': '你的对话正在运行，先等待；在此之前不会自行开始或完成任何事。',
+  'sentinel.waitingChanges': '等待中：你的项目有自己的改动。提交之后才会加入完成的工作。',
   'sentinel.ideasLabel': '适合这个项目的目标',
   'sentinel.ideaTests': '保持测试通过，并为没有测试的代码补上测试',
   'sentinel.ideaTypes': '清除所有类型错误，保持类型检查干净',

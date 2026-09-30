@@ -404,6 +404,13 @@ export function getCurrentChatId(): string | null {
   return _currentChatId?.() ?? null;
 }
 
+/** How many of the user's chats have a turn running — the sentinel waits while any does. */
+let _chatsRunning: (() => number) | null = null;
+
+export function chatsRunning(): number {
+  return _chatsRunning?.() ?? 0;
+}
+
 /**
  * The skill catalogue, set once it exists.
  *
@@ -1323,6 +1330,7 @@ export function registerChatHandlers(
   _chatDispatcher = dispatchUserText;
   _activeSelection = () => ({ provider: currentProvider, model: currentModel });
   _currentChatId = () => currentChatId;
+  _chatsRunning = () => runningChats.size;
 
   ipcMain.handle(IPC.Chat.SendMessage, (_e, text: string) => dispatchUserText(text));
 

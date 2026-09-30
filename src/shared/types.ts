@@ -627,7 +627,12 @@ export interface SentinelView {
   week: SentinelWeek;
   /** Where the project stands against the goal, in the model's one sentence, and when it said so. */
   progress: { text: string; at: number } | null;
+  /** Why it is not starting or finishing work right now: the user is working. */
+  waitingOn: SentinelHold | null;
 }
+
+/** A chat of the user's is running, or their tree has changes of its own. */
+export type SentinelHold = 'chat' | 'changes';
 
 export interface SentinelWeek {
   proposed: number;

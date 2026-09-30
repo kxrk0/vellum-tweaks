@@ -1720,6 +1720,8 @@ export const tr: Record<TranslationKey, string> = {
   'sentinel.neverHint': 'Her satıra bir yol ya da desen. Bunlardan birini değiştiren görev hiçbir zaman kendiliğinden bitirilmez.',
   'sentinel.enabled': 'Bu projeyi izliyor',
   'sentinel.save': 'Kaydet',
+  'sentinel.waitingChat': 'Sohbetin çalışırken bekliyor; o bitene kadar kendi başına bir şey başlatmaz ya da bitirmez.',
+  'sentinel.waitingChanges': 'Bekliyor: projende kendi değişikliklerin var. Onlar commit edilince biten iş eklenir.',
   'sentinel.ideasLabel': 'Bu projenin davet ettiği hedefler',
   'sentinel.ideaTests': 'Testler yeşil kalsın, testi olmayan koda test eklensin',
   'sentinel.ideaTypes': 'Tüm tip hataları temizlensin, typecheck temiz kalsın',

@@ -1720,6 +1720,8 @@ export const de: Record<TranslationKey, string> = {
   'sentinel.neverHint': 'Ein Pfad oder Muster pro Zeile. Eine Aufgabe, die eines davon ändert, wird nie selbstständig abgeschlossen.',
   'sentinel.enabled': 'Beobachtet dieses Projekt',
   'sentinel.save': 'Speichern',
+  'sentinel.waitingChat': 'Wartet, solange dein Chat läuft — bis dahin startet und beendet er nichts selbst.',
+  'sentinel.waitingChanges': 'Wartet: dein Projekt hat eigene Änderungen. Fertige Arbeit wird übernommen, sobald sie committet sind.',
   'sentinel.ideasLabel': 'Ziele, die dieses Projekt nahelegt',
   'sentinel.ideaTests': 'Die Tests grün halten und Code ohne Tests abdecken',
   'sentinel.ideaTypes': 'Jeden Typfehler beheben und den Typecheck sauber halten',
