@@ -101,7 +101,7 @@ describe('the setting reaches the starts it is for', () => {
     // one place in this file, and that place is the one that read the
     // setting. Counting `startAutoIndex(` instead would fail the shape that
     // is actually wanted — one reader, two callers through it.
-    const starts = boot.match(/indexPipeline\.runFullReindex\(\)/g) ?? [];
+    const starts = boot.match(/indexPipeline\.runFullReindex\([^)]*\)/g) ?? [];
     expect(starts.length, 'the boot file starts the index from more than one place').toBe(1);
 
     const gate = /startAutoIndex\(\s*\{[\s\S]*?\}\s*,/.exec(boot);
@@ -109,7 +109,7 @@ describe('the setting reaches the starts it is for', () => {
     expect(
       gate![0],
       'the one start is not the one reached through the setting'
-    ).toContain('indexPipeline.runFullReindex()');
+    ).toContain('indexPipeline.runFullReindex({ automatic: true })');
 
     // And both automatic paths reach it. The workspace-change callback is
     // where a switch lands; the `openRoot` branch is boot.

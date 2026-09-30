@@ -839,7 +839,7 @@ if (!gotLock) {
       void startAutoIndex(
         {
           loadSettings: (r) => autoIndexSettings.load(r),
-          reindex: () => void indexPipeline.runFullReindex(),
+          reindex: () => void indexPipeline.runFullReindex({ automatic: true }),
           log: (m) => console.warn(m)
         },
         root

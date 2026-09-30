@@ -11,6 +11,14 @@ import type { WorkspaceService } from '../workspace/service';
 import { logger } from '../core/logger';
 import { isBillingProviderError } from '../providers/retry';
 
+/**
+ * How long an embedding account that answered "no credit" is left alone by the
+ * automatic walks. An hour: opening chats all afternoon costs one refusal an
+ * hour instead of one a click, and a top-up is still picked up without the
+ * user having to know there is a Reindex button.
+ */
+export const REFUSED_ACCOUNT_HOLD_MS = 60 * 60 * 1000;
+
 // Re-export so callers have a single import path.
 export type { IndexState, IndexProgress };
 
@@ -102,6 +110,8 @@ export class IndexingPipeline {
   setEmbedder(embedder: EmbeddingProvider | null, reason?: string): void {
     this.embedder = embedder;
     this.embedderError = embedder ? null : (reason ?? null);
+    // A new embedder, or the same one rebuilt with a new key, deserves a fresh ask.
+    this.refusedAccount = null;
   }
 
   getEmbedder(): EmbeddingProvider | undefined {
@@ -155,12 +165,24 @@ export class IndexingPipeline {
    * Set on the first such answer, cleared by the next full walk.
    */
   private accountExhausted: string | null = null;
+  /**
+   * The same refusal, remembered ACROSS walks for the automatic starts. Each
+   * pass clears `accountExhausted`, and every session switch starts one: the
+   * log held seven identical 402 lines in twenty seconds of opening chats
+   * (main.log, 2026-09-30), each after a directory walk. Boot and a folder
+   * switch leave an account that said no alone for `REFUSED_ACCOUNT_HOLD_MS`;
+   * a reindex the user asks for, and a changed embedder, ask again.
+   */
+  private refusedAccount: { at: number; modelId: string; why: string } | null = null;
+
+  /** The clock the refusal hold reads; a test moves it instead of waiting an hour. */
+  now: () => number = () => Date.now();
 
   getLastError(): string | null {
     return this.lastError;
   }
 
-  async runFullReindex(): Promise<void> {
+  async runFullReindex(opts: { automatic?: boolean } = {}): Promise<void> {
     /**
      * A restart must not be swallowed by the run it is replacing.
      *
@@ -182,14 +204,21 @@ export class IndexingPipeline {
      */
     this.cancelled = true;
     this.abort.abort();
-    const mine = this.tail.then(() => this.fullPass());
+    const mine = this.tail.then(() => this.fullPass(opts.automatic === true));
     this.tail = mine.catch(() => undefined);
     return mine;
   }
 
   /** Runs after whatever was in front of it has exited. */
-  private async fullPass(): Promise<void> {
+  private async fullPass(automatic: boolean): Promise<void> {
     this.cancelled = false;
+    const held = this.refusedAccount;
+    if (automatic && held && this.embedder?.modelId === held.modelId && this.now() - held.at < REFUSED_ACCOUNT_HOLD_MS) {
+      this.lastError = held.why;
+      this.setState('error');
+      this.broadcast(IPC.Index.Error, held.why);
+      return;
+    }
     // A new pass owns the answer: keeping the last one would report a
     // failure the user has already fixed.
     this.lastError = null;
@@ -254,6 +283,7 @@ export class IndexingPipeline {
             `The embedding provider has no credit or quota left: ${this.accountExhausted} ` +
             'Indexing stopped; search_code answers by term search until the account is topped up or another embedder is chosen.';
           this.lastError = why;
+          this.refusedAccount = { at: this.now(), modelId, why };
           this.setState('error');
           this.broadcast(IPC.Index.Error, why);
           logger.error(`[index] stopped at ${relPath}: ${why}`);

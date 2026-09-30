@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { IndexingPipeline } from './pipeline';
+import { IndexingPipeline, REFUSED_ACCOUNT_HOLD_MS } from './pipeline';
 import { Chunker } from './chunker';
 import type { VectorEntry } from './vector-store';
 import { LocalHashEmbedder } from './embedders/local';
@@ -235,6 +235,28 @@ describe('an embedding account that cannot pay', () => {
     pipeline.noteWritten(path.join(dir, 'src/a.ts'));
     await pipeline.flushWrites();
     expect(e.calls()).toBe(afterWalk);
+  });
+
+  // Every session switch starts an automatic walk; each asked the refused
+  // account again (seven 402 lines in twenty seconds, main.log 2026-09-30).
+  it('leaves a refused account alone on the automatic walks for an hour, and asks again when told to', async () => {
+    const { pipeline } = pipelineOver({ 'src/a.ts': 'export const a = 1;\n' });
+    const e = broke();
+    pipeline.setEmbedder(e.embedder);
+    let clock = 1_000_000;
+    pipeline.now = () => clock;
+    await pipeline.runFullReindex({ automatic: true });
+    await pipeline.runFullReindex({ automatic: true });
+    expect(e.calls()).toBe(1);
+    expect(pipeline.getLastError()).toContain('no credit or quota left');
+    await pipeline.runFullReindex();
+    expect(e.calls()).toBe(2);
+    clock += REFUSED_ACCOUNT_HOLD_MS + 1;
+    await pipeline.runFullReindex({ automatic: true });
+    expect(e.calls()).toBe(3);
+    pipeline.setEmbedder(e.embedder);
+    await pipeline.runFullReindex({ automatic: true });
+    expect(e.calls()).toBe(4);
   });
 
   it('still walks past an ordinary failure', async () => {
