@@ -25,6 +25,9 @@ import { AttentionSection } from './components/hub/AttentionSection';
 import { ModelReportPanel } from './components/settings/ModelReportPanel';
 import { TaskPlanOverlay } from './components/hub/TaskPlanOverlay';
 import { LessonsOverlay } from './components/hub/LessonsOverlay';
+import { SentinelSection } from './components/hub/SentinelSection';
+import { MarginaliaPanel } from './components/hub/MarginaliaPanel';
+import { useGitConnection } from './stores/git-connection';
 import { useAttention } from './stores/attention';
 import { useChatSessions } from './stores/chat-sessions';
 import { useBackground } from './stores/background';
@@ -364,6 +367,26 @@ function Bench() {
   if (component === 'attempts') {
     return <AttemptsBench />;
   }
+  if (component === 'sentinel') {
+    return <SentinelBench />;
+  }
+  if (component === 'marginalia') {
+    return <MarginaliaBench />;
+  }
+  if (component === 'compacted') {
+    // A turn in which the context was made smaller, both ways it can say so.
+    const kind = params.get('s') === 'summarised' ? 'summarised' : 'pruned';
+    const turn = { ...demoAssistantTurn, compacted: kind === 'pruned'
+      ? { kind, beforeTokens: 118_400, afterTokens: 61_200, keptTurns: 8, forgottenFiles: 3 }
+      : { kind, beforeTokens: 142_000, afterTokens: 38_000, keptTurns: 8 } };
+    useChat.setState({ turns: [{ kind: 'user', turn: demoUserTurn }, { kind: 'assistant', turn }], toolCalls: demoToolCalls, busy: false } as never);
+    return (
+      <div className="vlm-preview-transcript" style={{ width: 720, margin: '0 auto', padding: '28px 0' }}>
+        <UserMessage turn={demoUserTurn} turnIndex={0} />
+        <AssistantMessage turn={turn as never} turnIndex={1} lastUserText={demoUserTurn.text} />
+      </div>
+    );
+  }
   if (component === 'attention') {
     return <AttentionBench />;
   }
@@ -682,6 +705,75 @@ function ModelReportBench() {
   return (
     <div style={{ width: 640, margin: '24px auto' }}>
       <ModelReportPanel />
+    </div>
+  );
+}
+
+/** A repository's sentinel in the sidebar: a goal, an open proposal, one held, and its week. */
+function SentinelBench() {
+  const now = Date.now();
+  const MIN = 60_000;
+  useChat.setState({ workspaceRoot: 'C:/work/ledger' } as never);
+  useGitConnection.setState({ connection: { isRepo: true } as never, loaded: true });
+  useBackground.setState({ tasks: [] } as never);
+  const p = (over: object) => ({ id: 'p', title: '', brief: '', reason: '', source: 'goal', ref: null, done: [], createdAt: now - 30 * MIN, state: 'open', ...over });
+  const view = {
+    root: 'C:/work/ledger',
+    config: { goal: 'Make the CSV export something an accountant can open in Excel without fixing it first', enabled: true, everyMinutes: 180, start: 'ask', finish: 'ask', neverTouch: ['migrations/**'], looksAt: ['issues', 'checks', 'markers'] },
+    proposals: [
+      p({ id: 'p1', title: 'Quote payee names that contain a comma or a double quote', brief: 'Wrap such fields in double quotes and double any quote inside.', reason: 'Issue #41: "Smith, J" splits into two columns.', source: 'issue', ref: 'issue#41', done: ['npx vitest run src/export'] }),
+      p({ id: 'p2', title: 'Write amounts in minor units with a header row', reason: 'The goal names Excel; a header row is what it expects.', state: 'started', taskId: 't9', startedBy: 'sentinel', heldCode: 'dirty-tree' }),
+    ],
+    lastPatrol: { at: now - 12 * MIN, result: 'proposed', detail: '2 new', unavailable: ['checks'] },
+    patrolling: false,
+    nextPatrolAt: now + 150 * MIN,
+    muted: ['marker'],
+    week: { proposed: 7, started: 4, landed: 2, skipped: 2, asked: 5 },
+    progress: { text: 'Quoting is the last thing between the export and a clean open in Excel; the header row is in review.', at: now - 12 * MIN },
+    waitingOn: null,
+    restingUntil: null,
+  };
+  (window as unknown as { api: unknown }).api = {
+    sentinel: { get: async () => view, onChanged: () => () => {} },
+    remote: { list: async () => [] },
+  };
+  return (
+    <div style={{ width: 272, margin: '24px', background: 'var(--bg-sidebar)', padding: '8px 0' }}>
+      <SentinelSection />
+    </div>
+  );
+}
+
+/** The rail's Marginalia tab over a small ledger app. */
+function MarginaliaBench() {
+  useChat.setState({ workspaceRoot: 'C:/work/ledger' } as never);
+  useGitConnection.setState({ connection: { isRepo: true } as never, loaded: true });
+  const claim = (text: string, path: string | null, line: number | null, stale = false) => ({ text, path, line, stale });
+  const sections = [
+    { section: 'map', generatedAt: 0, model: null, note: null, claims: [
+      claim('src/export holds every file format the ledger writes; csv.ts is the only one users open.', 'src/export/csv.ts', 1),
+      claim('src/store is the single place rows are read from the database.', 'src/store/index.ts', 1),
+    ] },
+    { section: 'pitfalls', generatedAt: 0, model: 'deepseek-flash', note: null, claims: [
+      claim('Amounts are integers in minor units; formatting them as floats lost a cent on 0.29.', 'src/export/csv.ts', 14),
+      claim('Retries were counted twice when the import restarted mid-batch.', 'src/import/batch-runner-with-a-rather-long-name.ts', 207, true),
+    ] },
+    { section: 'decisions', generatedAt: 0, model: 'deepseek-flash', note: null, claims: [
+      claim('Exports stream row by row so a year of transactions never sits in memory.', 'src/export/stream.ts', 3),
+    ] },
+  ];
+  (window as unknown as { api: unknown }).api = {
+    brain: {
+      status: async () => ({ exists: true, sections: sections.map((x) => ({ section: x.section, claims: x.claims.length, stale: x.claims.filter((c) => c.stale).length, generatedAt: 0, model: null, note: null })), staleTotal: 1 }),
+      read: async () => sections,
+      pendingLessons: async () => [{ taskId: 't1', title: 'Add a CSV export for the accountant', lessons: [{}, {}] }],
+      onChanged: () => () => {},
+      onLessonsChanged: () => () => {},
+    },
+  };
+  return (
+    <div style={{ width: 360, height: 820, margin: '24px', background: 'var(--bg-surface)', border: '1px solid var(--border-faint)' }}>
+      <MarginaliaPanel />
     </div>
   );
 }
