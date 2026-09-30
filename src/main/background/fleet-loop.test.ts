@@ -639,6 +639,37 @@ describe('attempts at the same brief', () => {
     expect(judgeAsked[0]).toContain('## Attempt 2');
   }, 60_000);
 
+  it('answers a question about a task’s change from its diff, and changes nothing', async () => {
+    const { TASK_QUESTION_SYSTEM } = await import('./attempt-judge');
+    const working = writingModel('src/csv.ts', 'export const csv = 1;\n');
+    const asked: string[] = [];
+    const provider = {
+      ...working,
+      stream(req: { system?: string; messages: Array<{ content: unknown }> }, key: string) {
+        if (req.system === TASK_QUESTION_SYSTEM) {
+          asked.push(String(req.messages[0]!.content));
+          return {
+            async *[Symbol.asyncIterator]() {
+              yield { type: 'text-delta', text: 'It adds `src/csv.ts` with one export.' };
+            },
+          };
+        }
+        return (working.stream as (r: unknown, k: string) => AsyncIterable<StreamChunk>)(req, key);
+      },
+    } as unknown as Provider;
+    const { mgr, settled } = fleet(provider, []);
+    const task = await mgr.dispatch({ prompt: 'Add a CSV export', isolateInWorktree: true });
+    await settled(task.id);
+    const before = git(repo, 'rev-parse', mgr.list().find((t) => t.id === task.id)!.branch!);
+
+    expect(await mgr.askAboutTask(task.id, 'What does it add?')).toBe('It adds `src/csv.ts` with one export.');
+    expect(asked[0]).toContain('<brief>\nAdd a CSV export\n</brief>');
+    expect(asked[0]).toContain('src/csv.ts');
+    expect(asked[0]).toMatch(/Question: What does it add\?$/);
+    expect(git(repo, 'rev-parse', mgr.list().find((t) => t.id === task.id)!.branch!)).toBe(before);
+    await expect(mgr.askAboutTask(task.id, '   ')).rejects.toThrow(/Ask something/);
+  }, 60_000);
+
   it('refuses a model the provider does not list, before a worktree is cut', async () => {
     const provider = { ...writingModel('x.md', 'x'), models: [{ id: 'scripted' }] } as unknown as Provider;
     const { mgr } = fleet(provider, []);

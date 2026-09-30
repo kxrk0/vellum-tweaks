@@ -55,6 +55,8 @@ export function registerBackgroundHandlers(manager: BackgroundManager): void {
 
   ipcMain.handle(IPC.Background.Retry, async (_e, id: string): Promise<BackgroundTaskSummary> => toSummary(await manager.retryTask(id)));
 
+  ipcMain.handle(IPC.Background.AskAboutTask, (_e, id: string, question: string): Promise<string> => manager.askAboutTask(id, question));
+
   ipcMain.handle(IPC.Background.JudgeAttempts, (_e, group: string): Promise<{ taskId: string; why: string }> =>
     manager.judgeAttempts(group)
   );

@@ -23,6 +23,7 @@ import { buildConflictResolvePrompt } from '@shared/merge-conflict-brief';
 import { buildTaskFixPrompt } from '@shared/task-fix-brief';
 import { useLayout } from '@/stores/layout';
 import { usePreview } from '@/stores/preview';
+import { AssistantText } from '@/components/message/AssistantBody';
 
 // Left in, the task diff's two markers parse as context lines of the last
 // hunk and take notes as if they were code; they are split on instead.
@@ -250,6 +251,25 @@ export function TaskDiffOverlay({
     }
   };
 
+  /** A question about the change, answered beside it: read-only, and not
+   *  part of the task's own conversation. This machine's tasks only. */
+  const [question, setQuestion] = useState('');
+  const [answer, setAnswer] = useState<{ q: string; a: string } | null>(null);
+  const [asking, setAsking] = useState(false);
+  const ask = async (): Promise<void> => {
+    const q = question.trim();
+    if (!q) return;
+    setAsking(true);
+    try {
+      setAnswer({ q, a: await window.api.background.askAboutTask(data.taskId, q) });
+      setQuestion('');
+    } catch (err) {
+      toast.error(unwrapIpcError(err));
+    } finally {
+      setAsking(false);
+    }
+  };
+
   const merge = async (): Promise<void> => {
     if (!(await confirmMergeAgainstCheck(data.check))) return;
     try {
@@ -438,6 +458,12 @@ export function TaskDiffOverlay({
             <X size={14} />
           </button>
         </div>
+        {answer && (
+          <div className="vlm-task-diff-answer" role="status">
+            <p className="vlm-task-diff-answer-q">{answer.q}</p>
+            <AssistantText text={answer.a} streaming={false} />
+          </div>
+        )}
         <div className="vlm-task-diff-body">
           {sections.length === 0 ? (
             <p className="vlm-task-diff-empty">{tt('hub.taskDiffEmpty')}</p>
@@ -484,6 +510,27 @@ export function TaskDiffOverlay({
           )}
           {truncated && <p className="vlm-task-diff-empty">{tt('task.diffTruncated')}</p>}
         </div>
+        {!data.runner && (
+          <form
+            className="vlm-rtx-note-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void ask();
+            }}
+          >
+            <input
+              className="vlm-rtx-note-input"
+              value={question}
+              onChange={(e) => setQuestion(e.target.value)}
+              disabled={asking}
+              placeholder={asking ? tt('task.asking') : tt('task.askPlaceholder')}
+              aria-label={tt('task.askPlaceholder')}
+            />
+            <button type="submit" className="vlm-rtx-note-send" disabled={asking || !question.trim()}>
+              {tt('task.ask')}
+            </button>
+          </form>
+        )}
         {noteCount > 0 && (
           <div className="vlm-review-notes-bar vlm-task-diff-notes" role="status">
             <span className="min-w-0 flex-1 truncate">{tt(pluralKey('review.notes', noteCount), { count: noteCount })}</span>

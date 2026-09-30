@@ -46,6 +46,23 @@ export function buildJudgePrompt(brief: string, lanes: readonly JudgedLane[]): s
   ].join('\n');
 }
 
+/** A question about one task's change: the reviewer's side question. */
+export const TASK_QUESTION_SYSTEM =
+  'You answer a question about a change a coding agent made. You see the task it was given, what it said it did, and its diff; answer from those, name the files and lines you mean, and say plainly when the diff does not show the answer. Be brief.';
+
+/** A task's change is shown to a question at most this big. */
+export const MAX_QUESTIONED_DIFF_CHARS = 60 * 1024;
+
+export function taskQuestionPrompt(brief: string, summary: string | undefined, diff: string, question: string): string {
+  const cut = diff.length > MAX_QUESTIONED_DIFF_CHARS;
+  return [
+    '<brief>', brief, '</brief>',
+    ...(summary ? ['', `It said: ${summary.slice(0, 1200)}`] : []),
+    '', '```diff', cut ? `${diff.slice(0, MAX_QUESTIONED_DIFF_CHARS)}\n[… cut at ${MAX_QUESTIONED_DIFF_CHARS / 1024} KB]` : diff || '(no changes)', '```',
+    '', `Question: ${question}`,
+  ].join('\n');
+}
+
 export type JudgeVerdict = { ok: true; index: number; why: string } | { ok: false; reason: string };
 
 /** The model's answer, read leniently (a fence, trailing prose) and checked strictly. */

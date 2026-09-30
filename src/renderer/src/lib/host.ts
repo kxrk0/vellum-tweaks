@@ -543,6 +543,8 @@ export interface VellumCodeApi {
     tidy(): Promise<{ removed: number; kept: number }>;
     /** The lane of an attempts race the model would keep, and why. */
     judgeAttempts(group: string): Promise<{ taskId: string; why: string }>;
+    /** A question about a task's change, answered from its diff; nothing is changed. */
+    askAboutTask(id: string, question: string): Promise<string>;
     /** A clicked OS notification about a task: open that task. */
     onOpenFromNotification(cb: (target: import('@shared/types').NotificationTarget) => void): () => void;
     /** Start the task's dev server in its worktree; answers its URL. */

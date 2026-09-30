@@ -653,6 +653,8 @@ export const IPC = {
     Tidy: 'background:tidy',
     /** invoke(group: string): { taskId, why } — the lane of an attempts race the model would keep. */
     JudgeAttempts: 'background:judge-attempts',
+    /** invoke(id: string, question: string): string — answered from the task's diff, read-only. */
+    AskAboutTask: 'background:ask-about-task',
     /** main→renderer: a clicked notification's NotificationTarget, to open. */
     OpenFromNotification: 'background:open-from-notification',
     /** invoke(id: string): { url } — start the task's dev server in its worktree. */

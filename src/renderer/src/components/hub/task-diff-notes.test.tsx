@@ -39,6 +39,9 @@ beforeEach(() => {
   (window as unknown as { api: unknown }).api = { background: { dispatch, merge: vi.fn(), openPR: vi.fn() } };
 });
 
+/** The note editor a diff line opens — not the question box under the diff. */
+const noteBox = (): HTMLElement => screen.getAllByRole('textbox').find((b) => b.getAttribute('aria-label') !== 'Ask about this change…')!;
+
 function open(diff: string) {
   return render(
     <TaskDiffOverlay
@@ -68,7 +71,7 @@ describe('a task diff', () => {
     );
     open(committed);
     fireEvent.click(screen.getAllByRole('option').find((o) => o.textContent?.includes('writeCsv'))!);
-    const box = screen.getByRole('textbox');
+    const box = noteBox();
     fireEvent.change(box, { target: { value: 'Escape commas inside a field.' } });
     fireEvent.keyDown(box, { key: 'Enter' });
 
@@ -90,8 +93,8 @@ describe('a task diff', () => {
     dispatch.mockRejectedValueOnce(new Error('Task task-1 is still running.'));
     open(committed);
     fireEvent.click(screen.getAllByRole('option').find((o) => o.textContent?.includes('writeCsv'))!);
-    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'keep me' } });
-    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' });
+    fireEvent.change(noteBox(), { target: { value: 'keep me' } });
+    fireEvent.keyDown(noteBox(), { key: 'Enter' });
     fireEvent.click(screen.getByText('Request changes'));
     await waitFor(() => expect(dispatch).toHaveBeenCalled());
     expect(Object.values(useReviewNotes.getState().notes).map((n) => n.text)).toEqual(['keep me']);
@@ -140,6 +143,24 @@ describe('applying a task to your tree', () => {
       />
     );
     expect(screen.queryByText('Apply to my tree')).toBeNull();
+  });
+});
+
+describe('asking about a task’s change', () => {
+  it('shows the answer above the diff, and offers no question for a runner’s task', async () => {
+    const askAboutTask = vi.fn().mockResolvedValue('It writes the header row once.');
+    (window as unknown as { api: unknown }).api = { background: { dispatch, askAboutTask, merge: vi.fn(), openPR: vi.fn() } };
+    const base = { taskId: 'task-1', prompt: 'p', branch: 'b', shortstat: '', diff: committed, mergeable: true };
+    const { unmount } = render(<TaskDiffOverlay data={base} onClose={() => {}} onMerged={() => {}} />);
+    fireEvent.change(screen.getByLabelText('Ask about this change…'), { target: { value: 'Is the header written twice?' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Ask' }));
+    await waitFor(() => expect(screen.getByText('It writes the header row once.')).toBeTruthy());
+    expect(askAboutTask).toHaveBeenCalledWith('task-1', 'Is the header written twice?');
+    expect(screen.getByText('Is the header written twice?')).toBeTruthy();
+    unmount();
+
+    render(<TaskDiffOverlay data={{ ...base, runner: 'box' }} onClose={() => {}} onMerged={() => {}} />);
+    expect(screen.queryByLabelText('Ask about this change…')).toBeNull();
   });
 });
 

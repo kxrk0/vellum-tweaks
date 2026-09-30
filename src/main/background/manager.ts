@@ -26,7 +26,7 @@ import { currentBranch, mergeConflicts, mergeInProgress } from './merge-prefligh
 import { applyToTree } from './apply-to-tree';
 import { previewPlan } from './task-preview';
 import { carryWorkingChanges } from './carry-changes';
-import { JUDGE_SYSTEM, buildJudgePrompt, parseVerdict, type JudgedLane } from './attempt-judge';
+import { JUDGE_SYSTEM, TASK_QUESTION_SYSTEM, buildJudgePrompt, parseVerdict, taskQuestionPrompt, type JudgedLane } from './attempt-judge';
 import { streamWithRetry } from '../providers/retry';
 import { WorkspaceService } from '../workspace/service';
 import { logger } from '../core/logger';
@@ -217,7 +217,7 @@ const PREVIEW_SETTLE_MS = 20_000;
  *  refuses to delete a folder a live process sits in; past this, the removal
  *  is tried anyway and says why it failed. */
 const PREVIEW_STOP_MS = 10_000;
-/** One judging request over a few capped diffs; the ceiling, not a wait. */
+/** One request over a few capped diffs (a judgment, a question); the ceiling, not a wait. */
 const JUDGE_TIMEOUT_MS = 120_000;
 /** A review's prose kept to find its findings block in. */
 const MAX_REVIEW_TEXT_CHARS = 512 * 1024;
@@ -902,6 +902,28 @@ export class BackgroundManager {
       if (t.usage) facts.push(`${t.usage.inputTokens + t.usage.outputTokens} tokens over ${t.usage.requests} requests`);
       judged.push({ taskId: t.id, diff, facts, ...(t.result ? { summary: t.result } : {}) });
     }
+    const verdict = parseVerdict(await this.askModel(JUDGE_SYSTEM, buildJudgePrompt(lanes[0]!.prompt, judged)), judged.length);
+    if (!verdict.ok) throw new Error(verdict.reason);
+    return { taskId: judged[verdict.index]!.taskId, why: verdict.why };
+  }
+
+  /**
+   * A question about a task's change, answered from its diff, brief and
+   * summary by the working model — read-only: nothing is run or written,
+   * and the task's own transcript is not touched.
+   */
+  async askAboutTask(id: string, question: string): Promise<string> {
+    const task = this.tasks.get(id);
+    if (!task) throw new Error(`No background task with id "${id}".`);
+    const q = question.trim();
+    if (!q) throw new Error('Ask something about the change.');
+    if (q.length > MAX_TASK_NOTE_CHARS) throw new Error(`A question is at most ${MAX_TASK_NOTE_CHARS / 1024} KB.`);
+    const { diff } = await this.taskDiff(id);
+    return (await this.askModel(TASK_QUESTION_SYSTEM, taskQuestionPrompt(task.prompt, task.result, diff, q))).trim() || 'The model gave no answer.';
+  }
+
+  /** One tool-less request to the working model, bounded in time. */
+  private async askModel(system: string, user: string): Promise<string> {
     const deps = this.agentDepsFactory();
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), JUDGE_TIMEOUT_MS);
@@ -911,8 +933,8 @@ export class BackgroundManager {
         deps.provider.stream(
           {
             model: deps.model,
-            system: JUDGE_SYSTEM,
-            messages: [{ role: 'user', content: buildJudgePrompt(lanes[0]!.prompt, judged) }],
+            system,
+            messages: [{ role: 'user', content: user }],
             tools: [],
             toolChoice: { type: 'none' },
             signal: controller.signal,
@@ -927,9 +949,7 @@ export class BackgroundManager {
     } finally {
       clearTimeout(timer);
     }
-    const verdict = parseVerdict(parts.join(''), judged.length);
-    if (!verdict.ok) throw new Error(verdict.reason);
-    return { taskId: judged[verdict.index]!.taskId, why: verdict.why };
+    return parts.join('');
   }
 
   /**

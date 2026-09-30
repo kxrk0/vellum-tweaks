@@ -1812,6 +1812,9 @@ select:focus-visible,
 .vlm-attempts-lane .vlm-task-check-line { margin-top: 0; }
 /* The lane the model would keep: the theme's strongest ink on its edge, nothing louder — the choice stays the user's. */
 .vlm-attempts-lane.is-recommended { box-shadow: inset 0 0 0 1px var(--accent); }
+/* A question about a task's change and its answer, above the diff it is about. */
+.vlm-task-diff-answer { max-height: 32vh; overflow: auto; padding: 10px 16px; border-bottom: 1px solid var(--border-faint); font-size: 13px; }
+.vlm-task-diff-answer-q { margin: 0 0 6px; font-size: 12px; color: var(--text-muted); }
 .vlm-attempts-verdict { margin-top: 6px; font-size: 12px; line-height: 1.5; color: var(--text-secondary); max-width: 68ch; }
 .vlm-attempts-summary {
   display: -webkit-box;
