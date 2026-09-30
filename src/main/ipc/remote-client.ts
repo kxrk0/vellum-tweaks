@@ -1,4 +1,4 @@
-import type { BackgroundTaskSummary, RemoteFleet, RemoteRunner, RunnerProbe } from '@shared/types';
+import type { BackgroundTaskSummary, RemoteFleet, RemoteRunner, RunnerProbe, SentinelProposal, SentinelView } from '@shared/types';
 import { TASK_BRANCH_HEADER } from '../api-server/fleet-routes';
 
 /**
@@ -127,6 +127,18 @@ export function newlyFinished(
     }
   }
   return out;
+}
+
+/**
+ * A runner's sentinel proposals the user has not been told about: those
+ * waiting now that were not waiting at the last read. The first read of a
+ * runner only learns what is there — a restart must not announce the backlog.
+ */
+export function newlyProposed(seen: Map<string, Set<string>>, runner: string, view: Pick<SentinelView, 'proposals'>): SentinelProposal[] {
+  const open = view.proposals.filter((p) => p.state === 'open');
+  const before = seen.get(runner);
+  seen.set(runner, new Set(open.map((p) => p.id)));
+  return before ? open.filter((p) => !before.has(p.id)) : [];
 }
 
 /** One runner's fleet, or why it could not be read — never a throw, so one

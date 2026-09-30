@@ -440,7 +440,9 @@ export type NotificationTarget =
   | { kind: 'task'; taskId: string; failed: boolean }
   | { kind: 'remote-task'; runner: string; taskId: string }
   /** The sentinel proposed something: its section, opened. */
-  | { kind: 'sentinel' };
+  | { kind: 'sentinel' }
+  /** A runner's sentinel did: that runner's section, unfolded. */
+  | { kind: 'remote-sentinel'; runner: string };
 
 export interface TaskActivity {
   tool: string;

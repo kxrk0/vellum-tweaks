@@ -47,6 +47,10 @@ export function openNotificationTarget(target: NotificationTarget): void {
     window.dispatchEvent(new CustomEvent('vlm:show-sentinel'));
     return;
   }
+  if (target.kind === 'remote-sentinel') {
+    window.dispatchEvent(new CustomEvent('vlm:show-runner-sentinel', { detail: { runner: target.runner } }));
+    return;
+  }
   if (target.kind === 'remote-task') {
     window.dispatchEvent(new CustomEvent('vellum:open-remote-task', { detail: { runner: target.runner, taskId: target.taskId } }));
     return;

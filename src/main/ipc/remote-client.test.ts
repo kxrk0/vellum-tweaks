@@ -251,3 +251,16 @@ describe('asking a runner what it is before saving it', () => {
     await expect(probeRunner({ runner: { name: 'box', url }, token: 'nope' }, null)).rejects.toThrow(/rejected the token/);
   });
 });
+
+describe("a runner's new sentinel proposals", () => {
+  it('learns what is there on the first read, then reports only what is new and waiting', async () => {
+    const { newlyProposed } = await import('./remote-client');
+    const seen = new Map<string, Set<string>>();
+    const view = (ps: Array<[string, 'open' | 'started']>) => ({ proposals: ps.map(([id, state]) => ({ id, state, title: id })) }) as never;
+    expect(newlyProposed(seen, 'box', view([['a', 'open']]))).toEqual([]);
+    expect(newlyProposed(seen, 'box', view([['a', 'open'], ['b', 'open'], ['c', 'started']])).map((p) => p.id)).toEqual(['b']);
+    expect(newlyProposed(seen, 'box', view([['a', 'open'], ['b', 'open']]))).toEqual([]);
+    // Another runner is its own first read.
+    expect(newlyProposed(seen, 'other', view([['x', 'open']]))).toEqual([]);
+  });
+});

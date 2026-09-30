@@ -20,6 +20,7 @@ import {
   RUNNER_TIMEOUT_MS,
   fleetOf,
   newlyFinished,
+  newlyProposed,
   probeRunner,
   runnerBranchName,
   runnerBundle,
@@ -71,6 +72,8 @@ export function registerRemoteHandlers(
 ): { targetOf: (name: unknown) => Promise<RunnerTarget> } {
   // Each task's status at the last look, so a finish between two looks is news.
   const seenStatus = new Map<string, string>();
+  // Each runner's waiting sentinel proposals at the last read, so a new one is news.
+  const seenProposals = new Map<string, Set<string>>();
   const targetOf = async (name: unknown): Promise<RunnerTarget> => {
     const n = typeof name === 'string' ? name : '';
     const runner = runners().find((r) => r.name === n);
@@ -355,9 +358,21 @@ export function registerRemoteHandlers(
     runnerCall(await targetOf(name), '/v1/tasks/tidy', { method: 'POST', timeoutMs: RUNNER_PR_TIMEOUT_MS })
   );
 
-  ipcMain.handle(IPC.Remote.SentinelGet, async (_e, name: unknown): Promise<SentinelView> =>
-    runnerCall<SentinelView>(await targetOf(name), '/v1/sentinel')
-  );
+  ipcMain.handle(IPC.Remote.SentinelGet, async (_e, name: unknown): Promise<SentinelView> => {
+    const target = await targetOf(name);
+    const view = await runnerCall<SentinelView>(target, '/v1/sentinel');
+    // What it found at night, said while the user is elsewhere (only when unfocused).
+    const fresh = newlyProposed(seenProposals, target.runner.name, view);
+    if (fresh.length) {
+      notifyUser(
+        getWindow(),
+        fresh.length === 1 ? `The sentinel on ${target.runner.name} has a proposal` : `The sentinel on ${target.runner.name} has ${fresh.length} proposals`,
+        fresh[0]!.title,
+        { kind: 'remote-sentinel', runner: target.runner.name }
+      );
+    }
+    return view;
+  });
 
   ipcMain.handle(IPC.Remote.SentinelCall, async (_e, name: unknown, call: unknown): Promise<SentinelView> => {
     const target = await targetOf(name);
