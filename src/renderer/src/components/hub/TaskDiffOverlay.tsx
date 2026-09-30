@@ -256,13 +256,15 @@ export function TaskDiffOverlay({
   const [question, setQuestion] = useState('');
   const [answer, setAnswer] = useState<{ q: string; a: string } | null>(null);
   const [asking, setAsking] = useState(false);
-  const ask = async (): Promise<void> => {
-    const q = question.trim();
+  /** `preset` is the plain-words explanation: its label is what the answer
+   *  is shown under, its question what the model is asked. */
+  const ask = async (preset?: { label: string; question: string }): Promise<void> => {
+    const q = preset?.question ?? question.trim();
     if (!q) return;
     setAsking(true);
     try {
-      setAnswer({ q, a: await window.api.background.askAboutTask(data.taskId, q) });
-      setQuestion('');
+      setAnswer({ q: preset?.label ?? q, a: await window.api.background.askAboutTask(data.taskId, q) });
+      if (!preset) setQuestion('');
     } catch (err) {
       toast.error(unwrapIpcError(err));
     } finally {
@@ -542,6 +544,15 @@ export function TaskDiffOverlay({
               void ask();
             }}
           >
+            <button
+              type="button"
+              className="vlm-rtx-note-send"
+              disabled={asking}
+              title={tt('task.explainHint')}
+              onClick={() => void ask({ label: tt('task.explain'), question: tt('task.explainQuestion') })}
+            >
+              {tt('task.explain')}
+            </button>
             <input
               className="vlm-rtx-note-input"
               value={question}

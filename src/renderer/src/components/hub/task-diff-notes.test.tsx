@@ -182,6 +182,17 @@ describe('asking about a task’s change', () => {
   });
 });
 
+describe('explaining a task plainly', () => {
+  it('asks the model for three plain sentences and shows them under the button’s own name', async () => {
+    const askAboutTask = vi.fn().mockResolvedValue('It adds a CSV download. You get a new button. Nothing risky.');
+    (window as unknown as { api: unknown }).api = { background: { dispatch, askAboutTask, merge: vi.fn(), openPR: vi.fn() } };
+    render(<TaskDiffOverlay data={{ taskId: 'task-1', prompt: 'p', branch: 'b', shortstat: '', diff: committed, mergeable: true }} onClose={() => {}} onMerged={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Explain it plainly' }));
+    await waitFor(() => expect(screen.getByText('It adds a CSV download. You get a new button. Nothing risky.')).toBeTruthy());
+    expect(askAboutTask.mock.calls[0]![1]).toMatch(/does not know git or programming/);
+  });
+});
+
 describe('a task whose work is red', () => {
   it('sends what failed back to it, carrying its done-when lines to be run again', async () => {
     (window as unknown as { api: unknown }).api = { background: { dispatch, merge: vi.fn(), openPR: vi.fn() } };
