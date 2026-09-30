@@ -1340,7 +1340,9 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     setWorkspaceRoot: (absPath) => {
       try {
         const bridgeWorkspaceBefore = bridge.workspace ?? null;
-        workspace.setRoot(absPath);
+        // A folder that is not there is refused, and the session stays where
+        // it was — rebinding the rest onto it would split it across two.
+        if (!workspace.setRoot(absPath)) return false;
         bridge.workspace = absPath;
         memoryStore?.setWorkspace(absPath);
         snapshotStore?.setWorkspace(absPath);

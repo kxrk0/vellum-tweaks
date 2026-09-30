@@ -99,7 +99,7 @@ describe('the chokepoint applies it', () => {
     // them will keep.
     const src = read('workspace/service.ts');
     expect(src).toMatch(/canonicalRoot\(/);
-    const at = src.indexOf('setRoot(absolutePath: string): void {');
+    const at = src.indexOf('setRoot(absolutePath: string): boolean {');
     expect(at, 'setRoot moved — re-anchor this gate').toBeGreaterThan(0);
     expect(src.slice(at, at + 1200)).toMatch(/canonicalRoot\(/);
   });

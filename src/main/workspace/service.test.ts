@@ -5,6 +5,7 @@ import * as path from 'node:path';
 import * as os from 'node:os';
 import * as fs from 'node:fs/promises';
 import { WorkspaceService, gitignorePatternToRegex, isGitignored } from './service';
+import { canonicalRoot } from './canonical-root';
 
 /**
  * A root has to be a REAL directory. `setRoot` refuses one that is not there —
@@ -457,5 +458,25 @@ describe('the read path translates a shell spelling, on any machine', () => {
     expect(body![1], 'the root check went back to a bare prefix compare').not.toMatch(
       /\.startsWith\(/
     );
+  });
+});
+
+describe('WorkspaceService.setRoot answers whether it bound', () => {
+  it('true for a real folder, false for one that is gone, and the old root stays', async () => {
+    const real = await fs.mkdtemp(path.join(os.tmpdir(), 'vlm-root-'));
+    const s = new WorkspaceService();
+    expect(s.setRoot(real)).toBe(true);
+    expect(s.setRoot(path.join(real, 'gone'))).toBe(false);
+    expect(s.getRoot()).toBe(canonicalRoot(real));
+    await fs.rm(real, { recursive: true, force: true });
+  });
+
+  // The desktop's override rebinds ten subsystems and a chain after the
+  // service; following a refused path spawned tsserver in a deleted folder.
+  it('and the desktop override follows only a root that was bound', () => {
+    const src = stripComments(readFileSync(path.join(__dirname, '..', 'index.ts'), 'utf8'));
+    const body = src.slice(src.indexOf('workspace.setRoot = ('), src.indexOf('onWorkspaceChanged(absolutePath);'));
+    expect(body).toContain('if (!_origSetRoot(requested)) return false;');
+    expect(body.indexOf('_origSetRoot(requested)')).toBeLessThan(body.indexOf('lsp.rebind('));
   });
 });

@@ -26,12 +26,17 @@ export function registerBrainHandlers(store: BrainStore, mainWindow: BrowserWind
     mainWindow.webContents.send(IPC.Brain.Changed, await store.status());
   };
 
+  // Every panel mount and every change asks for the status, so the line is
+  // written when the answer CHANGES: the log held it ten times in twenty
+  // seconds with the same numbers (main.log, 2026-09-30).
+  let lastStatusLine = '';
   ipcMain.handle(IPC.Brain.Status, async (): Promise<BrainStatus> => {
     const status = await store.status();
-    logger.info(
+    const line =
       `[brain] status — ${status.exists ? status.sections.map((s) => `${s.section}:${s.claims}`).join(' ') : 'not built'}` +
-        (status.staleTotal ? ` · ${status.staleTotal} stale` : '')
-    );
+      (status.staleTotal ? ` · ${status.staleTotal} stale` : '');
+    if (line !== lastStatusLine) logger.info(line);
+    lastStatusLine = line;
     return status;
   });
 

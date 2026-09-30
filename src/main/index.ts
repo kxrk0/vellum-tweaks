@@ -753,10 +753,20 @@ if (!gotLock) {
     }
     if (initialRoot) watchPackageJson(initialRoot);
 
+    /** One frame at 60 Hz, times three: past it the switch is visibly held up by this thread. */
+    const SET_ROOT_BUDGET_MS = 50;
     // Re-watch whenever the user opens a different folder.
     const _origSetRoot = workspace.setRoot.bind(workspace);
-    workspace.setRoot = (absolutePath: string): void => {
-      _origSetRoot(absolutePath);
+    workspace.setRoot = (requested: string): boolean => {
+      const started = performance.now();
+      // A chat whose folder was deleted still asks for it. The service refuses
+      // it and keeps the previous root, and nothing below may follow the
+      // refused path: it spawned tsserver in a folder that is not there
+      // (ENOENT, main.log ×3) and pointed rules, memory, hooks, git, the index
+      // and MCP at it while the agent kept working in the old one.
+      if (!_origSetRoot(requested)) return false;
+      // The spelling every subsystem shares is the one the service settled on.
+      const absolutePath = workspace.getRoot() ?? requested;
       claudeMdLoader.watch(absolutePath);
       rulesLoader.setWorkspace(absolutePath);
       permissionRulesStore.loadWorkspace(absolutePath).catch(() => undefined);
@@ -781,7 +791,15 @@ if (!gotLock) {
       // vecStore / indexPipeline are not yet in scope here; they're hoisted via
       // closure — the assignment below captures the local variables defined
       // later in this function. We use a late-binding helper instead.
+      const beforeChain = performance.now();
       onWorkspaceChanged(absolutePath);
+      const chainMs = performance.now() - beforeChain;
+      // Everything above is synchronous on the main thread, and opening a
+      // session waits on it. Past the budget it says so, split in its two
+      // halves, so a slow switch can be pinned on this override or on the chain.
+      const heldMs = performance.now() - started;
+      if (heldMs > SET_ROOT_BUDGET_MS)
+        logger.warn(`[workspace] setRoot held the main thread ${Math.round(heldMs)} ms (chain ${Math.round(chainMs)} ms) for ${absolutePath}`);
       // Tell the renderer. The agent can adopt the default working folder on
       // its own (first write with no project open), and without this the UI
       // would keep showing "Choose a project" while the work happened in a
@@ -793,6 +811,7 @@ if (!gotLock) {
       const isScratch = workspace.isScratchPath(absolutePath);
       if (win && !win.isDestroyed())
         win.webContents.send(IPC.Workspace.RootChanged, absolutePath, isScratch);
+      return true;
     };
 
     // Closure-safe callback used by workspace.setRoot override above.

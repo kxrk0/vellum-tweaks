@@ -76,7 +76,13 @@ export class WorkspaceService {
     return chosen;
   }
 
-  setRoot(absolutePath: string): void {
+  /**
+   * Bind the root, and answer whether it was bound. A caller that rebinds
+   * anything after this must ask: the refusal below leaves the previous root
+   * in place, and rebinding the rest onto the refused path splits the app
+   * across two folders.
+   */
+  setRoot(absolutePath: string): boolean {
     // The root is the one fact every subsystem downstream trusts: git — whose
     // factory THROWS on a directory that is not there — plus the watchers, LSP
     // and the index. A project folder can be renamed or deleted between
@@ -86,7 +92,7 @@ export class WorkspaceService {
     // which is strictly better than half-activating a folder that is not there:
     // the wired-up override in main/index.ts runs synchronously, so a throw in
     // it aborted `chat-sessions:switch` and left the renderer unbound.
-    if (!absolutePath || !path.isAbsolute(absolutePath)) return;
+    if (!absolutePath || !path.isAbsolute(absolutePath)) return false;
     // ONE spelling from here down. Everything that identifies a project takes
     // this string — the metrics store keys three maps on it and
     // `workspaceIdFromPath` hashes it for the chat list, the memory
@@ -97,14 +103,15 @@ export class WorkspaceService {
     // `tool-metrics.json`: both spellings of this repository, side by side.
     const canonical = canonicalRoot(absolutePath);
     try {
-      if (!fsSync.statSync(canonical).isDirectory()) return;
+      if (!fsSync.statSync(canonical).isDirectory()) return false;
     } catch {
       // Gone, unreadable, or not a real path — this is not a root.
-      return;
+      return false;
     }
     const changed = this.currentRoot !== canonical;
     this.currentRoot = canonical;
     if (changed) this.emitRootChanged(canonical);
+    return true;
   }
 
   /** Detach from any repo — project-less chat. Tools that need a root then

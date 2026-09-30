@@ -89,7 +89,7 @@ function block(src: string, from: number): string {
 /** The setRoot override plus every link of the onWorkspaceChanged chain. */
 function rebindRegions(): string[] {
   const regions: string[] = [];
-  const at = index.indexOf('workspace.setRoot = (absolutePath');
+  const at = index.indexOf('workspace.setRoot = (requested');
   expect(at, 'the setRoot override moved').toBeGreaterThan(-1);
   regions.push(block(index, at));
   for (const m of index.matchAll(/onWorkspaceChanged = \(/g)) regions.push(block(index, m.index!));
@@ -168,7 +168,23 @@ describe('the onWorkspaceChanged chain', () => {
   });
 
   it('the override runs the chain at all', () => {
-    const at = index.indexOf('workspace.setRoot = (absolutePath');
+    const at = index.indexOf('workspace.setRoot = (requested');
     expect(block(index, at)).toMatch(/onWorkspaceChanged\(\s*absolutePath\s*\)/);
+  });
+});
+
+describe('the override follows only a root the service bound', () => {
+  // A chat whose folder was deleted asked for it, the service refused and kept
+  // the old root, and the override rebound tsserver, rules, memory, hooks, git,
+  // the index and MCP onto the missing path anyway (main.log, 2026-09-30).
+  it('asks setRoot first and stops on a refusal, before any rebind', () => {
+    const start = index.indexOf('workspace.setRoot = (');
+    expect(start).toBeGreaterThan(-1);
+    const body = index.slice(start, index.indexOf('\n    };', start));
+    const guard = body.search(/if \(!_origSetRoot\([^)]*\)\) return false;/);
+    expect(guard).toBeGreaterThan(-1);
+    expect(body.indexOf('claudeMdLoader.watch(')).toBeGreaterThan(guard);
+    expect(body.indexOf('lsp.rebind(')).toBeGreaterThan(guard);
+    expect(body.indexOf('onWorkspaceChanged(')).toBeGreaterThan(guard);
   });
 });

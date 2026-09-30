@@ -30,7 +30,7 @@ const INDEX = stripComments(
 
 /** The body of the `workspace.setRoot` override. */
 function setRootOverride(): string {
-  const at = INDEX.indexOf('workspace.setRoot = (absolutePath: string): void => {');
+  const at = INDEX.indexOf('workspace.setRoot = (requested: string): boolean => {');
   expect(at, 'the setRoot override moved').toBeGreaterThan(-1);
   const open = INDEX.indexOf('{', at);
   let depth = 0;
