@@ -155,7 +155,7 @@ describe('a terminal in the task’s worktree', () => {
     window.addEventListener('vlm:terminal-adopt', onAdopt);
     try {
       render(<TaskDiffOverlay data={{ taskId: 'task-1', prompt: 'p', branch: 'b', shortstat: '', diff: committed, mergeable: true }} onClose={() => {}} onMerged={() => {}} />);
-      fireEvent.click(screen.getByLabelText('Open a terminal in its worktree'));
+      fireEvent.click(screen.getByLabelText('Open a terminal in the task’s copy of the project'));
       await waitFor(() => expect(adopted).toEqual([{ sessionId: 's9' }]));
       expect(openTerminal).toHaveBeenCalledWith('task-1');
     } finally {

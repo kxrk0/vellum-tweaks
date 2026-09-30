@@ -29,7 +29,7 @@ describe('the Tasks header', () => {
   it('cleans up the worktrees of work that landed', async () => {
     useBackground.setState({ tasks: [task('a', { landed: 'merged' }), task('b', { landed: 'applied' }), task('c')] } as never);
     render(<TasksSection />);
-    fireEvent.click(screen.getByLabelText('Clean up 2 finished worktrees'));
+    fireEvent.click(screen.getByLabelText('Remove 2 finished task copies (worktrees)'));
     await waitFor(() => expect(tidy).toHaveBeenCalledTimes(1));
   });
 

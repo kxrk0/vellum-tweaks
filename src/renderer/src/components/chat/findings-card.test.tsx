@@ -75,7 +75,7 @@ describe('FindingsCard', () => {
   it('sends a pull request\'s findings to a worktree on its head, with no per-row fix', () => {
     renderAnswer('pr=42');
     expect(screen.queryByText('Fix')).toBeNull();
-    fireEvent.click(screen.getByText('Fix in a worktree'));
+    fireEvent.click(screen.getByText('Fix it as a task'));
     expect(startPrFix).toHaveBeenCalledWith(42);
     expect(sendMessage).not.toHaveBeenCalled();
   });
