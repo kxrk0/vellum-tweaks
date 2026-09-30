@@ -255,6 +255,7 @@ export function SentinelSection(): ReactElement | null {
               <button type="button" className="vlm-sentinel-goal" onClick={openSettings} title={config.goal}>
                 {config.goal}
               </button>
+              {view.progress && <p className="vlm-sentinel-progress">{view.progress.text}</p>}
               <p className="vlm-sentinel-note" aria-live="polite">
                 {statusLine()}
               </p>

@@ -19,7 +19,7 @@ import {
   MAX_OPEN_PROPOSALS,
   MAX_SENTINEL_RUNNING,
   mutedSources,
-  parseProposals,
+  parsePatrolReply,
   patrolDigest,
   patrolHistory,
   SENTINEL_SYSTEM,
@@ -119,7 +119,7 @@ export class RepoSentinel {
 
   view(): SentinelView {
     const root = this.root;
-    if (!root) return { root: null, config: null, proposals: [], lastPatrol: null, patrolling: false, nextPatrolAt: null, muted: [], week: sentinelWeek([], this.now()) };
+    if (!root) return { root: null, config: null, proposals: [], lastPatrol: null, patrolling: false, nextPatrolAt: null, muted: [], week: sentinelWeek([], this.now()), progress: null };
     const rec = this.deps.store.get(root);
     const live = rec.proposals.filter((p) => p.state === 'open' || (p.state === 'started' && !p.outcome));
     const settled = rec.proposals
@@ -136,6 +136,7 @@ export class RepoSentinel {
       nextPatrolAt: every === null ? null : rec.lastPatrol ? rec.lastPatrol.at + every : this.now(),
       muted: mutedSources(rec.proposals, rec.unmutedAt),
       week: sentinelWeek(rec.proposals, this.now()),
+      progress: rec.progress ?? null,
     };
   }
 
@@ -209,16 +210,17 @@ export class RepoSentinel {
           neverTouch: config.neverTouch,
         })
       );
-      const parsed = parseProposals(reply);
-      if (!parsed) {
+      const answer = parsePatrolReply(reply);
+      if (!answer) {
         finish('failed', 'The model answered, but not with proposals.', signals.unavailable);
         return this.view();
       }
       const now = this.now();
-      const fresh = admitProposals(parsed, rec.proposals, muted, now).map((p): SentinelProposal => ({ ...p, id: randomUUID(), createdAt: now, state: 'open' }));
+      const fresh = admitProposals(answer.proposals, rec.proposals, muted, now).map((p): SentinelProposal => ({ ...p, id: randomUUID(), createdAt: now, state: 'open' }));
       finish(fresh.length ? 'proposed' : 'nothing-new', fresh.length ? `${fresh.length} new` : 'Nothing worth doing right now.', signals.unavailable, (r) => {
         r.digest = digest;
         r.lastAskedAt = now;
+        if (answer.progress) r.progress = { text: answer.progress, at: now };
         r.proposals.push(...fresh);
       });
       if (fresh.length) this.deps.proposed(fresh);

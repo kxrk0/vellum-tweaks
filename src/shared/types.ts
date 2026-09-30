@@ -618,6 +618,8 @@ export interface SentinelView {
   muted: SentinelSource[];
   /** The last seven days, counted over everything it kept — not only what the view carries. */
   week: SentinelWeek;
+  /** Where the project stands against the goal, in the model's one sentence, and when it said so. */
+  progress: { text: string; at: number } | null;
 }
 
 export interface SentinelWeek {

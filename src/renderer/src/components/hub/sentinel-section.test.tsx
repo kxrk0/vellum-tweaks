@@ -74,6 +74,7 @@ beforeEach(() => {
     nextPatrolAt: T0 + 60_000,
     muted: [],
     week: { proposed: 5, started: 3, landed: 2, skipped: 1 },
+    progress: { text: 'Quotes are handled; empty rows are next.', at: T0 },
   };
   stub();
   useChat.setState({ workspaceRoot: 'C:/repo' });
@@ -91,6 +92,7 @@ describe('SentinelSection', () => {
     expect(screen.getByText('Handle quotes in CSV cells')).toBeTruthy();
     expect(screen.getByText('A quote in a cell breaks the row.')).toBeTruthy();
     expect(screen.getByText('This week: 5 proposed, 3 started, 2 added to the project.')).toBeTruthy();
+    expect(screen.getByText('Quotes are handled; empty rows are next.')).toBeTruthy();
   });
 
   it('starts a proposal on a yes and sends the reason for a no', async () => {

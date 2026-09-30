@@ -70,6 +70,7 @@ export function RunnerSentinel({ runner }: { runner: string }): ReactElement | n
       <button type="button" className="vlm-sentinel-goal" onClick={openSettings} title={view.config.goal}>
         {view.config.goal}
       </button>
+      {view.progress && <p className="vlm-sentinel-progress">{view.progress.text}</p>}
       {running > 0 && <p className="vlm-sentinel-note">{tt('sentinel.runnerWorking', { count: running })}</p>}
       {open.map((p) => (
         <SentinelProposalItem

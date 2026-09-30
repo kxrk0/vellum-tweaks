@@ -21,6 +21,8 @@ export interface SentinelRecord {
   /** When the model was last asked, and what it saw then. */
   lastAskedAt?: number;
   digest?: string;
+  /** What the last answered patrol said about where the project stands. */
+  progress?: { text: string; at: number };
   unmutedAt: Partial<Record<SentinelSource, number>>;
 }
 

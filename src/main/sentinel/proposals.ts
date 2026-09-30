@@ -143,7 +143,7 @@ export function buildPatrolPrompt(input: PatrolInput): string {
   lines.push(
     '',
     `Propose at most ${MAX_PROPOSALS_PER_PATROL} tasks, or none when nothing is worth doing now — an empty list is a good answer.`,
-    'Answer as {"proposals": [{"title": "<imperative, under 80 characters>", "brief": "<what to do and how to know it is done, for the agent>", "reason": "<one sentence for the owner: why this, why now>", "source": "goal" | "issue" | "checks" | "marker", "ref": "issue#<n>" | "pr#<n>" | null, "done": ["<shell command that exits 0 when the task is done>"]}]}.',
+    'Answer as {"progress": "<one sentence under 200 characters for the owner: where the repository stands against the goal, and what comes next>", "proposals": [{"title": "<imperative, under 80 characters>", "brief": "<what to do and how to know it is done, for the agent>", "reason": "<one sentence for the owner: why this, why now>", "source": "goal" | "issue" | "checks" | "marker", "ref": "issue#<n>" | "pr#<n>" | null, "done": ["<shell command that exits 0 when the task is done>"]}]}.',
     '`source` says what the proposal is drawn from; `ref` names the issue or pull request it answers; `done` may be empty when no command can tell.'
   );
   return lines.join('\n');
@@ -158,8 +158,25 @@ export interface ParsedProposal {
   done: string[];
 }
 
-/** The model's answer as proposals, or null when it is not an answer at all. */
-export function parseProposals(text: string): ParsedProposal[] | null {
+/** The one sentence a patrol says about where the project stands. */
+export const MAX_PROGRESS_CHARS = 300;
+
+export interface PatrolReply {
+  proposals: ParsedProposal[];
+  /** Null when the model did not say — never a guess put in its mouth. */
+  progress: string | null;
+}
+
+/** Cut on a word, with an ellipsis: a sentence stopped mid-word reads as a fault. */
+function clipAtWord(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const cut = text.slice(0, max - 1);
+  const space = cut.lastIndexOf(' ');
+  return `${(space > max / 2 ? cut.slice(0, space) : cut).replace(/[\s,;:]+$/, '')}…`;
+}
+
+/** The model's answer, or null when it is not an answer at all. */
+export function parsePatrolReply(text: string): PatrolReply | null {
   const start = text.indexOf('{');
   const end = text.lastIndexOf('}');
   if (start < 0 || end <= start) return null;
@@ -167,7 +184,9 @@ export function parseProposals(text: string): ParsedProposal[] | null {
   if (!parsed || typeof parsed !== 'object') return null;
   const list = (parsed as { proposals?: unknown }).proposals;
   if (!Array.isArray(list)) return null;
-  return list.flatMap((item): ParsedProposal[] => {
+  const said = (parsed as { progress?: unknown }).progress;
+  const progress = typeof said === 'string' && said.trim() ? clipAtWord(said.trim().replace(/\s+/g, ' '), MAX_PROGRESS_CHARS) : null;
+  const proposals = list.flatMap((item): ParsedProposal[] => {
     if (!item || typeof item !== 'object') return [];
     const o = item as Record<string, unknown>;
     const title = typeof o.title === 'string' ? o.title.trim().slice(0, MAX_TITLE_CHARS) : '';
@@ -181,6 +200,7 @@ export function parseProposals(text: string): ParsedProposal[] | null {
     const reason = typeof o.reason === 'string' ? o.reason.trim().slice(0, MAX_REASON_CHARS) : '';
     return [{ title, brief, reason, source, ref, done }];
   });
+  return { proposals, progress };
 }
 
 /** Two proposals for the same thing, worded a little differently, are one. */

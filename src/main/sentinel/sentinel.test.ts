@@ -12,7 +12,7 @@ import {
   LATER_MEMORY_MS,
   MAX_OPEN_PROPOSALS,
   mutedSources,
-  parseProposals,
+  parsePatrolReply,
   sentinelBrief,
   titleKey,
   validateSentinelConfig,
@@ -116,19 +116,24 @@ describe('what the model is asked and what is taken back', () => {
   });
 
   it('reads proposals out of an answer with prose around it and repairs what it can', () => {
-    const got = parseProposals(
+    const got = parsePatrolReply(
       'Sure:\n{"proposals": [{"title": "Fix #12", "brief": "Do it", "reason": "r", "source": "issue", "ref": "issue#12", "done": ["npm test"]}, {"title": "", "brief": "x"}, {"title": "T", "brief": "B", "source": "vibes", "ref": "#9", "done": ["a\\nb"]},]}'
     );
-    expect(got).toEqual([
+    expect(got?.proposals).toEqual([
       { title: 'Fix #12', brief: 'Do it', reason: 'r', source: 'issue', ref: 'issue#12', done: ['npm test'] },
       { title: 'T', brief: 'B', reason: '', source: 'goal', ref: null, done: [] },
     ]);
+    expect(got?.progress).toBeNull();
   });
 
   it('says an answer that is not one is not one', () => {
-    expect(parseProposals('I think you should add tests.')).toBeNull();
-    expect(parseProposals('{"ideas": []}')).toBeNull();
-    expect(parseProposals('{"proposals": []}')).toEqual([]);
+    expect(parsePatrolReply('I think you should add tests.')).toBeNull();
+    expect(parsePatrolReply('{"ideas": []}')).toBeNull();
+    expect(parsePatrolReply('{"proposals": []}')).toEqual({ proposals: [], progress: null });
+    expect(parsePatrolReply('{"progress": "  Export   handles quotes; next: empty rows. ", "proposals": []}')?.progress).toBe('Export handles quotes; next: empty rows.');
+    const long = parsePatrolReply(JSON.stringify({ progress: `${'word '.repeat(80)}end`, proposals: [] }))!.progress!;
+    expect(long.length).toBeLessThanOrEqual(300);
+    expect(long).toMatch(/word…$/);
   });
 });
 
@@ -329,6 +334,13 @@ describe('the sentinel at work', () => {
     expect(v.lastPatrol).toMatchObject({ result: 'proposed', detail: '2 new' });
     expect(notified).toEqual([['A', 'B']]);
     expect(dispatched).toEqual([]);
+  });
+
+  it('keeps what the model said about where the project stands, and when', async () => {
+    reply = JSON.stringify({ progress: 'Quotes are handled; empty rows are next.', proposals: [] });
+    sentinel.save({ goal: 'Ship v2' });
+    await vi_waitFor(() => sentinel.view().progress !== null);
+    expect(sentinel.view().progress).toEqual({ text: 'Quotes are handled; empty rows are next.', at: T0 });
   });
 
   it('costs no model call when nothing changed, and asks again when something did', async () => {
