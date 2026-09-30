@@ -28,7 +28,7 @@ import { previewPlan } from './task-preview';
 import { readyToMerge } from '@shared/merge-ready';
 import { carryWorkingChanges } from './carry-changes';
 import { JUDGE_SYSTEM, TASK_QUESTION_SYSTEM, buildJudgePrompt, parseVerdict, taskQuestionPrompt, type JudgedLane } from './attempt-judge';
-import { streamWithRetry } from '../providers/retry';
+import { oneShotCompletion } from '../agent/one-shot';
 import { WorkspaceService } from '../workspace/service';
 import { logger } from '../core/logger';
 import { loadEnvManifest } from '../env-manifest/loader';
@@ -222,6 +222,8 @@ const PREVIEW_SETTLE_MS = 20_000;
 const PREVIEW_STOP_MS = 10_000;
 /** One request over a few capped diffs (a judgment, a question); the ceiling, not a wait. */
 const JUDGE_TIMEOUT_MS = 120_000;
+/** A verdict, an answer or a patrol's proposals: JSON or prose well under this. */
+const ASK_MAX_TOKENS = 4_000;
 /** A review's prose kept to find its findings block in. */
 const MAX_REVIEW_TEXT_CHARS = 512 * 1024;
 
@@ -962,34 +964,31 @@ export class BackgroundManager {
     return (await this.askModel(TASK_QUESTION_SYSTEM, taskQuestionPrompt(task.prompt, task.result, diff, q))).trim() || 'The model gave no answer.';
   }
 
-  /** One tool-less request to the working model, bounded in time. */
+  /**
+   * One tool-less request to the working model — a judgment, a question, a
+   * sentinel's patrol. It leaves the machine the way a turn does, through
+   * `oneShotCompletion`: under the spend limit, redacted, one audit row
+   * whatever happens, bounded in time. It used to stream the provider
+   * directly and skipped all three, which a sentinel patrolling on a timer
+   * made a way past the user's budget.
+   */
   async askModel(system: string, user: string): Promise<string> {
     const deps = this.agentDepsFactory();
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), JUDGE_TIMEOUT_MS);
-    const parts: string[] = [];
-    try {
-      const stream = streamWithRetry(() =>
-        deps.provider.stream(
-          {
-            model: deps.model,
-            system,
-            messages: [{ role: 'user', content: user }],
-            tools: [],
-            toolChoice: { type: 'none' },
-            signal: controller.signal,
-          },
-          deps.apiKey
-        )
-      );
-      for await (const chunk of stream) if (chunk.type === 'text-delta') parts.push(chunk.text);
-    } catch (err) {
-      if (controller.signal.aborted) throw new Error(`The model did not answer within ${JUDGE_TIMEOUT_MS / 1000}s.`);
-      throw err;
-    } finally {
-      clearTimeout(timer);
-    }
-    return parts.join('');
+    const answer = await oneShotCompletion({
+      system,
+      user,
+      asked: user,
+      provider: deps.provider,
+      model: deps.model,
+      apiKey: deps.apiKey,
+      maxTokens: ASK_MAX_TOKENS,
+      timeoutMs: JUDGE_TIMEOUT_MS,
+      ...(deps.privacy ? { privacy: deps.privacy } : {}),
+      ...(deps.auditLog ? { auditLog: deps.auditLog } : {}),
+      ...(deps.spendManager ? { spendManager: deps.spendManager } : {}),
+    });
+    if (!answer.ok) throw new Error(answer.reason);
+    return answer.text;
   }
 
   /**

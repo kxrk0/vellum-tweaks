@@ -105,7 +105,9 @@ function fleet(
   run: TerminalRun = async () => ({ id: 't', code: 0, output: '' }),
   root: string = repo,
   /** Background-process methods, for what runs beside the agent (a preview). */
-  terminalExtra: Record<string, unknown> = {}
+  terminalExtra: Record<string, unknown> = {},
+  /** More of the dispatcher's deps (a spend manager, an audit log). */
+  extraDeps: Record<string, unknown> = {}
 ) {
   const workspace = new WorkspaceService();
   workspace.setRoot(root);
@@ -124,6 +126,7 @@ function fleet(
         // The user accepts the write, as the default bypass mode does.
         diffQueue: { request: async () => ({ decision: 'apply' }) },
         terminal: { run, ...terminalExtra },
+        ...extraDeps,
       }) as never,
     async (worktree, touched): Promise<TaskCheck> => {
       checked.push([worktree, touched]);
@@ -733,6 +736,48 @@ describe('attempts at the same brief', () => {
     expect(asked[0]).toMatch(/Question: What does it add\?$/);
     expect(git(repo, 'rev-parse', mgr.list().find((t) => t.id === task.id)!.branch!)).toBe(before);
     await expect(mgr.askAboutTask(task.id, '   ')).rejects.toThrow(/Ask something/);
+  }, 60_000);
+
+  it('asks the model about a task under the spend limit, with an audit row, like any other request', async () => {
+    const { TASK_QUESTION_SYSTEM } = await import('./attempt-judge');
+    const { SpendLimitError } = await import('../spend/spend-manager');
+    const working = writingModel('src/csv.ts', 'export const csv = 1;\n');
+    let questions = 0;
+    const provider = {
+      ...working,
+      stream(req: { system?: string }, key: string) {
+        if (req.system === TASK_QUESTION_SYSTEM) {
+          questions++;
+          return {
+            async *[Symbol.asyncIterator]() {
+              yield { type: 'text-delta', text: 'It adds one export.' };
+              yield { type: 'message-stop', stopReason: 'end_turn', usage: { inputTokens: 900, outputTokens: 12 } };
+            },
+          };
+        }
+        return (working.stream as (r: unknown, k: string) => AsyncIterable<StreamChunk>)(req, key);
+      },
+    } as unknown as Provider;
+    let blocked = false;
+    const rows: Array<{ inputTokens?: number; status: string }> = [];
+    const { mgr, settled } = fleet(provider, [], undefined, repo, {}, {
+      spendManager: {
+        assertNotBlocked: async () => {
+          if (blocked) throw new SpendLimitError('daily');
+        },
+      },
+      auditLog: { record: async (row: { inputTokens?: number; status: string }) => void rows.push(row) },
+    });
+    const task = await mgr.dispatch({ prompt: 'Add a CSV export', isolateInWorktree: true });
+    await settled(task.id);
+    rows.length = 0;
+
+    expect(await mgr.askAboutTask(task.id, 'What does it add?')).toBe('It adds one export.');
+    expect(rows).toEqual([expect.objectContaining({ inputTokens: 900, status: 'success' })]);
+
+    blocked = true;
+    await expect(mgr.askAboutTask(task.id, 'And now?')).rejects.toThrow(/Spend limit exceeded/);
+    expect(questions).toBe(1);
   }, 60_000);
 
   it('refuses a model the provider does not list, before a worktree is cut', async () => {
