@@ -1120,6 +1120,7 @@ export const api = {
     tidy: (): Promise<{ removed: number; kept: number }> => ipcRenderer.invoke(IPC.Background.Tidy),
     openTerminal: (id: string): Promise<{ sessionId: string }> => ipcRenderer.invoke(IPC.Background.OpenTerminal, id),
     mergeReady: (): Promise<{ merged: number; stoppedAt?: { taskId: string; reason: string } }> => ipcRenderer.invoke(IPC.Background.MergeReady),
+    undoMerge: (id: string): Promise<void> => ipcRenderer.invoke(IPC.Background.UndoMerge, id),
     judgeAttempts: (group: string): Promise<{ taskId: string; why: string }> => ipcRenderer.invoke(IPC.Background.JudgeAttempts, group),
     askAboutTask: (id: string, question: string): Promise<string> => ipcRenderer.invoke(IPC.Background.AskAboutTask, id, question),
     onOpenFromNotification: (cb: (target: import('@shared/types').NotificationTarget) => void): (() => void) => {

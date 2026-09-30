@@ -69,6 +69,11 @@ export function registerBackgroundHandlers(manager: BackgroundManager, terminals
     manager.judgeAttempts(group)
   );
 
+  ipcMain.handle(IPC.Background.UndoMerge, (_e, id: unknown): Promise<void> => {
+    if (typeof id !== 'string') throw new Error('Undo needs the task id.');
+    return manager.undoMerge(id);
+  });
+
   ipcMain.handle(IPC.Background.MergeReady, (): Promise<{ merged: number; stoppedAt?: { taskId: string; reason: string } }> =>
     manager.mergeReady()
   );

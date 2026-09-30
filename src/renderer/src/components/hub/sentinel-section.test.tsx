@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { render, screen, cleanup, fireEvent, waitFor, act } from '@testing-library/react';
 import { SentinelSection } from './SentinelSection';
 import { SentinelOverlay } from '../overlays/SentinelOverlay';
+import { ConfirmHost } from '@/components/ConfirmDialog';
 import { useChat } from '@/stores/chat';
 import { useBackground } from '@/stores/background';
 import { useGitConnection } from '@/stores/git-connection';
@@ -129,6 +130,30 @@ describe('SentinelSection', () => {
     useBackground.setState({ tasks: [{ id: 't1', status: 'completed' } as BackgroundTaskSummary] } as never);
     render(<SentinelSection />);
     expect(await screen.findByText('Its checks did not run: no node_modules')).toBeTruthy();
+  });
+
+  it('offers to take a landing back out, and asks first', async () => {
+    const undone: string[] = [];
+    (window as unknown as { api: Record<string, unknown> }).api.background = {
+      undoMerge: async (id: string) => {
+        undone.push(id);
+      },
+    };
+    current = { ...current, proposals: [proposal({ state: 'started', taskId: 't9', outcome: 'landed', settledAt: T0 })] };
+    useBackground.setState({ tasks: [{ id: 't9', status: 'completed', landed: 'merged', undoable: true } as BackgroundTaskSummary] } as never);
+    render(
+      <>
+        <SentinelSection />
+        <ConfirmHost />
+      </>
+    );
+    expect(await screen.findByText('Added to your project')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(await screen.findByText(/removed by new commits/)).toBeTruthy();
+    expect(undone).toEqual([]);
+    const buttons = screen.getAllByRole('button', { name: 'Undo' });
+    fireEvent.click(buttons[buttons.length - 1]!);
+    await waitFor(() => expect(undone).toEqual(['t9']));
   });
 
   it('says which sources it stopped proposing from, and brings one back', async () => {

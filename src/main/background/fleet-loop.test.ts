@@ -207,6 +207,46 @@ describe('the fleet loop, end to end', () => {
     expect(mgr.list().find((t) => t.id === task.id)?.landed).toBe('merged');
   }, 60_000);
 
+  it('undoes a merged task with new commits, and refuses while the user has changes of their own', async () => {
+    const { mgr, settled } = fleet(writingModel('src/undo.ts', 'export const undo = 1;\n'), []);
+    const task = await mgr.dispatch({ prompt: 'Add undo', isolateInWorktree: true });
+    await settled(task.id);
+    await mgr.mergeTask(task.id);
+    expect(fs.existsSync(path.join(repo, 'src/undo.ts'))).toBe(true);
+    expect(taskSummary(mgr.list().find((t) => t.id === task.id)!).undoable).toBe(true);
+    const merged = git(repo, 'rev-parse', 'HEAD');
+
+    fs.writeFileSync(path.join(repo, 'README.md'), '# app, edited\n');
+    await expect(mgr.undoMerge(task.id)).rejects.toThrow(/changes of its own/);
+    expect(git(repo, 'rev-parse', 'HEAD')).toBe(merged);
+    git(repo, 'checkout', '--', 'README.md');
+
+    await mgr.undoMerge(task.id);
+    expect(fs.existsSync(path.join(repo, 'src/undo.ts'))).toBe(false);
+    // The history is kept: the merge is still there, the undo is on top of it.
+    expect(git(repo, 'merge-base', '--is-ancestor', merged, 'HEAD')).toBe('');
+    expect(git(repo, 'log', '-1', '--format=%s')).toMatch(/^Revert/);
+    const after = taskSummary(mgr.list().find((t) => t.id === task.id)!);
+    expect(after).toMatchObject({ landed: 'merged', undone: true });
+    expect(after.undoable).toBeUndefined();
+    await expect(mgr.undoMerge(task.id)).rejects.toThrow(/already undone/);
+  }, 60_000);
+
+  it('undoes a merge commit as one, keeping what landed on the branch before it', async () => {
+    const { mgr, settled } = fleet(writingModel('src/side.ts', 'export const side = 1;\n'), []);
+    const task = await mgr.dispatch({ prompt: 'Add side', isolateInWorktree: true });
+    await settled(task.id);
+    // The branch moves on meanwhile, so the merge is a real merge commit.
+    fs.writeFileSync(path.join(repo, 'MINE.md'), 'mine\n');
+    git(repo, 'add', 'MINE.md');
+    git(repo, 'commit', '-q', '-m', 'mine');
+    await mgr.mergeTask(task.id);
+    expect(git(repo, 'rev-list', '--parents', '-n', '1', 'HEAD').split(' ')).toHaveLength(3);
+    await mgr.undoMerge(task.id);
+    expect(fs.existsSync(path.join(repo, 'src/side.ts'))).toBe(false);
+    expect(fs.existsSync(path.join(repo, 'MINE.md'))).toBe(true);
+  }, 60_000);
+
   it('keeps the work, and merges nothing, when the project refuses the commit', async () => {
     const hook = path.join(repo, '.git', 'hooks', 'pre-commit');
     fs.writeFileSync(hook, '#!/bin/sh\necho "lint failed: src/hello.ts" >&2\nexit 1\n');

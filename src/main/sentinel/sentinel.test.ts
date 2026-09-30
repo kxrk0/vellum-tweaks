@@ -398,6 +398,22 @@ describe('the sentinel at work', () => {
     expect(sentinel.view().proposals.find((p) => p.taskId === tasks[0]!.id)?.outcome).toBe('landed');
   });
 
+  it('hears when the owner takes a landing back out, and tells the next patrol', async () => {
+    sentinel.save({ goal: 'Ship v2' });
+    await vi_waitFor(() => sentinel.view().proposals.length === 2);
+    const [a] = sentinel.view().proposals;
+    await sentinel.startProposal(a!.id);
+    tasks[0] = { ...tasks[0]!, status: 'completed', landed: 'merged', undoable: true };
+    await sentinel.onTasksChanged();
+    expect(sentinel.view().proposals.find((p) => p.id === a!.id)?.outcome).toBe('landed');
+    tasks[0] = { ...tasks[0]!, undoable: undefined, undone: true };
+    await sentinel.onTasksChanged();
+    expect(sentinel.view().proposals.find((p) => p.id === a!.id)?.outcome).toBe('undone');
+    signalsText += '\n- moved';
+    await sentinel.patrol();
+    expect(asks.at(-1)).toContain(`${a!.title} — merged, then undone by the owner`);
+  });
+
   it('merges a green task on its own only when told it may, and holds one that touched a forbidden path', async () => {
     sentinel.save({ goal: 'Ship v2', finish: 'merge', neverTouch: ['db/**'] });
     await vi_waitFor(() => sentinel.view().proposals.length === 2);

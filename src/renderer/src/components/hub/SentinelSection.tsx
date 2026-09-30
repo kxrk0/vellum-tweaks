@@ -9,6 +9,7 @@ import { unwrapIpcError } from '@/lib/ipc-error';
 import { formatLastRun } from '@/lib/automation-wording';
 import { useLocaleStore, useT, type TranslationKey } from '@/i18n';
 import { taskDotColor } from './TasksSection';
+import { confirm } from '@/components/ConfirmDialog';
 
 /**
  * SentinelSection — the repository sentinel in the sidebar: the goal in one
@@ -239,6 +240,22 @@ export function SentinelSection(): ReactElement | null {
     window.dispatchEvent(new CustomEvent(event, { detail: { taskId: t.id } }));
   };
 
+  // A landing taken back by new commits; the confirm says what it does to the project.
+  const undo = async (p: SentinelProposal): Promise<void> => {
+    if (!p.taskId) return;
+    const ok = await confirm({ title: tt('sentinel.undoTitle', { title: p.title }), body: tt('sentinel.undoBody'), confirmLabel: tt('sentinel.undo') });
+    if (!ok) return;
+    setBusy(p.id);
+    try {
+      await window.api.background.undoMerge(p.taskId);
+      toast.success(tt('sentinel.undoDone'));
+    } catch (err) {
+      toast.error(unwrapIpcError(err));
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const settledWord = (p: SentinelProposal): string =>
     p.state === 'dismissed'
       ? tt('sentinel.outcomeDismissed')
@@ -248,7 +265,9 @@ export function SentinelSection(): ReactElement | null {
           ? tt('sentinel.outcomePublished')
           : p.outcome === 'discarded'
             ? tt('sentinel.outcomeDiscarded')
-            : tt('sentinel.outcomeFailed');
+            : p.outcome === 'undone'
+              ? tt('sentinel.outcomeUndone')
+              : tt('sentinel.outcomeFailed');
 
   return (
     <section ref={sectionRef} className="vlm-hub-section vlm-sentinel">
@@ -334,12 +353,20 @@ export function SentinelSection(): ReactElement | null {
                 );
               })}
 
-              {settled.map((p) => (
-                <p key={p.id} className="vlm-sentinel-past" title={p.title}>
-                  <span className="truncate">{p.title}</span>
-                  <span className="vlm-sentinel-past-word">{settledWord(p)}</span>
-                </p>
-              ))}
+              {settled.map((p) => {
+                const undoable = p.outcome === 'landed' && tasks.some((t) => t.id === p.taskId && t.undoable);
+                return (
+                  <p key={p.id} className="vlm-sentinel-past" title={p.title}>
+                    <span className="truncate">{p.title}</span>
+                    <span className="vlm-sentinel-past-word">{settledWord(p)}</span>
+                    {undoable && (
+                      <button type="button" className="vlm-sentinel-link" disabled={busy === p.id} onClick={() => void undo(p)}>
+                        {tt('sentinel.undo')}
+                      </button>
+                    )}
+                  </p>
+                );
+              })}
 
               {view.muted.length > 0 && (
                 <p className="vlm-sentinel-note">

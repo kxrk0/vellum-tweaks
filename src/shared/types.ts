@@ -403,6 +403,10 @@ export interface BackgroundTaskSummary {
   /** Where the task's work went: merged into the user's branch, or pushed
    *  to the pull request it fixes. Absent while it is still waiting on them. */
   landed?: 'merged' | 'pushed' | 'applied';
+  /** Its merge can be taken back out of the branch (`undoMerge`). */
+  undoable?: boolean;
+  /** Its merge was taken back out: reverted by new commits, the history kept. */
+  undone?: boolean;
   /** The brief's `done:` commands and what each said in the worktree. */
   acceptance?: AcceptanceResult[];
   /** The task plan step this task is (TaskPlan.id, TaskPlanNode.id). */
@@ -560,7 +564,8 @@ export type SentinelFinishTier = 'ask' | 'merge' | 'pr';
  *  after the user keeps turning it down. */
 export type SentinelSource = 'goal' | 'issue' | 'checks' | 'marker';
 export type SentinelDismissReason = 'not-needed' | 'wrong' | 'later';
-export type SentinelOutcome = 'landed' | 'published' | 'discarded' | 'failed';
+/** `undone`: it landed, and the owner took it back out — the strongest no. */
+export type SentinelOutcome = 'landed' | 'published' | 'discarded' | 'failed' | 'undone';
 /** What a patrol reads: git's log and markers, gh's issues and red checks. */
 export type SentinelSignal = 'commits' | 'issues' | 'checks' | 'markers';
 

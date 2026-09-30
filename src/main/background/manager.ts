@@ -179,6 +179,8 @@ export interface BackgroundTask {
   /** Merged by `mergeTask`, pushed by `pushToPullRequest`, or written into
    *  the user's tree uncommitted by `applyTask`. */
   landed?: 'merged' | 'pushed' | 'applied';
+  /** What its merge moved the user's branch from and to — what `undoMerge` reverts. */
+  merge?: { from: string; to: string; undone?: boolean };
   /** The brief's `done:` commands, run by the harness when the task ends. */
   acceptance?: AcceptanceResult[];
   /** The task plan step this task is (background/task-plans.ts). */
@@ -246,6 +248,7 @@ export function taskSummary(t: BackgroundTask): BackgroundTaskSummary {
     ...(t.model ? { model: t.model } : {}),
     ...(t.discarded ? { discarded: true } : {}),
     ...(t.landed ? { landed: t.landed } : {}),
+    ...(t.merge?.undone ? { undone: true } : t.landed === 'merged' && t.merge ? { undoable: true } : {}),
     ...(t.acceptance ? { acceptance: t.acceptance } : {}),
     ...(t.planId && t.planNode ? { planId: t.planId, planNode: t.planNode } : {}),
     ...(t.issue ? { issue: t.issue } : {}),
@@ -290,6 +293,19 @@ function parseStoredUsage(raw: unknown): TaskUsage | undefined {
     const v = JSON.parse(raw) as Partial<TaskUsage>;
     return typeof v.requests === 'number' && typeof v.inputTokens === 'number' && typeof v.outputTokens === 'number' && typeof v.model === 'string'
       ? { requests: v.requests, inputTokens: v.inputTokens, outputTokens: v.outputTokens, model: v.model }
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+const SHA = /^[0-9a-f]{7,64}$/;
+function parseStoredMerge(raw: unknown): BackgroundTask['merge'] {
+  if (typeof raw !== 'string') return undefined;
+  try {
+    const v = JSON.parse(raw) as { from?: unknown; to?: unknown; undone?: unknown };
+    return typeof v.from === 'string' && typeof v.to === 'string' && SHA.test(v.from) && SHA.test(v.to)
+      ? { from: v.from, to: v.to, ...(v.undone === true ? { undone: true } : {}) }
       : undefined;
   } catch {
     return undefined;
@@ -442,6 +458,7 @@ export class BackgroundManager {
           issue: isPullRequestNumber(r.issue) ? r.issue : undefined,
           usage: parseStoredUsage(r.usage_json),
           originChatId: (r.origin_chat_id as string | null) ?? undefined,
+          merge: parseStoredMerge(r.merge_json),
           recentOutput: (() => {
             try {
               const parsed: unknown = JSON.parse(String(r.recent_output ?? '[]'));
@@ -468,8 +485,8 @@ export class BackgroundManager {
       getDb()
         .prepare(
           `INSERT OR REPLACE INTO background_tasks
-           (id, prompt, mode, status, worktree_path, branch, created_at, started_at, ended_at, result, error, pr_url, recent_output, chat_id, pull_request, check_json, attempt_group, model, discarded, landed, acceptance_json, plan_id, plan_node, issue, usage_json, origin_chat_id)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+           (id, prompt, mode, status, worktree_path, branch, created_at, started_at, ended_at, result, error, pr_url, recent_output, chat_id, pull_request, check_json, attempt_group, model, discarded, landed, acceptance_json, plan_id, plan_node, issue, usage_json, origin_chat_id, merge_json)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .run(
           t.id,
@@ -497,7 +514,8 @@ export class BackgroundManager {
           t.planNode ?? null,
           t.issue ?? null,
           t.usage ? JSON.stringify(t.usage) : null,
-          t.originChatId ?? null
+          t.originChatId ?? null,
+          t.merge ? JSON.stringify(t.merge) : null
         );
     } catch {
       // Best-effort — see class note.
@@ -824,6 +842,7 @@ export class BackgroundManager {
     // here failed the merge offline (and opened a sign-in window when the
     // remote's credentials had expired).
     const git = this.gitService.for(workspaceRoot);
+    const before = (await git.raw(['rev-parse', 'HEAD'])).trim();
     try {
       await git.merge([task.branch]);
     } catch (err) {
@@ -834,6 +853,9 @@ export class BackgroundManager {
     }
     task.landed = 'merged';
     task.conflicts = undefined;
+    const after = (await git.raw(['rev-parse', 'HEAD']).catch(() => '')).trim();
+    // A branch already contained in HEAD moves nothing, and there is nothing to undo.
+    if (after && after !== before) task.merge = { from: before, to: after };
     this.broadcastUpdate();
 
     // The worktree's job is done once its branch is merged. Remove it so
@@ -860,6 +882,42 @@ export class BackgroundManager {
    * its work can be looked at running before it is merged. One per task: a
    * second ask answers the one already up. It stops when the worktree goes.
    */
+  /**
+   * Take a merged task's work back out of the user's branch — by NEW commits
+   * (`git revert`), never by moving the branch back: whatever the user did
+   * after the merge stays, and the undo is itself in the history and can be
+   * undone. Refused while the user has changes of their own in the tree or a
+   * merge of their own in progress; a revert that conflicts is aborted and
+   * leaves the branch as it was.
+   */
+  async undoMerge(id: string): Promise<void> {
+    const task = this.tasks.get(id);
+    if (!task) throw new Error(`No background task with id "${id}".`);
+    if (task.landed !== 'merged' || !task.merge) throw new Error('Only a task this app merged into your branch can be undone.');
+    if (task.merge.undone) throw new Error('That merge was already undone.');
+    const root = this.agentDepsFactory().workspace.getRoot();
+    if (!root) throw new Error('No workspace open; cannot undo.');
+    const git = this.gitService.for(root);
+    if (await mergeInProgress(root)) {
+      throw new Error('Your repository is in the middle of a merge of its own. Finish it or run `git merge --abort`, then undo.');
+    }
+    const dirty = (await git.raw(['status', '--porcelain', '--untracked-files=no'])).trim();
+    if (dirty) throw new Error('Your project has changes of its own. Commit them or put them aside first — undoing writes new commits.');
+    const { from, to } = task.merge;
+    const parents = (await git.raw(['rev-list', '--parents', '-n', '1', to])).trim().split(/\s+/);
+    // A merge commit whose first parent is where the branch stood: revert it
+    // as one. A fast-forward brought the task's own commits: revert those.
+    const args = parents.length > 2 && parents[1] === from ? ['revert', '-m', '1', '--no-edit', to] : ['revert', '--no-edit', `${from}..${to}`];
+    try {
+      await git.raw(args);
+    } catch (err) {
+      await git.raw(['revert', '--abort']).catch(() => undefined);
+      throw new Error(`Nothing was undone and your branch is as it was: ${err instanceof Error ? err.message : String(err)}`);
+    }
+    task.merge = { ...task.merge, undone: true };
+    this.broadcastUpdate();
+  }
+
   async previewTask(id: string): Promise<{ url: string }> {
     const task = this.tasks.get(id);
     if (!task) throw new Error(`No background task with id "${id}".`);

@@ -212,6 +212,10 @@ export function migrate(db: Database.Database): void {
   if (bgCols.length > 0 && !bgCols.some((c) => c.name === 'origin_chat_id')) {
     db.exec(`ALTER TABLE background_tasks ADD COLUMN origin_chat_id TEXT`);
   }
+  // ...and what its merge moved the branch from and to, so it can be undone.
+  if (bgCols.length > 0 && !bgCols.some((c) => c.name === 'merge_json')) {
+    db.exec(`ALTER TABLE background_tasks ADD COLUMN merge_json TEXT`);
+  }
 
   // Migrate the old project-less sentinel to an empty workspace id. Early
   // builds stored standalone chats under 'no-workspace' — a truthy string that

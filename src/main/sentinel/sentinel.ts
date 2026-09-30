@@ -333,6 +333,11 @@ export class RepoSentinel {
     const settled: Array<{ id: string; outcome: SentinelOutcome }> = [];
     const toFinish: Array<{ proposal: SentinelProposal; task: BackgroundTaskSummary }> = [];
     for (const p of rec.proposals) {
+      // A landing the owner took back is what the next patrol most needs to hear.
+      if (p.outcome === 'landed' && p.taskId && tasks.find((x) => x.id === p.taskId)?.undone) {
+        settled.push({ id: p.id, outcome: 'undone' });
+        continue;
+      }
       if (p.state !== 'started' || p.outcome || !p.taskId) continue;
       const t = tasks.find((x) => x.id === p.taskId);
       if (!t) continue;
