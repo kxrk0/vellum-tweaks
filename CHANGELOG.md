@@ -1,3 +1,19 @@
+## v0.4.14 — 2026-09-30
+
+Five changes, most of them in fleet.
+
+**Fleet.** Ask a question about a task's change, beside its diff. A task's notification, clicked, opens that task. Have the model recommend one lane of an attempts race. One more change here.
+
+_One smaller change across renderer; one internal change._
+
+### Everything in this release
+
+- **fleet**: ask a question about a task's change, beside its diff
+- **fleet**: a task's notification, clicked, opens that task
+- **fleet**: have the model recommend one lane of an attempts race
+- **fleet**: continue your uncommitted changes in a background task
+- **renderer**: load the task diff, log and attempts overlays on first open
+
 ## v0.4.13 — 2026-09-30
 
 Six changes, most of them in fleet.
