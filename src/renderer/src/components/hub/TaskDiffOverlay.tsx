@@ -346,11 +346,23 @@ export function TaskDiffOverlay({
         className="flex max-h-[80vh] w-[860px] max-w-[92vw] flex-col rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] shadow-[var(--shadow-pop)]"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center gap-3 border-b border-[var(--border-faint)] px-4 py-3">
-          <div className="min-w-0 flex-1">
-            <div className="truncate text-[13.5px] text-text-primary" title={data.prompt}>
-              {data.prompt}
+        <div className="border-b border-[var(--border-faint)] px-4 pb-3 pt-3">
+          <div className="flex items-start gap-3">
+            <div className="min-w-0 flex-1">
+                <div className="line-clamp-2 text-[13.5px] leading-snug text-text-primary" title={data.prompt}>
+                  {data.prompt}
+                </div>
             </div>
+            <button
+              type="button"
+              onClick={onClose}
+              className="shrink-0 rounded p-1 text-text-muted hover:bg-[var(--bg-elevated)] hover:text-text-secondary"
+              aria-label={tt('hub.taskDiffClose')}
+            >
+              <X size={14} />
+            </button>
+          </div>
+          <div className="min-w-0">
             <div className="mt-0.5 font-mono text-[11px] text-text-muted">
               {data.branch} · {data.shortstat}
               {data.usage && (
@@ -373,116 +385,110 @@ export function TaskDiffOverlay({
               </div>
             )}
           </div>
-          {data.mergeable && (
-            <button
-              type="button"
-              disabled={prBusy}
-              onClick={() => void openPR()}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[var(--border)] px-3 py-1.5 text-[12px] font-medium text-text-secondary hover:text-text-primary disabled:opacity-40"
-            >
-              <GitPullRequest size={13} aria-hidden />
-              {tt('hub.taskPrCreate')}
-            </button>
-          )}
-          {data.pullRequest !== undefined && (
-            <button
-              type="button"
-              onClick={() => void pushTaskToPullRequest({ id: data.taskId, pullRequest: data.pullRequest }).then((ok) => ok && onClose())}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[var(--accent)] px-3 py-1.5 text-[12px] font-medium text-[var(--bg-base)]"
-            >
-              <GitPullRequest size={13} aria-hidden />
-              {tt('prfix.push', { n: data.pullRequest })}
-            </button>
-          )}
-          {data.mergeable && fixBrief && (
-            <button
-              type="button"
-              disabled={fixing}
-              onClick={() => void fixRed(fixBrief)}
-              title={tt('task.fixHint')}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[var(--border)] px-3 py-1.5 text-[12px] font-medium text-text-secondary hover:text-text-primary disabled:opacity-40"
-            >
-              <Wrench size={13} aria-hidden />
-              {tt('task.fix')}
-            </button>
-          )}
-          {!data.runner && (
-            <button
-              type="button"
-              onClick={() => void openTerminal()}
-              className="shrink-0 rounded p-1.5 text-text-muted hover:bg-[var(--bg-elevated)] hover:text-text-secondary"
-              title={tt('task.openTerminal')}
-              aria-label={tt('task.openTerminal')}
-            >
-              <SquareTerminal size={14} aria-hidden />
-            </button>
-          )}
-          {data.mergeable && !data.runner && (
-            <button
-              type="button"
-              disabled={previewing}
-              onClick={() => void previewTask()}
-              title={tt('task.previewHint')}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[var(--border)] px-3 py-1.5 text-[12px] font-medium text-text-secondary hover:text-text-primary disabled:opacity-40"
-            >
-              <MonitorPlay size={13} aria-hidden />
-              {previewing ? tt('task.previewStarting') : tt('task.preview')}
-            </button>
-          )}
-          {data.mergeable && !data.conflicts && (
-            <button
-              type="button"
-              disabled={applying || chosen.length === 0}
-              onClick={() => void applyHere()}
-              title={tt('task.applyHint')}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[var(--border)] px-3 py-1.5 text-[12px] font-medium text-text-secondary hover:text-text-primary disabled:opacity-40"
-            >
-              <FileDiff size={13} aria-hidden />
-              {skipped.size > 0 ? tt('task.applySome', { count: chosen.length, total: allFiles.length }) : tt('task.apply')}
-            </button>
-          )}
-          {data.mergeable && data.runner && (
-            <button
-              type="button"
-              disabled={bringing}
-              onClick={() => void bringHere(data.runner!)}
-              title={tt('remote.bringHereHint')}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[var(--border)] px-3 py-1.5 text-[12px] font-medium text-text-secondary hover:text-text-primary disabled:opacity-40"
-            >
-              <GitBranch size={13} aria-hidden />
-              {tt('remote.bringHere')}
-            </button>
-          )}
-          {data.mergeable && !data.runner && data.conflicts && (
-            <button
-              type="button"
-              disabled={resolving}
-              onClick={() => void resolveConflicts(data.conflicts!)}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[var(--accent)] px-3 py-1.5 text-[12px] font-medium text-[var(--bg-base)] disabled:opacity-40"
-            >
-              <GitMerge size={13} aria-hidden />
-              {tt('task.resolveConflicts')}
-            </button>
-          )}
-          {data.mergeable && !data.runner && !data.conflicts && (
-            <button
-              type="button"
-              onClick={() => void merge()}
-              title={tt('hub.taskMergeHint')}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[var(--accent)] px-3 py-1.5 text-[12px] font-medium text-[var(--bg-base)]"
-            >
-              <GitMerge size={13} aria-hidden />
-              {tt('hub.taskMerge')}
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={onClose}
-            className="shrink-0 rounded p-1 text-text-muted hover:bg-[var(--bg-elevated)] hover:text-text-secondary"
-            aria-label={tt('hub.taskDiffClose')}
-          >
-            <X size={14} />
-          </button>
+          <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
+            {!data.runner && (
+              <button
+                type="button"
+                onClick={() => void openTerminal()}
+                className="shrink-0 rounded p-1.5 text-text-muted hover:bg-[var(--bg-elevated)] hover:text-text-secondary"
+                title={tt('task.openTerminal')}
+                aria-label={tt('task.openTerminal')}
+              >
+                <SquareTerminal size={14} aria-hidden />
+              </button>
+            )}
+            {data.mergeable && (
+              <button
+                type="button"
+                disabled={prBusy}
+                onClick={() => void openPR()}
+                className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[var(--border)] px-3 py-1.5 text-[12px] font-medium text-text-secondary hover:text-text-primary disabled:opacity-40"
+              >
+                <GitPullRequest size={13} aria-hidden />
+                {tt('hub.taskPrCreate')}
+              </button>
+            )}
+            {data.pullRequest !== undefined && (
+              <button
+                type="button"
+                onClick={() => void pushTaskToPullRequest({ id: data.taskId, pullRequest: data.pullRequest }).then((ok) => ok && onClose())}
+                className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-[var(--accent)] px-3 py-1.5 text-[12px] font-medium text-[var(--bg-base)]"
+              >
+                <GitPullRequest size={13} aria-hidden />
+                {tt('prfix.push', { n: data.pullRequest })}
+              </button>
+            )}
+            {data.mergeable && fixBrief && (
+              <button
+                type="button"
+                disabled={fixing}
+                onClick={() => void fixRed(fixBrief)}
+                title={tt('task.fixHint')}
+                className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[var(--border)] px-3 py-1.5 text-[12px] font-medium text-text-secondary hover:text-text-primary disabled:opacity-40"
+              >
+                <Wrench size={13} aria-hidden />
+                {tt('task.fix')}
+              </button>
+            )}
+            {data.mergeable && !data.runner && (
+              <button
+                type="button"
+                disabled={previewing}
+                onClick={() => void previewTask()}
+                title={tt('task.previewHint')}
+                className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[var(--border)] px-3 py-1.5 text-[12px] font-medium text-text-secondary hover:text-text-primary disabled:opacity-40"
+              >
+                <MonitorPlay size={13} aria-hidden />
+                {previewing ? tt('task.previewStarting') : tt('task.preview')}
+              </button>
+            )}
+            {data.mergeable && !data.conflicts && (
+              <button
+                type="button"
+                disabled={applying || chosen.length === 0}
+                onClick={() => void applyHere()}
+                title={tt('task.applyHint')}
+                className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[var(--border)] px-3 py-1.5 text-[12px] font-medium text-text-secondary hover:text-text-primary disabled:opacity-40"
+              >
+                <FileDiff size={13} aria-hidden />
+                {skipped.size > 0 ? tt('task.applySome', { count: chosen.length, total: allFiles.length }) : tt('task.apply')}
+              </button>
+            )}
+            {data.mergeable && data.runner && (
+              <button
+                type="button"
+                disabled={bringing}
+                onClick={() => void bringHere(data.runner!)}
+                title={tt('remote.bringHereHint')}
+                className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[var(--border)] px-3 py-1.5 text-[12px] font-medium text-text-secondary hover:text-text-primary disabled:opacity-40"
+              >
+                <GitBranch size={13} aria-hidden />
+                {tt('remote.bringHere')}
+              </button>
+            )}
+            {data.mergeable && !data.runner && data.conflicts && (
+              <button
+                type="button"
+                disabled={resolving}
+                onClick={() => void resolveConflicts(data.conflicts!)}
+                className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-[var(--accent)] px-3 py-1.5 text-[12px] font-medium text-[var(--bg-base)] disabled:opacity-40"
+              >
+                <GitMerge size={13} aria-hidden />
+                {tt('task.resolveConflicts')}
+              </button>
+            )}
+            {data.mergeable && !data.runner && !data.conflicts && (
+              <button
+                type="button"
+                onClick={() => void merge()}
+                title={tt('hub.taskMergeHint')}
+                className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-[var(--accent)] px-3 py-1.5 text-[12px] font-medium text-[var(--bg-base)]"
+              >
+                <GitMerge size={13} aria-hidden />
+                {tt('hub.taskMerge')}
+              </button>
+            )}
+          </div>
         </div>
         {answer && (
           <div className="vlm-task-diff-answer" role="status">
