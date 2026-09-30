@@ -234,7 +234,7 @@ describe('previewing a task', () => {
   it('opens the task’s own dev server in the Browser tab, and not for a runner’s task', async () => {
     const { usePreview } = await import('@/stores/preview');
     const { useLayout } = await import('@/stores/layout');
-    const preview = vi.fn().mockResolvedValue({ url: 'http://localhost:5174/' });
+    const preview = vi.fn().mockResolvedValue({ ok: true, url: 'http://localhost:5174/' });
     (window as unknown as { api: unknown }).api = { background: { dispatch, preview, stopPreview: vi.fn(), merge: vi.fn(), openPR: vi.fn() } };
     const base = { taskId: 'task-1', prompt: 'p', branch: 'b', shortstat: '', diff: committed, mergeable: true };
     const { unmount } = render(<TaskDiffOverlay data={base} onClose={() => {}} onMerged={() => {}} />);
@@ -246,6 +246,25 @@ describe('previewing a task', () => {
 
     render(<TaskDiffOverlay data={{ ...base, runner: 'box' }} onClose={() => {}} onMerged={() => {}} />);
     expect(screen.queryByText('Preview')).toBeNull();
+  });
+
+  // A refusal used to be a thrown error whose English was all that crossed IPC.
+  it('says why it could not start, in the reader’s words, and leaves the rail where it was', async () => {
+    const { useLayout } = await import('@/stores/layout');
+    useLayout.getState().setRailTab('git');
+    const toasts: Array<{ tone: string; message: string }> = [];
+    const onToast = (e: Event): void => toasts.push((e as CustomEvent).detail);
+    window.addEventListener('vlm:toast', onToast);
+    try {
+      const preview = vi.fn().mockResolvedValue({ ok: false, code: 'exited', reason: 'npm run dev exited.', command: 'npm run dev', detail: 'Error: port 5174 in use' });
+      (window as unknown as { api: unknown }).api = { background: { dispatch, preview, stopPreview: vi.fn(), merge: vi.fn(), openPR: vi.fn() } };
+      render(<TaskDiffOverlay data={{ taskId: 'task-1', prompt: 'p', branch: 'b', shortstat: '', diff: committed, mergeable: true }} onClose={() => {}} onMerged={() => {}} />);
+      fireEvent.click(screen.getByText('Preview'));
+      await waitFor(() => expect(toasts.map((t) => t.message)).toContain('npm run dev exited before it printed an address. It said: Error: port 5174 in use'));
+      expect(useLayout.getState().railTab).toBe('git');
+    } finally {
+      window.removeEventListener('vlm:toast', onToast);
+    }
   });
 });
 
