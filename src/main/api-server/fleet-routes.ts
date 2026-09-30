@@ -3,7 +3,7 @@ import type { BackgroundTaskSummary, RemoteTaskRequest } from '@shared/types';
 /**
  * The fleet a runner exposes over HTTP: tasks that run in worktrees on the
  * runner's own machine, so the work goes on while the laptop that sent it is
- * shut. Narrow on purpose — the routes need these nine, and the server must
+ * shut. Narrow on purpose — the routes need these eleven, and the server must
  * not import the manager (and with it the agent) to type them.
  */
 export interface ServedFleet {
@@ -19,6 +19,10 @@ export interface ServedFleet {
   abort(id: string): boolean;
   /** A note to the running task, read at its next step; throws the reason it cannot be. */
   tell(id: string, text: string): void;
+  /** A failed or stopped task, asked for again the same way; the new task. */
+  retry(id: string): Promise<BackgroundTaskSummary>;
+  /** Remove the worktrees and branches nothing needs any more. */
+  tidy(): Promise<{ removed: number; kept: number }>;
   /** Pushes the task's branch and opens a pull request; resolves to its URL. */
   openPR(id: string): Promise<string>;
   /** Removes the task's worktree and branch; the row stays. */

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ChevronRight, FileText, GitPullRequest, Trash2, X } from 'lucide-react';
+import { Brush, ChevronRight, FileText, GitPullRequest, RotateCcw, Trash2, X } from 'lucide-react';
 import { toast } from '@/lib/toast';
 import { unwrapIpcError } from '@/lib/ipc-error';
 import { confirm } from '@/components/ConfirmDialog';
@@ -9,7 +9,7 @@ import { TaskDiffOverlay, type TaskDiffData } from './TaskDiffOverlay';
 import { RemoteTranscriptOverlay } from './RemoteTranscriptOverlay';
 import { AttemptsOverlay } from './AttemptsOverlay';
 import { attemptsSettled, foldAttempts, keptAttempt } from '@/lib/attempts';
-import { taskDotColor, taskElapsed } from './TasksSection';
+import { activitySentence, taskDotColor, taskElapsed } from './TasksSection';
 import type { BackgroundTaskSummary } from '@shared/types';
 
 /**
@@ -133,6 +133,23 @@ export function RemoteTasksSection() {
     if (ok) void act(t, () => window.api.remote.taskDiscard(runner, t.id));
   };
 
+  const retry = (runner: string, t: BackgroundTaskSummary): void =>
+    void act(t, async () => {
+      await window.api.remote.taskRetry(runner, t.id);
+      toast.success(tt('task.retried'));
+      window.dispatchEvent(new CustomEvent('vellum:remote-fleet-changed'));
+    });
+
+  const tidy = async (runner: string): Promise<void> => {
+    try {
+      const { removed, kept } = await window.api.remote.tidy(runner);
+      toast.success(kept > 0 ? tt('task.tidiedKept', { removed, kept }) : tt('task.tidied', { removed }));
+      window.dispatchEvent(new CustomEvent('vellum:remote-fleet-changed'));
+    } catch (err) {
+      toast.error(unwrapIpcError(err));
+    }
+  };
+
   const shown = fleets.filter((f) => f.failure || f.tasks.some((t) => !t.discarded));
   if (shown.length === 0) return null;
 
@@ -147,8 +164,11 @@ export function RemoteTasksSection() {
             const liveB = b.status === 'running' || b.status === 'pending' ? 0 : 1;
             return liveA - liveB || b.createdAt - a.createdAt;
           });
+        // Same rule the local header counts by: work landed or retried, still holding a branch.
+        const tidyable = tasks.filter((t) => !!t.branch && t.status !== 'running' && t.status !== 'pending' && (!!t.landed || !!t.retried || !!t.prUrl)).length;
         return (
           <section key={fleet.runner} className="vlm-hub-section vlm-hub-chats-section">
+            <div className="group/tasks-head relative">
             <button
               type="button"
               className="vlm-hub-section-header vlm-hub-section-toggle"
@@ -159,6 +179,18 @@ export function RemoteTasksSection() {
               <span className="vlm-hub-section-label">{tt('remote.fleetOn', { runner: fleet.runner })}</span>
               <ChevronRight className={`vlm-hub-section-caret ${open ? 'rotate-90' : ''}`} strokeWidth={2} />
             </button>
+            {tidyable > 0 && (
+              <button
+                type="button"
+                onClick={() => void tidy(fleet.runner)}
+                className="vlm-tasks-tidy"
+                title={tt('task.tidy', { count: tidyable })}
+                aria-label={tt('task.tidy', { count: tidyable })}
+              >
+                <Brush size={11} aria-hidden />
+              </button>
+            )}
+            </div>
             {open && (
               <div className="flex flex-col px-1">
                 {fleet.failure && (
@@ -216,6 +248,7 @@ export function RemoteTasksSection() {
                       <span className="vlm-hub-chat-title" title={tail ? `${t.prompt}\n—\n${tail}` : t.error ?? t.prompt}>
                         {t.prompt}
                       </span>
+                      {live && t.activity && <span className="vlm-task-activity">{activitySentence(t.activity)}</span>}
                       <span className="vlm-hub-chat-time">{t.queued ? tt('task.queued') : taskElapsed(t)}</span>
                       {t.chatId && (
                         <button
@@ -272,6 +305,21 @@ export function RemoteTasksSection() {
                           aria-label={tt('remote.discard')}
                         >
                           <Trash2 size={11} />
+                        </button>
+                      )}
+                      {(t.status === 'failed' || t.status === 'aborted') && !t.retried && (
+                        <button
+                          type="button"
+                          disabled={busyId !== null}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            retry(fleet.runner, t);
+                          }}
+                          className={ROW_ACTION}
+                          title={tt('task.retry')}
+                          aria-label={tt('task.retry')}
+                        >
+                          <RotateCcw size={11} />
                         </button>
                       )}
                       {live && (

@@ -4,7 +4,7 @@ import { taskSummary } from './manager';
 
 type FleetManager = Pick<
   BackgroundManager,
-  'list' | 'dispatch' | 'taskDiff' | 'taskBundle' | 'abort' | 'tellTask' | 'openPRFor' | 'discardTask'
+  'list' | 'dispatch' | 'taskDiff' | 'taskBundle' | 'abort' | 'tellTask' | 'retryTask' | 'tidyWorktrees' | 'openPRFor' | 'discardTask'
 >;
 
 /**
@@ -41,6 +41,8 @@ export function servedFleet(manager: FleetManager, root: () => string | null): S
       return live;
     },
     tell: (id, text) => manager.tellTask(id, text),
+    retry: async (id) => taskSummary(await manager.retryTask(id)),
+    tidy: () => manager.tidyWorktrees(),
     openPR: (id) => manager.openPRFor(id),
     discard: (id) => manager.discardTask(id),
   };

@@ -812,7 +812,11 @@ export const IPC = {
     TaskApply: 'remote:task-apply',
     /** invoke(name: string, id: string, text: string): void — a note to a
      *  task running on that runner. */
-    TaskTell: 'remote:task-tell'
+    TaskTell: 'remote:task-tell',
+    /** invoke(name: string, id: string): BackgroundTaskSummary — a failed or stopped runner task, asked again. */
+    TaskRetry: 'remote:task-retry',
+    /** invoke(name: string): { removed, kept } — tidy that runner's worktrees. */
+    Tidy: 'remote:tidy'
   },
 
   /**

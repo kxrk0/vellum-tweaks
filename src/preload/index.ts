@@ -1081,6 +1081,9 @@ export const api = {
       ipcRenderer.invoke(IPC.Remote.TaskApply, name, id, files),
     taskTell: (name: string, id: string, text: string): Promise<void> =>
       ipcRenderer.invoke(IPC.Remote.TaskTell, name, id, text),
+    taskRetry: (name: string, id: string): Promise<import('@shared/types').BackgroundTaskSummary> =>
+      ipcRenderer.invoke(IPC.Remote.TaskRetry, name, id),
+    tidy: (name: string): Promise<{ removed: number; kept: number }> => ipcRenderer.invoke(IPC.Remote.Tidy, name),
   },
 
   suggestions: {

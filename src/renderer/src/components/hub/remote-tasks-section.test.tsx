@@ -80,6 +80,26 @@ describe('RemoteTasksSection', () => {
     expect(toasts.error).toEqual([]);
   });
 
+  it('retries a failed task on the runner that holds it, and says the step a live one is on', async () => {
+    const taskRetry = vi.fn().mockResolvedValue({ id: 't2' });
+    (window as unknown as { api: { remote: Record<string, unknown> } }).api.remote.taskRetry = taskRetry;
+    fleets = [
+      {
+        runner: 'box',
+        root: '/srv/app',
+        tasks: [
+          task({ id: 'f1', prompt: 'Broke', status: 'failed', error: 'refused' }),
+          task({ id: 'r1', prompt: 'Going', activity: { tool: 'execute_command', input: { reason: 'Running the tests' } } }),
+        ],
+        failure: null,
+      },
+    ];
+    render(<RemoteTasksSection />);
+    expect(await screen.findByText('Running the tests')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(taskRetry).toHaveBeenCalledWith('box', 'f1'));
+  });
+
   it('leaves a set-aside task out', async () => {
     fleets = [{ runner: 'box', root: '/srv/app', tasks: [task({ status: 'completed', discarded: true })], failure: null }];
     const { container } = render(<RemoteTasksSection />);

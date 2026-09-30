@@ -86,6 +86,11 @@ describe('the task routes', () => {
       if (!rows.some((r) => r.id === id && r.status === 'running')) throw new Error('The task is not running — send it a follow-up instead.');
       told.push(text);
     },
+    retry: async (id) => {
+      if (!rows.some((r) => r.id === id && r.status === 'failed')) throw new Error('Only a failed or stopped task is retried.');
+      return summary({ id: 'again', prompt: 'retried' });
+    },
+    tidy: async () => ({ removed: 2, kept: 1 }),
     openPR: async () => {
       throw new Error('The GitHub CLI (gh) is not installed, so the pull request could not be opened.');
     },
@@ -183,6 +188,15 @@ describe('the task routes', () => {
     expect((await call('POST', '/v1/tasks/live/tell', { note: 'x' })).status).toBe(400);
     expect((await call('POST', '/v1/tasks/live/tell', { text: 'x' }, readToken)).status).toBe(403);
     expect((await call('POST', '/v1/tasks/nowhere/tell', { text: 'x' })).status).toBe(404);
+  });
+
+  it('retries a failed task and tidies the fleet, and keeps both from a read-only token', async () => {
+    rows = [summary({ id: 'bad', status: 'failed' }), summary({ id: 'ok', status: 'completed' })];
+    expect(await call('POST', '/v1/tasks/bad/retry')).toEqual({ status: 202, body: { task: expect.objectContaining({ id: 'again' }) } });
+    expect((await call('POST', '/v1/tasks/ok/retry')).status).toBe(409);
+    expect(await call('POST', '/v1/tasks/tidy')).toEqual({ status: 200, body: { removed: 2, kept: 1 } });
+    expect((await call('POST', '/v1/tasks/tidy', undefined, readToken)).status).toBe(403);
+    expect((await call('POST', '/v1/tasks/bad/retry', undefined, readToken)).status).toBe(403);
   });
 
   it('tells a task this runner never had from one it cannot act on', async () => {

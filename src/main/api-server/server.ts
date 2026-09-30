@@ -248,6 +248,7 @@ export class ApiServer {
         if (path === '/v1/chat/send') return this.routeChatSend(req, res);
         if (path === '/v1/chat/abort') return this.routeChatAbort(res);
         if (path === '/v1/tasks') return this.routeTaskDispatch(req, res);
+        if (path === '/v1/tasks/tidy') return this.routeTasksTidy(res);
         const task = taskRoute(path);
         if (task?.action === 'tell') return this.routeTaskTell(req, res, task.id);
         if (task) return this.routeTaskAction(res, task.id, task.action);
@@ -627,6 +628,17 @@ export class ApiServer {
     }
   }
 
+  /** `POST /v1/tasks/tidy` — drop the worktrees and branches nothing needs any more. */
+  private async routeTasksTidy(res: http.ServerResponse): Promise<void> {
+    const fleet = this.deps.fleet?.();
+    if (!fleet) return this.respond(res, 503, { error: 'no fleet on this host' });
+    try {
+      this.respond(res, 200, await fleet.tidy());
+    } catch (err) {
+      this.respond(res, 409, { error: err instanceof Error ? err.message : String(err) });
+    }
+  }
+
   /** `POST /v1/tasks/:id/tell` `{ text }` — a note to a running task. */
   private async routeTaskTell(req: http.IncomingMessage, res: http.ServerResponse, id: string): Promise<void> {
     const fleet = this.deps.fleet?.();
@@ -678,6 +690,8 @@ export class ApiServer {
         case 'discard':
           await fleet.discard(id);
           return this.respond(res, 200, { discarded: true });
+        case 'retry':
+          return this.respond(res, 202, { task: await fleet.retry(id) });
         default:
           return this.respond(res, 404, { error: 'Not found', action });
       }

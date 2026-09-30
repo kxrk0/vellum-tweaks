@@ -37,6 +37,8 @@ const fleet: ServedFleet = {
   bundle: async (id) => ({ branch: id === 't1' ? 'vellum/bg-t1' : '../../heads/main', bundle: Buffer.from('# v2 git bundle\n') }),
   abort: () => true,
   tell: () => {},
+  retry: async () => ({ id: 't9' }) as never,
+  tidy: async () => ({ removed: 0, kept: 0 }),
   openPR: async () => 'https://github.com/o/r/pull/1',
   discard: async () => {},
 };

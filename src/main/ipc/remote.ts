@@ -341,6 +341,18 @@ export function registerRemoteHandlers(
     await runnerCall(await targetOf(name), taskPath(id, 'tell'), { method: 'POST', body: { text } });
   });
 
+  ipcMain.handle(IPC.Remote.TaskRetry, async (_e, name: unknown, id: unknown): Promise<BackgroundTaskSummary> => {
+    const { task } = await runnerCall<{ task: BackgroundTaskSummary }>(await targetOf(name), taskPath(id, 'retry'), {
+      method: 'POST',
+      timeoutMs: RUNNER_DISPATCH_TIMEOUT_MS,
+    });
+    return task;
+  });
+
+  ipcMain.handle(IPC.Remote.Tidy, async (_e, name: unknown): Promise<{ removed: number; kept: number }> =>
+    runnerCall(await targetOf(name), '/v1/tasks/tidy', { method: 'POST', timeoutMs: RUNNER_PR_TIMEOUT_MS })
+  );
+
   ipcMain.handle(IPC.Remote.TaskApply, async (_e, name: unknown, id: unknown, only?: unknown): Promise<{ files: number }> => {
     const files = filesArg(only);
     const root = workspaceRoot();

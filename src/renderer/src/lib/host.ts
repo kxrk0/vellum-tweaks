@@ -523,6 +523,10 @@ export interface VellumCodeApi {
     taskApply(name: string, id: string, files?: string[]): Promise<{ files: number }>;
     /** A note to a task running on that runner, read at its next step. */
     taskTell(name: string, id: string, text: string): Promise<void>;
+    /** A failed or stopped task on that runner, asked for again the same way. */
+    taskRetry(name: string, id: string): Promise<BackgroundTaskSummary>;
+    /** Tidy that runner's worktrees and branches. */
+    tidy(name: string): Promise<{ removed: number; kept: number }>;
   };
   /** Welcome-screen suggested tasks (churn + git status templates). */
   suggestions: {
