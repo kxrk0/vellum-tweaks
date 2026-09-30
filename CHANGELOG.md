@@ -1,3 +1,17 @@
+## v0.4.17 — 2026-09-30
+
+Five changes, most of them in chat and index.
+
+_Five smaller changes across chat, index and workspace; one internal change._
+
+### Everything in this release
+
+- **chat**: the turn says when the context was made smaller
+- **index**: an embedding account that said no is not asked on every switch
+- **workspace**: a folder that is refused rebinds nothing
+- **fleet**: the task diff header gives its title and facts the full width
+- **hub**: the session-opening mark turns on the compositor
+
 ## v0.4.16 — 2026-09-30
 
 31 changes, most of them in sentinel and fleet.
