@@ -138,6 +138,21 @@ describe('SentinelSection', () => {
     await waitFor(() => expect(calls).toContainEqual(['start', 'p1', { brief: 'Escape them in the writer only.', done: ['npm test -- csv'] }]));
   });
 
+  it('puts a proposal in the chat to talk over, and neither starts nor dismisses it', async () => {
+    const filled: string[] = [];
+    const on = (e: Event): void => {
+      filled.push((e as CustomEvent<{ text: string }>).detail.text);
+    };
+    window.addEventListener('vlm:fill-chat-input', on);
+    render(<SentinelSection />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Handle quotes in CSV cells' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Talk it over' }));
+    window.removeEventListener('vlm:fill-chat-input', on);
+    expect(filled).toHaveLength(1);
+    expect(filled[0]).toContain('Do not make changes yet.\n\nHandle quotes in CSV cells\nEscape them.');
+    expect(calls).toEqual([]);
+  });
+
   it('reads a started proposal as work in progress, then as waiting for the user with why it was held', async () => {
     current = { ...current, proposals: [proposal({ state: 'started', taskId: 't1' })] };
     useBackground.setState({ tasks: [{ id: 't1', status: 'running' } as BackgroundTaskSummary] } as never);

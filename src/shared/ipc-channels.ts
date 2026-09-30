@@ -566,6 +566,10 @@ export const IPC = {
     Status: 'brain:status',
     /** invoke(): BrainSectionView[] — every section with its claims. */
     Read: 'brain:read',
+    /** invoke(section, text): boolean — take a claim the user says is wrong out of its section. */
+    RemoveClaim: 'brain:remove-claim',
+    /** invoke(section: 'pitfalls' | 'decisions', text, at?: { path, line }): number — the user's own note. */
+    AddNote: 'brain:add-note',
     /** invoke(): BrainBuildEstimate — what a build would read, before it does. */
     Estimate: 'brain:estimate',
     /** invoke(): BrainBuildReport — run the build. */

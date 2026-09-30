@@ -942,6 +942,9 @@ export const api = {
   brain: {
     status: (): Promise<BrainStatus> => ipcRenderer.invoke(IPC.Brain.Status),
     read: (): Promise<BrainSectionView[]> => ipcRenderer.invoke(IPC.Brain.Read),
+    removeClaim: (section: string, text: string): Promise<boolean> => ipcRenderer.invoke(IPC.Brain.RemoveClaim, section, text),
+    addNote: (section: 'pitfalls' | 'decisions', text: string, at?: { path: string; line: number }): Promise<number> =>
+      ipcRenderer.invoke(IPC.Brain.AddNote, section, text, at),
     estimate: (): Promise<BrainBuildEstimate> => ipcRenderer.invoke(IPC.Brain.Estimate),
     build: (): Promise<BrainBuildReport> => ipcRenderer.invoke(IPC.Brain.Build),
     refresh: (): Promise<{ reanchored: number; stale: number; cleared: number }> =>

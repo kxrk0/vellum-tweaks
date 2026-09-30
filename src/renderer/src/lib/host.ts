@@ -458,6 +458,8 @@ export interface VellumCodeApi {
   brain: {
     status(): Promise<BrainStatus>;
     read(): Promise<import('@shared/types').BrainSectionView[]>;
+    removeClaim(section: string, text: string): Promise<boolean>;
+    addNote(section: 'pitfalls' | 'decisions', text: string, at?: { path: string; line: number }): Promise<number>;
     estimate(): Promise<BrainBuildEstimate>;
     build(): Promise<BrainBuildReport>;
     refresh(): Promise<{ reanchored: number; stale: number; cleared: number }>;

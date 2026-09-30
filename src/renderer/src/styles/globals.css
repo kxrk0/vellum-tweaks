@@ -11718,6 +11718,16 @@ textarea.vlm-settings-input {
 .vlm-marginalia-anchor { align-self: flex-start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono, ui-monospace, monospace); font-size: 11px; color: var(--text-muted); border-radius: 4px; }
 .vlm-marginalia-anchor:hover { color: var(--text-primary); text-decoration: underline; text-underline-offset: 2px; }
 .vlm-marginalia-moved { font-size: 11px; color: var(--warning); }
+.vlm-marginalia-claim-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-width: 0; }
+.vlm-marginalia-remove { font-size: 11px; color: var(--text-muted); border-radius: 4px; opacity: 0; transition: opacity 120ms ease; }
+.vlm-marginalia-claim:hover .vlm-marginalia-remove, .vlm-marginalia-remove:focus-visible { opacity: 1; }
+.vlm-marginalia-remove:hover { color: var(--text-primary); }
+.vlm-marginalia-remove:focus-visible, .vlm-marginalia-search:focus-visible, .vlm-marginalia-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.vlm-marginalia-search, .vlm-marginalia-input { width: 100%; padding: 6px 8px; font-size: 12.5px; color: var(--text-primary); background: var(--bg-surface); border: 1px solid var(--border-faint); border-radius: 6px; }
+.vlm-marginalia-input { resize: vertical; font-family: inherit; }
+.vlm-marginalia-form { display: flex; flex-direction: column; gap: 6px; padding-left: 18px; }
+.vlm-marginalia-add { align-self: flex-start; margin-left: 18px; font-size: 11.5px; }
+@media (hover: none) { .vlm-marginalia-remove { opacity: 1; } }
 
 /* ── The context dropdowns ─────────────────────────────────────────────────
    Same card as the permission menu, because they are the same kind of thing:

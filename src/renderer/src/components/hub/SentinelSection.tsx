@@ -99,9 +99,19 @@ export function SentinelProposalItem({
               </ul>
             </>
           )}
-          <button type="button" className="vlm-sentinel-link" onClick={() => setEditing(true)}>
-            {tt('sentinel.edit')}
-          </button>
+          <span className="vlm-sentinel-actions">
+            <button type="button" className="vlm-sentinel-link" onClick={() => setEditing(true)}>
+              {tt('sentinel.edit')}
+            </button>
+            <button
+              type="button"
+              className="vlm-sentinel-link"
+              title={tt('sentinel.talkHint')}
+              onClick={() => window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', { detail: { text: talkItOver(p, tt) } }))}
+            >
+              {tt('sentinel.talk')}
+            </button>
+          </span>
         </div>
       )}
       {expanded && editing && (
@@ -167,6 +177,16 @@ export function SentinelProposalItem({
 }
 
 type Tt = (key: TranslationKey, vars?: Record<string, string | number>) => string;
+
+/**
+ * A proposal handed to the chat as a question, not an order: the user is not
+ * sure it is right, so the model is asked to weigh it before anything runs.
+ * The proposal stays open — talking about it is neither a yes nor a no.
+ */
+export function talkItOver(p: SentinelProposal, tt: Tt): string {
+  const done = p.done.length ? `\n\n${tt('sentinel.doneLabel')}\n${p.done.map((d) => `- ${d}`).join('\n')}` : '';
+  return `${tt('sentinel.talkPrompt')}\n\n${p.title}\n${p.brief}${done}`;
+}
 
 /** When it last looked and how that went — the line under the goal, here and for a runner. */
 export function sentinelStatus(view: SentinelView, now: number, locale: string, tt: Tt): string {

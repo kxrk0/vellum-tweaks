@@ -1,6 +1,6 @@
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
-import type { BrainSectionStatus, BrainSectionView, BrainStatus, BrainBuildEstimate, BrainBuildReport } from '@shared/types';
+import type { BrainSectionId, BrainSectionStatus, BrainSectionView, BrainStatus, BrainBuildEstimate, BrainBuildReport } from '@shared/types';
 import type { DependencyGraph } from '../dependency-graph/parser';
 import type { PromptFamilyId } from '../providers/model-profile';
 import {
@@ -10,6 +10,7 @@ import {
   serializeBrainDoc,
   type BrainDoc,
   type BrainSection,
+  hashLine,
 } from './brain-doc';
 import { refreshClaim } from './anchors';
 import { selectDocNotes, selectNotes } from './notes';
@@ -43,6 +44,8 @@ const MAX_DISTILL_TARGETS = 10;
  * not — but "far more often than not" is not a bound, so here is one.
  */
 const MAX_FALLBACK_SCAN = 60;
+/** A note the user writes is one claim: a sentence, the size a distilled one is held to. */
+export const MAX_NOTE_CHARS = 400;
 /**
  * Extensions that can carry a rule worth anchoring. A `.json` fixture has no
  * seam in it and distilling one produces a sentence about sample data; the
@@ -124,6 +127,48 @@ export class BrainStore {
     if (fresh.length === 0) return 0;
     await this.writeDoc(root, { ...doc, claims: [...doc.claims, ...fresh] });
     return fresh.length;
+  }
+
+  /**
+   * Take one claim out of its section — the user says it is wrong. A wrong
+   * claim is worse than none: every turn reads it. Returns whether one went.
+   */
+  async removeClaim(section: BrainSectionId, text: string): Promise<boolean> {
+    const root = this.deps.root();
+    if (!root) throw new Error('No workspace folder open — open a project first.');
+    if (!(BRAIN_SECTIONS as readonly string[]).includes(section)) throw new Error(`No Marginalia section named "${section}".`);
+    const doc = await this.readDoc(root, section as BrainSection);
+    if (!doc) return false;
+    const at = doc.claims.findIndex((c) => c.text === text);
+    if (at < 0) return false;
+    await this.writeDoc(root, { ...doc, claims: doc.claims.filter((_, i) => i !== at) });
+    return true;
+  }
+
+  /**
+   * A pitfall or a decision the user writes themselves, anchored to the line
+   * it is about when they name one — the same anchor a distilled claim has,
+   * so it goes stale the same way when that line moves.
+   */
+  async addNote(section: 'pitfalls' | 'decisions', text: string, at?: { path: string; line: number }): Promise<number> {
+    const root = this.deps.root();
+    if (!root) throw new Error('No workspace folder open — open a project first.');
+    const clean = text.trim().replace(/\s+/g, ' ');
+    if (!clean) throw new Error('Write the note first.');
+    if (clean.length > MAX_NOTE_CHARS) throw new Error(`A note is at most ${MAX_NOTE_CHARS} characters — one sentence.`);
+    let anchor: BrainClaim['anchor'] = null;
+    if (at) {
+      const rel = at.path.replace(/\\/g, '/').replace(/^\.\//, '');
+      const abs = path.resolve(root, rel);
+      if (path.relative(root, abs).startsWith('..') || path.isAbsolute(path.relative(root, abs))) {
+        throw new Error(`${at.path} is outside this project.`);
+      }
+      const lines = await this.readLines(root, rel);
+      if (!lines) throw new Error(`${rel} could not be read.`);
+      if (!Number.isInteger(at.line) || at.line < 1 || at.line > lines.length) throw new Error(`${rel} has no line ${at.line}.`);
+      anchor = { path: rel, line: at.line, hash: hashLine(lines[at.line - 1]!) };
+    }
+    return this.appendClaims(section, [{ text: clean, anchor, stale: false }]);
   }
 
   private async readLines(root: string, relPath: string): Promise<string[] | null> {

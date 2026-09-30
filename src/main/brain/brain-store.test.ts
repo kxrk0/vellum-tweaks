@@ -251,3 +251,26 @@ describe('BrainStore.read', () => {
     expect(read.find((s) => s.section === 'pitfalls')?.claims).toContainEqual({ text: 'Amounts stay in minor units.', path: 'src/a.ts', line: 2, stale: true });
   });
 });
+
+describe('the user editing Marginalia', () => {
+  it('takes out a claim the user says is wrong, and adds their own anchored to a line', async () => {
+    const store = new BrainStore(deps());
+    await store.build();
+    await store.appendClaims('pitfalls', [{ text: 'Wrong: amounts are floats.', anchor: null, stale: false }]);
+    expect(await store.removeClaim('pitfalls', 'Wrong: amounts are floats.')).toBe(true);
+    expect(await store.removeClaim('pitfalls', 'Wrong: amounts are floats.')).toBe(false);
+
+    const [first] = await fs.readdir(root).then((names) => names.filter((n) => n.endsWith('.ts')));
+    const rel = first ?? 'src/a.ts';
+    expect(await store.addNote('decisions', '  Amounts stay in   minor units. ', { path: rel, line: 1 })).toBe(1);
+    const decisions = (await store.read()).find((s) => s.section === 'decisions')!;
+    expect(decisions.claims).toContainEqual({ text: 'Amounts stay in minor units.', path: rel, line: 1, stale: false });
+  });
+
+  it('refuses a note outside the project, past the end of its file, or empty', async () => {
+    const store = new BrainStore(deps());
+    await expect(store.addNote('pitfalls', 'x', { path: '../outside.ts', line: 1 })).rejects.toThrow(/outside this project/);
+    await expect(store.addNote('pitfalls', 'x', { path: 'no/such.ts', line: 1 })).rejects.toThrow(/could not be read/);
+    await expect(store.addNote('pitfalls', '   ')).rejects.toThrow(/Write the note/);
+  });
+});

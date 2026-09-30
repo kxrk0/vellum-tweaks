@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { render, screen, cleanup, fireEvent, waitFor, act } from '@testing-library/react';
-import { MarginaliaPanel } from './MarginaliaPanel';
+import { render, screen, cleanup, fireEvent, waitFor, act, within } from '@testing-library/react';
+import { MarginaliaPanel, parseNoteAnchor } from './MarginaliaPanel';
 import { useChat } from '@/stores/chat';
 import { useGitConnection } from '@/stores/git-connection';
 import { FILE_PEEK_EVENT } from '@/lib/file-peek';
@@ -16,6 +16,8 @@ import type { BrainSectionView, GitConnection } from '@shared/types';
 
 let sections: BrainSectionView[];
 let built = 0;
+let removed: string[] = [];
+let added: unknown[] = [];
 
 function stub(): void {
   (window as unknown as { api: unknown }).api = {
@@ -35,6 +37,14 @@ function stub(): void {
         return { deterministicOnly: false, model: 'deepseek-flash', offered: 4, kept: 3, sections: [] };
       },
       refresh: async () => ({ reanchored: 0, stale: 0, cleared: 0 }),
+      removeClaim: async (_section: string, text: string) => {
+        removed.push(text);
+        return true;
+      },
+      addNote: async (section: string, text: string, at?: unknown) => {
+        added.push({ section, text, at });
+        return 1;
+      },
     },
   };
 }
@@ -48,6 +58,8 @@ function repo(isRepo: boolean): void {
 beforeEach(() => {
   cleanup();
   built = 0;
+  removed = [];
+  added = [];
   sections = [
     {
       section: 'pitfalls',
@@ -100,5 +112,49 @@ describe('MarginaliaPanel', () => {
     render(<MarginaliaPanel />);
     expect(screen.getByText(/Open one to read them/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Build' })).toBeNull();
+  });
+
+  it('removes a note only after asking once', async () => {
+    render(<MarginaliaPanel />);
+    await screen.findByText('The CSV writer drops a trailing newline.');
+    fireEvent.click(screen.getAllByRole('button', { name: 'Remove' })[0]!);
+    const ask = screen.getByText('Remove this note?').parentElement!;
+    expect(removed).toEqual([]);
+    fireEvent.click(within(ask).getByRole('button', { name: 'Remove' }));
+    await waitFor(() => expect(removed).toEqual(['The CSV writer drops a trailing newline.']));
+  });
+
+  it('adds a pitfall pinned to the line it is about, and says how to write a place it cannot read', async () => {
+    render(<MarginaliaPanel />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Add a pitfall' }));
+    fireEvent.change(screen.getByLabelText('Your note'), { target: { value: 'Totals are cents.' } });
+    const where = screen.getByLabelText(/File and line/);
+    fireEvent.change(where, { target: { value: 'src/export/csv.ts' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save note' }));
+    expect(await screen.findByText(/path:line/)).toBeTruthy();
+    expect(added).toEqual([]);
+    fireEvent.change(where, { target: { value: 'src/export/csv.ts:9' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save note' }));
+    await waitFor(() => expect(added).toEqual([{ section: 'pitfalls', text: 'Totals are cents.', at: { path: 'src/export/csv.ts', line: 9 } }]));
+  });
+
+  it('narrows every section to the notes a search names', async () => {
+    render(<MarginaliaPanel />);
+    await screen.findByText('The CSV writer drops a trailing newline.');
+    fireEvent.change(screen.getByLabelText('Search the notes'), { target: { value: 'retry' } });
+    expect(screen.queryByText('The CSV writer drops a trailing newline.')).toBeNull();
+    expect(screen.getByText('Retries were double-counted.')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Search the notes'), { target: { value: 'zebra' } });
+    expect(screen.getByText(/No note mentions/)).toBeTruthy();
+  });
+});
+
+describe('parseNoteAnchor', () => {
+  it('reads path:line, treats blank as no anchor, and refuses anything else', () => {
+    expect(parseNoteAnchor(' src/a.ts:12 ')).toEqual({ path: 'src/a.ts', line: 12 });
+    expect(parseNoteAnchor('C:/repo/a.ts:3')).toEqual({ path: 'C:/repo/a.ts', line: 3 });
+    expect(parseNoteAnchor('  ')).toBeUndefined();
+    expect(parseNoteAnchor('src/a.ts')).toBeNull();
+    expect(parseNoteAnchor('src/a.ts:0')).toBeNull();
   });
 });

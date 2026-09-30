@@ -1,6 +1,6 @@
 import { ipcMain, type BrowserWindow } from 'electron';
 import { IPC } from '@shared/ipc-channels';
-import type { BrainBuildEstimate, BrainBuildReport, BrainSectionView, BrainStatus, PendingLessons } from '@shared/types';
+import type { BrainBuildEstimate, BrainBuildReport, BrainSectionId, BrainSectionView, BrainStatus, PendingLessons } from '@shared/types';
 import type { LessonHarvester } from '../brain/lesson-harvester';
 import type { BrainStore } from '../brain/brain-store';
 import { logger } from '../core/logger';
@@ -36,6 +36,27 @@ export function registerBrainHandlers(store: BrainStore, mainWindow: BrowserWind
   });
 
   ipcMain.handle(IPC.Brain.Read, (): Promise<BrainSectionView[]> => store.read());
+
+  ipcMain.handle(IPC.Brain.RemoveClaim, async (_e, section: unknown, text: unknown): Promise<boolean> => {
+    if (typeof section !== 'string' || typeof text !== 'string') throw new Error('Removing a note needs its section and its text.');
+    const removed = await store.removeClaim(section as BrainSectionId, text);
+    if (removed) {
+      logger.info(`[brain] removed a claim from ${section}`);
+      await broadcast();
+    }
+    return removed;
+  });
+
+  ipcMain.handle(IPC.Brain.AddNote, async (_e, section: unknown, text: unknown, at?: unknown): Promise<number> => {
+    if (section !== 'pitfalls' && section !== 'decisions') throw new Error('A note of your own is a pitfall or a decision.');
+    if (typeof text !== 'string') throw new Error('Write the note first.');
+    const where = at && typeof at === 'object' ? (at as { path?: unknown; line?: unknown }) : null;
+    const anchor = where && typeof where.path === 'string' && typeof where.line === 'number' ? { path: where.path, line: where.line } : undefined;
+    const added = await store.addNote(section, text, anchor);
+    logger.info(`[brain] note added to ${section}${anchor ? ` at ${anchor.path}:${anchor.line}` : ''}`);
+    await broadcast();
+    return added;
+  });
 
   ipcMain.handle(IPC.Brain.Estimate, async (): Promise<BrainBuildEstimate> => {
     const estimate = await store.estimate();
