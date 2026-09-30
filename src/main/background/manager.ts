@@ -25,6 +25,7 @@ import * as os from 'node:os';
 import { currentBranch, mergeConflicts, mergeInProgress } from './merge-preflight';
 import { applyToTree } from './apply-to-tree';
 import { previewPlan } from './task-preview';
+import { carryWorkingChanges } from './carry-changes';
 import { WorkspaceService } from '../workspace/service';
 import { logger } from '../core/logger';
 import { loadEnvManifest } from '../env-manifest/loader';
@@ -330,6 +331,9 @@ export interface DispatchOpts {
   /** With `pullRequest`: review it, read-only, and post the findings on it
    *  (pr-auto-review.ts) instead of fixing it. */
   reviewOnly?: boolean;
+  /** With `isolateInWorktree`: carry the user's uncommitted work into the
+   *  worktree, after setup, so it is the task's to continue (carry-changes.ts). */
+  carryChanges?: boolean;
 }
 
 export class BackgroundManager {
@@ -651,6 +655,22 @@ export class BackgroundManager {
       if (task.worktreePath) {
         const failed = await this.runManifestSetup(task);
         if (failed) {
+          this.broadcastUpdate();
+          return task;
+        }
+      }
+      // After setup: carried work is the task's, and setup's footprint must
+      // not count it as setup's.
+      if (opts.carryChanges) {
+        const root = this.agentDepsFactory().workspace.getRoot();
+        try {
+          if (!task.worktreePath || !root) throw new Error('it has no worktree to carry them into.');
+          const { files } = await carryWorkingChanges(root, task.worktreePath);
+          task.recentOutput.push(`[changes] carried ${files} file${files === 1 ? '' : 's'} from your tree`);
+        } catch (err) {
+          task.status = 'failed';
+          task.error = `Could not start from your changes: ${err instanceof Error ? err.message : String(err)}`;
+          task.endedAt = Date.now();
           this.broadcastUpdate();
           return task;
         }

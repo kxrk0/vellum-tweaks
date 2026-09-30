@@ -1321,6 +1321,7 @@ export const pt: Record<TranslationKey, string> = {
   'changes.hunkPrompt': 'Sobre esta mudança em {path}:',
   'changes.unstageAll': 'Remover tudo do stage',
   'changes.hunkToChat': 'Enviar hunk para o chat',
+  'changes.continueBg': 'Continuar estas mudanças em uma tarefa em segundo plano',
   'changes.discardHunkTitle': 'Descartar hunk',
   'changes.unstageHunk': 'Remover hunk',
   'changes.stageHunk': 'Preparar hunk',

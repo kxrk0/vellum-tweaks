@@ -528,6 +528,33 @@ describe('the fleet loop, end to end', () => {
     expect(fs.existsSync(path.join(halfTree, 'src/half.ts'))).toBe(true);
   }, 90_000);
 
+  it('starts a task from your uncommitted work, and leaves your tree as it was', async () => {
+    fs.writeFileSync(path.join(repo, 'README.md'), '# app, being edited\n');
+    fs.mkdirSync(path.join(repo, 'src'));
+    fs.writeFileSync(path.join(repo, 'src/draft.ts'), 'export const draft = 1;\n');
+    const { mgr, settled } = fleet(writingModel('src/more.ts', 'export const more = 1;\n'), []);
+    const task = await mgr.dispatch({ prompt: 'Finish the draft', isolateInWorktree: true, carryChanges: true });
+    await settled(task.id);
+    const row = mgr.list().find((t) => t.id === task.id)!;
+    expect(row.status, row.error).toBe('completed');
+    expect(row.recentOutput.join('\n')).toContain('carried 2 files from your tree');
+    // The task's commit holds what it carried and what it added.
+    expect(git(repo, 'show', '--name-only', '--format=', row.branch!).split('\n').sort()).toEqual(['README.md', 'src/draft.ts', 'src/more.ts']);
+    // Yours is untouched: still edited, still untracked, nothing new.
+    expect(git(repo, 'status', '--porcelain').split('\n').map((l) => l.trim()).sort()).toEqual(['?? src/', 'M README.md']);
+    expect(fs.existsSync(path.join(repo, 'src/more.ts'))).toBe(false);
+  }, 60_000);
+
+  it('refuses to start from a tree it cannot carry whole', async () => {
+    const { MAX_CARRIED_UNTRACKED } = await import('./carry-changes');
+    fs.mkdirSync(path.join(repo, 'out'));
+    for (let i = 0; i <= MAX_CARRIED_UNTRACKED; i++) fs.writeFileSync(path.join(repo, 'out', `${i}.js`), '');
+    const { mgr } = fleet(writingModel('x.ts', 'x\n'), []);
+    const task = await mgr.dispatch({ prompt: 'Go on', isolateInWorktree: true, carryChanges: true });
+    expect(task.status).toBe('failed');
+    expect(task.error).toMatch(/^Could not start from your changes: .*untracked files/);
+  }, 60_000);
+
   it('will not start a merge on top of one of yours, nor undo it', async () => {
     const { mgr, settled } = fleet(writingModel('src/hello.ts', 'export const hello = 1;\n'), []);
     const task = await mgr.dispatch({ prompt: 'Add a hello module', isolateInWorktree: true });

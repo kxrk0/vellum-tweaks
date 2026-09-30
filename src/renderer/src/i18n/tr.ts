@@ -1321,6 +1321,7 @@ export const tr: Record<TranslationKey, string> = {
   'changes.hunkPrompt': '{path} içindeki bu değişiklik hakkında:',
   'changes.unstageAll': 'Tümünü stage’den çıkar',
   'changes.hunkToChat': "Hunk'ı sohbete gönder",
+  'changes.continueBg': 'Bu değişiklikleri arka plandaki bir görevde sürdür',
   'changes.discardHunkTitle': "Hunk'ı geri al",
   'changes.unstageHunk': "Hunk'ı stage'den çıkar",
   'changes.stageHunk': "Hunk'ı stage'le",

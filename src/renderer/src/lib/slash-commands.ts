@@ -1131,7 +1131,7 @@ const continueBgCommand: SlashCommand = {
   id: 'continue-bg',
   label: '/continue-bg',
   description:
-    'Continue this conversation as a background worktree task, here or on a runner (usage: /continue-bg [--on <runner>] <instruction>)',
+    'Continue this conversation as a background worktree task, here or on a runner, optionally from your uncommitted changes (usage: /continue-bg [--on <runner> | --with-changes] <instruction>)',
   args: [{ name: 'instruction', description: 'What the background task should do next', required: true }],
   visible: true,
   aliases: ['handoff-bg'],
@@ -1140,10 +1140,14 @@ const continueBgCommand: SlashCommand = {
     // the cloud": the work goes on with this one shut.
     const on = /^--on\s+(\S+)\s+/.exec(rawArgs.trim());
     const runner = on ? on[1]! : null;
+    // `--with-changes` starts it from the uncommitted work in your tree —
+    // carried into its worktree, yours untouched. A runner cannot reach it.
+    const withChanges = /^--with-changes\s+/.exec(rawArgs.trim());
+    const rest = on ? rawArgs.trim().slice(on[0].length) : withChanges ? rawArgs.trim().slice(withChanges[0].length) : rawArgs;
     // `done:` lines are the task's bar, run by the harness — not prose for it.
-    const { brief: instruction, commands: acceptance } = splitAcceptance(on ? rawArgs.trim().slice(on[0].length) : rawArgs);
+    const { brief: instruction, commands: acceptance } = splitAcceptance(rest);
     if (!instruction) {
-      toast('error', 'Usage: /continue-bg [--on <runner>] <instruction>');
+      toast('error', 'Usage: /continue-bg [--on <runner> | --with-changes] <instruction>');
       return;
     }
     clearDraft();
@@ -1184,14 +1188,19 @@ const continueBgCommand: SlashCommand = {
       return;
     }
     try {
-      await window.api.background.dispatch({
+      const task = await window.api.background.dispatch({
         prompt: `${context}Task: ${instruction}`,
         mode: dispatchMode,
         isolate: true,
         autoPr: false,
         ...(acceptance.length ? { acceptance } : {}),
+        ...(withChanges ? { carryChanges: true } : {}),
       });
-      toast('success', 'Conversation handed off to a background worktree task.');
+      if (task.status === 'failed') {
+        toast('error', task.error ?? 'The task could not start.');
+        return;
+      }
+      toast('success', withChanges ? 'Handed off with your changes: the task continues them in its own worktree, and your tree keeps them too.' : 'Conversation handed off to a background worktree task.');
       window.dispatchEvent(new CustomEvent('vellum:open-tasks-panel'));
     } catch (err) {
       toast('error', unwrapIpcError(err));

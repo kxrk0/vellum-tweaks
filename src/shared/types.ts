@@ -589,6 +589,9 @@ export interface BackgroundDispatchRequest {
   /** Fix this GitHub issue: it is read at dispatch into the brief (as data)
    *  and the task's pull request closes it. `prompt` is then extra instructions. */
   issue?: number;
+  /** Start the task from the user's uncommitted work, carried into its
+   *  worktree (background/carry-changes.ts); their tree is not touched. */
+  carryChanges?: boolean;
 }
 
 /* ============================================================

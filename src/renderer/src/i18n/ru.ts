@@ -1321,6 +1321,7 @@ export const ru: Record<TranslationKey, string> = {
   'changes.hunkPrompt': 'Об этом изменении в {path}:',
   'changes.unstageAll': 'Убрать всё из индекса',
   'changes.hunkToChat': 'Отправить ханк в чат',
+  'changes.continueBg': 'Продолжить эти изменения в фоновой задаче',
   'changes.discardHunkTitle': 'Отменить ханк',
   'changes.unstageHunk': 'Убрать ханк из индекса',
   'changes.stageHunk': 'Добавить ханк в индекс',

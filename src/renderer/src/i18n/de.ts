@@ -1321,6 +1321,7 @@ export const de: Record<TranslationKey, string> = {
   'changes.hunkPrompt': 'Zu dieser Änderung in {path}:',
   'changes.unstageAll': 'Alle unstagen',
   'changes.hunkToChat': 'Hunk an Chat senden',
+  'changes.continueBg': 'Diese Änderungen in einer Hintergrundaufgabe fortsetzen',
   'changes.discardHunkTitle': 'Hunk verwerfen',
   'changes.unstageHunk': 'Hunk unstagen',
   'changes.stageHunk': 'Hunk stagen',

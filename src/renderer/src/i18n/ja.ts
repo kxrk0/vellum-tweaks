@@ -1319,6 +1319,7 @@ export const ja: Record<TranslationKey, string> = {
   'changes.hunkPrompt': '{path} のこの変更について:',
   'changes.unstageAll': 'すべてアンステージ',
   'changes.hunkToChat': 'ハンクをチャットへ送る',
+  'changes.continueBg': 'これらの変更をバックグラウンドのタスクで続ける',
   'changes.discardHunkTitle': 'ハンクを破棄',
   'changes.unstageHunk': 'ハンクをアンステージ',
   'changes.stageHunk': 'ハンクをステージ',

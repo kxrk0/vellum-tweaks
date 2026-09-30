@@ -1316,6 +1316,7 @@ export const zh: Record<TranslationKey, string> = {
   'changes.hunkPrompt': '关于 {path} 中的此更改:',
   'changes.unstageAll': '取消暂存全部',
   'changes.hunkToChat': '将代码块发送到聊天',
+  'changes.continueBg': '在后台任务中继续这些更改',
   'changes.discardHunkTitle': '放弃代码块',
   'changes.unstageHunk': '取消暂存代码块',
   'changes.stageHunk': '暂存代码块',

@@ -1328,6 +1328,7 @@ export const en = {
   'changes.hunkPrompt': 'About this change in {path}:',
   'changes.unstageAll': 'Unstage all',
   'changes.hunkToChat': 'Send hunk to chat',
+  'changes.continueBg': 'Continue these changes in a background task',
   'changes.discardHunkTitle': 'Discard hunk',
   'changes.unstageHunk': 'Unstage hunk',
   'changes.stageHunk': 'Stage hunk',

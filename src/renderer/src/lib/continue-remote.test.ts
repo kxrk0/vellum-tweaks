@@ -47,6 +47,14 @@ describe('/continue-bg --on', () => {
     expect(dispatch).toHaveBeenCalledTimes(1);
   });
 
+  it('starts from your uncommitted changes with --with-changes', async () => {
+    await run('--with-changes Finish the parser\ndone: npm test');
+    expect(sendTask).not.toHaveBeenCalled();
+    const req = dispatch.mock.calls[0]![0];
+    expect(req).toMatchObject({ carryChanges: true, isolate: true, acceptance: ['npm test'] });
+    expect(req.prompt).toMatch(/Task: Finish the parser$/);
+  });
+
   it('keeps design mode on this machine', async () => {
     useChat.setState({ mode: 'design' } as never);
     await run('--on box Polish the page');

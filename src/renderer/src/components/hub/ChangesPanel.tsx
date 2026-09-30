@@ -395,6 +395,26 @@ function NoRepoEmpty() {
  * hidden when there is nothing behind, because an offered action that does
  * nothing teaches people to ignore the row.
  */
+/** Hand what is in the tree to a background task that continues it: the
+ *  composer gets the command, the user writes what the task should do. */
+function ContinueInBackground() {
+  const tt = useT();
+  const status = useGit((s) => s.status);
+  const dirty = (status?.files?.length ?? 0) > 0;
+  if (!dirty) return null;
+  return (
+    <button
+      type="button"
+      className="vlm-changes-act"
+      onClick={() => window.dispatchEvent(new CustomEvent('vlm:fill-chat-input', { detail: { text: '/continue-bg --with-changes ' } }))}
+      title={tt('changes.continueBg')}
+      aria-label={tt('changes.continueBg')}
+    >
+      <Layers size={13} strokeWidth={1.75} aria-hidden />
+    </button>
+  );
+}
+
 function SyncActions() {
   const tt = useT();
   const status = useGit((s) => s.status);
@@ -1007,6 +1027,7 @@ export function ChangesPanel() {
           {status?.branch ?? 'HEAD'}
         </span>
         <div className="vlm-changes-toolbar-acts">
+          <ContinueInBackground />
           <SyncActions />
           <button
             type="button"

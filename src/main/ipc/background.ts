@@ -31,6 +31,7 @@ export function registerBackgroundHandlers(manager: BackgroundManager): void {
         ...(req.acceptance ? { acceptance: req.acceptance } : {}),
         ...(req.attemptGroup ? { attemptGroup: req.attemptGroup } : {}),
         ...(req.model ? { model: req.model } : {}),
+        ...(req.carryChanges ? { carryChanges: true } : {}),
       });
       return toSummary(task);
     }

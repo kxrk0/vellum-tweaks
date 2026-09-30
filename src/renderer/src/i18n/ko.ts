@@ -1319,6 +1319,7 @@ export const ko: Record<TranslationKey, string> = {
   'changes.hunkPrompt': '{path}의 이 변경 사항에 대해:',
   'changes.unstageAll': '모두 언스테이지',
   'changes.hunkToChat': '헝크를 채팅으로 보내기',
+  'changes.continueBg': '이 변경 사항을 백그라운드 작업에서 이어가기',
   'changes.discardHunkTitle': '헝크 버리기',
   'changes.unstageHunk': '헝크 언스테이지',
   'changes.stageHunk': '헝크 스테이지',
