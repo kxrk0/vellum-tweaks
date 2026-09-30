@@ -1715,7 +1715,7 @@ export const ko: Record<TranslationKey, string> = {
   'sentinel.edit': '먼저 수정하기',
   'sentinel.briefLabel': '할 일',
   'sentinel.startEdited': '수정한 대로 시작',
-  'sentinel.week': '이번 주: 제안 {proposed}개, 시작 {started}개, 프로젝트에 추가 {landed}개.',
+  'sentinel.week': '이번 주: 제안 {proposed}개, 시작 {started}개, 프로젝트에 추가 {landed}개 (모델 호출 {asked}회).',
   'sentinel.runnerSetGoal': '이 러너에 목표 주기',
   'sentinel.runnerWorking': '제안 {count}개 작업 중',
   'sentinel.runnerTitle': '{runner}의 센티널',

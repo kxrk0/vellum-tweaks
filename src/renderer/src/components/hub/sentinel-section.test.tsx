@@ -73,7 +73,7 @@ beforeEach(() => {
     patrolling: false,
     nextPatrolAt: T0 + 60_000,
     muted: [],
-    week: { proposed: 5, started: 3, landed: 2, skipped: 1 },
+    week: { proposed: 5, started: 3, landed: 2, skipped: 1, asked: 4 },
     progress: { text: 'Quotes are handled; empty rows are next.', at: T0 },
   };
   stub();
@@ -91,7 +91,7 @@ describe('SentinelSection', () => {
     expect(screen.getByText(/Last looked .*could not read GitHub issues/)).toBeTruthy();
     expect(screen.getByText('Handle quotes in CSV cells')).toBeTruthy();
     expect(screen.getByText('A quote in a cell breaks the row.')).toBeTruthy();
-    expect(screen.getByText('This week: 5 proposed, 3 started, 2 added to the project.')).toBeTruthy();
+    expect(screen.getByText('This week: 5 proposed, 3 started, 2 added to the project (4 model calls).')).toBeTruthy();
     expect(screen.getByText('Quotes are handled; empty rows are next.')).toBeTruthy();
   });
 

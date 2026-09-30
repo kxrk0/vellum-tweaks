@@ -1719,7 +1719,7 @@ export const tr: Record<TranslationKey, string> = {
   'sentinel.edit': 'Önce değiştir',
   'sentinel.briefLabel': 'Ne yapacak',
   'sentinel.startEdited': 'Değişikliklerimle başlat',
-  'sentinel.week': 'Bu hafta: {proposed} öneri, {started} başladı, {landed} projeye eklendi.',
+  'sentinel.week': 'Bu hafta: {proposed} öneri, {started} başladı, {landed} projeye eklendi ({asked} model çağrısı).',
   'sentinel.runnerSetGoal': 'Bu runner’a bir hedef ver',
   'sentinel.runnerWorking': '{count} önerisi üzerinde çalışıyor',
   'sentinel.runnerTitle': '{runner} üzerindeki nöbetçi',

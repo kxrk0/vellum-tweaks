@@ -628,6 +628,8 @@ export interface SentinelWeek {
   /** Merged into the project, or sent for review as a pull request. */
   landed: number;
   skipped: number;
+  /** Patrols that cost a model call — an unchanged repository costs none. */
+  asked: number;
 }
 
 export type SentinelSaveResult = { ok: true; view: SentinelView } | { ok: false; reason: string };

@@ -1729,7 +1729,7 @@ export const en = {
   'sentinel.edit': 'Change it first',
   'sentinel.briefLabel': 'What it will do',
   'sentinel.startEdited': 'Start with my changes',
-  'sentinel.week': 'This week: {proposed} proposed, {started} started, {landed} added to the project.',
+  'sentinel.week': 'This week: {proposed} proposed, {started} started, {landed} added to the project ({asked} model calls).',
   'sentinel.runnerSetGoal': 'Give this runner a goal',
   'sentinel.runnerWorking': 'Working on {count} of its proposals',
   'sentinel.runnerTitle': 'Sentinel on {runner}',

@@ -303,7 +303,7 @@ export function SentinelSection(): ReactElement | null {
               <p className="vlm-sentinel-note" aria-live="polite">
                 {statusLine()}
               </p>
-              {view.week.proposed + view.week.started + view.week.landed > 0 && (
+              {view.week.proposed + view.week.started + view.week.landed + view.week.asked > 0 && (
                 <p className="vlm-sentinel-note">{tt('sentinel.week', { ...view.week })}</p>
               )}
 

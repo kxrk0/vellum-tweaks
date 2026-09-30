@@ -27,6 +27,7 @@ import {
   SENTINEL_SYSTEM,
   sentinelBrief,
   sentinelWeek,
+  WEEK_MS,
   validateSentinelConfig,
 } from './proposals';
 
@@ -137,7 +138,7 @@ export class RepoSentinel {
       patrolling: this.patrolling === root,
       nextPatrolAt: every === null ? null : rec.lastPatrol ? rec.lastPatrol.at + every : this.now(),
       muted: mutedSources(rec.proposals, rec.unmutedAt),
-      week: sentinelWeek(rec.proposals, this.now()),
+      week: sentinelWeek(rec.proposals, this.now(), rec.askedAt),
       progress: rec.progress ?? null,
     };
   }
@@ -214,7 +215,9 @@ export class RepoSentinel {
       );
       const answer = parsePatrolReply(reply);
       if (!answer) {
-        finish('failed', 'The model answered, but not with proposals.', signals.unavailable);
+        finish('failed', 'The model answered, but not with proposals.', signals.unavailable, (r) => {
+          r.askedAt = [...(r.askedAt ?? []).filter((at) => this.now() - at < WEEK_MS), this.now()];
+        });
         return this.view();
       }
       const now = this.now();
@@ -222,6 +225,7 @@ export class RepoSentinel {
       finish(fresh.length ? 'proposed' : 'nothing-new', fresh.length ? `${fresh.length} new` : 'Nothing worth doing right now.', signals.unavailable, (r) => {
         r.digest = digest;
         r.lastAskedAt = now;
+        r.askedAt = [...(r.askedAt ?? []).filter((at) => now - at < WEEK_MS), now];
         if (answer.progress) r.progress = { text: answer.progress, at: now };
         r.proposals.push(...fresh);
       });

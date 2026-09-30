@@ -297,7 +297,7 @@ export function patrolHistory(proposals: readonly SentinelProposal[]): SentinelP
 export const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** What the sentinel did in the last seven days: its report card. */
-export function sentinelWeek(proposals: readonly SentinelProposal[], now: number): SentinelWeek {
+export function sentinelWeek(proposals: readonly SentinelProposal[], now: number, askedAt: readonly number[] = []): SentinelWeek {
   const since = now - WEEK_MS;
   const recent = proposals.filter((p) => p.createdAt > since || (p.settledAt ?? 0) > since);
   return {
@@ -305,6 +305,7 @@ export function sentinelWeek(proposals: readonly SentinelProposal[], now: number
     started: recent.filter((p) => p.state === 'started' && (p.settledAt ?? p.createdAt) > since).length,
     landed: recent.filter((p) => (p.outcome === 'landed' || p.outcome === 'published') && (p.settledAt ?? 0) > since).length,
     skipped: recent.filter((p) => p.state === 'dismissed' && (p.settledAt ?? p.createdAt) > since).length,
+    asked: askedAt.filter((at) => at > since).length,
   };
 }
 

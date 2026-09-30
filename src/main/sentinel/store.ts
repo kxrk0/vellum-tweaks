@@ -20,6 +20,8 @@ export interface SentinelRecord {
   lastPatrol: SentinelPatrol | null;
   /** When the model was last asked, and what it saw then. */
   lastAskedAt?: number;
+  /** Every model call in the last week, for the report card. */
+  askedAt?: number[];
   digest?: string;
   /** What the last answered patrol said about where the project stands. */
   progress?: { text: string; at: number };

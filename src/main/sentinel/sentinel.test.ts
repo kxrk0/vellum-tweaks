@@ -355,6 +355,7 @@ describe('the sentinel at work', () => {
     await sentinel.patrol();
     expect(asks).toHaveLength(2);
     expect(sentinel.view().proposals.map((p) => p.title)).toContain('C');
+    expect(sentinel.view().week.asked).toBe(2);
   });
 
   it('starts on a yes, and remembers a no', async () => {
@@ -515,6 +516,7 @@ describe('the report card', () => {
       ],
       T0
     );
-    expect(got).toEqual({ proposed: 3, started: 2, landed: 1, skipped: 1 });
+    expect(got).toEqual({ proposed: 3, started: 2, landed: 1, skipped: 1, asked: 0 });
+    expect(sentinelWeek([], T0, [T0 - DAY, old, T0 - 2 * DAY]).asked).toBe(2);
   });
 });

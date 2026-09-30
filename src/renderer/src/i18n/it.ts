@@ -1719,7 +1719,7 @@ export const it: Record<TranslationKey, string> = {
   'sentinel.edit': 'Modificala prima',
   'sentinel.briefLabel': 'Cosa farà',
   'sentinel.startEdited': 'Avvia con le mie modifiche',
-  'sentinel.week': 'Questa settimana: {proposed} proposte, {started} avviate, {landed} aggiunte al progetto.',
+  'sentinel.week': 'Questa settimana: {proposed} proposte, {started} avviate, {landed} aggiunte al progetto ({asked} chiamate al modello).',
   'sentinel.runnerSetGoal': 'Dai un obiettivo a questo runner',
   'sentinel.runnerWorking': 'Sta lavorando su {count} delle sue proposte',
   'sentinel.runnerTitle': 'Sentinella su {runner}',

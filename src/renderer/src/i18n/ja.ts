@@ -1715,7 +1715,7 @@ export const ja: Record<TranslationKey, string> = {
   'sentinel.edit': '先に変更する',
   'sentinel.briefLabel': '実行内容',
   'sentinel.startEdited': '変更して開始',
-  'sentinel.week': '今週: 提案 {proposed} 件、開始 {started} 件、プロジェクトに追加 {landed} 件。',
+  'sentinel.week': '今週: 提案 {proposed} 件、開始 {started} 件、プロジェクトに追加 {landed} 件（モデル呼び出し {asked} 回）。',
   'sentinel.runnerSetGoal': 'このランナーに目標を設定',
   'sentinel.runnerWorking': '{count} 件の提案を作業中',
   'sentinel.runnerTitle': '{runner} のセンチネル',

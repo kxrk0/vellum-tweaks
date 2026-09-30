@@ -1712,7 +1712,7 @@ export const zh: Record<TranslationKey, string> = {
   'sentinel.edit': '先修改',
   'sentinel.briefLabel': '将要做的事',
   'sentinel.startEdited': '按我的修改开始',
-  'sentinel.week': '本周：提出 {proposed} 条，开始 {started} 条，加入项目 {landed} 条。',
+  'sentinel.week': '本周：提出 {proposed} 条，开始 {started} 条，加入项目 {landed} 条（调用模型 {asked} 次）。',
   'sentinel.runnerSetGoal': '给这个运行器设定目标',
   'sentinel.runnerWorking': '正在处理其中 {count} 条建议',
   'sentinel.runnerTitle': '{runner} 上的哨兵',
