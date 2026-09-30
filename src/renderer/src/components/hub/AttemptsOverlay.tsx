@@ -68,6 +68,9 @@ export function AttemptsOverlay({
   );
   const [stats, setStats] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+  // The model's pick, for this machine's races: a runner's lanes are judged there or not at all.
+  const [verdict, setVerdict] = useState<{ taskId: string; why: string } | null>(null);
+  const [judging, setJudging] = useState(false);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
@@ -98,6 +101,18 @@ export function AttemptsOverlay({
   const settled = attemptsSettled(lanes);
   const keptId = keptAttempt(lanes)?.id ?? null;
   const brief = lanes[0]!.prompt;
+
+  const judge = async (): Promise<void> => {
+    setJudging(true);
+    try {
+      setVerdict(await window.api.background.judgeAttempts(group));
+    } catch (err) {
+      toast.error(unwrapIpcError(err));
+    } finally {
+      setJudging(false);
+    }
+  };
+  const finished = lanes.filter((t) => t.status === 'completed' && !!t.branch && !t.discarded).length;
 
   const setAside = async (others: BackgroundTaskSummary[]): Promise<void> => {
     const results = await Promise.allSettled(
@@ -151,7 +166,17 @@ export function AttemptsOverlay({
               {brief}
             </h2>
             <p className="vlm-attempts-sub">{tt('attempts.count', { count: lanes.length })}</p>
+            {verdict && (
+              <p className="vlm-attempts-verdict" role="status">
+                {tt('attempts.recommended', { lane: (lanes.findIndex((t) => t.id === verdict.taskId) + 1) || '?' })} {verdict.why}
+              </p>
+            )}
           </div>
+          {!runner && settled && !keptId && finished >= 2 && (
+            <button type="button" className="vlm-attempts-btn" disabled={judging} onClick={() => void judge()}>
+              {judging ? tt('attempts.judging') : tt('attempts.judge')}
+            </button>
+          )}
           <button type="button" onClick={onClose} className="vlm-mcp-icon-btn" aria-label={tt('hub.taskDiffClose')}>
             <X size={14} aria-hidden />
           </button>
@@ -167,7 +192,7 @@ export function AttemptsOverlay({
             return (
               <section
                 key={t.id}
-                className={`vlm-attempts-lane${isKept ? ' is-kept' : ''}${t.discarded ? ' is-set-aside' : ''}`}
+                className={`vlm-attempts-lane${isKept ? ' is-kept' : ''}${t.discarded ? ' is-set-aside' : ''}${verdict?.taskId === t.id ? ' is-recommended' : ''}`}
                 aria-label={t.model ?? tt('attempts.ownModel')}
               >
                 <div className="vlm-attempts-model">{t.model ?? tt('attempts.ownModel')}</div>

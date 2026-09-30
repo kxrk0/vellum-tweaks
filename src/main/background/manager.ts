@@ -26,6 +26,8 @@ import { currentBranch, mergeConflicts, mergeInProgress } from './merge-prefligh
 import { applyToTree } from './apply-to-tree';
 import { previewPlan } from './task-preview';
 import { carryWorkingChanges } from './carry-changes';
+import { JUDGE_SYSTEM, buildJudgePrompt, parseVerdict, type JudgedLane } from './attempt-judge';
+import { streamWithRetry } from '../providers/retry';
 import { WorkspaceService } from '../workspace/service';
 import { logger } from '../core/logger';
 import { loadEnvManifest } from '../env-manifest/loader';
@@ -215,6 +217,8 @@ const PREVIEW_SETTLE_MS = 20_000;
  *  refuses to delete a folder a live process sits in; past this, the removal
  *  is tried anyway and says why it failed. */
 const PREVIEW_STOP_MS = 10_000;
+/** One judging request over a few capped diffs; the ceiling, not a wait. */
+const JUDGE_TIMEOUT_MS = 120_000;
 /** A review's prose kept to find its findings block in. */
 const MAX_REVIEW_TEXT_CHARS = 512 * 1024;
 
@@ -878,6 +882,54 @@ export class BackgroundManager {
     const stop = this.agentDepsFactory().terminal.stopBackground?.(running.sessionId);
     if (!stop) return;
     await Promise.race([stop.closed, new Promise<void>((resolve) => setTimeout(resolve, PREVIEW_STOP_MS).unref?.())]);
+  }
+
+  /**
+   * Recommend one finished lane of an attempts race, with why — the working
+   * model reading each lane's diff beside what the harness measured. The
+   * user keeps; this only says which it would.
+   */
+  async judgeAttempts(group: string): Promise<{ taskId: string; why: string }> {
+    const lanes = [...this.tasks.values()].filter((t) => t.attemptGroup === group && t.status === 'completed' && !!t.branch && !t.discarded);
+    if (lanes.length < 2) throw new Error('There is nothing to compare: fewer than two attempts finished with work to keep.');
+    const judged: JudgedLane[] = [];
+    for (const t of lanes) {
+      const { shortstat, diff } = await this.taskDiff(t.id);
+      const facts = [shortstat];
+      if (t.check?.status === 'pass') facts.push(`the project's checks pass (${t.check.stages.join(', ')})`);
+      else if (t.check?.status === 'fail') facts.push(`the project's ${t.check.stage} check FAILS${t.check.errorCount ? ` (${t.check.errorCount} errors)` : ''}`);
+      for (const r of t.acceptance ?? []) facts.push(`done-when \`${r.command}\`: ${r.status}`);
+      if (t.usage) facts.push(`${t.usage.inputTokens + t.usage.outputTokens} tokens over ${t.usage.requests} requests`);
+      judged.push({ taskId: t.id, diff, facts, ...(t.result ? { summary: t.result } : {}) });
+    }
+    const deps = this.agentDepsFactory();
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), JUDGE_TIMEOUT_MS);
+    const parts: string[] = [];
+    try {
+      const stream = streamWithRetry(() =>
+        deps.provider.stream(
+          {
+            model: deps.model,
+            system: JUDGE_SYSTEM,
+            messages: [{ role: 'user', content: buildJudgePrompt(lanes[0]!.prompt, judged) }],
+            tools: [],
+            toolChoice: { type: 'none' },
+            signal: controller.signal,
+          },
+          deps.apiKey
+        )
+      );
+      for await (const chunk of stream) if (chunk.type === 'text-delta') parts.push(chunk.text);
+    } catch (err) {
+      if (controller.signal.aborted) throw new Error(`The model did not answer within ${JUDGE_TIMEOUT_MS / 1000}s.`);
+      throw err;
+    } finally {
+      clearTimeout(timer);
+    }
+    const verdict = parseVerdict(parts.join(''), judged.length);
+    if (!verdict.ok) throw new Error(verdict.reason);
+    return { taskId: judged[verdict.index]!.taskId, why: verdict.why };
   }
 
   /**

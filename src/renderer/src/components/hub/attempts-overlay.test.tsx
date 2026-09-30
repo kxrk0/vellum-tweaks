@@ -85,6 +85,19 @@ describe('AttemptsOverlay', () => {
     expect(toasts.error).toEqual([]);
   });
 
+  it('asks the model which lane to keep, marks it, and keeps nothing itself', async () => {
+    const judgeAttempts = vi.fn().mockResolvedValue({ taskId: 'a2', why: 'It passes the tests; the first does not.' });
+    (window as unknown as { api: { background: Record<string, unknown> } }).api.background.judgeAttempts = judgeAttempts;
+    useBackground.setState({ tasks: [lane('a1'), lane('a2')] });
+    const { container } = render(<AttemptsOverlay group="g" onClose={() => {}} onViewDiff={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Recommend one' }));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Recommended: attempt 2. It passes the tests; the first does not.'));
+    expect(judgeAttempts).toHaveBeenCalledWith('g');
+    const lanes = [...container.querySelectorAll('.vlm-attempts-lane')];
+    expect(lanes.map((l) => l.classList.contains('is-recommended'))).toEqual([false, true]);
+    expect(calls).toEqual([]);
+  });
+
   it('names a lane it could not set aside, and offers it again', async () => {
     failDiscard = 'a1';
     useBackground.setState({ tasks: [lane('a1'), lane('a2')] });

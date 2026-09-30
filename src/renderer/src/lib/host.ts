@@ -541,6 +541,8 @@ export interface VellumCodeApi {
     retry(id: string): Promise<BackgroundTaskSummary>;
     /** Drop the worktrees and branches nothing needs any more; rows stay. */
     tidy(): Promise<{ removed: number; kept: number }>;
+    /** The lane of an attempts race the model would keep, and why. */
+    judgeAttempts(group: string): Promise<{ taskId: string; why: string }>;
     /** Start the task's dev server in its worktree; answers its URL. */
     preview(id: string): Promise<{ url: string }>;
     stopPreview(id: string): Promise<void>;

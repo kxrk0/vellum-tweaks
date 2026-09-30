@@ -608,6 +608,37 @@ describe('attempts at the same brief', () => {
     expect(loser.landed).toBeUndefined();
   });
 
+  it('recommends a lane by reading both diffs, and answers its task', async () => {
+    const { JUDGE_SYSTEM } = await import('./attempt-judge');
+    const working = writingModel('notes.md', 'attempt\n');
+    const judgeAsked: string[] = [];
+    const provider = {
+      ...working,
+      stream(req: { system?: string; messages: Array<{ content: unknown }> }, key: string) {
+        if (req.system === JUDGE_SYSTEM) {
+          judgeAsked.push(String(req.messages[0]!.content));
+          return {
+            async *[Symbol.asyncIterator]() {
+              yield { type: 'text-delta', text: '{"pick": 2, "why": "Both pass; the second is smaller."}' };
+            },
+          };
+        }
+        return (working.stream as (r: unknown, k: string) => AsyncIterable<StreamChunk>)(req, key);
+      },
+    } as unknown as Provider;
+    const { mgr, settled } = fleet(provider, []);
+    const a = await mgr.dispatch({ prompt: 'Add notes', isolateInWorktree: true, attemptGroup: 'g2' });
+    await settled(a.id);
+    await expect(mgr.judgeAttempts('g2')).rejects.toThrow(/fewer than two attempts/);
+    const b = await mgr.dispatch({ prompt: 'Add notes', isolateInWorktree: true, attemptGroup: 'g2' });
+    await settled(b.id);
+
+    expect(await mgr.judgeAttempts('g2')).toEqual({ taskId: b.id, why: 'Both pass; the second is smaller.' });
+    expect(judgeAsked).toHaveLength(1);
+    expect(judgeAsked[0]!.match(/notes\.md/g)!.length).toBeGreaterThanOrEqual(2);
+    expect(judgeAsked[0]).toContain('## Attempt 2');
+  }, 60_000);
+
   it('refuses a model the provider does not list, before a worktree is cut', async () => {
     const provider = { ...writingModel('x.md', 'x'), models: [{ id: 'scripted' }] } as unknown as Provider;
     const { mgr } = fleet(provider, []);

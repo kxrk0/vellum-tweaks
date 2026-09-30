@@ -651,6 +651,8 @@ export const IPC = {
     Retry: 'background:retry',
     /** invoke(): { removed, kept } — drop the worktrees and branches nothing needs any more. */
     Tidy: 'background:tidy',
+    /** invoke(group: string): { taskId, why } — the lane of an attempts race the model would keep. */
+    JudgeAttempts: 'background:judge-attempts',
     /** invoke(id: string): { url } — start the task's dev server in its worktree. */
     Preview: 'background:preview',
     /** invoke(id: string): void — stop it. */
