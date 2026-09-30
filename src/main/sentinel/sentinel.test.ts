@@ -279,6 +279,7 @@ describe('the sentinel at work', () => {
   let changed: string[];
   let notified: string[][];
   let hold: 'chat' | 'changes' | null;
+  let sentTo: Array<[string, string]>;
   let sentinel: RepoSentinel;
 
   const answer = (...titles: string[]): string =>
@@ -297,6 +298,7 @@ describe('the sentinel at work', () => {
     changed = ['src/a.ts'];
     notified = [];
     hold = null;
+    sentTo = [];
     const deps: SentinelDeps = {
       store,
       signals: async () => ({ text: signalsText, unavailable: [] }),
@@ -320,6 +322,10 @@ describe('the sentinel at work', () => {
         notified.push(list.map((p) => p.title));
       },
       holdOff: async () => hold,
+      sendToRunner: async (runner, p) => {
+        sentTo.push([runner, p.title]);
+        return { id: 'remote-1' };
+      },
       now: () => now,
     };
     sentinel = new RepoSentinel(deps);
@@ -482,6 +488,22 @@ describe('the sentinel at work', () => {
     expect(h[0]!.id).toBe('p0');
   });
 
+  it('hands a proposal to a runner and settles it here as sent, but keeps an issue here', async () => {
+    reply = JSON.stringify({ proposals: [
+      { title: 'Plain', brief: 'B', reason: 'R', source: 'goal', ref: null, done: [] },
+      { title: 'Fix 3', brief: 'B', reason: 'R', source: 'issue', ref: 'issue#3', done: [] },
+    ] });
+    sentinel.save({ goal: 'Ship v2' });
+    await vi_waitFor(() => sentinel.view().proposals.length === 2);
+    const plain = sentinel.view().proposals.find((p) => p.title === 'Plain')!;
+    const issue = sentinel.view().proposals.find((p) => p.title === 'Fix 3')!;
+    await expect(sentinel.sendProposal(issue.id, 'box')).rejects.toThrow(/start it here/);
+    await sentinel.sendProposal(plain.id, 'box');
+    expect(sentTo).toEqual([['box', 'Plain']]);
+    expect(dispatched).toEqual([]);
+    expect(sentinel.view().proposals.find((p) => p.id === plain.id)).toMatchObject({ state: 'started', outcome: 'sent', runner: 'box', taskId: 'remote-1' });
+  });
+
   it('keeps its memory across a restart', async () => {
     sentinel.save({ goal: 'Ship v2' });
     await vi_waitFor(() => sentinel.view().proposals.length === 2);
@@ -537,6 +559,7 @@ describe('changing what happens to finished work', () => {
         },
         proposed: () => {},
         holdOff: async () => null,
+        sendToRunner: async () => ({ id: 'r' }),
       });
       s.setWorkspaceRoot('/r');
       s.save({ goal: 'G', enabled: false });

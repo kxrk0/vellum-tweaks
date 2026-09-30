@@ -105,7 +105,7 @@ function historyLine(p: SentinelProposal): string {
     p.state === 'dismissed'
       ? `turned down${p.dismissReason ? ` (${p.dismissReason})` : ''}`
       : p.outcome
-        ? { landed: 'done and merged', published: 'done, pull request opened', discarded: 'done but thrown away', failed: 'tried and failed', undone: 'merged, then undone by the owner' }[p.outcome]
+        ? { landed: 'done and merged', published: 'done, pull request opened', discarded: 'done but thrown away', failed: 'tried and failed', undone: 'merged, then undone by the owner', sent: 'sent to a runner to do' }[p.outcome]
         : 'started';
   return `- [${p.source}] ${p.title} — ${what}`;
 }

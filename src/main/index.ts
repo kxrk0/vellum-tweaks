@@ -103,6 +103,7 @@ import { gatherSignals, gitSignalSources } from './sentinel/signals';
 import { changedFilesOf } from './sentinel/proposals';
 import { proposalDispatch } from './sentinel/dispatch';
 import { registerSentinelHandlers } from './ipc/sentinel';
+import { RUNNER_DISPATCH_TIMEOUT_MS, runnerCall, type RunnerTarget } from './ipc/remote-client';
 import { notifyUser } from './core/notify';
 import { registerBackgroundHandlers } from './ipc/background';
 import { registerAutomationHandlers } from './ipc/automations';
@@ -216,6 +217,8 @@ let subagentManagerInstance: SubagentManager | null = null;
 let backgroundManagerInstance: BackgroundManager | null = null;
 let automationScheduler: AutomationScheduler | null = null;
 let repoSentinel: RepoSentinel | null = null;
+/** How to reach a named runner — set once the remote handlers are registered. */
+let remoteTargetOf: ((name: unknown) => Promise<RunnerTarget>) | null = null;
 
 /**
  * Returns the live BrowserWindow, throwing if it is null or already destroyed.
@@ -1241,6 +1244,15 @@ if (!gotLock) {
         }
         return null;
       },
+      sendToRunner: async (runner, p, brief) => {
+        if (!remoteTargetOf) throw new Error('Remote runners are not ready yet — try again in a moment.');
+        const { task } = await runnerCall<{ task: { id: string } }>(await remoteTargetOf(runner), '/v1/tasks', {
+          method: 'POST',
+          body: { prompt: brief, mode: 'agent', ...(p.done.length ? { acceptance: p.done } : {}) },
+          timeoutMs: RUNNER_DISPATCH_TIMEOUT_MS,
+        });
+        return { id: task.id };
+      },
       proposed: (list) =>
         notifyUser(getWindow(), list.length === 1 ? 'The sentinel has a proposal' : `The sentinel has ${list.length} proposals`, list[0]!.title, { kind: 'sentinel' }),
       onChange: () => sendToWindow(IPC.Sentinel.Changed, sentinel.view()),
@@ -1255,11 +1267,11 @@ if (!gotLock) {
       _prevOnWorkspaceChangedForSentinel(root);
       sentinel.setWorkspaceRoot(root || null);
     };
-    registerRemoteHandlers(store, () => mainWindow, async () => {
+    remoteTargetOf = registerRemoteHandlers(store, () => mainWindow, async () => {
       const root = workspace.getRoot();
       if (!root) return null;
       return (await gitService.for(root).raw(['remote', 'get-url', 'origin'])).trim() || null;
-    }, () => workspace.getRoot());
+    }, () => workspace.getRoot()).targetOf;
     registerSuggestionsHandlers(gitService, workspace);
 
     // Terminal AI — Phase 38. NL-to-shell command + error explainer.

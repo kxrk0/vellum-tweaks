@@ -68,7 +68,7 @@ export function registerRemoteHandlers(
   localOrigin: () => Promise<string | null>,
   /** The open repository — where a runner task's branch is brought. */
   workspaceRoot: () => string | null
-): void {
+): { targetOf: (name: unknown) => Promise<RunnerTarget> } {
   // Each task's status at the last look, so a finish between two looks is news.
   const seenStatus = new Map<string, string>();
   const targetOf = async (name: unknown): Promise<RunnerTarget> => {
@@ -393,4 +393,6 @@ export function registerRemoteHandlers(
     await importBranchBundle(root, bytes, `refs/heads/${branch}`, scratch, { force: true });
     return { files: (await applyToTree(root, scratch, files)).files };
   });
+
+  return { targetOf };
 }

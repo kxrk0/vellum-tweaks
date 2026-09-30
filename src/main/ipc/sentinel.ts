@@ -29,6 +29,11 @@ export function registerSentinelHandlers(sentinel: RepoSentinel, root: () => str
     return sentinel.startProposal(id, edit);
   });
 
+  ipcMain.handle(IPC.Sentinel.Send, (_e, id: unknown, runner: unknown, edit?: unknown): Promise<SentinelView> => {
+    if (typeof id !== 'string' || typeof runner !== 'string' || !runner) throw new Error('Send needs the proposal id and the runner.');
+    return sentinel.sendProposal(id, runner, edit);
+  });
+
   ipcMain.handle(IPC.Sentinel.Dismiss, (_e, id: unknown, reason: unknown): SentinelView => {
     if (typeof id !== 'string') throw new Error('Dismiss needs the proposal id.');
     if (!DISMISS_REASONS.includes(reason as SentinelDismissReason)) throw new Error(`A reason is one of ${DISMISS_REASONS.join(', ')}.`);

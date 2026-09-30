@@ -33,6 +33,7 @@ const proposal = (over: Partial<SentinelProposal>): SentinelProposal => ({
 
 let current: SentinelView;
 const calls: unknown[][] = [];
+let runnersList: Array<{ name: string }> = [];
 
 function stub(): void {
   (window as unknown as { api: unknown }).api = {
@@ -59,13 +60,19 @@ function stub(): void {
         return current;
       },
       onChanged: () => () => {},
+      send: async (id: string, runner: string, edit?: unknown) => {
+        calls.push(['send', id, runner, edit]);
+        return current;
+      },
     },
+    remote: { list: async () => runnersList },
   };
 }
 
 beforeEach(() => {
   cleanup();
   calls.length = 0;
+  runnersList = [];
   current = {
     root: 'C:/repo',
     config: CONFIG,
@@ -94,6 +101,13 @@ describe('SentinelSection', () => {
     expect(screen.getByText('A quote in a cell breaks the row.')).toBeTruthy();
     expect(screen.getByText('This week: 5 proposed, 3 started, 2 added to the project (4 model calls).')).toBeTruthy();
     expect(screen.getByText('Quotes are handled; empty rows are next.')).toBeTruthy();
+  });
+
+  it('offers to start a proposal on a runner when there is one', async () => {
+    runnersList = [{ name: 'box' }];
+    render(<SentinelSection />);
+    fireEvent.click(await screen.findByRole('button', { name: 'On box' }));
+    await waitFor(() => expect(calls).toContainEqual(['send', 'p1', 'box', undefined]));
   });
 
   it('starts a proposal on a yes and sends the reason for a no', async () => {

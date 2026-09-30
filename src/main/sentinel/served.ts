@@ -41,6 +41,9 @@ export function serveSentinel(fleet: SentinelFleet, root: string | null, storeFi
     openPr: (id) => fleet.openPRFor(id),
     // Nobody works at a runner's keyboard: it never waits for a user.
     holdOff: async () => null,
+    sendToRunner: async () => {
+      throw new Error('A runner starts its own proposals; it does not send them to another runner.');
+    },
     proposed: (list) => logger.info(`[sentinel] ${list.length} new proposal(s): ${list.map((p) => p.title).join(' | ')}`),
   });
   sentinel.setWorkspaceRoot(root);

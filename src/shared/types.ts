@@ -565,7 +565,8 @@ export type SentinelFinishTier = 'ask' | 'merge' | 'pr';
 export type SentinelSource = 'goal' | 'issue' | 'checks' | 'marker';
 export type SentinelDismissReason = 'not-needed' | 'wrong' | 'later';
 /** `undone`: it landed, and the owner took it back out — the strongest no. */
-export type SentinelOutcome = 'landed' | 'published' | 'discarded' | 'failed' | 'undone';
+/** `sent`: handed to a runner to do there — this machine no longer follows it. */
+export type SentinelOutcome = 'landed' | 'published' | 'discarded' | 'failed' | 'undone' | 'sent';
 /** A goal the bound repository plainly invites (sentinel/goal-ideas.ts). */
 export type SentinelGoalIdea = 'tests' | 'types' | 'lint' | 'readme';
 /** What a patrol reads: git's log and markers, gh's issues and red checks. */
@@ -596,6 +597,8 @@ export interface SentinelProposal {
   state: 'open' | 'started' | 'dismissed';
   taskId?: string;
   startedBy?: 'sentinel' | 'user';
+  /** The runner it was sent to, when it runs there. */
+  runner?: string;
   dismissReason?: SentinelDismissReason;
   outcome?: SentinelOutcome;
   /** Why a green task was left for the user instead of finished. */

@@ -83,6 +83,8 @@ export interface SentinelDeps {
    * tree has changes of its own. Waiting is not holding — the next tick asks again.
    */
   holdOff(kind: 'start' | 'finish'): Promise<SentinelHold | null>;
+  /** Start a proposal's task on a named runner instead of here; its id there. */
+  sendToRunner(runner: string, p: SentinelProposal, brief: string): Promise<{ id: string }>;
   now?: () => number;
   onChange?: () => void;
 }
@@ -291,6 +293,39 @@ export class RepoSentinel {
     const checked = checkProposalEdit(edit);
     if (!checked.ok) throw new Error(checked.reason);
     await this.startIn(root, id, 'user', checked.value);
+    return this.view();
+  }
+
+  /**
+   * Hand a proposal to a runner, to do on the machine that stays on. It
+   * settles here as `sent` — the runner's own fleet follows the task, and its
+   * result comes back as a pull request there. A proposal that answers an
+   * issue or a pull request stays here, where that context is read at dispatch.
+   */
+  async sendProposal(id: string, runner: string, edit?: unknown): Promise<SentinelView> {
+    const root = this.root;
+    if (!root) throw new Error('Open a project first.');
+    const checked = checkProposalEdit(edit);
+    if (!checked.ok) throw new Error(checked.reason);
+    const rec = this.deps.store.get(root);
+    const found = rec.proposals.find((x) => x.id === id);
+    if (!found || found.state !== 'open') throw new Error('That proposal is no longer waiting.');
+    if (found.ref) throw new Error(`It answers ${found.ref}, which is read where it starts — start it here.`);
+    const p = { ...found, ...checked.value };
+    const task = await this.deps.sendToRunner(runner, p, sentinelBrief(p, rec.config?.neverTouch ?? []));
+    this.deps.store.update(root, (r) => {
+      const q = r.proposals.find((x) => x.id === id);
+      if (!q) return;
+      if (checked.value.brief !== undefined) q.brief = checked.value.brief;
+      if (checked.value.done !== undefined) q.done = checked.value.done;
+      q.state = 'started';
+      q.startedBy = 'user';
+      q.taskId = task.id;
+      q.runner = runner;
+      q.outcome = 'sent';
+      q.settledAt = this.now();
+    });
+    this.changed();
     return this.view();
   }
 

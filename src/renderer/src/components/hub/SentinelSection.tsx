@@ -42,6 +42,8 @@ const UNAVAILABLE_KEY: Record<SentinelSignal, TranslationKey> = {
   checks: 'sentinel.sourceChecks',
   markers: 'sentinel.sourceMarker',
 };
+/** Past two runners the row is buttons, not a sentence; the rest are one click into Settings away. */
+const MAX_RUNNER_BUTTONS = 2;
 /** Settled proposals the section keeps showing; the overlay holds no more. */
 const SETTLED_SHOWN = 3;
 const CLOCK_MS = 30_000;
@@ -56,11 +58,16 @@ export function SentinelProposalItem({
   busy,
   onStart,
   onDismiss,
+  runners = [],
+  onSend,
 }: {
   proposal: SentinelProposal;
   busy: boolean;
   onStart: (edit?: SentinelProposalEdit) => void;
   onDismiss: (reason: SentinelDismissReason) => void;
+  /** Runners it could be started on instead; absent where there are none. */
+  runners?: readonly string[];
+  onSend?: (runner: string, edit?: SentinelProposalEdit) => void;
 }): ReactElement {
   const tt = useT();
   const ids = useId();
@@ -134,6 +141,21 @@ export function SentinelProposalItem({
           >
             {changed ? tt('sentinel.startEdited') : tt('sentinel.start')}
           </button>
+          {/* An issue or a pull request is read where the task starts, so those stay here. */}
+          {onSend &&
+            !p.ref &&
+            runners.slice(0, MAX_RUNNER_BUTTONS).map((runner) => (
+              <button
+                key={runner}
+                type="button"
+                className="vlm-sentinel-btn"
+                disabled={busy}
+                title={tt('sentinel.startOnHint', { runner })}
+                onClick={() => onSend(runner, changed ? { brief: brief.trim(), done } : undefined)}
+              >
+                {tt('sentinel.startOn', { runner })}
+              </button>
+            ))}
           <button type="button" className="vlm-sentinel-btn" onClick={() => setAsking(true)}>
             {tt('sentinel.dismiss')}
           </button>
@@ -155,6 +177,7 @@ export function proposalWord(p: SentinelProposal, tt: (key: TranslationKey) => s
       discarded: 'sentinel.outcomeDiscarded',
       undone: 'sentinel.outcomeUndone',
       failed: 'sentinel.outcomeFailed',
+      sent: 'sentinel.outcomeSent',
     }[p.outcome] as TranslationKey
   );
 }
@@ -173,6 +196,13 @@ export function SentinelSection(): ReactElement | null {
   const [collapsed, setCollapsed] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  const [runners, setRunners] = useState<string[]>([]);
+  useEffect(() => {
+    window.api.remote
+      .list()
+      .then((list) => setRunners(list.map((r) => r.name)))
+      .catch(() => setRunners([]));
+  }, []);
 
   useEffect(() => {
     if (!workspaceRoot || !isRepo) {
@@ -339,6 +369,8 @@ export function SentinelSection(): ReactElement | null {
                   busy={busy === p.id}
                   onStart={(edit) => void act(p.id, () => window.api.sentinel.start(p.id, edit))}
                   onDismiss={(reason) => void act(p.id, () => window.api.sentinel.dismiss(p.id, reason))}
+                  runners={runners}
+                  onSend={(runner, edit) => void act(p.id, () => window.api.sentinel.send(p.id, runner, edit))}
                 />
               ))}
 

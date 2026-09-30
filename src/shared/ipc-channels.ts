@@ -715,6 +715,8 @@ export const IPC = {
     PatrolNow: 'sentinel:patrol-now',
     /** invoke(proposalId, edit?: SentinelProposalEdit): SentinelView — start its fleet task. */
     Start: 'sentinel:start',
+    /** invoke(proposalId, runner: string, edit?: SentinelProposalEdit): SentinelView — start it on that runner. */
+    Send: 'sentinel:send',
     /** invoke(proposalId, reason: SentinelDismissReason): SentinelView */
     Dismiss: 'sentinel:dismiss',
     /** invoke(source: SentinelSource): SentinelView — bring a quiet source back. */
