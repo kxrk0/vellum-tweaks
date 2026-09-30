@@ -413,6 +413,11 @@ export interface BackgroundTaskSummary {
   activity?: TaskActivity;
 }
 
+/** What a clicked OS notification opens: the task it was about. */
+export type NotificationTarget =
+  | { kind: 'task'; taskId: string; failed: boolean }
+  | { kind: 'remote-task'; runner: string; taskId: string };
+
 export interface TaskActivity {
   tool: string;
   input: Record<string, string>;

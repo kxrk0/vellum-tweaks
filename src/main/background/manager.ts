@@ -1273,7 +1273,7 @@ export class BackgroundManager {
         task.endedAt = Date.now();
         if (task.acceptance) task.acceptance = notRun(task.acceptance, 'the task failed');
         this.broadcastUpdate();
-        notifyUser(this.mainWindow, 'Background task failed', task.prompt);
+        notifyUser(this.mainWindow, 'Background task failed', task.prompt, { kind: 'task', taskId: task.id, failed: true });
         return;
       }
 
@@ -1283,7 +1283,7 @@ export class BackgroundManager {
       if (task.reviewOnly) {
         await this.postReview(task, [spoken, completionResult ?? '']);
         this.broadcastUpdate();
-        notifyUser(this.mainWindow, 'Pull request reviewed', task.prompt);
+        notifyUser(this.mainWindow, 'Pull request reviewed', task.prompt, { kind: 'task', taskId: task.id, failed: false });
         return;
       }
       // Marked before the commit, not after it: the commit broadcasts, and a
@@ -1311,14 +1311,14 @@ export class BackgroundManager {
       }
 
       this.broadcastUpdate();
-      notifyUser(this.mainWindow, 'Background task finished', task.prompt);
+      notifyUser(this.mainWindow, 'Background task finished', task.prompt, { kind: 'task', taskId: task.id, failed: false });
     } catch (err) {
       task.status = 'failed';
       task.error = err instanceof Error ? err.message : String(err);
       task.endedAt = Date.now();
       if (task.acceptance) task.acceptance = notRun(task.acceptance, 'the task failed');
       this.broadcastUpdate();
-      notifyUser(this.mainWindow, 'Background task failed', task.prompt);
+      notifyUser(this.mainWindow, 'Background task failed', task.prompt, { kind: 'task', taskId: task.id, failed: true });
     } finally {
       clearTimeout(timer);
       task.activity = undefined;

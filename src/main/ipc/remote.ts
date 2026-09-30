@@ -263,7 +263,8 @@ export function registerRemoteHandlers(
       notifyUser(
         getWindow(),
         task.status === 'failed' ? `Task failed on ${runner}` : `Task finished on ${runner}`,
-        task.prompt
+        task.prompt,
+        { kind: 'remote-task', runner, taskId: task.id }
       );
     }
     return fleets;

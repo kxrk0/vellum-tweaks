@@ -14,6 +14,7 @@
 
 import { useEffect, useCallback, useMemo, useState, lazy, Suspense } from 'react';
 import { Plus, Search, Settings as SettingsIcon, ChevronRight } from 'lucide-react';
+import type { NotificationTarget } from '@shared/types';
 import { useProjects } from '@/stores/projects';
 import { standaloneSessions } from '@/lib/session-visibility';
 import { useChatSessions } from '@/stores/chat-sessions';
@@ -36,6 +37,17 @@ import { tierLabel } from '@/lib/tier-label';
 const RemoteTasksSection = lazy(() =>
   import('./RemoteTasksSection').then((m) => ({ default: m.RemoteTasksSection }))
 );
+
+/** A clicked notification names a task; the section that owns its overlays
+ *  opens it — the diff of a finished one, the log of a failed one. */
+export function openNotificationTarget(target: NotificationTarget): void {
+  if (target.kind === 'remote-task') {
+    window.dispatchEvent(new CustomEvent('vellum:open-remote-task', { detail: { runner: target.runner, taskId: target.taskId } }));
+    return;
+  }
+  window.dispatchEvent(new CustomEvent('vellum:open-tasks-panel'));
+  window.dispatchEvent(new CustomEvent(target.failed ? 'vellum:open-task-log' : 'vellum:open-task-diff', { detail: { taskId: target.taskId } }));
+}
 
 // ── Standalone chats section ──────────────────────────────────────────────────
 
@@ -183,6 +195,7 @@ function ArchivedSection() {
 
 export function HubSidebar() {
   const tt = useT();
+  useEffect(() => window.api.background.onOpenFromNotification(openNotificationTarget), []);
   const profile = useAccount((a) => a.profile);
   const resetChat = useChat((s) => s.resetChat);
   const licenseTier = useLicenseStore((s) => s.status.tier);

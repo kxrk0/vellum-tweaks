@@ -1105,6 +1105,11 @@ export const api = {
     retry: (id: string): Promise<import('@shared/types').BackgroundTaskSummary> => ipcRenderer.invoke(IPC.Background.Retry, id),
     tidy: (): Promise<{ removed: number; kept: number }> => ipcRenderer.invoke(IPC.Background.Tidy),
     judgeAttempts: (group: string): Promise<{ taskId: string; why: string }> => ipcRenderer.invoke(IPC.Background.JudgeAttempts, group),
+    onOpenFromNotification: (cb: (target: import('@shared/types').NotificationTarget) => void): (() => void) => {
+      const listener = (_e: Electron.IpcRendererEvent, target: import('@shared/types').NotificationTarget): void => cb(target);
+      ipcRenderer.on(IPC.Background.OpenFromNotification, listener);
+      return () => ipcRenderer.removeListener(IPC.Background.OpenFromNotification, listener);
+    },
     preview: (id: string): Promise<{ url: string }> => ipcRenderer.invoke(IPC.Background.Preview, id),
     stopPreview: (id: string): Promise<void> => ipcRenderer.invoke(IPC.Background.StopPreview, id),
     merge: (id: string): Promise<void> =>
