@@ -239,3 +239,15 @@ describe('BrainStore.appendClaims', () => {
     expect(pitfalls).toContain('`src/a.ts:2` @abcdef');
   });
 });
+
+describe('BrainStore.read', () => {
+  it('gives the panel every section with each claim and the line it came from', async () => {
+    const store = new BrainStore(deps());
+    expect(await store.read()).toEqual([]);
+    await store.build();
+    await store.appendClaims('pitfalls', [{ text: 'Amounts stay in minor units.', anchor: { path: 'src/a.ts', line: 2, hash: 'abcdef' }, stale: true }]);
+    const read = await store.read();
+    expect(read.map((s) => s.section)).toEqual((await store.status()).sections.map((s) => s.section));
+    expect(read.find((s) => s.section === 'pitfalls')?.claims).toContainEqual({ text: 'Amounts stay in minor units.', path: 'src/a.ts', line: 2, stale: true });
+  });
+});

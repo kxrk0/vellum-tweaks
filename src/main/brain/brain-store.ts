@@ -1,6 +1,6 @@
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
-import type { BrainSectionStatus, BrainStatus, BrainBuildEstimate, BrainBuildReport } from '@shared/types';
+import type { BrainSectionStatus, BrainSectionView, BrainStatus, BrainBuildEstimate, BrainBuildReport } from '@shared/types';
 import type { DependencyGraph } from '../dependency-graph/parser';
 import type { PromptFamilyId } from '../providers/model-profile';
 import {
@@ -133,6 +133,25 @@ export class BrainStore {
     } catch {
       return null;
     }
+  }
+
+  /** Every section with its claims, for the Marginalia panel to read. */
+  async read(): Promise<BrainSectionView[]> {
+    const root = this.deps.root();
+    if (!root) return [];
+    const out: BrainSectionView[] = [];
+    for (const section of BRAIN_SECTIONS) {
+      const doc = await this.readDoc(root, section);
+      if (!doc) continue;
+      out.push({
+        section,
+        generatedAt: doc.generatedAt,
+        model: doc.model,
+        note: doc.note ?? null,
+        claims: doc.claims.map((c) => ({ text: c.text, path: c.anchor?.path ?? null, line: c.anchor?.line ?? null, stale: c.stale })),
+      });
+    }
+    return out;
   }
 
   /** Every section's shape, for the UI and for `/brain`. */

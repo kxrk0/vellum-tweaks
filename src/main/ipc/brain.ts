@@ -1,6 +1,6 @@
 import { ipcMain, type BrowserWindow } from 'electron';
 import { IPC } from '@shared/ipc-channels';
-import type { BrainBuildEstimate, BrainBuildReport, BrainStatus, PendingLessons } from '@shared/types';
+import type { BrainBuildEstimate, BrainBuildReport, BrainSectionView, BrainStatus, PendingLessons } from '@shared/types';
 import type { LessonHarvester } from '../brain/lesson-harvester';
 import type { BrainStore } from '../brain/brain-store';
 import { logger } from '../core/logger';
@@ -34,6 +34,8 @@ export function registerBrainHandlers(store: BrainStore, mainWindow: BrowserWind
     );
     return status;
   });
+
+  ipcMain.handle(IPC.Brain.Read, (): Promise<BrainSectionView[]> => store.read());
 
   ipcMain.handle(IPC.Brain.Estimate, async (): Promise<BrainBuildEstimate> => {
     const estimate = await store.estimate();

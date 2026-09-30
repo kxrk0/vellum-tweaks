@@ -134,6 +134,22 @@ export interface BrainSectionStatus {
   note: string | null;
 }
 
+/** One claim as the Marginalia panel shows it: the sentence, where it was drawn from, and whether that line moved. */
+export interface BrainClaimView {
+  text: string;
+  path: string | null;
+  line: number | null;
+  stale: boolean;
+}
+
+export interface BrainSectionView {
+  section: BrainSectionId;
+  generatedAt: number;
+  model: string | null;
+  note: string | null;
+  claims: BrainClaimView[];
+}
+
 export interface BrainStatus {
   exists: boolean;
   sections: BrainSectionStatus[];

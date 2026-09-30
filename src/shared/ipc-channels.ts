@@ -564,6 +564,8 @@ export const IPC = {
   Brain: {
     /** invoke(): BrainStatus — per-section claim and stale counts. */
     Status: 'brain:status',
+    /** invoke(): BrainSectionView[] — every section with its claims. */
+    Read: 'brain:read',
     /** invoke(): BrainBuildEstimate — what a build would read, before it does. */
     Estimate: 'brain:estimate',
     /** invoke(): BrainBuildReport — run the build. */

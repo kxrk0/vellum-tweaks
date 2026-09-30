@@ -457,6 +457,7 @@ export interface VellumCodeApi {
   /** Project brain — `.vellum/brain/*.md`, built on request. */
   brain: {
     status(): Promise<BrainStatus>;
+    read(): Promise<import('@shared/types').BrainSectionView[]>;
     estimate(): Promise<BrainBuildEstimate>;
     build(): Promise<BrainBuildReport>;
     refresh(): Promise<{ reanchored: number; stale: number; cleared: number }>;

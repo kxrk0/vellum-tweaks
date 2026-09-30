@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { GitBranch, Globe, SquareTerminal, FileCode2, FileText, ChevronsLeft, ChevronsRight } from 'lucide-react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Brain, GitBranch, Globe, SquareTerminal, FileCode2, FileText, ChevronsLeft, ChevronsRight } from 'lucide-react';
 import { useLayout, type RailTab } from '@/stores/layout';
 import { useEditorTabs } from '@/stores/editor-tabs';
 import { useChat } from '@/stores/chat';
@@ -7,6 +7,7 @@ import { usePreview } from '@/stores/preview';
 import { useProjects } from '@/stores/projects';
 import { useGit } from '@/stores/git';
 import { useTerminal } from '@/stores/terminal';
+import { useGitConnection } from '@/stores/git-connection';
 import type { TerminalSessionMeta } from '@shared/types';
 import { ChangesPanel } from './ChangesPanel';
 import { RailEditorPane } from './RailEditorPane';
@@ -29,7 +30,7 @@ import { RAIL_MIN, RAIL_MAX, effectiveRailWidth, maxRailWidth } from '@/lib/rail
  * rail — opening it never shifts message content.
  */
 
-type TabDef = { id: RailTab; icon: typeof GitBranch; labelKey: 'rail.git' | 'rail.browser' | 'rail.terminal' | 'rail.editor' | 'rail.artifacts' };
+type TabDef = { id: RailTab; icon: typeof GitBranch; labelKey: 'rail.git' | 'rail.browser' | 'rail.terminal' | 'rail.editor' | 'rail.artifacts' | 'rail.brain' };
 
 /**
  * The work surfaces an agent window needs: what changed, what it looks like,
@@ -57,6 +58,14 @@ const EDITOR_TAB: TabDef = { id: 'editor', icon: FileCode2, labelKey: 'rail.edit
  * the window does not keep.
  */
 const ARTIFACTS_TAB: TabDef = { id: 'artifacts', icon: FileText, labelKey: 'rail.artifacts' };
+
+/**
+ * Marginalia — the notes this repository carries about itself — as a thing to
+ * read, only inside a git repository, where it can be built. Its chunk loads
+ * when the tab is opened (the main bundle sits at its budget).
+ */
+const BRAIN_TAB: TabDef = { id: 'brain', icon: Brain, labelKey: 'rail.brain' };
+const MarginaliaPanel = lazy(() => import('./MarginaliaPanel').then((m) => ({ default: m.MarginaliaPanel })));
 
 const RAIL_W_LS = 'vlm-rail-width';
 // Auto-open target for Preview: comfortable page width without swallowing the
@@ -207,8 +216,10 @@ export function HubRightRail() {
   // something and goes with it, the same way the file view does.
   const toolCalls = useChat((st) => st.toolCalls);
   const hasArtifacts = useMemo(() => artifactsFrom(toolCalls).length > 0, [toolCalls]);
+  const isRepo = useGitConnection((st) => st.loaded && (st.connection?.isRepo ?? false));
   const visibleTabs = [
     ...TABS,
+    ...(isRepo ? [BRAIN_TAB] : []),
     ...(hasArtifacts ? [ARTIFACTS_TAB] : []),
     ...(editorOpen ? [EDITOR_TAB] : []),
   ];
@@ -369,6 +380,11 @@ export function HubRightRail() {
             sweep, so the one-PTY-two-xterms output split can't happen. */}
         {tab === 'terminal' && <RailTerminalPane />}
         {tab === 'artifacts' && <ArtifactsPanel />}
+        {tab === 'brain' && (
+          <Suspense fallback={null}>
+            <MarginaliaPanel />
+          </Suspense>
+        )}
         {tab === 'editor' && <RailEditorPane />}
           </>
         )}

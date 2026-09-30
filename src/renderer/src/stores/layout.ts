@@ -32,7 +32,7 @@ interface LayoutState {
   setSidebarOpen: (open: boolean) => void;
 }
 
-export type RailTab = 'git' | 'preview' | 'terminal' | 'editor' | 'artifacts';
+export type RailTab = 'git' | 'preview' | 'terminal' | 'editor' | 'artifacts' | 'brain';
 
 /**
  * Tabs that existed once and no longer do, mapped to what replaced them.
