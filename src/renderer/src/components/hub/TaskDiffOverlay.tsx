@@ -343,7 +343,7 @@ export function TaskDiffOverlay({
       onClick={onClose}
     >
       <div
-        className="flex max-h-[80vh] w-[860px] max-w-[92vw] flex-col rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] shadow-[var(--shadow-pop)]"
+        className="flex max-h-[80vh] w-[860px] max-w-[92vw] flex-col overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] shadow-[var(--shadow-pop)]"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="border-b border-[var(--border-faint)] px-4 pb-3 pt-3">
@@ -362,7 +362,9 @@ export function TaskDiffOverlay({
               <X size={14} />
             </button>
           </div>
-          <div className="min-w-0">
+          {/* The facts scroll on their own past a third of the screen: a task with several failing
+              done-when lines, each with its tail, otherwise pushed the diff and the note bar out. */}
+          <div className="min-w-0 max-h-[34vh] overflow-y-auto">
             <div className="mt-0.5 font-mono text-[11px] text-text-muted">
               {data.branch} · {data.shortstat}
               {data.usage && (
