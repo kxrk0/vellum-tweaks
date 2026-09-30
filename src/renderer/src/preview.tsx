@@ -27,6 +27,8 @@ import { TaskPlanOverlay } from './components/hub/TaskPlanOverlay';
 import { LessonsOverlay } from './components/hub/LessonsOverlay';
 import { SentinelSection } from './components/hub/SentinelSection';
 import { MarginaliaPanel } from './components/hub/MarginaliaPanel';
+import { HubLayout } from './components/hub/HubLayout';
+import { useProjects } from './stores/projects';
 import { useGitConnection } from './stores/git-connection';
 import { useAttention } from './stores/attention';
 import { useChatSessions } from './stores/chat-sessions';
@@ -370,6 +372,9 @@ function Bench() {
   if (component === 'sentinel') {
     return <SentinelBench />;
   }
+  if (component === 'app') {
+    return <AppBench />;
+  }
   if (component === 'marginalia') {
     return <MarginaliaBench />;
   }
@@ -705,6 +710,56 @@ function ModelReportBench() {
   return (
     <div style={{ width: 640, margin: '24px auto' }}>
       <ModelReportPanel />
+    </div>
+  );
+}
+
+/**
+ * The whole window: top bar, sidebar, centre and rail, as a person opens it.
+ *
+ * Every `window.api` call answers from a proxy — `on*` subscriptions hand
+ * back an unsubscribe, everything else resolves to what `API_ANSWERS` names or
+ * to nothing — so the shell mounts without the preload bridge. `s=chat` puts
+ * a conversation in the centre; the default is the welcome screen.
+ */
+function AppBench() {
+  const now = Date.now();
+  const MIN = 60_000;
+  const project = { id: 'p1', name: 'ledger', workspaceId: 'w1', workspaceRoot: 'C:/work/ledger', createdAt: now - 90 * 24 * 60 * MIN, lastOpenedAt: now };
+  const chat = (id: string, title: string, minsAgo: number) => ({ id, title, workspaceId: 'w1', created: now - minsAgo * MIN, updated: now - minsAgo * MIN, messageCount: 6, archived: false });
+  const sessions = [
+    chat('c1', 'Move the ledger to cursor pagination', 4),
+    chat('c2', 'Why is the nightly import slow?', 42),
+    chat('c3', 'Quote payee names that contain a comma', 180),
+    chat('c4', 'Draft the release notes for 2.3', 60 * 26),
+  ];
+  const API_ANSWERS: Record<string, unknown> = {
+    'projects.list': [project],
+    'chatSessions.list': sessions,
+    'chatSessions.listAll': sessions,
+    'workspace.getCurrent': project.workspaceRoot,
+    'sentinel.get': null,
+    'brain.pendingLessons': [],
+    'background.list': [],
+    'remote.list': [],
+  };
+  const api = new Proxy({}, {
+    get: (_t, ns: string) => new Proxy({}, {
+      get: (_u, method: string) => (..._args: unknown[]) =>
+        method.startsWith('on') ? () => undefined : Promise.resolve(`${ns}.${method}` in API_ANSWERS ? API_ANSWERS[`${ns}.${method}`] : []),
+    }),
+  });
+  (window as unknown as { api: unknown }).api = api;
+  useProjects.setState({ projects: [project], bootstrap: () => () => undefined } as never);
+  useChatSessions.setState({ sessions, activeChatId: params.get('s') === 'chat' ? 'c1' : null } as never);
+  useChat.setState({ workspaceRoot: project.workspaceRoot, busy: false } as never);
+  useGitConnection.setState({ connection: { isRepo: true, branch: 'main', remotes: [], github: { login: 'mira' } } as never, loaded: true });
+  if (params.get('s') === 'chat') {
+    useChat.setState({ turns: [{ kind: 'user', turn: demoUserTurn }, { kind: 'assistant', turn: demoAssistantTurn }], toolCalls: demoToolCalls } as never);
+  }
+  return (
+    <div style={{ height: '100vh' }}>
+      <HubLayout overlays={null} />
     </div>
   );
 }
