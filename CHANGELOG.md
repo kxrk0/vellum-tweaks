@@ -1,3 +1,18 @@
+## v0.4.15 — 2026-09-30
+
+Four changes, most of them in fleet.
+
+**Fleet.** Open a terminal in a task's worktree from its diff. Merge every ready task at once, stopping at the first that will not.
+
+_Two smaller changes across remote and chat; two internal changes._
+
+### Everything in this release
+
+- **fleet**: open a terminal in a task's worktree from its diff
+- **remote**: retry, tidy and the live step for a runner's tasks
+- **fleet**: merge every ready task at once, stopping at the first that will not
+- **chat**: show the tasks a chat sent off, above its composer
+
 ## v0.4.14 — 2026-09-30
 
 Five changes, most of them in fleet.
