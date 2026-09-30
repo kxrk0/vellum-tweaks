@@ -475,3 +475,22 @@ describe('changing what happens to finished work', () => {
     }
   });
 });
+
+describe('the report card', () => {
+  it('counts the last seven days: proposed, started, landed or sent for review, skipped', async () => {
+    const { sentinelWeek, WEEK_MS } = await import('./proposals');
+    const old = T0 - WEEK_MS - DAY;
+    const got = sentinelWeek(
+      [
+        proposal({ createdAt: T0 - DAY }),
+        proposal({ createdAt: T0 - DAY, state: 'started', settledAt: T0 - DAY }),
+        proposal({ createdAt: old, state: 'started', settledAt: old, outcome: 'landed' }),
+        proposal({ createdAt: old, state: 'started', settledAt: T0 - DAY, outcome: 'published' }),
+        proposal({ createdAt: T0 - 2 * DAY, state: 'dismissed', settledAt: T0 - DAY }),
+        proposal({ createdAt: old, state: 'dismissed', settledAt: old }),
+      ],
+      T0
+    );
+    expect(got).toEqual({ proposed: 3, started: 2, landed: 1, skipped: 1 });
+  });
+});

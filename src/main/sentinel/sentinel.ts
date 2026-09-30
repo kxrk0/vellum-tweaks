@@ -24,6 +24,7 @@ import {
   patrolHistory,
   SENTINEL_SYSTEM,
   sentinelBrief,
+  sentinelWeek,
   validateSentinelConfig,
 } from './proposals';
 
@@ -118,7 +119,7 @@ export class RepoSentinel {
 
   view(): SentinelView {
     const root = this.root;
-    if (!root) return { root: null, config: null, proposals: [], lastPatrol: null, patrolling: false, nextPatrolAt: null, muted: [] };
+    if (!root) return { root: null, config: null, proposals: [], lastPatrol: null, patrolling: false, nextPatrolAt: null, muted: [], week: sentinelWeek([], this.now()) };
     const rec = this.deps.store.get(root);
     const live = rec.proposals.filter((p) => p.state === 'open' || (p.state === 'started' && !p.outcome));
     const settled = rec.proposals
@@ -134,6 +135,7 @@ export class RepoSentinel {
       patrolling: this.patrolling === root,
       nextPatrolAt: every === null ? null : rec.lastPatrol ? rec.lastPatrol.at + every : this.now(),
       muted: mutedSources(rec.proposals, rec.unmutedAt),
+      week: sentinelWeek(rec.proposals, this.now()),
     };
   }
 

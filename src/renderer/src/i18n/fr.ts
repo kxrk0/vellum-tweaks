@@ -1715,6 +1715,7 @@ export const fr: Record<TranslationKey, string> = {
   'sentinel.neverHint': 'Un chemin ou motif par ligne. Une tâche qui en modifie un n’est jamais terminée seule.',
   'sentinel.enabled': 'Surveille ce projet',
   'sentinel.save': 'Enregistrer',
+  'sentinel.week': 'Cette semaine : {proposed} proposées, {started} lancées, {landed} ajoutées au projet.',
   'sentinel.runnerSetGoal': 'Donner un objectif à ce runner',
   'sentinel.runnerWorking': 'Travaille sur {count} de ses propositions',
   'sentinel.runnerTitle': 'Sentinelle sur {runner}',

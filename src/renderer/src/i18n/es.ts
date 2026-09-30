@@ -1715,6 +1715,7 @@ export const es: Record<TranslationKey, string> = {
   'sentinel.neverHint': 'Una ruta o patrón por línea. Una tarea que cambie alguno de estos nunca se termina sola.',
   'sentinel.enabled': 'Vigilando este proyecto',
   'sentinel.save': 'Guardar',
+  'sentinel.week': 'Esta semana: {proposed} propuestas, {started} empezadas, {landed} añadidas al proyecto.',
   'sentinel.runnerSetGoal': 'Dale un objetivo a este runner',
   'sentinel.runnerWorking': 'Trabajando en {count} de sus propuestas',
   'sentinel.runnerTitle': 'Centinela en {runner}',

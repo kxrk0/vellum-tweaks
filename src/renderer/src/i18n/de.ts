@@ -1715,6 +1715,7 @@ export const de: Record<TranslationKey, string> = {
   'sentinel.neverHint': 'Ein Pfad oder Muster pro Zeile. Eine Aufgabe, die eines davon ändert, wird nie selbstständig abgeschlossen.',
   'sentinel.enabled': 'Beobachtet dieses Projekt',
   'sentinel.save': 'Speichern',
+  'sentinel.week': 'Diese Woche: {proposed} vorgeschlagen, {started} gestartet, {landed} ins Projekt übernommen.',
   'sentinel.runnerSetGoal': 'Diesem Runner ein Ziel geben',
   'sentinel.runnerWorking': 'Arbeitet an {count} seiner Vorschläge',
   'sentinel.runnerTitle': 'Wächter auf {runner}',

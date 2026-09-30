@@ -1711,6 +1711,7 @@ export const ja: Record<TranslationKey, string> = {
   'sentinel.neverHint': '1行に1つのパスまたはパターン。これらを変更したタスクは自動で完了されません。',
   'sentinel.enabled': 'このプロジェクトを見守り中',
   'sentinel.save': '保存',
+  'sentinel.week': '今週: 提案 {proposed} 件、開始 {started} 件、プロジェクトに追加 {landed} 件。',
   'sentinel.runnerSetGoal': 'このランナーに目標を設定',
   'sentinel.runnerWorking': '{count} 件の提案を作業中',
   'sentinel.runnerTitle': '{runner} のセンチネル',

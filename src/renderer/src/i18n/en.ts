@@ -1725,6 +1725,7 @@ export const en = {
   'sentinel.neverHint': 'One path or pattern per line. A task that changes one of these is never finished on its own.',
   'sentinel.enabled': 'Watching this project',
   'sentinel.save': 'Save',
+  'sentinel.week': 'This week: {proposed} proposed, {started} started, {landed} added to the project.',
   'sentinel.runnerSetGoal': 'Give this runner a goal',
   'sentinel.runnerWorking': 'Working on {count} of its proposals',
   'sentinel.runnerTitle': 'Sentinel on {runner}',

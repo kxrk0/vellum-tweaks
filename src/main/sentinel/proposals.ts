@@ -5,6 +5,7 @@ import type {
   SentinelDismissReason,
   SentinelProposal,
   SentinelSource,
+  SentinelWeek,
 } from '@shared/types';
 import { acceptanceRefusal } from '@shared/acceptance';
 import { readyToMerge } from '@shared/merge-ready';
@@ -243,6 +244,20 @@ export function patrolHistory(proposals: readonly SentinelProposal[]): SentinelP
     .filter((p) => p.state === 'dismissed' || p.outcome)
     .sort((a, b) => (b.settledAt ?? b.createdAt) - (a.settledAt ?? a.createdAt))
     .slice(0, HISTORY_SHOWN);
+}
+
+export const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** What the sentinel did in the last seven days: its report card. */
+export function sentinelWeek(proposals: readonly SentinelProposal[], now: number): SentinelWeek {
+  const since = now - WEEK_MS;
+  const recent = proposals.filter((p) => p.createdAt > since || (p.settledAt ?? 0) > since);
+  return {
+    proposed: recent.filter((p) => p.createdAt > since).length,
+    started: recent.filter((p) => p.state === 'started' && (p.settledAt ?? p.createdAt) > since).length,
+    landed: recent.filter((p) => (p.outcome === 'landed' || p.outcome === 'published') && (p.settledAt ?? 0) > since).length,
+    skipped: recent.filter((p) => p.state === 'dismissed' && (p.settledAt ?? p.createdAt) > since).length,
+  };
 }
 
 /** What a patrol sees, as one hash: an unchanged repository costs no model call. */

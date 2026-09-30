@@ -616,6 +616,16 @@ export interface SentinelView {
   nextPatrolAt: number | null;
   /** Sources the user has turned down often enough that they are not proposed. */
   muted: SentinelSource[];
+  /** The last seven days, counted over everything it kept — not only what the view carries. */
+  week: SentinelWeek;
+}
+
+export interface SentinelWeek {
+  proposed: number;
+  started: number;
+  /** Merged into the project, or sent for review as a pull request. */
+  landed: number;
+  skipped: number;
 }
 
 export type SentinelSaveResult = { ok: true; view: SentinelView } | { ok: false; reason: string };
