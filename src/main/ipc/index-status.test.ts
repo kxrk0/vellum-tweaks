@@ -32,6 +32,7 @@ function pipelineWith(
 ) {
   return {
     getLastError: () => lastError,
+    isAccountRefused: () => false,
     getProgress: () => ({ state: 'idle' as const, current: 0, total: 0 }),
     getEmbedder: () => embedder ?? undefined,
     runFullReindex: vi.fn(),
