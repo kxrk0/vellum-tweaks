@@ -28,7 +28,11 @@ import { LessonsOverlay } from './components/hub/LessonsOverlay';
 import { SentinelSection } from './components/hub/SentinelSection';
 import { MarginaliaPanel } from './components/hub/MarginaliaPanel';
 import { HubLayout } from './components/hub/HubLayout';
+import { Settings, ALL_SECTION_IDS } from './components/Settings';
+import { OnboardingWizard } from './components/onboarding/OnboardingWizard';
+import type { SettingsTab } from './components/Settings';
 import { useProjects } from './stores/projects';
+import { localeReady } from './i18n';
 import { useGitConnection } from './stores/git-connection';
 import { useAttention } from './stores/attention';
 import { useChatSessions } from './stores/chat-sessions';
@@ -375,6 +379,16 @@ function Bench() {
   if (component === 'app') {
     return <AppBench />;
   }
+  if (component === 'settings') {
+    // Every tab against the proxy bridge: ?c=settings&s=<tab id>.
+    (window as unknown as { api: unknown }).api = proxyApi({});
+    const tab = (params.get('s') ?? 'general') as SettingsTab;
+    return <Settings initialTab={ALL_SECTION_IDS.includes(tab) ? tab : 'general'} onClose={() => undefined} />;
+  }
+  if (component === 'onboarding') {
+    (window as unknown as { api: unknown }).api = proxyApi({});
+    return <OnboardingWizard onComplete={() => undefined} />;
+  }
   if (component === 'marginalia') {
     return <MarginaliaBench />;
   }
@@ -715,6 +729,20 @@ function ModelReportBench() {
 }
 
 /**
+ * A `window.api` for surfaces that call many namespaces: `on*` hands back an
+ * unsubscribe, everything else resolves to what `answers` names for
+ * `namespace.method`, or to an empty list — the shape most readers iterate.
+ */
+function proxyApi(answers: Record<string, unknown>): unknown {
+  return new Proxy({}, {
+    get: (_t, ns: string) => new Proxy({}, {
+      get: (_u, method: string) => (..._args: unknown[]) =>
+        method.startsWith('on') ? () => undefined : Promise.resolve(`${ns}.${method}` in answers ? answers[`${ns}.${method}`] : []),
+    }),
+  });
+}
+
+/**
  * The whole window: top bar, sidebar, centre and rail, as a person opens it.
  *
  * Every `window.api` call answers from a proxy — `on*` subscriptions hand
@@ -743,13 +771,7 @@ function AppBench() {
     'background.list': [],
     'remote.list': [],
   };
-  const api = new Proxy({}, {
-    get: (_t, ns: string) => new Proxy({}, {
-      get: (_u, method: string) => (..._args: unknown[]) =>
-        method.startsWith('on') ? () => undefined : Promise.resolve(`${ns}.${method}` in API_ANSWERS ? API_ANSWERS[`${ns}.${method}`] : []),
-    }),
-  });
-  (window as unknown as { api: unknown }).api = api;
+  (window as unknown as { api: unknown }).api = proxyApi(API_ANSWERS);
   useProjects.setState({ projects: [project], bootstrap: () => () => undefined } as never);
   useChatSessions.setState({ sessions, activeChatId: params.get('s') === 'chat' ? 'c1' : null } as never);
   useChat.setState({ workspaceRoot: project.workspaceRoot, busy: false } as never);
@@ -921,4 +943,6 @@ function AutomationsBench() {
 document.body.style.cssText =
   'margin:0;min-height:100vh;background:var(--bg-base);font-family:var(--font-sans,system-ui)';
 
-createRoot(document.getElementById('preview-root')!).render(<Bench />);
+// As the app does: paint once the reader's dictionary is in, or a component
+// that reads t() without useT() would be photographed in English.
+void localeReady().then(() => createRoot(document.getElementById('preview-root')!).render(<Bench />));
