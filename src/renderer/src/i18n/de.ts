@@ -1725,6 +1725,7 @@ export const de: Record<TranslationKey, string> = {
   'sentinel.neverHint': 'Ein Pfad oder Muster pro Zeile. Eine Aufgabe, die eines davon ändert, wird nie selbstständig abgeschlossen.',
   'sentinel.enabled': 'Beobachtet dieses Projekt',
   'sentinel.save': 'Speichern',
+  'sentinel.startedItself': 'Der Wächter hat das selbst gestartet',
   'sentinel.heldPullRequest': 'Es ändert einen Pull Request, in den nur du pushst.',
   'sentinel.heldNeverTouch': 'Es hat {detail} geändert, was es nie anfassen darf.',
   'sentinel.heldNotGreen': 'Seine Checks oder Done-when-Zeilen sind nicht grün.',

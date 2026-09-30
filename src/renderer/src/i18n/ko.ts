@@ -1721,6 +1721,7 @@ export const ko: Record<TranslationKey, string> = {
   'sentinel.neverHint': '한 줄에 경로나 패턴 하나. 이 중 하나를 바꾼 작업은 절대 스스로 마무리되지 않습니다.',
   'sentinel.enabled': '이 프로젝트를 지켜보는 중',
   'sentinel.save': '저장',
+  'sentinel.startedItself': '센티널이 스스로 시작했습니다',
   'sentinel.heldPullRequest': '풀 리퀘스트를 바꿉니다. 그곳엔 당신만 푸시합니다.',
   'sentinel.heldNeverTouch': '절대 건드리면 안 되는 {detail}을(를) 바꿨습니다.',
   'sentinel.heldNotGreen': '체크나 완료 조건이 통과하지 않았습니다.',

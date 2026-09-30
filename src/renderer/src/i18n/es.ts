@@ -1725,6 +1725,7 @@ export const es: Record<TranslationKey, string> = {
   'sentinel.neverHint': 'Una ruta o patrón por línea. Una tarea que cambie alguno de estos nunca se termina sola.',
   'sentinel.enabled': 'Vigilando este proyecto',
   'sentinel.save': 'Guardar',
+  'sentinel.startedItself': 'El centinela lo empezó por su cuenta',
   'sentinel.heldPullRequest': 'Cambia un pull request, al que solo tú haces push.',
   'sentinel.heldNeverTouch': 'Cambió {detail}, que nunca debe tocar.',
   'sentinel.heldNotGreen': 'Sus checks o líneas done-when no están en verde.',

@@ -334,3 +334,18 @@ describe('the welcome screen', () => {
     expect(container.textContent).toBe('');
   });
 });
+
+describe('the tasks list', () => {
+  it('marks a task the sentinel started on its own', async () => {
+    const { TasksSection } = await import('./TasksSection');
+    current = { ...current, proposals: [proposal({ state: 'started', taskId: 'auto-1', startedBy: 'sentinel' }), proposal({ id: 'p2', state: 'started', taskId: 'mine-1', startedBy: 'user' })] };
+    useBackground.setState({
+      tasks: [
+        { id: 'auto-1', prompt: 'Handle quotes', status: 'running', createdAt: T0, mode: 'agent', recentOutput: [] },
+        { id: 'mine-1', prompt: 'Mine', status: 'running', createdAt: T0, mode: 'agent', recentOutput: [] },
+      ] as unknown as BackgroundTaskSummary[],
+    } as never);
+    render(<TasksSection />);
+    expect(await screen.findAllByLabelText('The sentinel started this on its own')).toHaveLength(1);
+  });
+});

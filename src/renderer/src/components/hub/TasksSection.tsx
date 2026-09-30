@@ -1,5 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
-import { Brush, ChevronRight, CornerUpLeft, FileText, GitMerge, GitPullRequest, RotateCcw, Terminal, X } from 'lucide-react';
+import { Brush, ChevronRight, CornerUpLeft, FileText, GitMerge, GitPullRequest, Radar, RotateCcw, Terminal, X } from 'lucide-react';
 import { useBackground } from '@/stores/background';
 import { useChat } from '@/stores/chat';
 import { useChatSessions } from '@/stores/chat-sessions';
@@ -73,6 +73,20 @@ export function TasksSection() {
   const [logTaskId, setLogTaskId] = useState<string | null>(null);
   const [attemptsGroup, setAttemptsGroup] = useState<string | null>(null);
   const sectionRef = useRef<HTMLElement>(null);
+  // Which rows the sentinel started, so a task nobody here asked for says who did.
+  const workspaceRoot = useChat((s) => s.workspaceRoot);
+  const [bySentinel, setBySentinel] = useState<ReadonlySet<string>>(new Set());
+  useEffect(() => {
+    const api = window.api.sentinel;
+    if (!workspaceRoot || !api) {
+      setBySentinel(new Set());
+      return;
+    }
+    const read = (v: { proposals: Array<{ taskId?: string; startedBy?: string }> }): void =>
+      setBySentinel(new Set(v.proposals.flatMap((p) => (p.taskId && p.startedBy === 'sentinel' ? [p.taskId] : []))));
+    api.get().then(read).catch(() => setBySentinel(new Set()));
+    return api.onChanged(read);
+  }, [workspaceRoot]);
 
   useEffect(() => {
     const onOpen = (): void => {
@@ -342,6 +356,11 @@ export function TasksSection() {
                   className={`h-1.5 w-1.5 shrink-0 rounded-full ${live ? 'animate-pulse' : ''}`}
                   style={{ background: taskDotColor(t.status) }}
                 />
+                {bySentinel.has(t.id) && (
+                  <Radar size={11} className="shrink-0 text-text-muted" aria-label={tt('sentinel.startedItself')}>
+                    <title>{tt('sentinel.startedItself')}</title>
+                  </Radar>
+                )}
                 <span className="vlm-hub-chat-title" title={rowTitle}>
                   {t.prompt}
                 </span>

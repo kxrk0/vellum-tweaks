@@ -1725,6 +1725,7 @@ export const tr: Record<TranslationKey, string> = {
   'sentinel.neverHint': 'Her satıra bir yol ya da desen. Bunlardan birini değiştiren görev hiçbir zaman kendiliğinden bitirilmez.',
   'sentinel.enabled': 'Bu projeyi izliyor',
   'sentinel.save': 'Kaydet',
+  'sentinel.startedItself': 'Bunu nöbetçi kendisi başlattı',
   'sentinel.heldPullRequest': 'Bir PR’ı değiştiriyor; oraya yalnızca sen gönderirsin.',
   'sentinel.heldNeverTouch': '{detail} dosyasını değiştirdi; oraya asla dokunmaması gerekiyordu.',
   'sentinel.heldNotGreen': 'Kontrolleri ya da done-when satırları yeşil değil.',

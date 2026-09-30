@@ -1725,6 +1725,7 @@ export const ru: Record<TranslationKey, string> = {
   'sentinel.neverHint': 'Один путь или шаблон на строку. Задача, изменившая что-то из них, никогда не завершается сама.',
   'sentinel.enabled': 'Следит за проектом',
   'sentinel.save': 'Сохранить',
+  'sentinel.startedItself': 'Страж запустил это сам',
   'sentinel.heldPullRequest': 'Она меняет pull request, куда пушите только вы.',
   'sentinel.heldNeverTouch': 'Изменён {detail}, который трогать нельзя.',
   'sentinel.heldNotGreen': 'Проверки или строки done-when не зелёные.',
