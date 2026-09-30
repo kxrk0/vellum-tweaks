@@ -13,7 +13,7 @@
  * carries a pulsing dot.
  */
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { ArrowLeft, ArrowRight, PanelRight, PanelLeft } from 'lucide-react';
 import { WindowControls } from '../WindowControls';
 import { BrandMark } from '../BrandMark';
@@ -112,15 +112,58 @@ function Crumbs() {
       {title && (
         <span className={cn('vlm-topbar-chat-tab', busy && 'is-live')} title={title}>
           {busy && <span className="vlm-topbar-live-dot" aria-hidden />}
-          {title}
+          <span className="vlm-topbar-chat-title">{title}</span>
         </span>
       )}
     </div>
   );
 }
 
+/** Air between the crumbs and the cluster on either side of them. */
+const CRUMB_GUTTER_PX = 16;
+/** Below this the crumbs would show a separator and a letter ("› M"); none reads better than that. */
+const CRUMB_MIN_PX = 120;
+
+/**
+ * How wide the centred crumbs may be: twice the smaller of the two margins
+ * the side clusters leave, measured. It was a constant (`100vw - 940px`)
+ * written against the English menus, and the Turkish ones are a hundred
+ * pixels longer — at the minimum window the repository name ran into
+ * "Yardım" (bench shot 2026-09-30). Measured, a longer language or a
+ * wider cluster only leaves the crumbs less room, down to none.
+ */
+function useCrumbRoom(): {
+  header: React.RefObject<HTMLElement | null>;
+  left: React.RefObject<HTMLDivElement | null>;
+  right: React.RefObject<HTMLDivElement | null>;
+} {
+  const header = useRef<HTMLElement | null>(null);
+  const left = useRef<HTMLDivElement | null>(null);
+  const right = useRef<HTMLDivElement | null>(null);
+  useLayoutEffect(() => {
+    const h = header.current;
+    const l = left.current;
+    const r = right.current;
+    if (!h || !l || !r) return;
+    const measure = (): void => {
+      const box = h.getBoundingClientRect();
+      const leftEdge = l.getBoundingClientRect().right - box.left;
+      const rightEdge = box.right - r.getBoundingClientRect().left;
+      const room = Math.max(0, box.width - 2 * (Math.max(leftEdge, rightEdge) + CRUMB_GUTTER_PX));
+      h.style.setProperty('--crumb-room', `${room < CRUMB_MIN_PX ? 0 : Math.floor(room)}px`);
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    for (const el of [h, l, r]) ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return { header, left, right };
+}
+
 export function HubTopBar() {
   const tt = useT();
+  const room = useCrumbRoom();
   const busy = useChat((s) => s.busy);
   const railOpen = useLayout((s) => s.railOpen);
   const setRailOpen = useLayout((s) => s.setRailOpen);
@@ -128,7 +171,7 @@ export function HubTopBar() {
   const setSidebarOpen = useLayout((s) => s.setSidebarOpen);
 
   return (
-    <header className="vlm-hub-topbar app-region-drag" data-tour="commands">
+    <header ref={room.header} className="vlm-hub-topbar app-region-drag" data-tour="commands">
       <div className="vlm-topbar-brand">
         <BrandMark size={17} />
         <span className="vlm-topbar-wordmark"><b>Vellum</b> Code</span>
@@ -136,7 +179,7 @@ export function HubTopBar() {
       </div>
 
       {/* The chrome that moves you: the panel it lives beside, then history. */}
-      <div className="vlm-topbar-move app-region-no-drag">
+      <div ref={room.left} className="vlm-topbar-move app-region-no-drag">
         <button
           type="button"
           className="vlm-topbar-nav"
@@ -162,7 +205,7 @@ export function HubTopBar() {
       {/* Drag region fills the gap */}
       <div className="flex-1" />
 
-      <div className="vlm-topbar-right app-region-no-drag">
+      <div ref={room.right} className="vlm-topbar-right app-region-no-drag">
         <button
           type="button"
           className="vlm-topbar-nav"

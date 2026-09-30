@@ -9925,6 +9925,10 @@ textarea.vlm-settings-input {
   color: var(--text-primary);
   font-size: 12.5px;
 }
+/* A flex box cannot put an ellipsis on its own text: the title is its own span,
+   and the tab may shrink (min-width 0) so the crumbs cut it with one, not mid-word. */
+.vlm-topbar-chat-tab { min-width: 0; }
+.vlm-topbar-chat-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Right tool rail — Agents Window workbench edge. */
 .vlm-rail {
@@ -16864,11 +16868,10 @@ textarea.vlm-settings-input {
   /* The brand block is 240px and the right cluster ~140; keeping the centred
      crumbs inside what is left of the bar is why they never collide with
      either as the window narrows. */
-  /* The left cluster is now the brand plus eight named menus (~470px) and
-     the right one the panel toggle plus the window controls (~170px). The
-     crumbs are centred on the BAR, so they may only be as wide as twice the
-     smaller margin — beyond that they would run under the menus. */
-  max-width: max(0px, calc(100vw - 940px));
+  /* Centred on the BAR, so no wider than twice the smaller margin the side
+     clusters leave — measured by HubTopBar (--crumb-room), because the menus'
+     width is the language's. The fallback is the English estimate. */
+  max-width: var(--crumb-room, max(0px, calc(100vw - 940px)));
   overflow: hidden;
   font-size: 12px;
   color: var(--text-muted);
