@@ -10,6 +10,7 @@
 
 import { openChangelog } from './changelog-link';
 import { commandRegistry, type Command } from './commands';
+import { t, type TranslationKey } from '@/i18n';
 import { host } from './host';
 import { useLayout } from '@/stores/layout';
 import { useChat } from '../stores/chat';
@@ -23,6 +24,20 @@ export interface BootstrapDeps {
   openRecipePalette?: () => void;
 }
 
+/**
+ * A command whose label and description are read in the reader's language on
+ * every read. The commands are registered once, at boot, and a language
+ * switch has to reach them: the palette searched and showed English in a
+ * Turkish app (bench shot 2026-09-30). Getters on the stored object, not a
+ * spread — spreading would read them once, here.
+ */
+function worded(label: TranslationKey, description: TranslationKey, cmd: Omit<Command, 'label' | 'description'>): Command {
+  return Object.defineProperties(cmd, {
+    label: { get: () => t(label), enumerable: true },
+    description: { get: () => t(description), enumerable: true },
+  }) as Command;
+}
+
 export function registerBuiltInCommands(deps: BootstrapDeps): () => void {
   const unregisters: Array<() => void> = [];
 
@@ -32,22 +47,18 @@ export function registerBuiltInCommands(deps: BootstrapDeps): () => void {
 
   // ── File ──────────────────────────────────────────────────────────────────
 
-  reg({
+  reg(worded('palette.cmd.openFolder', 'palette.cmdDesc.openFolder', {
     id: 'file.openFolder',
-    label: 'Open Folder…',
-    description: 'Open a workspace folder',
     group: 'File',
     keybinding: { modifiers: ['cmd'], key: 'o' },
     visible: true,
     run() {
       host.send({ type: 'open-folder' });
     },
-  });
+  }));
 
-  reg({
+  reg(worded('palette.cmd.newChat', 'palette.cmdDesc.newChat', {
     id: 'file.newChat',
-    label: 'New Chat',
-    description: 'Start a fresh conversation (a running one keeps going in the background)',
     group: 'File',
     visible: true,
     keybinding: { modifiers: ['cmd'], key: 'n' },
@@ -55,14 +66,12 @@ export function registerBuiltInCommands(deps: BootstrapDeps): () => void {
       useChat.getState().resetChat();
       host.send({ type: 'reset-chat' });
     },
-  });
+  }));
 
   // ── View ──────────────────────────────────────────────────────────────────
 
-  reg({
+  reg(worded('palette.cmd.toggleSidebar', 'palette.cmdDesc.toggleSidebar', {
     id: 'view.toggleSidebar',
-    label: 'Toggle Sidebar',
-    description: 'Show or hide the left sidebar',
     group: 'View',
     visible: true,
     keybinding: { modifiers: ['cmd'], key: 'b' },
@@ -70,12 +79,10 @@ export function registerBuiltInCommands(deps: BootstrapDeps): () => void {
       const { sidebarOpen, setSidebarOpen } = useLayout.getState();
       setSidebarOpen(!sidebarOpen);
     },
-  });
+  }));
 
-  reg({
+  reg(worded('palette.cmd.toggleRail', 'palette.cmdDesc.toggleRail', {
     id: 'view.toggleRail',
-    label: 'Toggle Tool Rail',
-    description: 'Show or hide the right tool rail (Changes / Browser / Terminal / Files)',
     group: 'View',
     visible: true,
     keybinding: { modifiers: ['cmd', 'alt'], key: 'b' },
@@ -83,105 +90,89 @@ export function registerBuiltInCommands(deps: BootstrapDeps): () => void {
       const { railOpen, setRailOpen } = useLayout.getState();
       setRailOpen(!railOpen);
     },
-  });
+  }));
 
-  reg({
+  reg(worded('palette.cmd.openSettings', 'palette.cmdDesc.openSettings', {
     id: 'view.openSettings',
-    label: 'Open Settings',
-    description: 'Open the settings panel',
     group: 'View',
     visible: true,
     run() {
       deps.openSettings();
     },
-  });
+  }));
 
   // ── Agent ─────────────────────────────────────────────────────────────────
 
-  reg({
+  reg(worded('palette.cmd.compactNow', 'palette.cmdDesc.compactNow', {
     id: 'agent.compactNow',
-    label: 'Compact Context',
-    description: 'Summarise conversation history to free up context window',
     group: 'Agent',
     visible: true,
     async run() {
       await window.api.context.compactNow({ reason: 'manual' });
     },
-  });
+  }));
 
-  reg({
+  reg(worded('palette.cmd.contextInspector', 'palette.cmdDesc.contextInspector', {
     id: 'agent.openContextInspector',
-    label: 'Open Context Inspector',
-    description: 'Inspect what is currently in the model\'s context window',
     group: 'Agent',
     keybinding: { modifiers: ['cmd'], key: 'i' },
     visible: true,
     run() {
       useChat.getState().toggleContextInspector();
     },
-  });
+  }));
 
-  reg({
+  reg(worded('palette.cmd.abort', 'palette.cmdDesc.abort', {
     id: 'agent.abort',
-    label: 'Abort Agent',
-    description: 'Stop the currently running agent turn immediately',
     group: 'Agent',
     visible: true,
     run() {
       host.send({ type: 'abort' });
     },
-  });
+  }));
 
-  reg({
+  reg(worded('palette.cmd.timeMachine', 'palette.cmdDesc.timeMachine', {
     id: 'view.openConversationGraph',
-    label: 'Open Time Machine',
-    description: 'Visualise all chat sessions and navigate your conversation history',
     group: 'View',
     keybinding: { modifiers: ['cmd', 'shift'], key: 'g' },
     visible: true,
     run() {
       deps.openConversationGraph?.();
     },
-  });
+  }));
 
   // ── Recipes ────────────────────────────────────────────────────
 
-  reg({
+  reg(worded('palette.cmd.recipes', 'palette.cmdDesc.recipes', {
     id: 'recipes.openPalette',
-    label: 'Open Recipe Palette',
-    description: 'Launch a named multi-step agent workflow',
     group: 'Agent',
     keybinding: { modifiers: ['cmd', 'shift'], key: 'r' },
     visible: true,
     run() {
       deps.openRecipePalette?.();
     }
-  });
+  }));
 
   // ── Help ──────────────────────────────────────────────────────────────────
 
-  reg({
+  reg(worded('palette.cmd.shortcuts', 'palette.cmdDesc.shortcuts', {
     id: 'help.showShortcuts',
-    label: 'Show All Keyboard Shortcuts',
-    description: 'Display a reference sheet of all registered keybindings',
     group: 'Help',
     visible: true,
     run() {
       // Dispatch a custom event; KeyboardShortcutsModal listens in App.
       window.dispatchEvent(new CustomEvent('vellum:show-shortcuts'));
     },
-  });
+  }));
 
-  reg({
+  reg(worded('palette.cmd.whatsNew', 'palette.cmdDesc.whatsNew', {
     id: 'help.whatsNew',
-    label: "What's New",
-    description: 'Show the release notes for the current version',
     group: 'Help',
     visible: true,
     run() {
       openChangelog();
     },
-  });
+  }));
 
   return () => {
     for (const unreg of unregisters) unreg();

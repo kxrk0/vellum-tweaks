@@ -8,7 +8,7 @@
 
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { commandRegistry, formatKeybinding, type Command, type CommandGroup } from '@/lib/commands';
-import { t } from '@/i18n';
+import { t, type TranslationKey } from '@/i18n';
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -20,6 +20,15 @@ interface Props {
 // ── Constants ────────────────────────────────────────────────────────────────
 
 const GROUP_ORDER: CommandGroup[] = ['File', 'View', 'Agent', 'Settings', 'Layout', 'Help'];
+const GROUP_KEY: Record<CommandGroup, TranslationKey> = {
+  File: 'palette.group.file',
+  View: 'palette.group.view',
+  Agent: 'palette.group.agent',
+  Settings: 'palette.group.settings',
+  Layout: 'palette.group.layout',
+  Help: 'palette.group.help',
+  Editor: 'palette.group.editor',
+};
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -190,8 +199,8 @@ export function CommandPaletteOverlay({ open, onClose }: Props) {
             // Compute flat index offset for this group to correctly track active.
             const groupStartIndex = flat.indexOf(items[0]!);
             return (
-              <div key={group} role="group" aria-label={group}>
-                <div className="vlm-cmdk-group-header">{group}</div>
+              <div key={group} role="group" aria-label={t(GROUP_KEY[group])}>
+                <div className="vlm-cmdk-group-header">{t(GROUP_KEY[group])}</div>
                 {items.map((cmd, localIdx) => {
                   const flatIdx = groupStartIndex + localIdx;
                   const isActive = flatIdx === activeIndex;
