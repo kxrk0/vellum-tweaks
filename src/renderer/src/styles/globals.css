@@ -1577,6 +1577,7 @@ select:focus-visible,
    that changes is the status dot of one it started. */
 .group\/sentinel-head:hover .vlm-tasks-tidy { opacity: 1; }
 .vlm-sentinel .vlm-tasks-tidy.is-second { right: 48px; }
+.vlm-sentinel .vlm-tasks-tidy.is-third { right: 70px; }
 .vlm-sentinel-body { display: flex; flex-direction: column; gap: 2px; padding: 0 4px 8px 12px; }
 .vlm-sentinel-goal { display: block; width: 100%; padding: 2px 8px 0 0; text-align: left; font-size: 13px; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 6px; }
 .vlm-sentinel-goal:hover { color: var(--text-primary); }
@@ -1604,9 +1605,12 @@ select:focus-visible,
 .vlm-sentinel-btn.is-primary { color: var(--text-primary); background: var(--bg-elevated); }
 .vlm-sentinel-btn:disabled { opacity: 0.5; }
 .vlm-sentinel-btn:focus-visible, .vlm-sentinel-link:focus-visible, .vlm-sentinel-goal:focus-visible, .vlm-sentinel-run:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.vlm-sentinel-run { display: flex; align-items: flex-start; gap: 8px; width: 100%; padding: 6px 8px 6px 0; text-align: left; border-radius: 6px; margin-top: 2px; }
+/* A started proposal is still a proposal: same rule above it, same left edge
+   for its title as an open one. The status dot hangs in the body's gutter
+   instead of pushing the text in. */
+.vlm-sentinel-run { position: relative; display: block; width: 100%; padding: 8px 8px 6px 0; text-align: left; border-top: 1px solid var(--border-faint); margin-top: 4px; }
 .vlm-sentinel-run:hover .vlm-sentinel-title { text-decoration: underline; text-underline-offset: 2px; }
-.vlm-sentinel-dot { width: 6px; height: 6px; margin-top: 6px; flex-shrink: 0; border-radius: 9999px; }
+.vlm-sentinel-dot { position: absolute; left: -10px; top: 14px; width: 6px; height: 6px; border-radius: 9999px; }
 .vlm-sentinel-past { display: flex; gap: 8px; min-width: 0; padding-right: 8px; font-size: 11.5px; color: var(--text-muted); }
 .vlm-sentinel-past-word { flex-shrink: 0; margin-left: auto; }
 @media (prefers-reduced-motion: reduce) { .vlm-sentinel-btn { transition: none; } }
@@ -11703,6 +11707,8 @@ textarea.vlm-settings-input {
 .vlm-marginalia { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px 20px; overflow-y: auto; height: 100%; }
 .vlm-marginalia-note { font-size: 12px; line-height: 1.5; color: var(--text-tertiary); }
 .vlm-marginalia-note.is-failure { color: var(--danger); }
+/* Under a section head: on the same left edge as the head's title and its claims (chevron 12 + gap 6). */
+.vlm-marginalia-note.is-inset { padding-left: 18px; }
 .vlm-marginalia-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; padding-bottom: 8px; border-bottom: 1px solid var(--border-faint); }
 .vlm-marginalia-count { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .vlm-marginalia-actions, .vlm-marginalia-confirm { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: 11.5px; color: var(--text-secondary); }

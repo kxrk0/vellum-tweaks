@@ -277,8 +277,8 @@ export function MarginaliaPanel(): ReactElement {
             </button>
             {isOpen && (
               <>
-                {hint && <p className="vlm-marginalia-note">{tt(hint)}</p>}
-                {s.claims.length === 0 && s.note && <p className="vlm-marginalia-note">{s.note}</p>}
+                {hint && <p className="vlm-marginalia-note is-inset">{tt(hint)}</p>}
+                {s.claims.length === 0 && s.note && <p className="vlm-marginalia-note is-inset">{s.note}</p>}
                 <ul className="vlm-marginalia-claims">
                   {s.shown.slice(0, CLAIMS_SHOWN).map((c, i) => {
                     const asking = removing?.section === s.section && removing.text === c.text;

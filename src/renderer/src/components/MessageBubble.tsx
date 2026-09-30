@@ -541,7 +541,9 @@ function AbortedBlock() {
 function CompactedLine({ compacted: c }: { compacted: NonNullable<AssistantTurn['compacted']> }): React.ReactElement {
   const tt = useT();
   const locale = useLocaleStore((s) => s.locale);
-  const n = new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 0 });
+  // Whole numbers, grouped: the compact notation writes "118 B" in Turkish (bin),
+  // which reads as bytes.
+  const n = new Intl.NumberFormat(locale, { maximumFractionDigits: 0 });
   const vars = { before: n.format(c.beforeTokens), after: n.format(c.afterTokens), kept: c.keptTurns };
   const text =
     c.kind === 'summarised'

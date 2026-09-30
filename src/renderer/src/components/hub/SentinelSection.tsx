@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactElement } from 'react';
-import { ChevronRight, RefreshCw, Settings2 } from 'lucide-react';
+import { ChevronRight, Moon, RefreshCw, Settings2 } from 'lucide-react';
 import type { SentinelDismissReason, SentinelProposal, SentinelProposalEdit, SentinelSignal, SentinelSource, SentinelView } from '@shared/types';
 import { useChat } from '@/stores/chat';
 import { useBackground } from '@/stores/background';
@@ -203,7 +203,8 @@ export function sentinelStatus(view: SentinelView, now: number, locale: string, 
       : last.result === 'waiting'
         ? tt('sentinel.lookWaiting', { ago })
         : tt('sentinel.lastLook', { ago });
-  return last.unavailable.length ? `${head} · ${tt('sentinel.unavailable', { what: last.unavailable.map((u) => tt(UNAVAILABLE_KEY[u])).join(', ') })}` : head;
+  // A sentence that ends in a full stop is not followed by a middle dot.
+  return last.unavailable.length ? `${head.replace(/[.。]$/, '')} · ${tt('sentinel.unavailable', { what: last.unavailable.map((u) => tt(UNAVAILABLE_KEY[u])).join(', ') })}` : head;
 }
 
 /** Its week in one line, or null for a week in which it did nothing. An older runner sends no week. */
@@ -351,6 +352,19 @@ export function SentinelSection(): ReactElement | null {
           <span className="vlm-hub-section-label">{tt('sentinel.title')}</span>
           <ChevronRight className={`vlm-hub-section-caret ${collapsed ? '' : 'rotate-90'}`} strokeWidth={2} />
         </button>
+        {/* Beside the other two head actions rather than inside the status
+            sentence, where it read as part of "last looked 12 minutes ago". */}
+        {config?.enabled && !view.restingUntil && (
+          <button
+            type="button"
+            className="vlm-tasks-tidy is-third"
+            onClick={() => void act('rest', () => window.api.sentinel.rest(true))}
+            title={tt('sentinel.rest')}
+            aria-label={tt('sentinel.rest')}
+          >
+            <Moon size={11} aria-hidden />
+          </button>
+        )}
         {config && (
           <button
             type="button"
@@ -390,15 +404,14 @@ export function SentinelSection(): ReactElement | null {
               </button>
               {view.progress && <p className="vlm-sentinel-progress">{view.progress.text}</p>}
               <p className="vlm-sentinel-note" aria-live="polite">
-                {statusLine()}{' '}
-                {config.enabled && (
-                  <button
-                    type="button"
-                    className="vlm-sentinel-link"
-                    onClick={() => void act('rest', () => window.api.sentinel.rest(!view.restingUntil))}
-                  >
-                    {view.restingUntil ? tt('sentinel.wake') : tt('sentinel.rest')}
-                  </button>
+                {statusLine()}
+                {view.restingUntil && (
+                  <>
+                    {' '}
+                    <button type="button" className="vlm-sentinel-link" onClick={() => void act('rest', () => window.api.sentinel.rest(false))}>
+                      {tt('sentinel.wake')}
+                    </button>
+                  </>
                 )}
               </p>
               {weekLine(view, tt) && <p className="vlm-sentinel-note">{weekLine(view, tt)}</p>}
@@ -424,7 +437,7 @@ export function SentinelSection(): ReactElement | null {
                       className={`vlm-sentinel-dot${line.status === 'running' ? ' animate-pulse' : ''}`}
                       style={{ background: taskDotColor(line.status) }}
                     />
-                    <span className="min-w-0 flex-1">
+                    <span className="block min-w-0">
                       <span className="vlm-sentinel-title">{p.title}</span>
                       <span className="vlm-sentinel-reason">{line.text}</span>
                     </span>
