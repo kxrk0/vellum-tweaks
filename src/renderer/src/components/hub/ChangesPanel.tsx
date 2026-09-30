@@ -200,7 +200,7 @@ function FileSection({ file, kind, onChanged, forceOpen }: { file: FileDiff; kin
             role="button"
             tabIndex={0}
             className="vlm-changes-discard"
-            title={tt('changes.stageFile')}
+            title={tt('changes.stageHint')}
             aria-label={tt('changes.stageFile')}
             onClick={(e) => void stageWholeFile(e)}
             onKeyDown={(e) => {
@@ -693,6 +693,7 @@ function CommitComposer({
         <button
           type="button"
           className="vlm-commit-go"
+          title={tt('changes.commitHint')}
           onClick={() => void commit(false)}
           disabled={busy !== null || message.trim().length === 0}
         >
@@ -716,11 +717,11 @@ function CommitComposer({
         </button>
         {menu && (
           <div className="vlm-commit-menu" role="menu">
-            <button type="button" role="menuitem" onClick={() => void commit(true)}>
+            <button type="button" role="menuitem" title={tt('changes.commitAndPushHint')} onClick={() => void commit(true)}>
               {tt('changes.commitAndPush')}
             </button>
             {canShip && (
-              <button type="button" role="menuitem" onClick={() => void ship()}>
+              <button type="button" role="menuitem" title={tt('changes.shipHint')} onClick={() => void ship()}>
                 {tt('changes.ship')}
               </button>
             )}
