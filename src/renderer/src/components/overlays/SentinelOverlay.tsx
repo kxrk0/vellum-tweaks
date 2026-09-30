@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useId, useState, type ReactElement } from 'react';
 import { createPortal } from 'react-dom';
-import { Loader2, Radar, X } from 'lucide-react';
-import type { SentinelConfig, SentinelFinishTier, SentinelGoalIdea, SentinelStartTier } from '@shared/types';
+import { History, Loader2, Radar, X } from 'lucide-react';
+import type { SentinelConfig, SentinelFinishTier, SentinelGoalIdea, SentinelProposal, SentinelStartTier } from '@shared/types';
+import { proposalWord } from '../hub/SentinelSection';
 import { toast } from '@/lib/toast';
 import { unwrapIpcError } from '@/lib/ipc-error';
-import { useT, type TranslationKey } from '@/i18n';
+import { useLocaleStore, useT, type TranslationKey } from '@/i18n';
 
 /**
  * SentinelOverlay — the sentinel's three answers, given once: what the
@@ -41,6 +42,11 @@ const IDEA_KEY: Record<SentinelGoalIdea, TranslationKey> = {
   lint: 'sentinel.ideaLint',
   readme: 'sentinel.ideaReadme',
 };
+const DISMISS_WORD: Record<NonNullable<SentinelProposal['dismissReason']>, TranslationKey> = {
+  'not-needed': 'sentinel.dismissNotNeeded',
+  wrong: 'sentinel.dismissWrong',
+  later: 'sentinel.dismissLater',
+};
 const BLANK: SentinelConfig = { goal: '', enabled: true, everyMinutes: 180, start: 'ask', finish: 'ask', neverTouch: [] };
 
 export function SentinelOverlay(): ReactElement | null {
@@ -52,11 +58,14 @@ export function SentinelOverlay(): ReactElement | null {
   const [neverText, setNeverText] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [history, setHistory] = useState<SentinelProposal[] | null>(null);
+  const locale = useLocaleStore((s) => s.locale);
   const [ideas, setIdeas] = useState<SentinelGoalIdea[]>([]);
 
   useEffect(() => {
     const show = (e: Event): void => {
       setError(null);
+      setHistory(null);
       const target = (e as CustomEvent<{ runner?: string } | undefined>).detail?.runner ?? null;
       setRunner(target);
       (target ? window.api.remote.sentinelGet(target) : window.api.sentinel.get())
@@ -132,11 +141,50 @@ export function SentinelOverlay(): ReactElement | null {
       <div className="vlm-mcp-panel vlm-auto-panel">
         <header className="vlm-mcp-head">
           <Radar size={13} strokeWidth={1.8} aria-hidden />
-          <span className="flex-1">{title}</span>
+          <span className="flex-1">{history ? tt('sentinel.historyTitle') : title}</span>
+          {!runner && (
+            <button
+              type="button"
+              className="vlm-mcp-icon-btn"
+              aria-pressed={history !== null}
+              title={tt('sentinel.history')}
+              aria-label={tt('sentinel.history')}
+              onClick={() =>
+                history
+                  ? setHistory(null)
+                  : void window.api.sentinel.history().then(setHistory).catch((err: unknown) => toast.error(unwrapIpcError(err)))
+              }
+            >
+              <History size={12} strokeWidth={1.9} aria-hidden />
+            </button>
+          )}
           <button type="button" className="vlm-mcp-icon-btn" onClick={() => setOpen(false)} title={tt('common.cancel')} aria-label={tt('common.cancel')}>
             <X size={12} strokeWidth={2} aria-hidden />
           </button>
         </header>
+        {history ? (
+          history.length === 0 ? (
+            <p className="vlm-mcp-empty">{tt('sentinel.historyEmpty')}</p>
+          ) : (
+            <ul className="vlm-mcp-list">
+              {history.map((p) => (
+                <li key={p.id} className="vlm-mcp-row">
+                  <div className="vlm-mcp-row-head">
+                    <span className="vlm-auto-name">
+                      <span className="truncate">{p.title}</span>
+                    </span>
+                    <span className="vlm-sentinel-past-word">{proposalWord(p, tt)}</span>
+                  </div>
+                  <p className="vlm-auto-hint">
+                    {new Date(p.createdAt).toLocaleDateString(locale)}
+                    {p.dismissReason ? ` · ${tt(DISMISS_WORD[p.dismissReason])}` : ''}
+                    {p.held ? ` · ${p.held}` : ''}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          )
+        ) : (
         <form
           className="vlm-auto-form"
           onSubmit={(e) => {
@@ -262,6 +310,7 @@ export function SentinelOverlay(): ReactElement | null {
             </button>
           </div>
         </form>
+        )}
       </div>
     </div>,
     document.body

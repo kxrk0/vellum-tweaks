@@ -218,6 +218,21 @@ describe('SentinelOverlay', () => {
     expect(screen.queryByRole('button', { name: /README/ })).toBeNull();
   });
 
+  it('shows everything it proposed and how each ended', async () => {
+    (window as unknown as { api: { sentinel: Record<string, unknown> } }).api.sentinel.history = async () => [
+      proposal({ id: 'h1', title: 'Add CSV test', state: 'started', outcome: 'landed' }),
+      proposal({ id: 'h2', title: 'Rewrite in Rust', state: 'dismissed', dismissReason: 'wrong' }),
+    ];
+    render(<SentinelOverlay />);
+    act(() => {
+      window.dispatchEvent(new CustomEvent('vlm:open-sentinel'));
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'What it has done' }));
+    expect(await screen.findByText('Add CSV test')).toBeTruthy();
+    expect(screen.getByText('Added to your project')).toBeTruthy();
+    expect(screen.getByText(/Wrong idea/)).toBeTruthy();
+  });
+
   it('shows why main refused it and stays open', async () => {
     (window as unknown as { api: { sentinel: { save: unknown } } }).api.sentinel.save = async () => ({ ok: false, reason: 'A goal is at most 2000 characters.' });
     render(<SentinelOverlay />);

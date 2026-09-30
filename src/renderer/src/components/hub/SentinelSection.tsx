@@ -143,6 +143,22 @@ export function SentinelProposalItem({
   );
 }
 
+/** A proposal's state in one word or two, as the section and the history say it. */
+export function proposalWord(p: SentinelProposal, tt: (key: TranslationKey) => string): string {
+  if (p.state === 'open') return tt('sentinel.stateOpen');
+  if (p.state === 'dismissed') return tt('sentinel.outcomeDismissed');
+  if (!p.outcome) return tt('sentinel.working');
+  return tt(
+    {
+      landed: 'sentinel.outcomeLanded',
+      published: 'sentinel.outcomePublished',
+      discarded: 'sentinel.outcomeDiscarded',
+      undone: 'sentinel.outcomeUndone',
+      failed: 'sentinel.outcomeFailed',
+    }[p.outcome] as TranslationKey
+  );
+}
+
 const openSettings = (): void => {
   window.dispatchEvent(new CustomEvent('vlm:open-sentinel'));
 };
@@ -257,18 +273,7 @@ export function SentinelSection(): ReactElement | null {
     }
   };
 
-  const settledWord = (p: SentinelProposal): string =>
-    p.state === 'dismissed'
-      ? tt('sentinel.outcomeDismissed')
-      : p.outcome === 'landed'
-        ? tt('sentinel.outcomeLanded')
-        : p.outcome === 'published'
-          ? tt('sentinel.outcomePublished')
-          : p.outcome === 'discarded'
-            ? tt('sentinel.outcomeDiscarded')
-            : p.outcome === 'undone'
-              ? tt('sentinel.outcomeUndone')
-              : tt('sentinel.outcomeFailed');
+  const settledWord = (p: SentinelProposal): string => proposalWord(p, tt);
 
   return (
     <section ref={sectionRef} className="vlm-hub-section vlm-sentinel">

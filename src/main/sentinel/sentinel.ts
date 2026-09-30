@@ -152,6 +152,13 @@ export class RepoSentinel {
     };
   }
 
+  /** Every proposal it kept for the bound project, newest first. */
+  history(): SentinelProposal[] {
+    const root = this.root;
+    if (!root) return [];
+    return this.deps.store.get(root).proposals.sort((a, b) => b.createdAt - a.createdAt);
+  }
+
   save(raw: unknown): SentinelSaveResult {
     const root = this.root;
     if (!root) return { ok: false, reason: 'Open a project first — the sentinel watches the bound folder.' };

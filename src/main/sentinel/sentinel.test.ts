@@ -472,6 +472,16 @@ describe('the sentinel at work', () => {
     expect(sentinel.view().lastPatrol?.result).toBe('waiting');
   });
 
+  it('gives its whole history, newest first, beyond what the view carries', async () => {
+    store.update('/repo', (r) => {
+      r.proposals = Array.from({ length: 14 }, (_, i) => proposal({ id: 'p' + i, title: 't' + i, createdAt: T0 - i * 1000, state: 'dismissed', settledAt: T0 }));
+    });
+    expect(sentinel.view().proposals.length).toBeLessThan(14);
+    const h = sentinel.history();
+    expect(h).toHaveLength(14);
+    expect(h[0]!.id).toBe('p0');
+  });
+
   it('keeps its memory across a restart', async () => {
     sentinel.save({ goal: 'Ship v2' });
     await vi_waitFor(() => sentinel.view().proposals.length === 2);

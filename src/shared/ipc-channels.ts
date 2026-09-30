@@ -721,6 +721,8 @@ export const IPC = {
     Unmute: 'sentinel:unmute',
     /** invoke(): SentinelGoalIdea[] — goals the bound repository plainly invites. */
     GoalIdeas: 'sentinel:goal-ideas',
+    /** invoke(): SentinelProposal[] — everything it proposed here, newest first. */
+    History: 'sentinel:history',
     /** Main → renderer broadcast: SentinelView after any change. */
     Changed: 'sentinel:changed'
   },

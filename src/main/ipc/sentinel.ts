@@ -1,6 +1,6 @@
 import { ipcMain } from 'electron';
 import { IPC } from '@shared/ipc-channels';
-import type { SentinelDismissReason, SentinelGoalIdea, SentinelSaveResult, SentinelSource, SentinelView } from '@shared/types';
+import type { SentinelDismissReason, SentinelGoalIdea, SentinelProposal, SentinelSaveResult, SentinelSource, SentinelView } from '@shared/types';
 import type { RepoSentinel } from '../sentinel/sentinel';
 import { goalIdeas, repoFacts } from '../sentinel/goal-ideas';
 import { SENTINEL_DISMISS_REASONS as DISMISS_REASONS, SENTINEL_SOURCES as SOURCES } from '../sentinel/proposals';
@@ -17,6 +17,8 @@ export function registerSentinelHandlers(sentinel: RepoSentinel, root: () => str
   });
 
   ipcMain.handle(IPC.Sentinel.Get, (): SentinelView => sentinel.view());
+
+  ipcMain.handle(IPC.Sentinel.History, (): SentinelProposal[] => sentinel.history());
 
   ipcMain.handle(IPC.Sentinel.Save, (_e, config: unknown): SentinelSaveResult => sentinel.save(config));
 
