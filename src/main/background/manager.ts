@@ -25,6 +25,7 @@ import * as os from 'node:os';
 import { currentBranch, mergeConflicts, mergeInProgress } from './merge-preflight';
 import { applyToTree } from './apply-to-tree';
 import { previewPlan } from './task-preview';
+import { readyToMerge } from '@shared/merge-ready';
 import { carryWorkingChanges } from './carry-changes';
 import { JUDGE_SYSTEM, TASK_QUESTION_SYSTEM, buildJudgePrompt, parseVerdict, taskQuestionPrompt, type JudgedLane } from './attempt-judge';
 import { streamWithRetry } from '../providers/retry';
@@ -890,6 +891,28 @@ export class BackgroundManager {
     const stop = this.agentDepsFactory().terminal.stopBackground?.(running.sessionId);
     if (!stop) return;
     await Promise.race([stop.closed, new Promise<void>((resolve) => setTimeout(resolve, PREVIEW_STOP_MS).unref?.())]);
+  }
+
+  /**
+   * Merge every task that is ready to merge on its own (`readyToMerge`),
+   * oldest first, each through Merge's own conflict check. It stops at the
+   * first that will not merge — later ones may depend on it, and the user
+   * should see where it stopped — and says which and why.
+   */
+  async mergeReady(): Promise<{ merged: number; stoppedAt?: { taskId: string; reason: string } }> {
+    const ready = [...this.tasks.values()]
+      .filter((t) => readyToMerge(taskSummary(t)))
+      .sort((a, b) => (a.endedAt ?? a.createdAt) - (b.endedAt ?? b.createdAt));
+    let merged = 0;
+    for (const t of ready) {
+      try {
+        await this.mergeTask(t.id);
+        merged++;
+      } catch (err) {
+        return { merged, stoppedAt: { taskId: t.id, reason: err instanceof Error ? err.message : String(err) } };
+      }
+    }
+    return { merged };
   }
 
   /**

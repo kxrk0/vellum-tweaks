@@ -1104,6 +1104,7 @@ export const api = {
     tell: (id: string, text: string): Promise<void> => ipcRenderer.invoke(IPC.Background.Tell, id, text),
     retry: (id: string): Promise<import('@shared/types').BackgroundTaskSummary> => ipcRenderer.invoke(IPC.Background.Retry, id),
     tidy: (): Promise<{ removed: number; kept: number }> => ipcRenderer.invoke(IPC.Background.Tidy),
+    mergeReady: (): Promise<{ merged: number; stoppedAt?: { taskId: string; reason: string } }> => ipcRenderer.invoke(IPC.Background.MergeReady),
     judgeAttempts: (group: string): Promise<{ taskId: string; why: string }> => ipcRenderer.invoke(IPC.Background.JudgeAttempts, group),
     askAboutTask: (id: string, question: string): Promise<string> => ipcRenderer.invoke(IPC.Background.AskAboutTask, id, question),
     onOpenFromNotification: (cb: (target: import('@shared/types').NotificationTarget) => void): (() => void) => {

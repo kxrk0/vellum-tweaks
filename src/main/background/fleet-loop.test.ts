@@ -560,6 +560,63 @@ describe('the fleet loop, end to end', () => {
     expect(task.error).toMatch(/^Could not start from your changes: .*untracked files/);
   }, 60_000);
 
+  it('merges the ready ones oldest first, and stops at the first that will not merge', async () => {
+    // Each task writes one file; the first two write the same one differently.
+    const writes = [
+      ['notes.md', 'first\n'],
+      ['notes.md', 'second\n'],
+      ['other.md', 'third\n'],
+      ['red.md', 'fourth\n'],
+    ];
+    let turn = 0;
+    const provider = {
+      id: 'anthropic',
+      displayName: 'Scripted',
+      models: [],
+      stream() {
+        const n = turn++;
+        const [file, content] = writes[Math.floor(n / 2)]!;
+        const chunks =
+          n % 2 === 0
+            ? [
+                { type: 'message-start' },
+                { type: 'tool-use-start', id: `w${n}`, name: 'write_to_file' },
+                { type: 'tool-use-stop', id: `w${n}`, finalInput: { path: file, content } },
+                { type: 'message-stop', stopReason: 'tool_use', usage: { inputTokens: 1, outputTokens: 1 } },
+              ]
+            : [
+                { type: 'message-start' },
+                { type: 'text-delta', text: 'Done.' },
+                { type: 'message-stop', stopReason: 'end_turn', usage: { inputTokens: 1, outputTokens: 1 } },
+              ];
+        return {
+          async *[Symbol.asyncIterator]() {
+            for (const c of chunks) yield c;
+          },
+        };
+      },
+    } as unknown as Provider;
+    const { mgr, settled } = fleet(provider, [], async (command) => ({ id: 't', code: command === 'false' ? 1 : 0, output: command === 'false' ? 'no' : 'ok' }));
+    const ids: string[] = [];
+    for (const [i] of writes.entries()) {
+      const t = await mgr.dispatch({ prompt: `Task ${i}`, isolateInWorktree: true, ...(i === 3 ? { acceptance: ['false'] } : {}) });
+      await settled(t.id);
+      ids.push(t.id);
+    }
+    const row = (id: string) => mgr.list().find((t) => t.id === id)!;
+
+    const result = await mgr.mergeReady();
+    expect(result.merged).toBe(1);
+    expect(result.stoppedAt).toMatchObject({ taskId: ids[1], reason: expect.stringMatching(/would conflict in notes\.md/) });
+    expect(row(ids[0]!).landed).toBe('merged');
+    expect(row(ids[1]!).landed).toBeUndefined();
+    // After the stop nothing else was tried, and a red one is never taken.
+    expect(row(ids[2]!).landed).toBeUndefined();
+    expect(row(ids[3]!).landed).toBeUndefined();
+    expect(fs.readFileSync(path.join(repo, 'notes.md'), 'utf8').replace(/\r\n/g, '\n')).toBe('first\n');
+    expect(git(repo, 'status', '--porcelain')).toBe('');
+  }, 120_000);
+
   it('will not start a merge on top of one of yours, nor undo it', async () => {
     const { mgr, settled } = fleet(writingModel('src/hello.ts', 'export const hello = 1;\n'), []);
     const task = await mgr.dispatch({ prompt: 'Add a hello module', isolateInWorktree: true });

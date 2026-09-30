@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
 import { TasksSection } from './TasksSection';
+import { ConfirmHost } from '@/components/ConfirmDialog';
 import { useBackground } from '@/stores/background';
 import type { BackgroundTaskSummary } from '@shared/types';
 
@@ -41,6 +42,21 @@ describe('the Tasks header', () => {
     } as never);
     render(<TasksSection />);
     expect(screen.getAllByText('Running the tests')).toHaveLength(1);
+  });
+
+  it('offers to merge the ready ones once there are two', async () => {
+    const mergeReady = vi.fn().mockResolvedValue({ merged: 2 });
+    (window as unknown as { api: { background: Record<string, unknown> } }).api.background.mergeReady = mergeReady;
+    useBackground.setState({ tasks: [task('a'), task('b'), task('c', { check: { status: 'fail', stage: 'tests', errorCount: 1 } })] } as never);
+    render(
+      <>
+        <TasksSection />
+        <ConfirmHost />
+      </>
+    );
+    fireEvent.click(screen.getByLabelText('Merge 2 ready tasks'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Merge them' }));
+    await waitFor(() => expect(mergeReady).toHaveBeenCalledTimes(1));
   });
 
   it('offers nothing when nothing landed', () => {

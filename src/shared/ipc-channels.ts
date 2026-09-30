@@ -651,6 +651,8 @@ export const IPC = {
     Retry: 'background:retry',
     /** invoke(): { removed, kept } — drop the worktrees and branches nothing needs any more. */
     Tidy: 'background:tidy',
+    /** invoke(): { merged, stoppedAt? } — merge every task ready on its own, stopping at the first that will not. */
+    MergeReady: 'background:merge-ready',
     /** invoke(group: string): { taskId, why } — the lane of an attempts race the model would keep. */
     JudgeAttempts: 'background:judge-attempts',
     /** invoke(id: string, question: string): string — answered from the task's diff, read-only. */

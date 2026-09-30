@@ -12,6 +12,8 @@ import type { TaskDiffData } from './TaskDiffOverlay';
 import { TaskCheckMark } from './TaskCheckMark';
 import { attemptsSettled, foldAttempts, keptAttempt } from '@/lib/attempts';
 import { confirmMergeAgainstCheck } from '@/lib/task-check';
+import { confirm } from '@/components/ConfirmDialog';
+import { readyToMerge } from '@shared/merge-ready';
 import { describeToolEvent } from '@/lib/tool-wording';
 import type { TaskActivity } from '@shared/types';
 import type { BackgroundTaskSummary } from '@shared/types';
@@ -183,6 +185,26 @@ export function TasksSection() {
   const tidyable = tasks.filter(
     (t) => !t.discarded && !!t.branch && t.status !== 'running' && t.status !== 'pending' && (!!t.landed || !!t.retried)
   ).length;
+  const mergeable = tasks.filter(readyToMerge).length;
+  const mergeAllReady = async (): Promise<void> => {
+    const ok = await confirm({
+      title: tt('task.mergeReadyTitle', { count: mergeable }),
+      body: tt('task.mergeReadyBody'),
+      confirmLabel: tt('task.mergeReadyConfirm'),
+    });
+    if (!ok) return;
+    try {
+      const { merged, stoppedAt } = await window.api.background.mergeReady();
+      if (stoppedAt) {
+        const at = tasks.find((t) => t.id === stoppedAt.taskId)?.prompt ?? stoppedAt.taskId.slice(0, 8);
+        toast.error(tt('task.mergeReadyStopped', { merged, task: at, reason: stoppedAt.reason }));
+      } else {
+        toast.success(tt('task.mergeReadyDone', { merged }));
+      }
+    } catch (err) {
+      toast.error(unwrapIpcError(err));
+    }
+  };
   const tidy = async (): Promise<void> => {
     try {
       const { removed, kept } = await window.api.background.tidy();
@@ -214,6 +236,17 @@ export function TasksSection() {
             strokeWidth={2}
           />
         </button>
+        {mergeable >= 2 && (
+          <button
+            type="button"
+            onClick={() => void mergeAllReady()}
+            className={`vlm-tasks-tidy vlm-tasks-merge${tidyable > 0 ? ' is-second' : ''}`}
+            title={tt('task.mergeReady', { count: mergeable })}
+            aria-label={tt('task.mergeReady', { count: mergeable })}
+          >
+            <GitMerge size={11} aria-hidden />
+          </button>
+        )}
         {tidyable > 0 && (
           <button
             type="button"

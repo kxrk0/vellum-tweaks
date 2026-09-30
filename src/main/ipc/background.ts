@@ -64,6 +64,10 @@ export function registerBackgroundHandlers(manager: BackgroundManager): void {
     manager.judgeAttempts(group)
   );
 
+  ipcMain.handle(IPC.Background.MergeReady, (): Promise<{ merged: number; stoppedAt?: { taskId: string; reason: string } }> =>
+    manager.mergeReady()
+  );
+
   ipcMain.handle(IPC.Background.Tidy, (): Promise<{ removed: number; kept: number }> => manager.tidyWorktrees());
 
   ipcMain.handle(IPC.Background.Tell, (_e, id: string, text: string): void => manager.tellTask(id, text));

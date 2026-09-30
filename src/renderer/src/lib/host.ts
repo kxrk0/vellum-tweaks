@@ -541,6 +541,8 @@ export interface VellumCodeApi {
     retry(id: string): Promise<BackgroundTaskSummary>;
     /** Drop the worktrees and branches nothing needs any more; rows stay. */
     tidy(): Promise<{ removed: number; kept: number }>;
+    /** Merge every task ready on its own, oldest first; stops at the first that will not. */
+    mergeReady(): Promise<{ merged: number; stoppedAt?: { taskId: string; reason: string } }>;
     /** The lane of an attempts race the model would keep, and why. */
     judgeAttempts(group: string): Promise<{ taskId: string; why: string }>;
     /** A question about a task's change, answered from its diff; nothing is changed. */
