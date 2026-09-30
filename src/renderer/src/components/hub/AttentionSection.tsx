@@ -231,6 +231,7 @@ export function AttentionSection() {
       case 'github-signed-out':
         return tt('attention.githubSignedOut');
       case 'task-ready':
+        if (item.held) return item.held;
         return item.pullRequest !== undefined ? tt('attention.readyPush', { n: item.pullRequest }) : tt('attention.readyMerge');
       default:
         return tt('attention.finished');

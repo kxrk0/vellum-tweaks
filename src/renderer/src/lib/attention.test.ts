@@ -257,3 +257,15 @@ describe('a GitHub repository with nobody signed in', () => {
     expect(attentionItems(input({ connection: conn({ isRepo: false }) }))).toEqual([]);
   });
 });
+
+describe('a green task the sentinel left for the user', () => {
+  it('says why it was held instead of calling it ready', () => {
+    const sentinel = {
+      root: '/r', config: null, lastPatrol: null, patrolling: false, nextPatrolAt: null, muted: [],
+      proposals: [{ id: 'p1', state: 'started', taskId: 'held-1', held: 'It changed db/schema.sql, which it must never touch.', createdAt: 1, title: 'x' }],
+    } as never;
+    const items = attentionItems(input({ tasks: [task('held-1')], sentinel }));
+    const row = items.find((i) => i.kind === 'task-ready');
+    expect(row && 'held' in row ? row.held : null).toBe('It changed db/schema.sql, which it must never touch.');
+  });
+});
