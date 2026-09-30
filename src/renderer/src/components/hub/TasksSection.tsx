@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { Brush, ChevronRight, CornerUpLeft, FileText, GitMerge, GitPullRequest, RotateCcw, Terminal, X } from 'lucide-react';
 import { useBackground } from '@/stores/background';
 import { useChat } from '@/stores/chat';
@@ -8,10 +8,8 @@ import { toast } from '@/lib/toast';
 import { unwrapIpcError } from '@/lib/ipc-error';
 import { pushTaskToPullRequest } from '@/lib/pr-fix';
 import { useT } from '@/i18n';
-import { TaskDiffOverlay, type TaskDiffData } from './TaskDiffOverlay';
-import { TaskLogOverlay } from './TaskLogOverlay';
+import type { TaskDiffData } from './TaskDiffOverlay';
 import { TaskCheckMark } from './TaskCheckMark';
-import { AttemptsOverlay } from './AttemptsOverlay';
 import { attemptsSettled, foldAttempts, keptAttempt } from '@/lib/attempts';
 import { confirmMergeAgainstCheck } from '@/lib/task-check';
 import { describeToolEvent } from '@/lib/tool-wording';
@@ -26,6 +24,12 @@ import type { BackgroundTaskSummary } from '@shared/types';
  * clean for the common single-chat flow. `vellum:open-tasks-panel` (fired by
  * the composer status-line badge) expands and scrolls to it.
  */
+
+// Each opens on a click, never at first paint: their chunks load then (the
+// main bundle sits at its budget).
+const TaskDiffOverlay = lazy(() => import('./TaskDiffOverlay').then((m) => ({ default: m.TaskDiffOverlay })));
+const TaskLogOverlay = lazy(() => import('./TaskLogOverlay').then((m) => ({ default: m.TaskLogOverlay })));
+const AttemptsOverlay = lazy(() => import('./AttemptsOverlay').then((m) => ({ default: m.AttemptsOverlay })));
 
 export function taskDotColor(status: BackgroundTaskSummary['status']): string {
   switch (status) {
@@ -437,19 +441,21 @@ export function TasksSection() {
       )}
       {/* The diff opens IN PLACE of the comparison and hands back to it on
           close: two dialogs stacked would split the focus trap. */}
-      {attemptsGroup && !diffView && (
-        <AttemptsOverlay group={attemptsGroup} onClose={() => setAttemptsGroup(null)} onViewDiff={(t) => void openDiff(t)} />
-      )}
-      {diffView && (
-        <TaskDiffOverlay
-          data={diffView}
-          onClose={() => setDiffView(null)}
-          onMerged={() => setDiffView(null)}
-        />
-      )}
-      {logTaskId && (
-        <TaskLogOverlay taskId={logTaskId} onClose={() => setLogTaskId(null)} />
-      )}
+      <Suspense fallback={null}>
+        {attemptsGroup && !diffView && (
+          <AttemptsOverlay group={attemptsGroup} onClose={() => setAttemptsGroup(null)} onViewDiff={(t) => void openDiff(t)} />
+        )}
+        {diffView && (
+          <TaskDiffOverlay
+            data={diffView}
+            onClose={() => setDiffView(null)}
+            onMerged={() => setDiffView(null)}
+          />
+        )}
+        {logTaskId && (
+          <TaskLogOverlay taskId={logTaskId} onClose={() => setLogTaskId(null)} />
+        )}
+      </Suspense>
     </section>
   );
 }

@@ -515,25 +515,13 @@ it may be reached by a string path. Already gone: ~~`components/TokenMeter.tsx`~
 - `diff/` — `DiffPreviewOverlay` (Monaco diff editor, external-change guard, Apply/Edit/Reject)
 - `permissions/` — `ToolApprovalOverlay` (non-edit tool approval queue)
 - `settings/` — SIXTEEN tabs in three groups, and `Settings.tsx`'s `ALL_SECTION_IDS` is the list. General: `account`, `general`, `appearance`, `privacy`, `permission-rules`, `spend-limits`. AI: `providers`, `memory`, `rules`, `agents`, `skills`, `recipes`. Integrations: `plugins`, `git`, `mcp`, `hooks`. …→ log
-- `terminal/` — xterm.js pane wired to `TerminalManager`
 - `timetravel/` — `ConversationGraph`: a SESSION switcher, despite the name. It
   lists every chat for the workspace as a timeline with fork parents and
   restores nothing. Rewinding the tree: double-Esc, `/undo` and the turn card's
   Undo (all through `undoOnce`), `/restore <id-prefix>`, and the Rewind on a
   user bubble (`Chat.RewindTo` — files AND transcript).
-- `context/` — `ContextInspectorOverlay` (token budget breakdown)
-- `pr/` — `PRDetailOverlay`, `PRPanel`
-- `debug/` — DAP debugger pane (breakpoints, threads, scopes, variables, output)
-- `codebase-map/` — dependency-graph viz
-- `composer/` — multi-file plan review
-- `recipes/` — recipe editor + palette
-- `marketplace/` — `MarketplaceBrowser`
 - `onboarding/` — `OnboardingWizard` + steps (Welcome, Providers, Workspace, Model, Theme), `FeatureTour`
-- `listeners/` — `HooksFiredListener`, agent-event coalescer
-- `preview/` — image/file attachment preview chips
 - `watcher/` — `WatcherToast`: the bottom-LEFT stack (the general `ToastOverlay` owns bottom-right) of amber chips from `watcher/build-watcher.ts`, each with a Fix action that FILLS the composer rather than sending it
-- `spend/` — `SpendBlockedModal`, spend limits config
-- `error/` — `ErrorBoundary` with crash overlay fallback
 
 ### Renderer hooks (`hooks/`)
 
