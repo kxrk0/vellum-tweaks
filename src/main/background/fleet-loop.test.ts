@@ -195,6 +195,18 @@ describe('the fleet loop, end to end', () => {
     expect(fs.existsSync(worktree)).toBe(false);
   }, 60_000);
 
+  it('merges a task with no network: its branch is local, so nothing is fetched', async () => {
+    // An origin nothing answers on — a laptop offline, a remote whose
+    // credentials expired (which on Windows opened a sign-in window).
+    git(repo, 'remote', 'add', 'origin', path.join(parent, 'no-such-remote.git'));
+    const { mgr, settled } = fleet(writingModel('src/offline.ts', 'export const offline = 1;\n'), []);
+    const task = await mgr.dispatch({ prompt: 'Add offline', isolateInWorktree: true });
+    await settled(task.id);
+    await mgr.mergeTask(task.id);
+    expect(fs.existsSync(path.join(repo, 'src/offline.ts'))).toBe(true);
+    expect(mgr.list().find((t) => t.id === task.id)?.landed).toBe('merged');
+  }, 60_000);
+
   it('keeps the work, and merges nothing, when the project refuses the commit', async () => {
     const hook = path.join(repo, '.git', 'hooks', 'pre-commit');
     fs.writeFileSync(hook, '#!/bin/sh\necho "lint failed: src/hello.ts" >&2\nexit 1\n');

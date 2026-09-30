@@ -819,8 +819,10 @@ export class BackgroundManager {
       );
     }
 
+    // The task's branch is local: merging it needs no network, and a fetch
+    // here failed the merge offline (and opened a sign-in window when the
+    // remote's credentials had expired).
     const git = this.gitService.for(workspaceRoot);
-    await git.fetch();
     try {
       await git.merge([task.branch]);
     } catch (err) {
