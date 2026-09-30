@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { SettingsDialogPortal } from './SettingsDialogPortal';
-import { t } from '@/i18n';
+import { t, pluralKey, type TranslationKey } from '@/i18n';
 import type {
   HookConfig,
   HookEvent,
@@ -40,19 +40,21 @@ const HANDLER_KINDS: HookHandlerKind[] = ['command', 'http', 'prompt', 'mcp_tool
 
 /* ── Templates ───────────────────────────────────────────────────── */
 
+/** Keys, read when the menu opens and when a hook is made from one — the name
+ *  and description a template writes into hooks.json are the reader's words. */
 interface HookTemplate {
-  label: string;
-  description: string;
-  prefill: Omit<HookConfig, 'id'>;
+  label: TranslationKey;
+  description: TranslationKey;
+  detail: TranslationKey;
+  prefill: Omit<HookConfig, 'id' | 'name' | 'description'>;
 }
 
 const TEMPLATES: HookTemplate[] = [
   {
-    label: 'Auto-format on save',
-    description: 'Run Prettier after every Edit or Write',
+    label: 'hookstab.tpl.autoFormat',
+    description: 'hookstab.tpl.autoFormatDesc',
+    detail: 'hookstab.tpl.autoFormatDetail',
     prefill: {
-      name: 'Auto-format on save',
-      description: 'Runs npx prettier --write on the changed file after each edit',
       event: 'PostToolUse',
       matcher: '^(Edit|Write)$',
       enabled: true,
@@ -64,11 +66,10 @@ const TEMPLATES: HookTemplate[] = [
     },
   },
   {
-    label: 'Block edits to .env',
-    description: 'Exit 2 on any attempt to edit .env files',
+    label: 'hookstab.tpl.blockEnv',
+    description: 'hookstab.tpl.blockEnvDesc',
+    detail: 'hookstab.tpl.blockEnvDetail',
     prefill: {
-      name: 'Block edits to .env',
-      description: 'Prevents editing any .env* file',
       event: 'PreToolUse',
       matcher: '^(Edit|Write)$',
       enabled: true,
@@ -79,11 +80,10 @@ const TEMPLATES: HookTemplate[] = [
     },
   },
   {
-    label: 'Run tests on changed files',
-    description: 'npm test --findRelatedTests after each edit',
+    label: 'hookstab.tpl.runTests',
+    description: 'hookstab.tpl.runTestsDesc',
+    detail: 'hookstab.tpl.runTestsDetail',
     prefill: {
-      name: 'Run tests on changed files',
-      description: 'Runs Jest on the changed file after every edit',
       event: 'PostToolUse',
       matcher: '^(Edit|Write)$',
       enabled: true,
@@ -95,11 +95,10 @@ const TEMPLATES: HookTemplate[] = [
     },
   },
   {
-    label: 'Lint before commit',
-    description: 'Block git commits if lint fails',
+    label: 'hookstab.tpl.lintCommit',
+    description: 'hookstab.tpl.lintCommitDesc',
+    detail: 'hookstab.tpl.lintCommitDetail',
     prefill: {
-      name: 'Lint before commit',
-      description: 'Runs npm run lint and blocks the commit if it exits non-zero',
       event: 'PreToolUse',
       matcher: '^Bash$',
       enabled: true,
@@ -110,11 +109,10 @@ const TEMPLATES: HookTemplate[] = [
     },
   },
   {
-    label: 'Backup before compact',
-    description: 'Copy .vellum/sessions to .vellum/sessions.bak',
+    label: 'hookstab.tpl.backupCompact',
+    description: 'hookstab.tpl.backupCompactDesc',
+    detail: 'hookstab.tpl.backupCompactDetail',
     prefill: {
-      name: 'Backup before compact',
-      description: 'Backs up sessions directory before each context compaction',
       event: 'PreCompact',
       matcher: '*',
       enabled: true,
@@ -353,7 +351,7 @@ function EditModal({ hook, onSave, onCancel }: EditModalProps) {
           {/* Header */}
           <div className="flex items-center justify-between">
             <h2 className="font-display text-[13.5px] font-semibold tracking-[-0.01em] text-text-primary">
-              {isNew ? 'New hook' : 'Edit hook'}
+              {isNew ? t('hookstab.newHook') : t('hookstab.editHook')}
             </h2>
             <button
               type="button"
@@ -894,15 +892,15 @@ function TemplatesPopover({ onSelect }: TemplatesPopoverProps) {
               key={tpl.label}
               type="button"
               onClick={() => {
-                onSelect(tpl.prefill);
+                onSelect({ ...tpl.prefill, name: t(tpl.label), description: t(tpl.detail) });
                 setOpen(false);
               }}
               className="flex flex-col gap-0.5 px-3 py-2.5 text-left transition-colors hover:bg-bg-elevated"
             >
               <span className="text-[12.5px] font-medium text-text-primary">
-                {tpl.label}
+                {t(tpl.label)}
               </span>
-              <span className="text-[11px] text-text-muted">{tpl.description}</span>
+              <span className="text-[11px] text-text-muted">{t(tpl.description)}</span>
             </button>
           ))}
         </div>
@@ -958,9 +956,9 @@ export function HooksTab() {
           <h2 className="vlm-mono-caps !text-text-secondary">{t('hookstab.title')}</h2>
           {hooks !== null && (
             <span className="font-mono text-[10.5px] text-text-muted">
-              {hooks.length} {hooks.length === 1 ? 'hook' : 'hooks'}
+              {t(pluralKey('hookstab.count', hooks.length), { count: hooks.length })}
               {hooks.filter((h) => !h.enabled).length > 0 &&
-                ` · ${hooks.filter((h) => !h.enabled).length} disabled`}
+                ` · ${t('hookstab.disabledCount', { count: hooks.filter((h) => !h.enabled).length })}`}
             </span>
           )}
           <div className="h-px flex-1 bg-border-faint" />
@@ -970,7 +968,7 @@ export function HooksTab() {
             onClick={() => setEditingHook({})}
             className="inline-flex items-center gap-1 rounded-md border border-border px-2.5 py-1 font-mono text-[10.5px] text-text-tertiary transition-colors hover:border-border-strong hover:text-text-primary"
           >
-            + New hook
+            + {t('hookstab.newHook')}
           </button>
         </div>
       </div>
@@ -984,8 +982,8 @@ export function HooksTab() {
         ) : hooks.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center gap-3">
             <p className="max-w-[300px] text-center text-[12px] leading-relaxed text-text-muted">
-              No hooks yet. Pick a template above or click{' '}
-              <span className="font-mono text-text-tertiary">+ New hook</span>.
+              {t('hookstab.emptyLead')}{' '}
+              <span className="font-mono text-text-tertiary">+ {t('hookstab.newHook')}</span>.
             </p>
           </div>
         ) : (

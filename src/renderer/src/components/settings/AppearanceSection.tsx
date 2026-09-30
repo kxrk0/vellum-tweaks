@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useT } from '@/i18n';
+import { useT, type TranslationKey } from '@/i18n';
 import { SettingsSection } from './SettingsSection';
 import { SettingsRow } from './SettingsRow';
 import { SettingsPanel } from './SettingsPanel';
@@ -20,31 +20,36 @@ function loadStr(key: string, fallback: string): string {
 
 const APP_THEME_VALUES = new Set(['dark', 'light', 'hc']);
 
-const APP_THEME_OPTIONS = [
-  { value: 'dark', label: 'Dark (default)' },
-  { value: 'light', label: 'Light' },
-  { value: 'hc', label: 'High Contrast' },
-];
+type Tt = (key: TranslationKey, vars?: Record<string, string | number>) => string;
 
-const FONT_FAMILY_OPTIONS = [
-  { value: 'geist', label: 'Geist (default)' },
-  { value: 'newsreader', label: 'Newsreader (serif)' },
-  { value: 'geist-mono', label: 'Geist Mono' },
-  { value: 'system', label: 'System UI' },
-];
+/** The option lists, worded when shown: "(default)" and the theme names are the reader's words; font names are names. */
+function appThemeOptions(tt: Tt) {
+  return [
+    { value: 'dark', label: tt('appearance.defaultOf', { name: tt('appearance.dark') }) },
+    { value: 'light', label: tt('appearance.light') },
+    { value: 'hc', label: tt('appearance.highContrast') },
+  ];
+}
 
-const FONT_SIZE_OPTIONS = [
-  { value: '12', label: '12px' },
-  { value: '13', label: '13px (default)' },
-  { value: '14', label: '14px' },
-  { value: '15', label: '15px' },
-  { value: '16', label: '16px' },
-];
+function fontFamilyOptions(tt: Tt) {
+  return [
+    { value: 'geist', label: tt('appearance.defaultOf', { name: 'Geist' }) },
+    { value: 'newsreader', label: tt('appearance.serifOf', { name: 'Newsreader' }) },
+    { value: 'geist-mono', label: 'Geist Mono' },
+    { value: 'system', label: tt('appearance.systemFont') },
+  ];
+}
 
-const DENSITY_OPTIONS = [
-  { value: 'compact', label: 'Compact' },
-  { value: 'comfortable', label: 'Comfortable (default)' },
-];
+function fontSizeOptions(tt: Tt) {
+  return ['12', '13', '14', '15', '16'].map((v) => ({ value: v, label: v === '13' ? tt('appearance.defaultOf', { name: `${v}px` }) : `${v}px` }));
+}
+
+function densityOptions(tt: Tt) {
+  return [
+    { value: 'compact', label: tt('appearance.compact') },
+    { value: 'comfortable', label: tt('appearance.defaultOf', { name: tt('appearance.comfortable') }) },
+  ];
+}
 
 export function AppearanceSection() {
   const tt = useT();
@@ -127,8 +132,8 @@ export function AppearanceSection() {
   }, [refreshExtensions]);
 
   const allThemeOptions = [
-    ...APP_THEME_OPTIONS,
-    ...extensionThemes.map((t) => ({ value: t.id, label: `${t.label} (editor only)` })),
+    ...appThemeOptions(tt),
+    ...extensionThemes.map((t) => ({ value: t.id, label: tt('appearance.editorOnly', { name: t.label }) })),
   ];
 
   const handleTheme = (v: string) => {
@@ -175,14 +180,14 @@ export function AppearanceSection() {
           label={tt('settings.appearance.fontFamily')}
           value={fontFamily}
           onChange={handleFontFamily}
-          options={FONT_FAMILY_OPTIONS}
+          options={fontFamilyOptions(tt)}
         />
         <SettingsRow
           variant="select"
           label={tt('settings.appearance.fontSize')}
           value={fontSize}
           onChange={handleFontSize}
-          options={FONT_SIZE_OPTIONS}
+          options={fontSizeOptions(tt)}
         />
         <SettingsRow
           variant="select"
@@ -190,7 +195,7 @@ export function AppearanceSection() {
           description={tt('settings.appearance.densityNote')}
           value={density}
           onChange={handleDensity}
-          options={DENSITY_OPTIONS}
+          options={densityOptions(tt)}
         />
       </SettingsPanel>
 

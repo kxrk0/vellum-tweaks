@@ -594,7 +594,7 @@ function MessageCrashFallback({ error, reset }: { error: Error; reset: () => voi
         onClick={reset}
         className="mt-1 underline hover:text-[var(--text-primary)]"
       >
-        Try again
+        {t('common.tryAgain')}
       </button>
     </div>
   );

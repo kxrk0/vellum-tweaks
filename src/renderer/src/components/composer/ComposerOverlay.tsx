@@ -202,7 +202,7 @@ function StepSection({
             ))
           ) : (
             <div className="px-4 py-3 font-mono text-[11px] text-[var(--text-muted)]">
-              No file changes in this step.
+              {t('composer.noStepChanges')}
             </div>
           )}
         </>

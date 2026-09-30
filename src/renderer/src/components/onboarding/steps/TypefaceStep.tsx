@@ -74,7 +74,7 @@ export function TypefaceStep({ onNext, onBack }: Props) {
               className="text-[22px] leading-tight text-text-primary"
               style={{ fontFamily: f.stack }}
             >
-              The quick brown fox
+              {t('onboard.specimen')}
             </div>
             <div className="flex items-center justify-between">
               <div className="flex flex-col">

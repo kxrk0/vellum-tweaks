@@ -1,3 +1,4 @@
+import type { TranslationKey } from '@/i18n';
 import type { ProviderId } from './types';
 
 /**
@@ -11,7 +12,8 @@ import type { ProviderId } from './types';
 export interface ProviderEntry {
   id: ProviderId;
   label: string;
-  tagline: string;
+  /** What it is and what it costs, in the reader's language. */
+  tagline: TranslationKey;
   free: boolean;
   /** Direct link to where the user can grab a key. */
   keyUrl: string;
@@ -23,7 +25,7 @@ export const PROVIDERS: ProviderEntry[] = [
   {
     id: 'anthropic',
     label: 'Anthropic',
-    tagline: 'Claude Sonnet 4.6 · best for coding',
+    tagline: 'provtab.tagline.anthropic',
     free: false,
     keyUrl: 'https://console.anthropic.com/settings/keys',
     defaultModel: 'claude-sonnet-4-6'
@@ -31,7 +33,7 @@ export const PROVIDERS: ProviderEntry[] = [
   {
     id: 'openai',
     label: 'OpenAI',
-    tagline: 'GPT-4o · broad capability',
+    tagline: 'provtab.tagline.openai',
     free: false,
     keyUrl: 'https://platform.openai.com/api-keys',
     defaultModel: 'gpt-4o-mini'
@@ -39,7 +41,7 @@ export const PROVIDERS: ProviderEntry[] = [
   {
     id: 'google',
     label: 'Google AI Studio',
-    tagline: 'Gemini 2.5 Flash · free tier',
+    tagline: 'provtab.tagline.google',
     free: true,
     keyUrl: 'https://aistudio.google.com/apikey',
     // Seed value only — Google ships no static catalogue (live
@@ -50,7 +52,7 @@ export const PROVIDERS: ProviderEntry[] = [
   {
     id: 'openrouter',
     label: 'OpenRouter',
-    tagline: 'Gateway · free DeepSeek R1 + Llama 3.3',
+    tagline: 'provtab.tagline.openrouter',
     free: true,
     keyUrl: 'https://openrouter.ai/keys',
     defaultModel: 'deepseek/deepseek-r1:free'
@@ -58,7 +60,7 @@ export const PROVIDERS: ProviderEntry[] = [
   {
     id: 'groq',
     label: 'Groq',
-    tagline: 'Llama 3.3 70B · ultra-fast free tier',
+    tagline: 'provtab.tagline.groq',
     free: true,
     keyUrl: 'https://console.groq.com/keys',
     defaultModel: 'llama-3.3-70b-versatile'
@@ -66,7 +68,7 @@ export const PROVIDERS: ProviderEntry[] = [
   {
     id: 'deepseek',
     label: 'DeepSeek',
-    tagline: 'DeepSeek-Chat · trial credits',
+    tagline: 'provtab.tagline.deepseek',
     free: true,
     keyUrl: 'https://platform.deepseek.com/api_keys',
     defaultModel: 'deepseek-chat'
@@ -74,7 +76,7 @@ export const PROVIDERS: ProviderEntry[] = [
   {
     id: 'ollama',
     label: 'Ollama Cloud',
-    tagline: 'GPT-OSS · DeepSeek V3.1 · Qwen3 Coder · cloud-hosted, free tier',
+    tagline: 'provtab.tagline.ollama',
     free: true,
     keyUrl: 'https://ollama.com/settings/keys',
     defaultModel: 'gpt-oss:120b-cloud'

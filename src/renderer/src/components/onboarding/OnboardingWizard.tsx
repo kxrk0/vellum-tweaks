@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect } from 'react';
 import { cn } from '@/lib/cn';
+import { t } from '@/i18n';
 import { WelcomeStep } from './steps/WelcomeStep';
 import { AccountStep } from './steps/AccountStep';
 import { ThemeStep } from './steps/ThemeStep';
@@ -70,7 +71,7 @@ export function OnboardingWizard({ onComplete }: Props) {
             ))}
           </div>
           <span className="vlm-onboarding-count">
-            Step {step} / {TOTAL_STEPS}
+            {t('onboard.stepOf', { step, total: TOTAL_STEPS })}
           </span>
         </div>
 

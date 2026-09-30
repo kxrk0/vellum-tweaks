@@ -179,6 +179,7 @@ interface Props {
  * Kept for use when no workspace is open (no EditorPane available).
  */
 export function Settings({ onClose, initialTab }: Props) {
+  const tt = useT();
   // Esc closes the modal — common dialog convention.
   // Focus trap: Tab cycles within the modal so keyboard users can't
   // accidentally land on chat input chrome that's visually obscured.
@@ -236,7 +237,7 @@ export function Settings({ onClose, initialTab }: Props) {
       className="fixed inset-0 z-30 grid place-items-center p-6"
       role="dialog"
       aria-modal="true"
-      aria-label="Vellum settings"
+      aria-label={tt('settings.aria')}
     >
       {/* Dim backdrop — click to close; keeps the app visible behind so the
           user never feels locked into a full-screen mode. */}
@@ -254,9 +255,9 @@ export function Settings({ onClose, initialTab }: Props) {
         {/* Header with close button */}
         <header className="vlm-settings-head">
           <BrandMark size={18} />
-          <span className="vlm-settings-head-title"><b>Vellum</b> Settings</span>
+          <span className="vlm-settings-head-title"><b>Vellum</b> {tt('settings.headWord')}</span>
           <div className="flex-1" />
-          <button type="button" onClick={onClose} className="vlm-topbar-nav" aria-label="Close settings">
+          <button type="button" onClick={onClose} className="vlm-topbar-nav" aria-label={tt('settings.closeAria')}>
             <X size={13} strokeWidth={1.75} />
           </button>
         </header>
@@ -273,14 +274,15 @@ export function Settings({ onClose, initialTab }: Props) {
 /* ── Providers tab ────────────────────────────────────────────────── */
 
 function ProvidersTab() {
+  const tt = useT();
   const configured = useChat((s) => s.configuredProviders);
   const activeProvider = useChat((s) => s.provider);
   const workspacePath = useWorkspaceSettings((s) => s.workspacePath);
 
   return (
     <SettingsSection
-      title="Providers"
-      description="Paste a key for each provider you use. Keys live in the OS keychain and leave the machine only inside a request to that provider."
+      title={tt('provtab.title')}
+      description={tt('provtab.desc')}
     >
       <div className="vlm-settings-card">
         {PROVIDERS.map((p) => (
@@ -462,9 +464,9 @@ function ProviderRow({
 
   const onDelete = async (): Promise<void> => {
     const ok = await confirmDialog({
-      title: `Remove ${entry.label} API key?`,
-      body: 'The global key for this provider will be deleted. Workspace-scoped keys (if any) stay until removed separately.',
-      confirmLabel: 'Remove key',
+      title: tt('provtab.removeTitle', { provider: entry.label }),
+      body: tt('provtab.removeBody'),
+      confirmLabel: tt('provtab.removeKey'),
       danger: true,
     });
     if (!ok) return;
@@ -482,15 +484,15 @@ function ProviderRow({
           if (savingState === 'invalid') setSavingState('idle');
         }}
         onKeyDown={(e) => { if (e.key === 'Enter') void onSave(); }}
-        placeholder={configured ? 'Replace key…' : `${entry.label} key`}
+        placeholder={configured ? tt('provtab.replaceKey') : tt('provtab.keyPlaceholder', { provider: entry.label })}
         className="vlm-settings-input vlm-settings-input--iconed"
-        aria-label={`${entry.label} API key`}
+        aria-label={tt('provtab.keyAria', { provider: entry.label })}
       />
       {draft && (
         <button
           type="button"
           onClick={() => setRevealed((r) => !r)}
-          aria-label={revealed ? 'Hide key' : 'Reveal key'}
+          aria-label={revealed ? tt('provtab.hideKey') : tt('provtab.revealKey')}
           className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-text-muted hover:text-text-primary"
         >
           {revealed ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
@@ -506,7 +508,7 @@ function ProviderRow({
         {configured && (
           <span className={cn('vlm-provider-state', isActive && 'is-active')}>
             <span className="vlm-provider-dot" aria-hidden />
-            {isActive ? 'Active' : 'Connected'}
+            {isActive ? tt('provtab.active') : tt('provtab.connected')}
           </span>
         )}
         {configured && typeof models?.length === 'number' && (
@@ -521,11 +523,11 @@ function ProviderRow({
           onClick={() => host.send({ type: 'open-external', url: entry.keyUrl })}
           className="vlm-provider-link"
         >
-          Get key
+          {tt('provtab.getKey')}
           <ArrowUpRight className="h-3 w-3" />
         </button>
       </div>
-      <p className="vlm-provider-tagline">{entry.tagline}</p>
+      <p className="vlm-provider-tagline">{tt(entry.tagline)}</p>
 
       <div className="mt-2.5 flex items-center gap-2">
         {keyField}
@@ -536,8 +538,8 @@ function ProviderRow({
           className="vlm-settings-btn"
         >
           {savingState === 'saved' ? (
-            <><Check className="mr-1 h-3.5 w-3.5" />Saved</>
-          ) : savingState === 'saving' ? 'Checking…' : savingState === 'invalid' ? 'Invalid key' : 'Save'}
+            <><Check className="mr-1 h-3.5 w-3.5" />{tt('provtab.saved')}</>
+          ) : savingState === 'saving' ? tt('provtab.checking') : savingState === 'invalid' ? tt('provtab.invalidKey') : tt('provtab.save')}
         </button>
       </div>
 
@@ -546,21 +548,21 @@ function ProviderRow({
           {!isActive && (
             <button type="button" onClick={onUseAsActive} className="vlm-provider-link">
               <Zap className="h-3 w-3" />
-              Use as active
+              {tt('provtab.useActive')}
             </button>
           )}
           <button type="button" onClick={() => void onDelete()} className="vlm-provider-link is-danger">
             <Trash2 className="h-3 w-3" />
-            Remove key
+            {tt('provtab.removeKey')}
           </button>
           {workspacePath && (
             <button type="button" onClick={() => setWsScope((v) => !v)} className="vlm-provider-link">
-              {wsHasKey ? 'Workspace key set' : 'Workspace-only key'}
+              {wsHasKey ? tt('provtab.wsKeySet') : tt('provtab.wsOnly')}
             </button>
           )}
           {entry.id === 'anthropic' && (
             <label className="ml-auto flex items-center gap-2 text-[12px] text-text-tertiary">
-              1M context
+              {tt('provtab.oneM')}
               <Toggle checked={oneM} onChange={() => toggleOneM()} />
             </label>
           )}
@@ -576,14 +578,14 @@ function ProviderRow({
               value={wsDraft}
               onChange={(e) => setWsDraft(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') onSaveWsKey(); }}
-              placeholder={`Key for ${workspacePath.split(/[\\/]/).pop() ?? workspacePath} only`}
+              placeholder={tt('provtab.wsPlaceholder', { folder: workspacePath.split(/[\\/]/).pop() ?? workspacePath })}
               className="vlm-settings-input vlm-settings-input--iconed"
             />
             {wsDraft && (
               <button
                 type="button"
                 onClick={() => setWsRevealed((r) => !r)}
-                aria-label={wsRevealed ? 'Hide key' : 'Reveal key'}
+                aria-label={wsRevealed ? tt('provtab.hideKey') : tt('provtab.revealKey')}
                 className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-text-muted hover:text-text-primary"
               >
                 {wsRevealed ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
@@ -591,10 +593,10 @@ function ProviderRow({
             )}
           </div>
           <button type="button" onClick={onSaveWsKey} disabled={!wsDraft.trim() || wsSavingState === 'saving'} className="vlm-settings-btn">
-            {wsSavingState === 'saved' ? <><Check className="mr-1 h-3.5 w-3.5" />Saved</> : wsSavingState === 'saving' ? 'Saving…' : 'Save'}
+            {wsSavingState === 'saved' ? <><Check className="mr-1 h-3.5 w-3.5" />{tt('provtab.saved')}</> : wsSavingState === 'saving' ? tt('provtab.saving') : tt('provtab.save')}
           </button>
           {wsHasKey && (
-            <button type="button" onClick={onDeleteWsKey} className="vlm-settings-btn is-danger" title="Remove workspace key">
+            <button type="button" onClick={onDeleteWsKey} className="vlm-settings-btn is-danger" title={tt('provtab.removeWsKey')}>
               <Trash2 className="h-3.5 w-3.5" />
             </button>
           )}

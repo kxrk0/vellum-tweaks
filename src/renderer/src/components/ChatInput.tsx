@@ -1011,10 +1011,10 @@ export function ChatInput() {
       const end = el.selectionEnd ?? draft.length;
       void (async () => {
         const ok = await confirmDialog({
-          title: 'Possible secret detected in paste',
-          body: `The clipboard appears to contain a ${secretKind}. Pasting it into chat would put it in your local history and (when sent) the LLM provider's logs. Paste anyway?`,
-          confirmLabel: 'Paste anyway',
-          cancelLabel: 'Discard',
+          title: tt('composer.secretTitle'),
+          body: tt('composer.secretBody', { kind: secretKind }),
+          confirmLabel: tt('composer.secretPaste'),
+          cancelLabel: tt('composer.secretDiscard'),
           danger: true,
         });
         if (!ok) return;
@@ -1479,7 +1479,7 @@ export function ChatInput() {
                     <circle cx="7" cy="7" r="5" stroke="currentColor" strokeWidth="1.6" />
                     <path d="M11 11l3 3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
                   </svg>
-                  Will retrieve top 5 matches before sending
+                  {tt('composer.codebaseHint')}
                 </span>
               </div>
             )}
@@ -1496,7 +1496,7 @@ export function ChatInput() {
                   <svg width="9" height="9" viewBox="0 0 16 16" fill="none" aria-hidden className="animate-spin">
                     <circle cx="8" cy="8" r="6" stroke="currentColor" strokeWidth="1.8" strokeDasharray="28" strokeDashoffset="10" strokeLinecap="round" />
                   </svg>
-                  Fetching git diff…
+                  {tt('composer.fetchingDiff')}
                 </span>
               </div>
             )}
@@ -1513,7 +1513,7 @@ export function ChatInput() {
                   <svg width="9" height="9" viewBox="0 0 16 16" fill="none" aria-hidden className="animate-spin">
                     <circle cx="8" cy="8" r="6" stroke="currentColor" strokeWidth="1.8" strokeDasharray="28" strokeDashoffset="10" strokeLinecap="round" />
                   </svg>
-                  Looking up symbol…
+                  {tt('composer.lookingUpSymbol')}
                 </span>
               </div>
             )}
@@ -1535,18 +1535,18 @@ export function ChatInput() {
                     setDiffDetected(false);
                     requestAnimationFrame(() => ref.current?.focus());
                   }}
-                  title="Treat this diff as a pattern and apply it across the workspace"
+                  title={tt('composer.patternHint')}
                 >
                   <svg width="10" height="10" viewBox="0 0 16 16" fill="none" aria-hidden>
                     <path d="M2 4h12M2 8h8M2 12h10" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
                   </svg>
-                  Diff detected — Apply as pattern
+                  {tt('composer.patternChip')}
                 </button>
                 <button
                   type="button"
                   onClick={() => setDiffDetected(false)}
                   className="ml-auto text-[10px] text-text-muted hover:text-text-tertiary"
-                  aria-label="Dismiss diff chip"
+                  aria-label={tt('composer.dismissDiff')}
                 >
                   Dismiss
                 </button>
@@ -1621,10 +1621,10 @@ export function ChatInput() {
               >
                 <Download size={20} strokeWidth={1.75} className="text-text-secondary" aria-hidden />
                 <span className="text-[13px] font-medium tracking-tight text-text-primary">
-                  Drop files to attach
+                  {tt('composer.dropTitle')}
                 </span>
                 <span className="text-[11px] text-text-tertiary">
-                  Images, code, anything textual
+                  {tt('composer.dropHint')}
                 </span>
               </div>
             )}
@@ -1637,7 +1637,7 @@ export function ChatInput() {
                 </span>
                 <button
                   type="button"
-                  aria-label="Dismiss restored draft hint"
+                  aria-label={tt('composer.dismissDraft')}
                   onClick={() => setRestoredHintVisible(false)}
                   className="ml-2 shrink-0 text-text-muted transition-colors hover:text-text-secondary"
                 >
@@ -1698,11 +1698,11 @@ export function ChatInput() {
               {planFirst && (
                 <span
                   className="vlm-plan-armed"
-                  title="Plan mode — your next message is sent plan-first for approval. Type or press × to cancel."
+                  title={tt('composer.planHint')}
                 >
                   <span className="vlm-plan-armed__dot" aria-hidden="true" />
                   <ListChecks size={12} strokeWidth={1.75} aria-hidden="true" />
-                  Plan mode
+                  {tt('composer.planMode')}
                   <button
                     type="button"
                     className="vlm-plan-armed__x"
@@ -1710,7 +1710,7 @@ export function ChatInput() {
                       setPlanFirst(false);
                       void usePermissions.getState().exitPlanMode();
                     }}
-                    aria-label="Cancel plan mode"
+                    aria-label={tt('composer.planCancel')}
                   >
                     <X size={11} strokeWidth={2} aria-hidden="true" />
                   </button>
@@ -1729,8 +1729,8 @@ export function ChatInput() {
                       type="button"
                       onClick={submit}
                       className="vlm-focus-ring vlm-send vlm-send--queue"
-                      aria-label="Queue message for the running agent"
-                      title="Queue message (Enter)"
+                      aria-label={tt('composer.queueAria')}
+                      title={tt('composer.queueTitle')}
                     >
                       <ArrowUp className="h-3.5 w-3.5" strokeWidth={2.5} />
                     </button>
@@ -1739,7 +1739,7 @@ export function ChatInput() {
                     type="button"
                     onClick={() => host.send({ type: 'abort' })}
                     className="vlm-focus-ring vlm-send vlm-send--stop"
-                    aria-label="Stop generation"
+                    aria-label={tt('composer.stop')}
                     title="Stop (Esc)"
                   >
                     <span

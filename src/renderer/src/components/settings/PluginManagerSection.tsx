@@ -246,7 +246,7 @@ export function PluginManagerSection() {
       try {
         await window.api.plugins.install({ folderPath: folderPath || undefined });
       } catch (err) {
-        setInstallError(err instanceof Error ? err.message : 'Install failed');
+        setInstallError(err instanceof Error ? err.message : t('plugins.installFailed'));
       } finally {
         setInstalling(false);
       }
