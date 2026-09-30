@@ -27,6 +27,17 @@ const ALLOWLIST_PATH = path.join(ROOT, 'scripts', 'i18n-allowlist.json');
 const ATTR_RE = /(?:\btitle|aria-label|placeholder)=\s*"([A-Z][a-z][^"{}<>]*\s[a-z][^"{}<>]*)"/g;
 /** JSX text node: >Two words< (capitalised start, contains a space). */
 const TEXT_RE = />\s*([A-Z][a-z][A-Za-z'’,.]*\s+[a-z][^<>{}]*?)\s*</g;
+/**
+ * A user-facing property in a data literal: a menu's `label: 'New Chat'`, a
+ * template's `description`, a confirm dialog's `body`. The menu bar and the
+ * hook templates shipped English through this shape (2026-09-30).
+ */
+const PROP_RE = /\b(?:label|description|title|hint|placeholder|message|body|confirmLabel)\s*:\s*(['"])([A-Z][a-z][^'"\n]*\s[a-z][^'"\n]*)\1/g;
+
+/** Comments are not UI: a usage example in a doc comment is not a string the reader sees. */
+function withoutComments(source) {
+  return source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/[^\n]*/g, '$1');
+}
 
 function walk(dir) {
   const out = [];
@@ -38,13 +49,17 @@ function walk(dir) {
   return out;
 }
 
-function findings(source) {
+function findings(raw) {
+  const source = withoutComments(raw);
   const hits = [];
   for (const re of [ATTR_RE, TEXT_RE]) {
     re.lastIndex = 0;
     let m;
     while ((m = re.exec(source)) !== null) hits.push(m[1].trim());
   }
+  PROP_RE.lastIndex = 0;
+  let m;
+  while ((m = PROP_RE.exec(source)) !== null) hits.push(m[2].trim());
   return hits;
 }
 
@@ -59,7 +74,9 @@ const withFindings = [];
 for (const file of walk(COMPONENTS_DIR)) {
   const rel = path.relative(ROOT, file).split(path.sep).join('/');
   const source = fs.readFileSync(file, 'utf8');
-  if (source.includes("from '@/i18n'")) continue; // wired — converted file
+  // Importing the dictionary does not make a file translated: one t() call used
+  // to exempt everything else in it, which is how the provider settings, the
+  // hook templates and half the composer's labels stayed English (2026-09-30).
   const hits = findings(source);
   if (hits.length > 0) withFindings.push({ rel, hits: hits.slice(0, 4) });
 }
