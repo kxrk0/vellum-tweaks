@@ -1,3 +1,16 @@
+## v0.4.21 — 2026-09-30
+
+Two changes, most of them in i18n.
+
+**I18n.** A language switch reaches every component, and MCP failures lead in words. An automation's last failure and a preview refusal in the reader's language.
+
+_two internal changes._
+
+### Everything in this release
+
+- **i18n**: a language switch reaches every component, and MCP failures lead in words
+- **i18n**: an automation's last failure and a preview refusal in the reader's language
+
 ## v0.4.20 — 2026-09-30
 
 Two changes, most of them in topbar and i18n.
