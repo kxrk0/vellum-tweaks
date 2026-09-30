@@ -841,7 +841,11 @@ export const IPC = {
     /** invoke(name: string, id: string): BackgroundTaskSummary — a failed or stopped runner task, asked again. */
     TaskRetry: 'remote:task-retry',
     /** invoke(name: string): { removed, kept } — tidy that runner's worktrees. */
-    Tidy: 'remote:tidy'
+    Tidy: 'remote:tidy',
+    /** invoke(name: string): SentinelView — that runner's sentinel. */
+    SentinelGet: 'remote:sentinel-get',
+    /** invoke(name: string, call: RunnerSentinelCall): SentinelView — throws the runner's reason. */
+    SentinelCall: 'remote:sentinel-call'
   },
 
   /**

@@ -563,9 +563,19 @@ export class BrainStore {
    */
   async promptMap(): Promise<string> {
     const root = this.deps.root();
-    if (!root) return '';
-    const doc = await this.readDoc(root, 'map');
-    if (!doc) return '';
-    return renderMapForPrompt(doc);
+    return root ? promptMapAt(root) : '';
+  }
+}
+
+/**
+ * The map section as the prompt renders it, for a root — without a store,
+ * for the host that has no brain wired (`vellum serve`'s sentinel), and the
+ * one reading `promptMap` answers with too. Empty when none was built.
+ */
+export async function promptMapAt(root: string): Promise<string> {
+  try {
+    return renderMapForPrompt(parseBrainDoc(await fs.readFile(sectionFile(root, 'map'), 'utf-8'), 'map'));
+  } catch {
+    return '';
   }
 }

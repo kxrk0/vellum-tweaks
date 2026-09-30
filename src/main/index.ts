@@ -101,6 +101,7 @@ import { SentinelStore } from './sentinel/store';
 import { RepoSentinel } from './sentinel/sentinel';
 import { gatherSignals, gitSignalSources } from './sentinel/signals';
 import { changedFilesOf } from './sentinel/proposals';
+import { proposalDispatch } from './sentinel/dispatch';
 import { registerSentinelHandlers } from './ipc/sentinel';
 import { notifyUser } from './core/notify';
 import { registerBackgroundHandlers } from './ipc/background';
@@ -1227,26 +1228,7 @@ if (!gotLock) {
       store: sentinelStore,
       signals: (root) => gatherSignals(root, signalSources, () => brainStore.promptMap()),
       ask: (system, user) => fleet.askModel(system, user),
-      dispatch: (_root, p, brief) => {
-        const issue = p.ref?.startsWith('issue#') ? Number(p.ref.slice(6)) : undefined;
-        const pr = p.ref?.startsWith('pr#') ? Number(p.ref.slice(3)) : undefined;
-        const acceptance = p.done.length ? { acceptance: p.done } : {};
-        // An issue is read into the brief at dispatch as fenced data, with the
-        // egress seatbelt armed — the same path /fix-issue takes.
-        if (issue) return fleet.dispatch({ prompt: brief, mode: 'agent', isolateInWorktree: true, autoOpenPR: false, issue, ...acceptance });
-        if (pr) {
-          return fleet.dispatch({
-            prompt: `${brief}\n\n${p.source === 'checks' ? buildCiFixPrompt(pr) : buildPrFixPrompt(pr, null)}`,
-            mode: 'agent',
-            isolateInWorktree: true,
-            autoOpenPR: false,
-            pullRequest: pr,
-            ...(p.source === 'checks' ? { fixChecks: true } : {}),
-            ...acceptance,
-          });
-        }
-        return fleet.dispatch({ prompt: brief, mode: 'agent', isolateInWorktree: true, autoOpenPR: false, ...acceptance });
-      },
+      dispatch: (_root, p, brief) => fleet.dispatch(proposalDispatch(p, brief)),
       tasks: () => fleet.list().map(taskSummary),
       changedFiles: async (id) => changedFilesOf((await fleet.taskDiff(id)).diff),
       merge: (id) => fleet.mergeTask(id),

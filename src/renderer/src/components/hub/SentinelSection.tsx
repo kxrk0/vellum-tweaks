@@ -45,6 +45,59 @@ const UNAVAILABLE_KEY: Record<SentinelSignal, TranslationKey> = {
 const SETTLED_SHOWN = 3;
 const CLOCK_MS = 30_000;
 
+/**
+ * One waiting proposal: what, why, and one yes and one no — the no asks why,
+ * because the reason is what the sentinel learns from. Shared with a
+ * runner's sentinel (`RunnerSentinel`), which acts on another machine.
+ */
+export function SentinelProposalItem({
+  proposal: p,
+  busy,
+  onStart,
+  onDismiss,
+}: {
+  proposal: SentinelProposal;
+  busy: boolean;
+  onStart: () => void;
+  onDismiss: (reason: SentinelDismissReason) => void;
+}): ReactElement {
+  const tt = useT();
+  const [asking, setAsking] = useState(false);
+  return (
+    <div className="vlm-sentinel-item">
+      <p className="vlm-sentinel-title">{p.title}</p>
+      {p.reason && <p className="vlm-sentinel-reason">{p.reason}</p>}
+      {p.held && <p className="vlm-sentinel-reason is-held">{p.held}</p>}
+      {asking ? (
+        <div className="vlm-sentinel-actions" role="group" aria-label={tt('sentinel.dismissWhy')}>
+          {(Object.keys(DISMISS_KEY) as SentinelDismissReason[]).map((reason) => (
+            <button
+              key={reason}
+              type="button"
+              className="vlm-sentinel-btn"
+              onClick={() => {
+                setAsking(false);
+                onDismiss(reason);
+              }}
+            >
+              {tt(DISMISS_KEY[reason])}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div className="vlm-sentinel-actions">
+          <button type="button" className="vlm-sentinel-btn is-primary" disabled={busy} onClick={onStart}>
+            {tt('sentinel.start')}
+          </button>
+          <button type="button" className="vlm-sentinel-btn" onClick={() => setAsking(true)}>
+            {tt('sentinel.dismiss')}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 const openSettings = (): void => {
   window.dispatchEvent(new CustomEvent('vlm:open-sentinel'));
 };
@@ -57,7 +110,6 @@ export function SentinelSection(): ReactElement | null {
   const tasks = useBackground((s) => s.tasks);
   const [view, setView] = useState<SentinelView | null>(null);
   const [collapsed, setCollapsed] = useState(false);
-  const [dismissing, setDismissing] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
 
@@ -208,42 +260,13 @@ export function SentinelSection(): ReactElement | null {
               </p>
 
               {open.map((p) => (
-                <div key={p.id} className="vlm-sentinel-item">
-                  <p className="vlm-sentinel-title">{p.title}</p>
-                  {p.reason && <p className="vlm-sentinel-reason">{p.reason}</p>}
-                  {p.held && <p className="vlm-sentinel-reason is-held">{p.held}</p>}
-                  {dismissing === p.id ? (
-                    <div className="vlm-sentinel-actions" role="group" aria-label={tt('sentinel.dismissWhy')}>
-                      {(Object.keys(DISMISS_KEY) as SentinelDismissReason[]).map((reason) => (
-                        <button
-                          key={reason}
-                          type="button"
-                          className="vlm-sentinel-btn"
-                          onClick={() => {
-                            setDismissing(null);
-                            void act(p.id, async () => window.api.sentinel.dismiss(p.id, reason));
-                          }}
-                        >
-                          {tt(DISMISS_KEY[reason])}
-                        </button>
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="vlm-sentinel-actions">
-                      <button
-                        type="button"
-                        className="vlm-sentinel-btn is-primary"
-                        disabled={busy === p.id}
-                        onClick={() => void act(p.id, () => window.api.sentinel.start(p.id))}
-                      >
-                        {tt('sentinel.start')}
-                      </button>
-                      <button type="button" className="vlm-sentinel-btn" onClick={() => setDismissing(p.id)}>
-                        {tt('sentinel.dismiss')}
-                      </button>
-                    </div>
-                  )}
-                </div>
+                <SentinelProposalItem
+                  key={p.id}
+                  proposal={p}
+                  busy={busy === p.id}
+                  onStart={() => void act(p.id, () => window.api.sentinel.start(p.id))}
+                  onDismiss={(reason) => void act(p.id, () => window.api.sentinel.dismiss(p.id, reason))}
+                />
               ))}
 
               {started.map((p) => {

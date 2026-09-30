@@ -423,3 +423,55 @@ async function vi_waitFor(done: () => boolean, ms = 2000): Promise<void> {
     await new Promise((r) => setTimeout(r, 5));
   }
 }
+
+describe('how a proposal becomes a task', () => {
+  it('reads an issue in at dispatch, fixes a pull request on its head, and carries done lines', async () => {
+    const { proposalDispatch } = await import('./dispatch');
+    expect(proposalDispatch({ ref: 'issue#12', source: 'issue', done: ['npm test'] }, 'Fix it')).toEqual({
+      prompt: 'Fix it', mode: 'agent', isolateInWorktree: true, autoOpenPR: false, issue: 12, acceptance: ['npm test'],
+    });
+    const ci = proposalDispatch({ ref: 'pr#7', source: 'checks', done: [] }, 'Make CI green');
+    expect(ci).toMatchObject({ pullRequest: 7, fixChecks: true });
+    expect(ci.prompt).toMatch(/^Make CI green\n\n/);
+    expect(proposalDispatch({ ref: 'pr#7', source: 'goal', done: [] }, 'x')).not.toHaveProperty('fixChecks');
+    expect(proposalDispatch({ ref: null, source: 'goal', done: [] }, 'Plain')).toEqual({ prompt: 'Plain', mode: 'agent', isolateInWorktree: true, autoOpenPR: false });
+  });
+});
+
+describe('changing what happens to finished work', () => {
+  it('finishes a green task already waiting as soon as the answer changes', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vlm-sentinel-tier-'));
+    try {
+      const tasks: BackgroundTaskSummary[] = [];
+      const opened: string[] = [];
+      const s = new RepoSentinel({
+        store: new SentinelStore(path.join(dir, 's.json')),
+        signals: async () => ({ text: 'x', unavailable: [] }),
+        ask: async () => JSON.stringify({ proposals: [{ title: 'T', brief: 'B', reason: 'R', source: 'goal', ref: null, done: [] }] }),
+        dispatch: async () => {
+          tasks.push(task({ id: 'k1', status: 'completed', check: { status: 'pass', stages: [] } }));
+          return { id: 'k1' };
+        },
+        tasks: () => tasks,
+        changedFiles: async () => ['a.ts'],
+        merge: async () => {},
+        openPr: async (id) => {
+          opened.push(id);
+          return 'u';
+        },
+        proposed: () => {},
+      });
+      s.setWorkspaceRoot('/r');
+      s.save({ goal: 'G', enabled: false });
+      await s.patrol();
+      await s.startProposal(s.view().proposals[0]!.id);
+      await s.onTasksChanged();
+      expect(opened).toEqual([]);
+      s.save({ finish: 'pr' });
+      for (let i = 0; i < 50 && opened.length === 0; i++) await new Promise((r) => setTimeout(r, 5));
+      expect(opened).toEqual(['k1']);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

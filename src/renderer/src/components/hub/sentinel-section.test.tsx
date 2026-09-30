@@ -166,3 +166,56 @@ describe('SentinelOverlay', () => {
     expect((await screen.findByRole('alert')).textContent).toBe('A goal is at most 2000 characters.');
   });
 });
+
+describe("a runner's sentinel", () => {
+  const remoteCalls: unknown[][] = [];
+  const stubRemote = (get: () => Promise<SentinelView>): void => {
+    (window as unknown as { api: Record<string, unknown> }).api.remote = {
+      sentinelGet: get,
+      sentinelCall: async (name: string, c: unknown) => {
+        remoteCalls.push([name, c]);
+        return current;
+      },
+    };
+  };
+
+  it('shows the goal it keeps and answers its proposals on that runner', async () => {
+    remoteCalls.length = 0;
+    stubRemote(async () => current);
+    const { RunnerSentinel } = await import('./RunnerSentinel');
+    render(<RunnerSentinel runner="box" />);
+    expect(await screen.findByText('Make the CSV export reliable')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    await waitFor(() => expect(remoteCalls).toContainEqual(['box', { action: 'start', id: 'p1' }]));
+  });
+
+  it('shows nothing for a runner that has no sentinel', async () => {
+    stubRemote(async () => {
+      throw new Error("Error invoking remote method 'remote:sentinel-get': Error: no sentinel on this host");
+    });
+    const { RunnerSentinel } = await import('./RunnerSentinel');
+    const { container } = render(<RunnerSentinel runner="old" />);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(container.textContent).toBe('');
+  });
+
+  it("edits a runner's settings there, and never offers to merge into its checkout", async () => {
+    remoteCalls.length = 0;
+    stubRemote(async () => ({ ...current, config: null }));
+    render(<SentinelOverlay />);
+    act(() => {
+      window.dispatchEvent(new CustomEvent('vlm:open-sentinel', { detail: { runner: 'box' } }));
+    });
+    expect(await screen.findByText('Sentinel on box')).toBeTruthy();
+    expect(screen.queryByRole('radio', { name: 'Add it to my project (merge)' })).toBeNull();
+    fireEvent.change(screen.getByLabelText('What should this project become?'), { target: { value: 'Keep CI green' } });
+    fireEvent.click(screen.getByRole('radio', { name: 'Open a pull request (PR)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() =>
+      expect(remoteCalls).toContainEqual([
+        'box',
+        { action: 'save', config: { goal: 'Keep CI green', enabled: true, everyMinutes: 180, start: 'ask', finish: 'pr', neverTouch: [] } },
+      ])
+    );
+  });
+});

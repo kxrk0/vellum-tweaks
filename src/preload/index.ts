@@ -15,6 +15,7 @@ import type {
   SentinelSaveResult,
   SentinelSource,
   SentinelView,
+  RunnerSentinelCall,
   ImportCandidate,
   CrashReport,
   DeepLink,
@@ -1091,6 +1092,8 @@ export const api = {
     taskRetry: (name: string, id: string): Promise<import('@shared/types').BackgroundTaskSummary> =>
       ipcRenderer.invoke(IPC.Remote.TaskRetry, name, id),
     tidy: (name: string): Promise<{ removed: number; kept: number }> => ipcRenderer.invoke(IPC.Remote.Tidy, name),
+    sentinelGet: (name: string): Promise<SentinelView> => ipcRenderer.invoke(IPC.Remote.SentinelGet, name),
+    sentinelCall: (name: string, call: RunnerSentinelCall): Promise<SentinelView> => ipcRenderer.invoke(IPC.Remote.SentinelCall, name, call),
   },
 
   suggestions: {

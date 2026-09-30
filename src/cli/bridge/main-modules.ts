@@ -58,6 +58,7 @@ const MAIN_MODULES = {
   'providers/registry.ts': () => import('../../main/providers/registry'),
   'recipes/store.ts': () => import('../../main/recipes/store'),
   'rules/loader.ts': () => import('../../main/rules/loader'),
+  'sentinel/served.ts': () => import('../../main/sentinel/served'),
   'skills/loader.ts': () => import('../../main/skills/loader'),
   'snapshots/store.ts': () => import('../../main/snapshots/store'),
   'spend/spend-manager.ts': () => import('../../main/spend/spend-manager'),

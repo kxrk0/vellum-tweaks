@@ -15,6 +15,9 @@ import { logger } from '../core/logger';
 import { SSE_HEADERS, SSE_HEARTBEAT, SSE_HEARTBEAT_MS, sseChunk } from './sse';
 import { TASK_BRANCH_HEADER, parseRemoteTaskRequest, taskRoute } from './fleet-routes';
 import type { ServedFleet } from './fleet-routes';
+import { sentinelRoute, type ServedSentinel } from './sentinel-routes';
+import { SENTINEL_DISMISS_REASONS, SENTINEL_SOURCES } from '../sentinel/proposals';
+import type { SentinelDismissReason, SentinelSource } from '@shared/types';
 
 /**
  * Local HTTP API server — Phase B "vellum serve" foundation.
@@ -44,6 +47,7 @@ import type { ServedFleet } from './fleet-routes';
  *   POST /v1/tools/:name         → { content, isError? } — body { input } (v1.3)
  *   POST /v1/tasks               → { task } — body RemoteTaskRequest    (v1.5)
  *   POST /v1/tasks/:id/abort|pr|discard                                (v1.5)
+ *   GET|POST /v1/sentinel…       → the runner's sentinel (sentinel-routes.ts) (v1.6)
  *
  * All getters are evaluated per-call so the server can start before the
  * chat handler / plugin host / etc. register their deps.
@@ -86,6 +90,8 @@ export interface ApiServerDeps {
    * finish with the laptop shut.
    */
   fleet?: () => ServedFleet | null;
+  /** The runner's sentinel, or null — optional beside `fleet`, whose tasks it starts. */
+  sentinel?: () => ServedSentinel | null;
   toolRunner?: () => {
     /** Names of tools the runner will accept. Anything else 403s. */
     allowed: ReadonlySet<string>;
@@ -249,6 +255,8 @@ export class ApiServer {
         if (path === '/v1/chat/abort') return this.routeChatAbort(res);
         if (path === '/v1/tasks') return this.routeTaskDispatch(req, res);
         if (path === '/v1/tasks/tidy') return this.routeTasksTidy(res);
+        const sentinelPost = sentinelRoute(path);
+        if (sentinelPost) return this.routeSentinel(req, res, sentinelPost);
         const task = taskRoute(path);
         if (task?.action === 'tell') return this.routeTaskTell(req, res, task.id);
         if (task) return this.routeTaskAction(res, task.id, task.action);
@@ -279,6 +287,7 @@ export class ApiServer {
       if (path === '/v1/tools') return this.routeToolsList(res);
       if (path === '/v1/events') return this.routeEvents(req, res);
       if (path === '/v1/tasks') return this.routeTasks(res);
+      if (sentinelRoute(path)?.kind === 'view') return this.routeSentinel(req, res, { kind: 'view' }, true);
       const task = taskRoute(path);
       if (task?.action === 'diff' || task?.action === 'bundle') return this.routeTaskAction(res, task.id, task.action);
       return this.respond(res, 404, { error: 'Not found', path });
@@ -634,6 +643,54 @@ export class ApiServer {
     if (!fleet) return this.respond(res, 503, { error: 'no fleet on this host' });
     try {
       this.respond(res, 200, await fleet.tidy());
+    } catch (err) {
+      this.respond(res, 409, { error: err instanceof Error ? err.message : String(err) });
+    }
+  }
+
+  /**
+   * The runner's sentinel (sentinel-routes.ts). A read is GET /v1/sentinel;
+   * every POST answers with the fresh view, or the reason it could not.
+   */
+  private async routeSentinel(
+    req: http.IncomingMessage,
+    res: http.ServerResponse,
+    route: NonNullable<ReturnType<typeof sentinelRoute>>,
+    read = false
+  ): Promise<void> {
+    const sentinel = this.deps.sentinel?.();
+    if (!sentinel) return this.respond(res, 503, { error: 'no sentinel on this host' });
+    if (read) return this.respond(res, 200, sentinel.view());
+    let body: Record<string, unknown> = {};
+    if (route.kind !== 'patrol' && route.kind !== 'start') {
+      try {
+        const raw: unknown = JSON.parse((await readJsonBody(req, 64 * 1024)) || '{}');
+        body = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+      } catch (err) {
+        return this.respond(res, 400, { error: 'body must be a JSON object', message: err instanceof Error ? err.message : String(err) });
+      }
+    }
+    try {
+      switch (route.kind) {
+        case 'view': {
+          const saved = sentinel.save(body);
+          return saved.ok ? this.respond(res, 200, saved.view) : this.respond(res, 400, { error: saved.reason });
+        }
+        case 'patrol':
+          return this.respond(res, 200, await sentinel.patrol());
+        case 'unmute':
+          if (!SENTINEL_SOURCES.includes(body.source as SentinelSource)) {
+            return this.respond(res, 400, { error: `source must be one of ${SENTINEL_SOURCES.join(', ')}` });
+          }
+          return this.respond(res, 200, sentinel.unmute(body.source as SentinelSource));
+        case 'dismiss':
+          if (!SENTINEL_DISMISS_REASONS.includes(body.reason as SentinelDismissReason)) {
+            return this.respond(res, 400, { error: `reason must be one of ${SENTINEL_DISMISS_REASONS.join(', ')}` });
+          }
+          return this.respond(res, 200, sentinel.dismiss(route.id, body.reason as SentinelDismissReason));
+        case 'start':
+          return this.respond(res, 200, await sentinel.start(route.id));
+      }
     } catch (err) {
       this.respond(res, 409, { error: err instanceof Error ? err.message : String(err) });
     }

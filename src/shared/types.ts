@@ -620,6 +620,14 @@ export interface SentinelView {
 
 export type SentinelSaveResult = { ok: true; view: SentinelView } | { ok: false; reason: string };
 
+/** One thing done to a runner's sentinel (`/v1/sentinel…` on that runner). */
+export type RunnerSentinelCall =
+  | { action: 'save'; config: Partial<SentinelConfig> }
+  | { action: 'patrol' }
+  | { action: 'start'; id: string }
+  | { action: 'dismiss'; id: string; reason: SentinelDismissReason }
+  | { action: 'unmute'; source: SentinelSource };
+
 /**
  * One step of a task plan (shared/task-plan.ts): a fleet task with its own
  * brief and `done:` bar. `parent` is the step it builds on — its worktree is

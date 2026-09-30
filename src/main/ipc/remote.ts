@@ -9,6 +9,8 @@ import type {
   RemoteRunner,
   RemoteTaskRequest,
   RunnerProbe,
+  RunnerSentinelCall,
+  SentinelView,
 } from '@shared/types';
 import { SseFrames, RemoteTurn } from './remote-events';
 import { normalizeRunnerUrl } from './remote-url';
@@ -352,6 +354,34 @@ export function registerRemoteHandlers(
   ipcMain.handle(IPC.Remote.Tidy, async (_e, name: unknown): Promise<{ removed: number; kept: number }> =>
     runnerCall(await targetOf(name), '/v1/tasks/tidy', { method: 'POST', timeoutMs: RUNNER_PR_TIMEOUT_MS })
   );
+
+  ipcMain.handle(IPC.Remote.SentinelGet, async (_e, name: unknown): Promise<SentinelView> =>
+    runnerCall<SentinelView>(await targetOf(name), '/v1/sentinel')
+  );
+
+  ipcMain.handle(IPC.Remote.SentinelCall, async (_e, name: unknown, call: unknown): Promise<SentinelView> => {
+    const target = await targetOf(name);
+    const c = (call ?? {}) as Partial<RunnerSentinelCall> & Record<string, unknown>;
+    switch (c.action) {
+      case 'save':
+        return runnerCall<SentinelView>(target, '/v1/sentinel', { method: 'POST', body: c.config ?? {} });
+      case 'patrol':
+        // A patrol is a model request after git and gh have answered.
+        return runnerCall<SentinelView>(target, '/v1/sentinel/patrol', { method: 'POST', timeoutMs: RUNNER_PR_TIMEOUT_MS });
+      case 'unmute':
+        return runnerCall<SentinelView>(target, '/v1/sentinel/unmute', { method: 'POST', body: { source: c.source } });
+      case 'start':
+      case 'dismiss': {
+        if (typeof c.id !== 'string' || !c.id) throw new Error(`${c.action} needs the proposal id.`);
+        const at = `/v1/sentinel/proposals/${encodeURIComponent(c.id)}/${c.action}`;
+        return c.action === 'start'
+          ? runnerCall<SentinelView>(target, at, { method: 'POST', timeoutMs: RUNNER_DISPATCH_TIMEOUT_MS })
+          : runnerCall<SentinelView>(target, at, { method: 'POST', body: { reason: c.reason } });
+      }
+      default:
+        throw new Error('A runner sentinel call is save, patrol, start, dismiss or unmute.');
+    }
+  });
 
   ipcMain.handle(IPC.Remote.TaskApply, async (_e, name: unknown, id: unknown, only?: unknown): Promise<{ files: number }> => {
     const files = filesArg(only);

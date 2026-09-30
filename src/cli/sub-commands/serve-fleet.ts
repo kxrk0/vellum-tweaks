@@ -1,8 +1,10 @@
 import { existsSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { loadMain } from '../bridge/main-modules';
 import { cliTools } from '../bridge/cli-tools';
 import type { ServedFleet } from '../../main/api-server/fleet-routes';
+import type { ServedSentinel } from '../../main/api-server/sentinel-routes';
 import type { TaskCheck } from '@shared/types';
 
 /**
@@ -25,13 +27,18 @@ import type { TaskCheck } from '@shared/types';
  * in its worktree, the same auto stages and targeted tests — run through this
  * host's shell. The verify settings are the CLI's own
  * (`~/.vellum/cli/verify-config.json`); with none, the defaults apply.
+ *
+ * The sentinel rides on the same manager (`sentinel/served.ts`): its patrol
+ * runs here, on the machine that stays on, and its memory is
+ * `~/.vellum/cli/sentinel.json`.
  */
 export async function createServeFleet(
   agentDeps: () => Record<string, unknown>,
   git: unknown
-): Promise<{ fleet: ServedFleet; abortAll(): void }> {
+): Promise<{ fleet: ServedFleet; sentinel: ServedSentinel; abortAll(): void }> {
   const managerMod = await loadMain('background/manager.ts');
   const servedMod = await loadMain('background/served-fleet.ts');
+  const sentinelMod = await loadMain('sentinel/served.ts');
   const registry = await loadMain('tools/registry.ts');
   const verifyMod = await loadMain('verify/runner.ts');
   const targetedMod = await loadMain('verify/targeted.ts');
@@ -61,8 +68,16 @@ export async function createServeFleet(
     (mode: unknown) => cliTools(registry.toolsForMode(mode), { sessions: true })
   );
   const workspace = deps.workspace as { getRoot(): string | null };
+  const served = sentinelMod.serveSentinel(manager, workspace.getRoot(), path.join(os.homedir(), '.vellum', 'cli', 'sentinel.json')) as {
+    sentinel: ServedSentinel;
+    stop(): void;
+  };
   return {
     fleet: servedMod.servedFleet(manager, () => workspace.getRoot()) as ServedFleet,
-    abortAll: () => manager.abortAll(),
+    sentinel: served.sentinel,
+    abortAll: () => {
+      served.stop();
+      manager.abortAll();
+    },
   };
 }

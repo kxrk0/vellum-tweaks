@@ -151,6 +151,9 @@ export class RepoSentinel {
     });
     this.changed();
     if (checked.value.enabled && (!before?.enabled || before.goal !== checked.value.goal)) void this.patrol();
+    // A green task already waiting is finished by the new answer now, not at
+    // the next fleet change, which may be hours away on a quiet runner.
+    if (before?.finish !== checked.value.finish) void this.onTasksChanged();
     return { ok: true, view: this.view() };
   }
 

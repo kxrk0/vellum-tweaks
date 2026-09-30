@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import type {
   BackgroundTaskSummary,
   SentinelConfig,
+  SentinelDismissReason,
   SentinelProposal,
   SentinelSource,
 } from '@shared/types';
@@ -41,7 +42,8 @@ export const LATER_MEMORY_MS = 7 * 24 * 60 * 60 * 1000;
 export const MUTE_AFTER_DISMISSALS = 3;
 export const MUTE_WINDOW = 6;
 
-const SOURCES: readonly SentinelSource[] = ['goal', 'issue', 'checks', 'marker'];
+export const SENTINEL_SOURCES: readonly SentinelSource[] = ['goal', 'issue', 'checks', 'marker'];
+export const SENTINEL_DISMISS_REASONS: readonly SentinelDismissReason[] = ['not-needed', 'wrong', 'later'];
 const MUTABLE: readonly SentinelSource[] = ['issue', 'checks', 'marker'];
 const REF = /^(issue|pr)#([1-9]\d{0,8})$/;
 
@@ -170,7 +172,7 @@ export function parseProposals(text: string): ParsedProposal[] | null {
     const title = typeof o.title === 'string' ? o.title.trim().slice(0, MAX_TITLE_CHARS) : '';
     const brief = typeof o.brief === 'string' ? o.brief.trim().slice(0, MAX_BRIEF_CHARS) : '';
     if (!title || !brief) return [];
-    const source = SOURCES.includes(o.source as SentinelSource) ? (o.source as SentinelSource) : 'goal';
+    const source = SENTINEL_SOURCES.includes(o.source as SentinelSource) ? (o.source as SentinelSource) : 'goal';
     const ref = typeof o.ref === 'string' && REF.test(o.ref.trim()) ? o.ref.trim() : null;
     const rawDone = Array.isArray(o.done) ? o.done.filter((d): d is string => typeof d === 'string').map((d) => d.trim()).filter(Boolean) : [];
     // A bar the fleet would refuse at dispatch is dropped here, not carried to a failure.

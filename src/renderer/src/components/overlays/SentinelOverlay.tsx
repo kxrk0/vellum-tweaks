@@ -14,7 +14,9 @@ import { useT, type TranslationKey } from '@/i18n';
  *
  * Every choice says in plain words what it does to the user's project; the
  * git word is in brackets for whoever knows it. Main validates; this only
- * collects. Opened by `vlm:open-sentinel` (the section's goal line and gear).
+ * collects. Opened by `vlm:open-sentinel` (the section's goal line and gear);
+ * with `detail.runner` it edits that runner's sentinel instead, which never
+ * merges into its own checkout, so that choice is not offered there.
  */
 
 /** The cadences main's `SENTINEL_CADENCES_MINUTES` accepts. */
@@ -39,16 +41,18 @@ export function SentinelOverlay(): ReactElement | null {
   const tt = useT();
   const ids = useId();
   const [open, setOpen] = useState(false);
+  const [runner, setRunner] = useState<string | null>(null);
   const [form, setForm] = useState<SentinelConfig>(BLANK);
   const [neverText, setNeverText] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    const show = (): void => {
+    const show = (e: Event): void => {
       setError(null);
-      window.api.sentinel
-        .get()
+      const target = (e as CustomEvent<{ runner?: string } | undefined>).detail?.runner ?? null;
+      setRunner(target);
+      (target ? window.api.remote.sentinelGet(target) : window.api.sentinel.get())
         .then((v) => {
           const config = v.config ?? BLANK;
           setForm(config);
@@ -76,10 +80,16 @@ export function SentinelOverlay(): ReactElement | null {
     setSaving(true);
     try {
       const neverTouch = neverText.split(/[\n,]/).map((s) => s.trim()).filter(Boolean);
-      const result = await window.api.sentinel.save({ ...form, neverTouch });
-      if (!result.ok) {
-        setError(result.reason);
-        return;
+      const config = { ...form, neverTouch };
+      if (runner) {
+        // A runner answers a refusal as an error with its reason.
+        await window.api.remote.sentinelCall(runner, { action: 'save', config });
+      } else {
+        const result = await window.api.sentinel.save(config);
+        if (!result.ok) {
+          setError(result.reason);
+          return;
+        }
       }
       toast.success(tt('sentinel.saved'));
       setOpen(false);
@@ -88,14 +98,16 @@ export function SentinelOverlay(): ReactElement | null {
     } finally {
       setSaving(false);
     }
-  }, [form, neverText, tt]);
+  }, [form, neverText, runner, tt]);
 
   if (!open) return null;
   const patch = (p: Partial<SentinelConfig>): void => {
     setForm((f) => ({ ...f, ...p }));
     setError(null);
   };
+  const finishes = runner ? FINISHES.filter((f) => f.tier !== 'merge') : FINISHES;
   const finishHint = FINISHES.find((f) => f.tier === form.finish)!.hint;
+  const title = runner ? tt('sentinel.runnerTitle', { runner }) : tt('sentinel.title');
 
   return createPortal(
     <div
@@ -105,12 +117,12 @@ export function SentinelOverlay(): ReactElement | null {
       }}
       role="dialog"
       aria-modal="true"
-      aria-label={tt('sentinel.title')}
+      aria-label={title}
     >
       <div className="vlm-mcp-panel vlm-auto-panel">
         <header className="vlm-mcp-head">
           <Radar size={13} strokeWidth={1.8} aria-hidden />
-          <span className="flex-1">{tt('sentinel.title')}</span>
+          <span className="flex-1">{title}</span>
           <button type="button" className="vlm-mcp-icon-btn" onClick={() => setOpen(false)} title={tt('common.cancel')} aria-label={tt('common.cancel')}>
             <X size={12} strokeWidth={2} aria-hidden />
           </button>
@@ -122,7 +134,7 @@ export function SentinelOverlay(): ReactElement | null {
             void save();
           }}
         >
-          <p className="vlm-auto-hint">{tt('sentinel.intro')}</p>
+          <p className="vlm-auto-hint">{runner ? tt('sentinel.runnerIntro', { runner }) : tt('sentinel.intro')}</p>
 
           <label className="vlm-auto-field" htmlFor={`${ids}-goal`}>
             {tt('sentinel.goalLabel')}
@@ -180,7 +192,7 @@ export function SentinelOverlay(): ReactElement | null {
             {tt('sentinel.finishLabel')}
           </span>
           <div className="vlm-auto-choices" role="radiogroup" aria-labelledby={`${ids}-finish`}>
-            {FINISHES.map((f) => (
+            {finishes.map((f) => (
               <button
                 key={f.tier}
                 type="button"

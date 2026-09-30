@@ -39,6 +39,7 @@ export function serveBanner(
 
   if (fleetFailure === null) {
     lines.push(`  tasks:     POST /v1/tasks runs a worktree task here; GET /v1/tasks lists them`);
+    lines.push(`  sentinel:  GET /v1/sentinel — a goal set from the desktop is patrolled here, laptop shut or not`);
   } else if (fleetFailure !== undefined) {
     lines.push(`  tasks:     unavailable — ${fleetFailure}`);
   }

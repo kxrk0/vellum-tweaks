@@ -150,6 +150,7 @@ export async function runServe(opts: ServeOptions): Promise<void> {
     pluginHost: () => (plugins.host as { list: () => unknown[] } | null),
     recipeStore: () => recipes,
     fleet: () => fleet?.fleet ?? null,
+    sentinel: () => fleet?.sentinel ?? null,
   });
 
   const status = await server.start(opts.port);

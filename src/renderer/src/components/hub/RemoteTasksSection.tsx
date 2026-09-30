@@ -10,6 +10,7 @@ import { RemoteTranscriptOverlay } from './RemoteTranscriptOverlay';
 import { AttemptsOverlay } from './AttemptsOverlay';
 import { attemptsSettled, foldAttempts, keptAttempt } from '@/lib/attempts';
 import { activitySentence, taskDotColor, taskElapsed } from './TasksSection';
+import { RunnerSentinel } from './RunnerSentinel';
 import type { BackgroundTaskSummary } from '@shared/types';
 
 /**
@@ -193,6 +194,7 @@ export function RemoteTasksSection() {
             </div>
             {open && (
               <div className="flex flex-col px-1">
+                {!fleet.failure && <RunnerSentinel runner={fleet.runner} />}
                 {fleet.failure && (
                   <div className="vlm-hub-chat-row cursor-default" title={fleet.failure}>
                     <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: 'var(--danger)' }} />

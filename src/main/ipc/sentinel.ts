@@ -2,9 +2,7 @@ import { ipcMain } from 'electron';
 import { IPC } from '@shared/ipc-channels';
 import type { SentinelDismissReason, SentinelSaveResult, SentinelSource, SentinelView } from '@shared/types';
 import type { RepoSentinel } from '../sentinel/sentinel';
-
-const DISMISS_REASONS: readonly SentinelDismissReason[] = ['not-needed', 'wrong', 'later'];
-const SOURCES: readonly SentinelSource[] = ['goal', 'issue', 'checks', 'marker'];
+import { SENTINEL_DISMISS_REASONS as DISMISS_REASONS, SENTINEL_SOURCES as SOURCES } from '../sentinel/proposals';
 
 /**
  * The Sentinel namespace: the bound project's goal, its settings, and what

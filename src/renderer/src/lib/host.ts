@@ -528,6 +528,8 @@ export interface VellumCodeApi {
     taskRetry(name: string, id: string): Promise<BackgroundTaskSummary>;
     /** Tidy that runner's worktrees and branches. */
     tidy(name: string): Promise<{ removed: number; kept: number }>;
+    sentinelGet(name: string): Promise<import('@shared/types').SentinelView>;
+    sentinelCall(name: string, call: import('@shared/types').RunnerSentinelCall): Promise<import('@shared/types').SentinelView>;
   };
   /** Welcome-screen suggested tasks (churn + git status templates). */
   suggestions: {
