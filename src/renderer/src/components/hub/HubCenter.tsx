@@ -29,20 +29,23 @@ import { PlanDock } from '../chat/PlanDock';
 import { SideAnswerDock } from '../chat/SideAnswerDock';
 import { ChatTasksDock } from '../chat/ChatTasksDock';
 import { TerminalPanel } from '../terminal/TerminalPanel';
-import { t, pluralKey, useT } from '@/i18n';
+import { t, pluralKey, useT, type TranslationKey } from '@/i18n';
 import type { SuggestedTask } from '@shared/types';
 
 /** Rotating slash hint under the empty-state composer — one quiet line,
  *  deterministic rotation (persisted index), click fills the composer. */
-const SLASH_TIPS: ReadonlyArray<{ cmd: string; what: string }> = [
-  { cmd: '/plan', what: 'research first, approve before any edits' },
-  { cmd: '/design', what: 'iterate on UI with screenshots' },
-  { cmd: '/fix-tests', what: 'green the failing suite' },
-  { cmd: '/review-pr', what: 'deep-review a pull request' },
-  { cmd: '/continue-bg', what: 'hand this conversation to a worktree task' },
+const SLASH_TIPS: ReadonlyArray<{ cmd: string; what: TranslationKey }> = [
+  { cmd: '/plan', what: 'hubc.tip.plan' },
+  { cmd: '/design', what: 'hubc.tip.design' },
+  { cmd: '/fix-tests', what: 'hubc.tip.fixTests' },
+  { cmd: '/review-pr', what: 'hubc.tip.reviewPr' },
+  { cmd: '/continue-bg', what: 'hubc.tip.continueBg' },
 ];
 
 function SlashTipLine() {
+  // The hook, not `t`: this line paints before a non-English dictionary has
+  // loaded, and `t` would leave it in English until something else re-rendered.
+  const tt = useT();
   const [tip] = useState(() => {
     let idx = 0;
     try {
@@ -61,7 +64,7 @@ function SlashTipLine() {
         )
       }
     >
-      {t('hubc.tipUse', { cmd: tip.cmd, what: tip.what })}
+      {tt('hubc.tipUse', { cmd: tip.cmd, what: tt(tip.what) })}
     </button>
   );
 }

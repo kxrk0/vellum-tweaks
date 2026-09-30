@@ -7,6 +7,7 @@ import { host } from '@/lib/host';
 import { toast } from '@/lib/toast';
 import { serializeTurnsToMarkdown } from '@/lib/slash-commands';
 import { cn } from '@/lib/cn';
+import { t, useT, type TranslationKey } from '@/i18n';
 
 /**
  * MenuBar — a VS Code-style application menu (File / Edit / Selection / View /
@@ -18,15 +19,14 @@ import { cn } from '@/lib/cn';
  * the app's popover elevation. Every item drives a real action (keyboard-
  * shortcut dispatch, a store call, or a window event) — no dead entries.
  *
- * Labels are intentionally English (VS Code convention) and this file is on the
- * i18n allowlist for a later localization pass.
+ * Labels are keys, read in the reader's language like the rest of the window.
  */
 
-type MenuAction = { label: string; shortcut?: string; run: () => void };
+type MenuAction = { labelKey: TranslationKey; shortcut?: string; run: () => void };
 type MenuEntry = MenuAction | 'separator';
 interface Menu {
   id: string;
-  label: string;
+  labelKey: TranslationKey;
   items: MenuEntry[];
 }
 
@@ -102,89 +102,89 @@ const toggleTerminal = (): void => useTerminal.getState().toggle();
 const MENUS: Menu[] = [
   {
     id: 'file',
-    label: 'File',
+    labelKey: 'menu.file',
     items: [
-      { label: 'New Chat', shortcut: 'Ctrl+N', run: newChat },
-      { label: 'Open Folder…', shortcut: 'Ctrl+O', run: () => void openFolder() },
+      { labelKey: 'menu.newChat', shortcut: 'Ctrl+N', run: newChat },
+      { labelKey: 'menu.openFolder', shortcut: 'Ctrl+O', run: () => void openFolder() },
       'separator',
-      { label: 'Settings', shortcut: 'Ctrl+,', run: () => dispatchKey(',', { ctrl: true }) },
+      { labelKey: 'menu.settings', shortcut: 'Ctrl+,', run: () => dispatchKey(',', { ctrl: true }) },
       'separator',
-      { label: 'Exit', run: () => void window.api?.window?.close() },
+      { labelKey: 'menu.exit', run: () => void window.api?.window?.close() },
     ],
   },
   {
     id: 'edit',
-    label: 'Edit',
+    labelKey: 'menu.edit',
     items: [
-      { label: 'Find in Conversation', shortcut: 'Ctrl+Shift+F', run: () => dispatchKey('F', { ctrl: true, shift: true }) },
+      { labelKey: 'menu.findInConversation', shortcut: 'Ctrl+Shift+F', run: () => dispatchKey('F', { ctrl: true, shift: true }) },
       'separator',
-      { label: 'Clear Input', run: () => useChat.getState().setDraft('') },
+      { labelKey: 'menu.clearInput', run: () => useChat.getState().setDraft('') },
     ],
   },
   {
     id: 'selection',
-    label: 'Selection',
+    labelKey: 'menu.selection',
     items: [
-      { label: 'Copy Last Response', run: copyLastResponse },
-      { label: 'Copy Whole Conversation', run: copyConversation },
+      { labelKey: 'menu.copyLastResponse', run: copyLastResponse },
+      { labelKey: 'menu.copyConversation', run: copyConversation },
     ],
   },
   {
     id: 'view',
-    label: 'View',
+    labelKey: 'menu.view',
     items: [
-      { label: 'Command Palette', shortcut: 'Ctrl+Shift+P', run: () => dispatchKey('P', { ctrl: true, shift: true }) },
-      { label: 'Quick Open File', shortcut: 'Ctrl+P', run: () => dispatchKey('p', { ctrl: true }) },
+      { labelKey: 'menu.commandPalette', shortcut: 'Ctrl+Shift+P', run: () => dispatchKey('P', { ctrl: true, shift: true }) },
+      { labelKey: 'menu.quickOpen', shortcut: 'Ctrl+P', run: () => dispatchKey('p', { ctrl: true }) },
       'separator',
-      { label: 'Toggle Terminal', shortcut: 'Ctrl+`', run: toggleTerminal },
+      { labelKey: 'menu.toggleTerminal', shortcut: 'Ctrl+`', run: toggleTerminal },
       'separator',
-      { label: 'Keyboard Shortcuts', shortcut: 'Ctrl+/', run: () => dispatchKey('/', { ctrl: true }) },
+      { labelKey: 'menu.shortcuts', shortcut: 'Ctrl+/', run: () => dispatchKey('/', { ctrl: true }) },
     ],
   },
   {
     id: 'go',
-    label: 'Go',
+    labelKey: 'menu.go',
     items: [
-      { label: 'Switch Workspace', shortcut: 'Ctrl+Shift+W', run: () => dispatchKey('W', { ctrl: true, shift: true }) },
-      { label: 'Search Conversations', shortcut: 'Ctrl+Shift+F', run: () => dispatchKey('F', { ctrl: true, shift: true }) },
+      { labelKey: 'menu.switchWorkspace', shortcut: 'Ctrl+Shift+W', run: () => dispatchKey('W', { ctrl: true, shift: true }) },
+      { labelKey: 'menu.searchConversations', shortcut: 'Ctrl+Shift+F', run: () => dispatchKey('F', { ctrl: true, shift: true }) },
     ],
   },
   {
     id: 'run',
-    label: 'Run',
+    labelKey: 'menu.run',
     items: [
-      { label: 'New Terminal', run: () => emit('vlm-terminal-new') },
-      { label: 'Toggle Terminal', shortcut: 'Ctrl+`', run: toggleTerminal },
+      { labelKey: 'menu.newTerminal', run: () => emit('vlm-terminal-new') },
+      { labelKey: 'menu.toggleTerminal', shortcut: 'Ctrl+`', run: toggleTerminal },
       'separator',
-      { label: 'Clear Terminal', run: () => emit('vlm-terminal-clear-active') },
+      { labelKey: 'menu.clearTerminal', run: () => emit('vlm-terminal-clear-active') },
     ],
   },
   {
     id: 'terminal',
-    label: 'Terminal',
+    labelKey: 'menu.terminal',
     items: [
-      { label: 'New Terminal', run: () => emit('vlm-terminal-new') },
-      { label: 'Toggle Terminal', shortcut: 'Ctrl+`', run: toggleTerminal },
+      { labelKey: 'menu.newTerminal', run: () => emit('vlm-terminal-new') },
+      { labelKey: 'menu.toggleTerminal', shortcut: 'Ctrl+`', run: toggleTerminal },
       'separator',
-      { label: 'Clear Terminal', run: () => emit('vlm-terminal-clear-active') },
-      { label: 'Ask for a Command', run: () => emit('vlm-terminal-ask') },
-      { label: 'Send Output to Chat', run: () => emit('vlm-terminal-send-to-chat') },
+      { labelKey: 'menu.clearTerminal', run: () => emit('vlm-terminal-clear-active') },
+      { labelKey: 'menu.askCommand', run: () => emit('vlm-terminal-ask') },
+      { labelKey: 'menu.sendOutput', run: () => emit('vlm-terminal-send-to-chat') },
     ],
   },
   {
     id: 'help',
-    label: 'Help',
+    labelKey: 'menu.help',
     items: [
-      { label: "What's New", run: () => openChangelog() },
-      { label: 'Keyboard Shortcuts', shortcut: 'Ctrl+/', run: () => dispatchKey('/', { ctrl: true }) },
+      { labelKey: 'menu.whatsNew', run: () => openChangelog() },
+      { labelKey: 'menu.shortcuts', shortcut: 'Ctrl+/', run: () => dispatchKey('/', { ctrl: true }) },
       'separator',
-      { label: 'Check for Updates', run: checkForUpdates },
+      { labelKey: 'menu.checkUpdates', run: checkForUpdates },
       'separator',
       {
-        label: 'About Vellum Code',
+        labelKey: 'menu.about',
         run: () => {
           const v = useChat.getState().version;
-          toast.info(`Vellum Code${v ? ` v${v}` : ''} — your agentic coding companion.`);
+          toast.info(t('menu.aboutToast', { version: v ? ` v${v}` : '' }));
         },
       },
     ],
@@ -203,6 +203,7 @@ const MENUS: Menu[] = [
  * whole reason a menubar is faster than a row of buttons.
  */
 export function MenuBar() {
+  const tt = useT();
   const [openId, setOpenId] = useState<string | null>(null);
   const barRef = useRef<HTMLDivElement>(null);
 
@@ -236,7 +237,7 @@ export function MenuBar() {
               onClick={() => setOpenId(open ? null : menu.id)}
               onMouseEnter={() => { if (openId) setOpenId(menu.id); }}
             >
-              {menu.label}
+              {tt(menu.labelKey)}
             </button>
             {open && (
               <div className="vlm-menubar-dropdown vlm-rise" role="menu">
@@ -251,7 +252,7 @@ export function MenuBar() {
                       className="vlm-menubar-menuitem"
                       onClick={() => { setOpenId(null); entry.run(); }}
                     >
-                      <span className="vlm-menubar-menuitem-label">{entry.label}</span>
+                      <span className="vlm-menubar-menuitem-label">{tt(entry.labelKey)}</span>
                       {entry.shortcut && (
                         <span className="vlm-menubar-menuitem-kbd">{entry.shortcut}</span>
                       )}

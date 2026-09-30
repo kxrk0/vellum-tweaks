@@ -8,6 +8,7 @@ import { ErrorBoundary } from './components/error/ErrorBoundary';
 import { installRendererErrorHandlers } from './lib/install-error-handlers';
 import { injectPluginThemes } from './lib/plugin-themes';
 import { applyAllAppearance } from './lib/appearance';
+import { localeReady } from './i18n';
 
 // Wire up global window.onerror and unhandledrejection handlers before
 // any component mounts so early-boot errors are captured.
@@ -26,10 +27,13 @@ void injectPluginThemes();
 bootstrapGitStore();
 bootstrapGitConnectionStore();
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <ErrorBoundary>
-      <App />
-    </ErrorBoundary>
-  </StrictMode>
+// After the reader's dictionary, so the first paint is already in their language.
+void localeReady().then(() =>
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <ErrorBoundary>
+        <App />
+      </ErrorBoundary>
+    </StrictMode>
+  )
 );

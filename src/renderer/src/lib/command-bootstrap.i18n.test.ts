@@ -21,10 +21,10 @@ describe('the palette commands speak the reader’s language', () => {
   it('a command registered in English reads in Turkish after the switch, and is found by its Turkish name', async () => {
     useLocaleStore.getState().setLocale('en');
     unregister = registerBuiltInCommands({ openSettings: () => undefined });
-    expect(commandRegistry.get('file.newChat')?.label).toBe('New chat');
+    expect(commandRegistry.get('file.newChat')?.label).toBe('New agent');
 
     useLocaleStore.getState().setLocale('tr');
-    await vi.waitFor(() => expect(commandRegistry.get('file.newChat')?.label).toBe('Yeni sohbet'));
-    expect(commandRegistry.search('yeni soh')[0]?.id).toBe('file.newChat');
+    await vi.waitFor(() => expect(commandRegistry.get('file.newChat')?.label).toBe('Yeni ajan'));
+    expect(commandRegistry.search('yeni aj')[0]?.id).toBe('file.newChat');
   });
 });

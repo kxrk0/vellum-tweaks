@@ -135,7 +135,24 @@ export const useLocaleStore = create<LocaleState>((set) => ({
 
 // Kick off the dictionary load for the initial locale (OS/stored) so a
 // non-English first run swaps in its strings as soon as the chunk arrives.
-void ensureLoaded(useLocaleStore.getState().locale);
+const initialLoad = ensureLoaded(useLocaleStore.getState().locale);
+
+/**
+ * How long the first paint waits for the reader's dictionary. The chunk is
+ * local, so it lands in milliseconds; the ceiling is for a chunk that never
+ * does, when the window opens in English rather than not at all.
+ */
+const LOCALE_WAIT_MS = 1_500;
+
+/**
+ * Resolves once the starting language's strings are in, or at the ceiling.
+ * The renderer paints after it: a component that reads `t()` at render and
+ * does not subscribe through `useT()` otherwise kept the English it first
+ * painted with (the welcome tip, in a Turkish window, bench shot 2026-09-30).
+ */
+export function localeReady(): Promise<void> {
+  return Promise.race([initialLoad, new Promise<void>((resolve) => setTimeout(resolve, LOCALE_WAIT_MS))]);
+}
 
 function resolve(locale: string, key: TranslationKey): string {
   // The key is the last resort, never a crash. A dictionary that is one
