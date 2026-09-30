@@ -1725,6 +1725,7 @@ export const pt: Record<TranslationKey, string> = {
   'sentinel.neverHint': 'Um caminho ou padrão por linha. Uma tarefa que mude algum deles nunca é finalizada sozinha.',
   'sentinel.enabled': 'Vigiando este projeto',
   'sentinel.save': 'Salvar',
+  'sentinel.welcomeChip': 'Dê um objetivo a este projeto',
   'sentinel.stateOpen': 'Esperando você',
   'sentinel.history': 'O que ela fez',
   'sentinel.historyTitle': 'O que a sentinela propôs',

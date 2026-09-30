@@ -1721,6 +1721,7 @@ export const ko: Record<TranslationKey, string> = {
   'sentinel.neverHint': '한 줄에 경로나 패턴 하나. 이 중 하나를 바꾼 작업은 절대 스스로 마무리되지 않습니다.',
   'sentinel.enabled': '이 프로젝트를 지켜보는 중',
   'sentinel.save': '저장',
+  'sentinel.welcomeChip': '이 프로젝트에 목표 주기',
   'sentinel.stateOpen': '기다리는 중',
   'sentinel.history': '해 온 일',
   'sentinel.historyTitle': '센티널이 제안한 것',

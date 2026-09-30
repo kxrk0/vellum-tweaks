@@ -1735,6 +1735,7 @@ export const en = {
   'sentinel.neverHint': 'One path or pattern per line. A task that changes one of these is never finished on its own.',
   'sentinel.enabled': 'Watching this project',
   'sentinel.save': 'Save',
+  'sentinel.welcomeChip': 'Give this project a goal',
   'sentinel.stateOpen': 'Waiting for you',
   'sentinel.history': 'What it has done',
   'sentinel.historyTitle': 'What the sentinel has proposed',

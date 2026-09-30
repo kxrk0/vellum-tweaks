@@ -1725,6 +1725,7 @@ export const tr: Record<TranslationKey, string> = {
   'sentinel.neverHint': 'Her satıra bir yol ya da desen. Bunlardan birini değiştiren görev hiçbir zaman kendiliğinden bitirilmez.',
   'sentinel.enabled': 'Bu projeyi izliyor',
   'sentinel.save': 'Kaydet',
+  'sentinel.welcomeChip': 'Bu projeye bir hedef ver',
   'sentinel.stateOpen': 'Seni bekliyor',
   'sentinel.history': 'Neler yaptı',
   'sentinel.historyTitle': 'Nöbetçinin önerdikleri',

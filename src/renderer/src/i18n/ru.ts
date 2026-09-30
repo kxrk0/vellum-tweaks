@@ -1725,6 +1725,7 @@ export const ru: Record<TranslationKey, string> = {
   'sentinel.neverHint': 'Один путь или шаблон на строку. Задача, изменившая что-то из них, никогда не завершается сама.',
   'sentinel.enabled': 'Следит за проектом',
   'sentinel.save': 'Сохранить',
+  'sentinel.welcomeChip': 'Задать цель этому проекту',
   'sentinel.stateOpen': 'Ждёт вас',
   'sentinel.history': 'Что он сделал',
   'sentinel.historyTitle': 'Что предлагал страж',

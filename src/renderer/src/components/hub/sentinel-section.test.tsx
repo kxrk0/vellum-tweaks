@@ -296,3 +296,25 @@ describe("a runner's sentinel", () => {
     );
   });
 });
+
+describe('the welcome screen', () => {
+  it('offers a goal in a repository whose sentinel has none, and not once it has one', async () => {
+    const { SuggestedTasks } = await import('./HubCenter');
+    (window as unknown as { api: Record<string, unknown> }).api.suggestions = { get: async () => [] };
+    current = { ...current, config: null };
+    const opened: unknown[] = [];
+    const on = (e: Event): void => {
+      opened.push(e.type);
+    };
+    window.addEventListener('vlm:open-sentinel', on);
+    const { unmount } = render(<SuggestedTasks workspaceRoot="C:/repo" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Give this project a goal' }));
+    window.removeEventListener('vlm:open-sentinel', on);
+    expect(opened).toEqual(['vlm:open-sentinel']);
+    unmount();
+    current = { ...current, config: CONFIG };
+    const { container } = render(<SuggestedTasks workspaceRoot="C:/repo" />);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(container.textContent).toBe('');
+  });
+});

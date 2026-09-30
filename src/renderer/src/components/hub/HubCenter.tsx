@@ -15,6 +15,7 @@
 import { useEffect, useState } from 'react';
 import { Archive } from 'lucide-react';
 import { useChat } from '@/stores/chat';
+import { useGitConnection } from '@/stores/git-connection';
 import { useChatSessions } from '@/stores/chat-sessions';
 import { useBackground } from '@/stores/background';
 import { useProjects } from '@/stores/projects';
@@ -29,7 +30,7 @@ import { PlanDock } from '../chat/PlanDock';
 import { SideAnswerDock } from '../chat/SideAnswerDock';
 import { ChatTasksDock } from '../chat/ChatTasksDock';
 import { TerminalPanel } from '../terminal/TerminalPanel';
-import { t, pluralKey } from '@/i18n';
+import { t, pluralKey, useT } from '@/i18n';
 import type { SuggestedTask } from '@shared/types';
 
 /** Rotating slash hint under the empty-state composer — one quiet line,
@@ -110,9 +111,32 @@ function TranscriptBanner() {
  * Codex's welcome-chip register, NOT a card grid (the welcome stays bare).
  * Deterministic templates from churn + git status; click fills the composer
  * via the vlm:fill-chat-input bus so the user can edit before sending.
+ *
+ * In a repository whose sentinel has no goal yet, the last chip offers one:
+ * the sentinel is otherwise only a sidebar section a new user never opens.
  */
-function SuggestedTasks({ workspaceRoot }: { workspaceRoot: string | null }) {
+export function SuggestedTasks({ workspaceRoot }: { workspaceRoot: string | null }) {
+  const tt = useT();
   const [tasks, setTasks] = useState<SuggestedTask[]>([]);
+  const [needsGoal, setNeedsGoal] = useState(false);
+  const isRepo = useGitConnection((s) => s.loaded && (s.connection?.isRepo ?? false));
+
+  useEffect(() => {
+    if (!workspaceRoot || !isRepo) {
+      setNeedsGoal(false);
+      return;
+    }
+    let cancelled = false;
+    const read = (view: { config: unknown }): void => {
+      if (!cancelled) setNeedsGoal(view.config === null);
+    };
+    window.api.sentinel.get().then(read).catch(() => setNeedsGoal(false));
+    const off = window.api.sentinel.onChanged(read);
+    return () => {
+      cancelled = true;
+      off();
+    };
+  }, [workspaceRoot, isRepo]);
 
   useEffect(() => {
     if (!workspaceRoot) {
@@ -127,7 +151,7 @@ function SuggestedTasks({ workspaceRoot }: { workspaceRoot: string | null }) {
     return () => { cancelled = true; };
   }, [workspaceRoot]);
 
-  if (tasks.length === 0) return null;
+  if (tasks.length === 0 && !needsGoal) return null;
 
   return (
     <div className="vlm-hub-chips">
@@ -145,6 +169,16 @@ function SuggestedTasks({ workspaceRoot }: { workspaceRoot: string | null }) {
           {task.label}
         </button>
       ))}
+      {needsGoal && (
+        <button
+          type="button"
+          onClick={() => window.dispatchEvent(new CustomEvent('vlm:open-sentinel'))}
+          className="vlm-focus-ring vlm-hub-chip"
+          title={tt('sentinel.emptyBody')}
+        >
+          {tt('sentinel.welcomeChip')}
+        </button>
+      )}
     </div>
   );
 }

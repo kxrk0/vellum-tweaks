@@ -1718,6 +1718,7 @@ export const zh: Record<TranslationKey, string> = {
   'sentinel.neverHint': '每行一个路径或模式。修改了其中任何一项的任务永远不会自动完成。',
   'sentinel.enabled': '正在关注这个项目',
   'sentinel.save': '保存',
+  'sentinel.welcomeChip': '给这个项目设定目标',
   'sentinel.stateOpen': '等你处理',
   'sentinel.history': '做过的事',
   'sentinel.historyTitle': '哨兵提出过的建议',
