@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useState, type ReactElement } from 'react';
 import { createPortal } from 'react-dom';
 import { Loader2, Radar, X } from 'lucide-react';
-import type { SentinelConfig, SentinelFinishTier, SentinelStartTier } from '@shared/types';
+import type { SentinelConfig, SentinelFinishTier, SentinelGoalIdea, SentinelStartTier } from '@shared/types';
 import { toast } from '@/lib/toast';
 import { unwrapIpcError } from '@/lib/ipc-error';
 import { useT, type TranslationKey } from '@/i18n';
@@ -35,6 +35,12 @@ const FINISHES: ReadonlyArray<{ tier: SentinelFinishTier; key: TranslationKey; h
   { tier: 'merge', key: 'sentinel.finishMerge', hint: 'sentinel.finishMergeHint' },
   { tier: 'pr', key: 'sentinel.finishPr', hint: 'sentinel.finishPrHint' },
 ];
+const IDEA_KEY: Record<SentinelGoalIdea, TranslationKey> = {
+  tests: 'sentinel.ideaTests',
+  types: 'sentinel.ideaTypes',
+  lint: 'sentinel.ideaLint',
+  readme: 'sentinel.ideaReadme',
+};
 const BLANK: SentinelConfig = { goal: '', enabled: true, everyMinutes: 180, start: 'ask', finish: 'ask', neverTouch: [] };
 
 export function SentinelOverlay(): ReactElement | null {
@@ -46,6 +52,7 @@ export function SentinelOverlay(): ReactElement | null {
   const [neverText, setNeverText] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [ideas, setIdeas] = useState<SentinelGoalIdea[]>([]);
 
   useEffect(() => {
     const show = (e: Event): void => {
@@ -58,6 +65,9 @@ export function SentinelOverlay(): ReactElement | null {
           setForm(config);
           setNeverText(config.neverTouch.join('\n'));
           setOpen(true);
+          // Starting points for an empty goal, read from this repository; a runner's is not read here.
+          setIdeas([]);
+          if (!v.config && !target) void window.api.sentinel.goalIdeas().then(setIdeas).catch(() => setIdeas([]));
         })
         .catch((err: unknown) => toast.error(unwrapIpcError(err)));
     };
@@ -149,6 +159,15 @@ export function SentinelOverlay(): ReactElement | null {
             onChange={(e) => patch({ goal: e.target.value })}
             autoFocus
           />
+          {!form.goal.trim() && ideas.length > 0 && (
+            <div className="vlm-auto-choices" role="group" aria-label={tt('sentinel.ideasLabel')}>
+              {ideas.map((idea) => (
+                <button key={idea} type="button" className="vlm-auto-choice" onClick={() => patch({ goal: tt(IDEA_KEY[idea]) })}>
+                  {tt(IDEA_KEY[idea])}
+                </button>
+              ))}
+            </div>
+          )}
 
           <span className="vlm-auto-field" id={`${ids}-every`}>
             {tt('sentinel.everyLabel')}

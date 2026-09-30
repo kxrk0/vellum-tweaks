@@ -536,3 +536,21 @@ describe('the report card', () => {
     expect(sentinelWeek([], T0, [T0 - DAY, old, T0 - 2 * DAY]).asked).toBe(2);
   });
 });
+
+describe('goals a repository invites', () => {
+  it('names only what the repository shows', async () => {
+    const { goalIdeas, repoFacts } = await import('./goal-ideas');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vlm-goal-ideas-'));
+    try {
+      expect(goalIdeas(await repoFacts(dir))).toEqual(['readme']);
+      fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ scripts: { test: 'vitest run', lint: 'eslint .' } }));
+      fs.writeFileSync(path.join(dir, 'tsconfig.json'), '{}');
+      fs.writeFileSync(path.join(dir, 'README.md'), 'x'.repeat(700));
+      expect(goalIdeas(await repoFacts(dir))).toEqual(['tests', 'types', 'lint']);
+      fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ scripts: { test: 'echo "Error: no test specified" && exit 1' } }));
+      expect(goalIdeas(await repoFacts(dir))).toEqual(['types']);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

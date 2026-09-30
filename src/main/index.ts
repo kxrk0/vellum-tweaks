@@ -1241,7 +1241,7 @@ if (!gotLock) {
     sentinel.setWorkspaceRoot(workspace.getRoot());
     sentinel.start();
     fleet.onChange(() => void sentinel.onTasksChanged());
-    registerSentinelHandlers(sentinel);
+    registerSentinelHandlers(sentinel, () => workspace.getRoot());
     const _prevOnWorkspaceChangedForSentinel = onWorkspaceChanged;
     onWorkspaceChanged = (root: string): void => {
       _prevOnWorkspaceChangedForSentinel(root);

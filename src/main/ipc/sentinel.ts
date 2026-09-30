@@ -1,7 +1,8 @@
 import { ipcMain } from 'electron';
 import { IPC } from '@shared/ipc-channels';
-import type { SentinelDismissReason, SentinelSaveResult, SentinelSource, SentinelView } from '@shared/types';
+import type { SentinelDismissReason, SentinelGoalIdea, SentinelSaveResult, SentinelSource, SentinelView } from '@shared/types';
 import type { RepoSentinel } from '../sentinel/sentinel';
+import { goalIdeas, repoFacts } from '../sentinel/goal-ideas';
 import { SENTINEL_DISMISS_REASONS as DISMISS_REASONS, SENTINEL_SOURCES as SOURCES } from '../sentinel/proposals';
 
 /**
@@ -9,7 +10,12 @@ import { SENTINEL_DISMISS_REASONS as DISMISS_REASONS, SENTINEL_SOURCES as SOURCE
  * the user does with a proposal. Every verb answers with the fresh view, and
  * `IPC.Sentinel.Changed` carries it when a patrol or a task moves it.
  */
-export function registerSentinelHandlers(sentinel: RepoSentinel): void {
+export function registerSentinelHandlers(sentinel: RepoSentinel, root: () => string | null): void {
+  ipcMain.handle(IPC.Sentinel.GoalIdeas, async (): Promise<SentinelGoalIdea[]> => {
+    const r = root();
+    return r ? goalIdeas(await repoFacts(r)) : [];
+  });
+
   ipcMain.handle(IPC.Sentinel.Get, (): SentinelView => sentinel.view());
 
   ipcMain.handle(IPC.Sentinel.Save, (_e, config: unknown): SentinelSaveResult => sentinel.save(config));

@@ -719,6 +719,8 @@ export const IPC = {
     Dismiss: 'sentinel:dismiss',
     /** invoke(source: SentinelSource): SentinelView — bring a quiet source back. */
     Unmute: 'sentinel:unmute',
+    /** invoke(): SentinelGoalIdea[] — goals the bound repository plainly invites. */
+    GoalIdeas: 'sentinel:goal-ideas',
     /** Main → renderer broadcast: SentinelView after any change. */
     Changed: 'sentinel:changed'
   },

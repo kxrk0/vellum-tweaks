@@ -566,6 +566,8 @@ export type SentinelSource = 'goal' | 'issue' | 'checks' | 'marker';
 export type SentinelDismissReason = 'not-needed' | 'wrong' | 'later';
 /** `undone`: it landed, and the owner took it back out — the strongest no. */
 export type SentinelOutcome = 'landed' | 'published' | 'discarded' | 'failed' | 'undone';
+/** A goal the bound repository plainly invites (sentinel/goal-ideas.ts). */
+export type SentinelGoalIdea = 'tests' | 'types' | 'lint' | 'readme';
 /** What a patrol reads: git's log and markers, gh's issues and red checks. */
 export type SentinelSignal = 'commits' | 'issues' | 'checks' | 'markers';
 

@@ -200,6 +200,18 @@ describe('SentinelOverlay', () => {
     );
   });
 
+  it('offers goals this repository invites when there is none yet', async () => {
+    current = { ...current, config: null };
+    (window as unknown as { api: { sentinel: Record<string, unknown> } }).api.sentinel.goalIdeas = async () => ['tests', 'readme'];
+    render(<SentinelOverlay />);
+    act(() => {
+      window.dispatchEvent(new CustomEvent('vlm:open-sentinel'));
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Keep the tests green, and add tests where the code has none' }));
+    expect((screen.getByLabelText('What should this project become?') as HTMLTextAreaElement).value).toBe('Keep the tests green, and add tests where the code has none');
+    expect(screen.queryByRole('button', { name: /README/ })).toBeNull();
+  });
+
   it('shows why main refused it and stays open', async () => {
     (window as unknown as { api: { sentinel: { save: unknown } } }).api.sentinel.save = async () => ({ ok: false, reason: 'A goal is at most 2000 characters.' });
     render(<SentinelOverlay />);
