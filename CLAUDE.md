@@ -97,7 +97,7 @@ know where to look.
   `CLAUDE.md` **and** `AGENTS.md`; chokidar watcher; emits to system prompt.
   Both CLI paths load it (`AgentDeps.claudemd`). No cap on size, on purpose —
   the cost is measured instead (`vellum doctor`'s `prompt` row). …→ log
-- `agent/compactor.ts` — auto-compact when context fills, at `min(0.75, 150000/window)` (`AUTO_COMPACT_CEILING_TOKENS`): On a 1M-context model the threshold is 15%; on 128k the ratio decides. Both tiers report casualties: `pruneToolResults` returns `forgottenReads` and `forgottenSkills`, and the Compactor tells the file-state tracker and `Agent.forgetSkill` — content the model no longer holds must not vouch for read-before-edit or a skill gate. The exception is each skill's NEWEST `run_skill` body, which the tier-1 prune and the prune-only compaction keep whole (`keepLatestSkillBodies`): it is the protocol the task runs under. A summarising compaction discards it and forgets the skill. `skillsRun` is NOT revoked (compaction does not remove a capability), and a skill the model REFUSED stays marked. …→ log
+- `agent/compactor.ts` — auto-compact when context fills, at `min(0.75, 150000/window)` (`AUTO_COMPACT_CEILING_TOKENS`): On a 1M-context model the threshold is 15%; on 128k the ratio decides. Both tiers report casualties: `pruneToolResults` returns `forgottenReads` and `forgottenSkills`, and the Compactor tells the file-state tracker and `Agent.forgetSkill` — content the model no longer holds must not vouch for read-before-edit or a skill gate. The exception is each skill's NEWEST `run_skill` body, which the tier-1 prune and the prune-only compaction keep whole (`keepLatestSkillBodies`): it is the protocol the task runs under. A summarising compaction discards it and forgets the skill. `skillsRun` is NOT revoked (compaction does not remove a capability), and a skill the model REFUSED stays marked. Each automatic pass is said in the turn it happened in (`context-compacted`, pinned like a failover). …→ log
 - **Skill state is derived from the history, not carried beside it.** `skillsRun` / `skillsLoaded` are rebuilt from the replayed transcript when `ensureAgent` rebuilds an agent. …→ log
 - `agent/file-state-tracker.ts` — read-before-edit invariant. Tracks file
   content snapshots. Module registry + `invalidateAllFileState()` —
@@ -141,7 +141,7 @@ know where to look.
 - `secrets.ts` — `SecretStore`. DPAPI (Windows safeStorage) at rest. Per-provider + per-workspace key tiers. Generic key/value too (legacy Tavily, etc.). The CLI's equivalent is `cliSecretStore()` over `~/.vellum/cli/secrets.json`, exposing only the two methods tools use. …→ log
 
 ### Workspace + filesystem
-- `workspace/service.ts` — `WorkspaceService`. …→ log
+- `workspace/service.ts` — `WorkspaceService`. `setRoot` answers whether it bound; whatever rebinds after it follows only a bound root. …→ log
 - `workspace/canonical-root.ts` — ONE spelling per folder. `setRoot` and `workspaceIdFromPath` canonicalise (`path.resolve`, plus drive-letter case on Windows — the platform is a parameter, not a `process.platform` branch), because the root string IS the project's identity for metrics, chats, memory and the index. `ToolMetricsStore.mergeSpellings` folds old split buckets; chats, memory and the index are not migrated. …→ log
 - `editor/diagnostics-bridge.ts` — Monaco markers ↔ main. Round-trips via the renderer because LSP markers live in Monaco state.
 
