@@ -534,7 +534,7 @@ it may be reached by a string path. Already gone: ~~`components/TokenMeter.tsx`~
 - Tailwind via `tailwind.config.mjs`. Font stack: `sans` → Geist Variable, `mono` → Geist Mono Variable, `editorial` → Newsreader Variable (italic serif for thinking blocks).
 - Color tokens in `globals.css` (dark, NEUTRAL two-level — user swatches, Claude Code's register). …→ log
 - Helper classes: `vlm-mono-caps` (Geist Mono 10.5px caps + tracking 0.18em + muted), `vlm-h1` / `vlm-h2`, `vlm-rise` keyframe (8px slide-up + fade in 320ms), `vlm-toast-success/error/info`, `vlm-quickfile-*`, `vlm-shortcut-overlay-*`. Only classes in `globals.css` belong on this line; `docs-accuracy.test.ts` holds it. The `token-usage` event has no renderer reader on purpose — `vellum task --json` streams it.
-- **Design language: full monochrome**: warm graphite surfaces, `--accent` = the strongest ink of each theme (dark `#ECE7DC` / light `#1A1916` / hc `#FFFFFF`). Functional status colours (success/warning/danger) stay. Light + high-contrast `[data-theme]` variants exist; trust `globals.css :root` over any doc.
+- **Design language: full monochrome**: warm graphite surfaces, `--accent` = the strongest ink of each theme (dark `#ECE7DC` / light `#1A1916` / hc `#FFFFFF`). Functional status colours (success/warning/danger) stay. Light + high-contrast `[data-theme]` variants exist; trust `globals.css :root` over any doc. Live activity is a collapsible timeline row, never a floating panel.
 
 ## Persistence layout
 
@@ -715,14 +715,6 @@ for writing one:
   a CEILING sized for a loaded machine, not a duration. …→ log
 - A comment that names a gate names a real file — the name IS the
   documentation (`test-names.test.ts`). …→ log
-
-### Memory feedbacks in scope here
-- `feedback_velocity` — ship continuously, no per-step approval
-- `feedback_subagents` — subagents only for reading and research, on the small model; writing, deciding and verifying stay in the main session
-- `feedback_vellum_design` — full monochrome (accent = strongest ink per theme) + Geist
-- `feedback_language_turkish` — Turkish narration; code/paths stay English
-- `feedback_inline_status_ui` — live activity = collapsible timeline rows, **never** floating panels
-- `feedback_autonomous_loop` — "loopa gir" = ship continuously until context fills
 
 ## CLI — "Vellum Code CLI" (shipped)
 

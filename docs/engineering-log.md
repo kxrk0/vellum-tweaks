@@ -1392,6 +1392,8 @@ Full monochrome was the user's call, 2026-07-05.
 
 The old gilt accent `#C0A062` is retired.
 
+- **The memory-feedback list left the guide (2026-09-30).** It named six of the maintainer's own working preferences by their memory ids — ship continuously without per-step approval; subagents only for reading, on the small model; full monochrome with Geist; Turkish narration with English code; live activity as collapsible timeline rows, never floating panels; "loopa gir" means ship until the context fills. Four are about how the maintainer's assistant works, and live in the maintainer's own instructions and memory; the guide is read into this app's system prompt every turn, where they are noise. The two that are rules of this codebase stay: monochrome is the Styling bullet above, and the timeline-row rule joined it.
+
 ## Persistence layout
 
 - **SQLite**: `userData/vellum.db` (single file).
