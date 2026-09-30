@@ -142,7 +142,14 @@ export type AgentEvent =
   | { type: 'error'; message: string; errorKind?: ProviderErrorKind; provider?: string }
   | { type: 'aborted' }
   | { type: 'user-injected'; text: string }
-  | { type: 'failover'; provider: string; providerName: string; model: string };
+  | { type: 'failover'; provider: string; providerName: string; model: string }
+  /**
+   * The harness made room in the context between two steps: `pruned` cleared
+   * old tool output (no model call; `forgottenFiles` must be read again before
+   * they are edited), `summarised` replaced older turns with a summary and kept
+   * the last `keptTurns` word for word.
+   */
+  | { type: 'context-compacted'; kind: 'pruned' | 'summarised'; beforeTokens: number; afterTokens: number; keptTurns: number; forgottenFiles?: number };
 
 export interface AgentDeps {
   provider: Provider;
@@ -1101,7 +1108,12 @@ export class Agent {
       // Tier-1 first: an LLM-free prune of stale tool bodies often keeps the
       // fill under the summarisation threshold entirely.
       if (stopReason === 'tool_use') {
-        try { this.deps.compactor?.maybePrunePass?.(); } catch { /* best-effort */ }
+        try {
+          // Said in the transcript: the model now has less in front of it than
+          // the reader saw it read, and a file it clipped must be read again.
+          const compactor = this.deps.compactor;
+          if (compactor?.maybePrunePass?.() && compactor.lastPrune) this.emit({ type: 'context-compacted', kind: 'pruned', ...compactor.lastPrune });
+        } catch { /* best-effort */ }
       }
       // A failed auto-compact used to be swallowed whole, so the next
       // iteration found the same over-full context, tried again, and failed
@@ -1113,8 +1125,9 @@ export class Agent {
         this.deps.compactor?.shouldAutoCompact()
       ) {
         try {
-          await this.deps.compactor.compact({ reason: 'auto', threshold: 0.75 });
+          const done = await this.deps.compactor.compact({ reason: 'auto', threshold: 0.75 });
           this.autoCompactFailures = 0;
+          this.emit({ type: 'context-compacted', kind: 'summarised', beforeTokens: done.beforeTokens, afterTokens: done.afterTokens, keptTurns: done.preservedTurns });
         } catch (err) {
           this.autoCompactFailures++;
           console.warn(

@@ -664,6 +664,22 @@ describe('Compactor forgets reads it clipped', () => {
     expect(tracker.hasBeenRead('src/old.ts')).toBe(false);
   });
 
+  // The transcript says what a prune did, so the report has to count only
+  // what the model actually lost — not a file still readable in the tail.
+  it('reports what it cleared: the files to read again and the turns kept', () => {
+    const history = [
+      ...readPair('r1', 'src/old.ts', LONG),
+      ...readPair('r2', 'src/old.ts', LONG),
+      ...readPair('r3', 'src/other.ts', LONG),
+      ...buildHistory(6),
+      ...readPair('r4', 'src/fresh.ts', LONG),
+    ];
+    const { compactor } = setup(history);
+    expect(compactor.lastPrune).toBeNull();
+    expect(compactor.maybePrunePass()).toBe(true);
+    expect(compactor.lastPrune).toMatchObject({ keptTurns: 8, forgottenFiles: 2, beforeTokens: 65 });
+  });
+
   it('keeps the record for a file still readable in the preserved tail', () => {
     // PRESERVE_RECENT_TURNS = 8, so this pair survives untouched.
     const history = [

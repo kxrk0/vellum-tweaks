@@ -172,6 +172,8 @@ export interface CompactDeps {
 export class Compactor {
   /** True while a compact pass is in flight — guards concurrent invocations. */
   private compacting = false;
+  /** What the last tier-1 pass did, read by the agent to say so in the transcript. */
+  lastPrune: { beforeTokens: number; afterTokens: number; keptTurns: number; forgottenFiles: number } | null = null;
   /** Per-section mute state. Phase 4: cosmetic only. */
   private mutedSections = new Map<string, boolean>();
   /** Cached memory sections — refreshed asynchronously in broadcastUsage. */
@@ -220,8 +222,9 @@ export class Compactor {
     // The preserved tail is untouched by this pass, so a file read there is
     // still in front of the model however old the clipped copy was.
     const tail = history.slice(Math.max(0, history.length - PRESERVE_RECENT_TURNS));
-    this.forgetPrunedReads(forgottenReads, tail);
+    const forgottenFiles = this.forgetPrunedReads(forgottenReads, tail);
     this.forgetPrunedSkills(forgottenSkills, tail);
+    this.lastPrune = { beforeTokens: b.current, afterTokens: this.buildBreakdown().current, keptTurns: PRESERVE_RECENT_TURNS, forgottenFiles };
     return true;
   }
 
@@ -231,13 +234,12 @@ export class Compactor {
    *  `survivors` are the messages still in history afterwards: a file read
    *  twice, once in the clipped region and once in a turn that was kept, is
    *  still legible and must not be forgotten. */
-  private forgetPrunedReads(paths: readonly string[], survivors: readonly Message[] = []): void {
-    const tracker = this.deps.fileStateTracker;
-    if (!tracker) return;
+  private forgetPrunedReads(paths: readonly string[], survivors: readonly Message[] = []): number {
     const kept = new Set(readFilePaths(survivors));
-    for (const p of paths) {
-      if (!kept.has(p)) tracker.forgetRead(p);
-    }
+    const gone = [...new Set(paths)].filter((p) => !kept.has(p));
+    const tracker = this.deps.fileStateTracker;
+    if (tracker) for (const p of gone) tracker.forgetRead(p);
+    return gone.length;
   }
 
   /** Clipping a `run_skill` body takes the protocol out of the model's

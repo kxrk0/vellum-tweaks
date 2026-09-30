@@ -113,6 +113,7 @@ describe('both CLI surfaces route events through it', () => {
       // A switch `default` that silently ignores an event is how these were
       // lost for as long as they existed, so both are named explicitly.
       expect(src).toContain("case 'failover'");
+      expect(src).toContain("case 'context-compacted'");
       expect(src).toContain("case 'user-injected'");
     });
   }

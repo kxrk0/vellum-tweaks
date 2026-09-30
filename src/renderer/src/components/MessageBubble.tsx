@@ -8,7 +8,8 @@ import {
   RefreshCw,
   Repeat,
   Settings,
-  Star
+  Star,
+  Minimize2
 } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import type { AssistantTurn } from '@/stores/chat';
@@ -33,7 +34,7 @@ import { useSubagents } from '@/stores/subagents';
 import { useStarred } from '@/stores/starred';
 import { host } from '@/lib/host';
 import { computePlanView } from '@/lib/plan-turn';
-import { useT, type TranslationKey } from '@/i18n';
+import { useT, useLocaleStore, type TranslationKey } from '@/i18n';
 import { AssistantText } from './message/AssistantBody';
 import { PlanEditor, PlanApprovedCard } from './message/PlanReviewCard';
 import { PLAN_READY_MARKER } from '@/lib/plan-prompt';
@@ -134,6 +135,7 @@ function AssistantMessageInner({
             </span>
           </div>
         ) : null;
+        const compactedEl = turn.compacted ? <CompactedLine compacted={turn.compacted} /> : null;
         const subagentsEl = turnSubagents.length > 0 ? (
           <div className="flex flex-col gap-1">
             {turnSubagents.map((sa) => (
@@ -318,6 +320,7 @@ function AssistantMessageInner({
         return (
           <>
             {failoverEl}
+            {compactedEl}
             {/* The clock stays over a turn that ended in an error or an abort:
                 it worked for that long, and hiding the head left the last
                 "Working for" the eye had seen standing. */}
@@ -529,3 +532,27 @@ function AbortedBlock() {
   );
 }
 
+/**
+ * One quiet sentence where the context was made smaller, in the turn it
+ * happened: what it was before and after, and what the model will do about
+ * it. A notice, not a card — nothing to click, and it must not compete with
+ * the answer.
+ */
+function CompactedLine({ compacted: c }: { compacted: NonNullable<AssistantTurn['compacted']> }): React.ReactElement {
+  const tt = useT();
+  const locale = useLocaleStore((s) => s.locale);
+  const n = new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 0 });
+  const vars = { before: n.format(c.beforeTokens), after: n.format(c.afterTokens), kept: c.keptTurns };
+  const text =
+    c.kind === 'summarised'
+      ? tt('msg.compactSummarised', vars)
+      : c.forgottenFiles
+        ? `${tt('msg.compactPruned', vars)} ${tt('msg.compactPrunedFiles', { count: c.forgottenFiles })}`
+        : tt('msg.compactPruned', vars);
+  return (
+    <p className="vlm-compacted-line" role="note">
+      <Minimize2 className="h-3 w-3 shrink-0" aria-hidden />
+      <span>{text}</span>
+    </p>
+  );
+}

@@ -647,6 +647,7 @@ export async function runTask(opts: TaskOptions): Promise<void> {
         }
         break;
       case 'failover':
+      case 'context-compacted':
       case 'user-injected': {
         // stdout is the ANSWER; the harness narrates on stderr, where the
         // tool lines and errors already go. `failover` cannot fire on this

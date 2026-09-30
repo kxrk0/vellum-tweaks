@@ -985,7 +985,14 @@ export type AgentEvent =
   | { type: 'error'; message: string; errorKind?: ProviderErrorKind; provider?: string }
   | { type: 'aborted' }
   | { type: 'user-injected'; text: string }
-  | { type: 'failover'; provider: string; providerName: string; model: string };
+  | { type: 'failover'; provider: string; providerName: string; model: string }
+  /**
+   * The harness made room in the context between two steps: `pruned` cleared
+   * old tool output (no model call; `forgottenFiles` must be read again before
+   * they are edited), `summarised` replaced older turns with a summary and kept
+   * the last `keptTurns` word for word.
+   */
+  | { type: 'context-compacted'; kind: 'pruned' | 'summarised'; beforeTokens: number; afterTokens: number; keptTurns: number; forgottenFiles?: number };
 
 export interface ModelMetadataMsg {
   id: string;

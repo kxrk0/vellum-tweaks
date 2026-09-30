@@ -292,6 +292,7 @@ export function App(props: AppProps): ReactElement {
         setBusy(false);
         break;
       case 'failover':
+      case 'context-compacted':
       case 'user-injected': {
         // Two facts the user cannot get from the stream: the answer
         // finished on a different provider, and the harness — not they —

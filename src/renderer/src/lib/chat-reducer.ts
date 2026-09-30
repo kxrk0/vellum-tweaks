@@ -462,6 +462,14 @@ export function reduceChatEvent(state: ChatTimelineState, event: AgentEvent): Pa
         failover: { providerName: event.providerName, model: event.model },
       }));
 
+    // Pinned on the turn it happened in, like a failover: the auto-compaction
+    // result used to reach only the Context Inspector, so a model that
+    // suddenly re-read a file it had just read looked like it was forgetting.
+    case 'context-compacted': {
+      const { type: _type, ...compacted } = event;
+      return mutateLastAssistant(state, (a) => ({ ...a, compacted }));
+    }
+
     default: {
       /**
        * `token-usage` is the one event this reducer has no state for, and it

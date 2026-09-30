@@ -16572,6 +16572,16 @@ textarea.vlm-settings-input {
 }
 /* Rotation only — a transform the compositor animates on its own thread, so
    it keeps turning while the page's thread is busy opening the session. */
+/* The context was made smaller in this turn: one tertiary sentence, no box. */
+.vlm-compacted-line {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-tertiary);
+}
+.vlm-compacted-line svg { align-self: center; }
 .vlm-opening-mark {
   display: inline-flex;
   color: var(--text-secondary);

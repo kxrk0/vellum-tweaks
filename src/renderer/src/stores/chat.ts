@@ -157,6 +157,8 @@ export interface AssistantTurn {
   /** Set when the run failed over to the fallback provider mid-turn —
    *  renders an inline notice row so the switch is visible in the timeline. */
   failover?: { providerName: string; model: string };
+  /** The context was made smaller during this turn — the last time, if twice. */
+  compacted?: { kind: 'pruned' | 'summarised'; beforeTokens: number; afterTokens: number; keptTurns: number; forgottenFiles?: number };
 }
 
 export interface UserTurn {

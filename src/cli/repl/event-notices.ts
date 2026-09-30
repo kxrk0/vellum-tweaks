@@ -59,6 +59,16 @@ export function noticeForEvent(event: AgentEvent): EventNotice | null {
         text: `(provider error — switched to ${event.providerName} / ${event.model} for the rest of this turn)`,
         color: 'yellow',
       };
+    case 'context-compacted':
+      return {
+        kind: 'notice',
+        id: `compacted-${Date.now().toString(36)}-${seq++}`,
+        text:
+          event.kind === 'summarised'
+            ? `(context: older turns summarised, ${event.beforeTokens} → ${event.afterTokens} tokens; last ${event.keptTurns} kept)`
+            : `(context: old tool output cleared, ${event.beforeTokens} → ${event.afterTokens} tokens${event.forgottenFiles ? `; ${event.forgottenFiles} files to read again before editing` : ''})`,
+        color: 'gray',
+      };
     case 'user-injected': {
       const text =
         event.text.length > MAX_INJECTED_CHARS
