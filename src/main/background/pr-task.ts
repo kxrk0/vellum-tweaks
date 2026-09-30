@@ -24,6 +24,19 @@ import { stripAnsi } from '../terminal/ansi';
  *  hung remote fails the action instead of the app. */
 export const GIT_NETWORK_TIMEOUT_MS = 60_000;
 
+/**
+ * The environment a fleet's network git runs in: no prompt of any kind.
+ * A fleet push or fetch runs with nobody watching — an automation, the
+ * sentinel at night — and Git Credential Manager answered an expired login
+ * by opening a "Connect to GitHub" window over whatever the user was doing.
+ * With these it fails at once with "Cannot prompt because user
+ * interactivity has been disabled" (measured on this machine), and the
+ * task says so; signing in is Settings → Git.
+ */
+export function unattendedGitEnv(base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  return { ...base, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' };
+}
+
 /** A PR number is a positive integer; anything else never reaches git. */
 export function isPullRequestNumber(n: unknown): n is number {
   return typeof n === 'number' && Number.isInteger(n) && n > 0 && n < 1_000_000_000;

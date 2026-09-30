@@ -152,3 +152,21 @@ describe('red CI, fixed from its logs', () => {
   });
 });
 
+
+describe('the network git a fleet runs unattended', () => {
+  it('can never prompt: no terminal prompt, no credential window', async () => {
+    const { unattendedGitEnv } = await import('./pr-task');
+    const env = unattendedGitEnv({ PATH: '/bin', GIT_TERMINAL_PROMPT: '1' });
+    expect(env).toEqual({ PATH: '/bin', GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' });
+  });
+
+  it('is how every fetch and push in the fleet manager runs', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const { stripComments } = await import('../../shared/strip-comments');
+    const src = stripComments(fs.readFileSync(path.join(__dirname, 'manager.ts'), 'utf8'));
+    const calls = src.split('\n').filter((l) => /execFileAsync\('git',/.test(l) && /prFetchArgs|'push'|plan\.args|'fetch'/.test(l));
+    expect(calls.length).toBeGreaterThanOrEqual(3);
+    for (const line of calls) expect(line, line.trim()).toContain('env: unattendedGitEnv()');
+  });
+});

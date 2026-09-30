@@ -50,6 +50,7 @@ import {
   ciLogsBlock,
   MAX_CI_JOBS,
   prFetchArgs,
+  unattendedGitEnv,
   prHeadRef,
   prTaskMergeRefusal,
   pushPlanFor,
@@ -1528,7 +1529,7 @@ export class BackgroundManager {
     const root = this.agentDepsFactory().workspace.getRoot();
     if (!root) return 'no workspace is open.';
     try {
-      await execFileAsync('git', prFetchArgs(n), { cwd: root, timeout: GIT_NETWORK_TIMEOUT_MS });
+      await execFileAsync('git', prFetchArgs(n), { cwd: root, timeout: GIT_NETWORK_TIMEOUT_MS, env: unattendedGitEnv(), windowsHide: true });
       return null;
     } catch (err) {
       const e = err as { killed?: boolean; stderr?: string; message?: string };
@@ -1743,7 +1744,7 @@ export class BackgroundManager {
     const plan = pushPlanFor(n, task.branch, view);
     if (!plan.ok) throw new Error(plan.reason);
     try {
-      await execFileAsync('git', plan.args, { cwd: task.worktreePath, timeout: GIT_NETWORK_TIMEOUT_MS });
+      await execFileAsync('git', plan.args, { cwd: task.worktreePath, timeout: GIT_NETWORK_TIMEOUT_MS, env: unattendedGitEnv(), windowsHide: true });
     } catch (err) {
       const msg = (err as { stderr?: string }).stderr?.trim() || (err instanceof Error ? err.message : String(err));
       throw new Error(
@@ -1865,7 +1866,7 @@ export class BackgroundManager {
     // gh pr create needs the branch on the remote — push first (idempotent).
     const cwd = task.worktreePath ?? root ?? process.cwd();
     try {
-      await execFileAsync('git', ['push', '-u', 'origin', task.branch], { cwd, timeout: GIT_NETWORK_TIMEOUT_MS });
+      await execFileAsync('git', ['push', '-u', 'origin', task.branch], { cwd, timeout: GIT_NETWORK_TIMEOUT_MS, env: unattendedGitEnv(), windowsHide: true });
     } catch (err) {
       throw new Error(
         `Pushing ${task.branch} failed: ${err instanceof Error ? err.message : String(err)}`
