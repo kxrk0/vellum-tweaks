@@ -12,7 +12,7 @@ made lives in `docs/engineering-log.md`; the map and rules in `CLAUDE.md`.
 ## Resume
 
 Releasing (next wave): check free memory first (two Expo servers from
-`C:UsersoguzDesktopmobilegame` hold ~1.7 GB — the user's, not ours; the
+`C:\Users\oguz\Desktop\mobilegame` hold ~1.7 GB — the user's, not ours; the
 release has been killed twice for low memory, and a killed run publishes
 nothing — reset `CHANGELOG.md` before retrying). Bump the patch, then
 `npm run release` (~10 min), then commit `CHANGELOG.md` + `package.json` +
