@@ -380,13 +380,16 @@ function Bench() {
     return <AppBench />;
   }
   if (component === 'settings') {
-    // Every tab against the proxy bridge: ?c=settings&s=<tab id>.
-    (window as unknown as { api: unknown }).api = proxyApi({});
+    // Every tab against the proxy bridge: ?c=settings&s=<tab id>. The answers
+    // are the shapes the tabs read as objects; everything else is an empty list.
+    useChat.setState({ workspaceRoot: 'C:/work/ledger' } as never);
+    useGitConnection.setState({ connection: SETTINGS_CONNECTION as never, loaded: true });
+    (window as unknown as { api: unknown }).api = proxyApi(SETTINGS_ANSWERS);
     const tab = (params.get('s') ?? 'general') as SettingsTab;
     return <Settings initialTab={ALL_SECTION_IDS.includes(tab) ? tab : 'general'} onClose={() => undefined} />;
   }
   if (component === 'onboarding') {
-    (window as unknown as { api: unknown }).api = proxyApi({});
+    (window as unknown as { api: unknown }).api = proxyApi(SETTINGS_ANSWERS);
     return <OnboardingWizard onComplete={() => undefined} />;
   }
   if (component === 'marginalia') {
@@ -727,6 +730,51 @@ function ModelReportBench() {
     </div>
   );
 }
+
+/** A ledger project on a machine with one provider key and a GitHub login. */
+const SETTINGS_CONNECTION = {
+  gitAvailable: true,
+  gitVersion: '2.47.1',
+  identity: { name: 'Mira Kaya', email: 'mira@kenar.studio' },
+  isRepo: true,
+  branch: 'main',
+  upstream: 'origin/main',
+  ahead: 2,
+  behind: 0,
+  remotes: [{ name: 'origin', url: 'https://github.com/kenar-studio/ledger.git' }],
+  github: { cliInstalled: true, login: 'mira', tokenSource: 'gh', scopes: ['repo', 'read:org'] },
+};
+const SETTINGS_ANSWERS: Record<string, unknown> = {
+  'account.getState': { phase: { phase: 'idle' }, profile: null },
+  'license.getStatus': { tier: 'free', payload: null, gracePeriod: false },
+  'index.getStatus': { count: 1240, progress: { state: 'idle', current: 0, total: 0 }, lastError: null, accountRefused: false, embedder: { name: 'OpenRouter', model: 'openai/text-embedding-3-small' } },
+  'index.getSettings': null,
+  'permissionRules.getAll': {
+    global: [{ pattern: 'execute_command(rm -rf *)', effect: 'deny', source: 'global' }],
+    workspace: [{ pattern: 'execute_command(npm test*)', effect: 'allow', source: 'workspace' }],
+    health: { global: { failure: null, skipped: 0 }, workspace: { failure: null, skipped: 0 } },
+  },
+  'spend.getStatus': {
+    limits: { dailyTokens: 2_000_000, monthlyTokens: 40_000_000, warnThreshold: 0.8 },
+    usage: { today: { input: 412_000, output: 38_000, total: 450_000 }, month: { input: 9_100_000, output: 820_000, total: 9_920_000 } },
+    blocked: false,
+    warnings: [],
+  },
+  'spend.breakdown': { window: 'today', byModel: [{ model: 'deepseek-flash', provider: 'deepseek', input: 412_000, output: 38_000, total: 450_000 }], byChat: [], byTool: [] },
+  'memory.list': {
+    workspaceRoot: 'C:/work/ledger',
+    entries: [
+      { id: 'm1', name: 'Amounts are minor units', description: 'Every amount is an integer number of cents; never format as a float.', type: 'project', pinned: true, updatedAt: Date.now() - 86_400_000 },
+      { id: 'm2', name: 'Prefers small commits', description: 'One logical change per commit, message says why.', type: 'feedback', pinned: false, updatedAt: Date.now() - 3 * 86_400_000 },
+    ],
+  },
+  'marketplace.fetch': { schemaVersion: '1', listings: [] },
+  'marketplace.refresh': { schemaVersion: '1', listings: [] },
+  'gitConnection.status': SETTINGS_CONNECTION,
+  'github.hasToken': false,
+  'appSettings.get': {},
+  'workspace.getCurrent': 'C:/work/ledger',
+};
 
 /**
  * A `window.api` for surfaces that call many namespaces: `on*` hands back an
