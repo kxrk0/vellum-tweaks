@@ -7,7 +7,7 @@ import '../styles/global.scss';
 export const metadata: Metadata = {
   title: 'Vellum Code — an agent that shows its work',
   description:
-    'A standalone desktop app and CLI that share one engine. Reads your project, makes the change, verifies it, and reports back. Bring your own keys; your code stays on your machine.',
+    'A standalone desktop app for agentic coding. Reads your project, makes the change, verifies it, and reports back. Bring your own keys; your code stays on your machine.',
   metadataBase: new URL(SITE_ORIGIN),
   openGraph: {
     title: 'Vellum Code — an agent that shows its work',

@@ -106,7 +106,7 @@ export default function Image() {
             An agent that shows its work.
           </div>
           <div style={{ display: 'flex', fontSize: 30, color: QUIET, maxWidth: 860 }}>
-            Desktop app and CLI, one engine. Bring your own keys — your code stays on your machine.
+            A desktop app for agentic coding. Bring your own keys — your code stays on your machine.
           </div>
         </div>
 

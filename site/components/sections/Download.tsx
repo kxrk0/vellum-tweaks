@@ -6,8 +6,6 @@ import s from '../../styles/components/download.module.scss';
 import { cx } from '../../lib/cx';
 import { Section } from '../ui/primitives';
 import { ButtonLink } from '../ui/Button';
-import { CopyCommand } from '../ui/CopyCommand';
-import { InView } from '../motion/InView';
 import { MarkAsterism } from './MarkAsterism';
 import { DOWNLOAD } from '../../content/sections';
 import type { ReleaseInfo } from '../../lib/release';
@@ -52,23 +50,6 @@ export function Download({ release }: { release: ReleaseInfo }) {
             ? `v${release.version}, Windows x64`
             : `Showing v${release.version}: the update feed could not be reached, so this may not be the newest.`}
         </p>
-
-        <InView className={s.terminal}>
-          <div className={s.termBar} aria-hidden>
-            <span className={s.termDot} />
-            <span className={s.termDot} />
-            <span className={s.termDot} />
-            <span className={s.termTitle}>Or the CLI, same engine</span>
-          </div>
-          <div className={s.termBody}>
-            <CopyCommand command="npm i -g vellum-code" />
-            <CopyCommand command="vellum init && vellum" />
-            <span className={s.caretLine} aria-hidden>
-              <span className={s.prompt}>$</span>
-              <span className={s.caret} />
-            </span>
-          </div>
-        </InView>
       </div>
     </Section>
   );

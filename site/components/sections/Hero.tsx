@@ -27,7 +27,7 @@ export function Hero({ version }: { version: string }) {
 
           <p className={s.lede}>
             Vellum Code reads your project, makes the change, checks it and reports back, and every call it makes is
-            a line you can open. One engine behind a desktop app and a CLI, on your own keys.
+            a line you can open. A desktop app, on your own keys.
           </p>
 
           <div className={s.cta}>
