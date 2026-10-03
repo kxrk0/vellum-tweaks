@@ -12,6 +12,8 @@ This repository is the whole product. There is no sub-project.
 **`CLAUDE.md` is the authoritative guide** — the full subsystem map and the
 rules that bite. Read it first. The reason behind a decision that looks odd is
 in `docs/engineering-log.md`, under the same heading.
+Where the work stands right now — what is unreleased, what is blocked, how to
+resume — is `docs/handoff.md`; read it at the start of a session.
 
 This file deliberately does **not** repeat that map. A second copy of the same
 document is a second copy to rot, and this one did: it went on describing 118
