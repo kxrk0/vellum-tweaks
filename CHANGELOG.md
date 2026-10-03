@@ -1,3 +1,15 @@
+## v0.4.22 — 2026-10-04
+
+Three changes, most of them in settings and i18n-guard.
+
+_Three smaller changes across settings, i18n-guard and i18n; five internal changes._
+
+### Everything in this release
+
+- **settings**: permission effects in the reader's words, a deny in danger ink
+- **i18n-guard**: a file that imports the dictionary is still read
+- **i18n**: the provider settings, the hook templates and the composer's labels
+
 ## v0.4.21 — 2026-09-30
 
 Two changes, most of them in i18n.
