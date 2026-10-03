@@ -5,29 +5,20 @@ made lives in `docs/engineering-log.md`; the map and rules in `CLAUDE.md`.
 
 ## State (2026-10-04)
 
-- Released: **v0.4.21** is live on `updates.vellumcode.com` and tagged on origin.
-- Committed locally, **not released, not pushed**: the v0.4.22 wave (seven
-  commits after `chore(release): v0.4.21`) — provider settings, hook templates,
-  composer labels and appearance choices translated; the i18n guard reads files
-  that import the dictionary, data literals, and skips comments; bench scenes
-  for every settings tab and the onboarding wizard. `package.json` is already
-  bumped to 0.4.22 (uncommitted, with `CLAUDE.md`'s version line).
-- Blocked on: gh's token is invalid (`gh auth status` → "The token in default is
-  invalid"). The release preflight refuses without it, and nothing is built.
+- Released: **v0.4.22** is live on `updates.vellumcode.com`, archived on
+  `kxrk0/vellum-code-releases`, and `main` + the tag are pushed. Nothing is
+  waiting to ship.
 
 ## Resume
 
-1. The user runs `! gh auth login -h github.com` and `! gh auth setup-git`.
-2. `npm run release` (preflight → changelog → build → installer → signed feed →
-   archive). It is ~10 minutes; on this machine the background job has been
-   killed twice for low memory, so check free memory first (two Expo servers
-   from `C:\Users\oguz\Desktop\mobilegame` hold ~1.7 GB — the user's, not ours).
-   A killed run publishes nothing; reset `CHANGELOG.md` before retrying or the
-   section is written twice.
-3. Then: commit `CHANGELOG.md` + `package.json` + `package-lock.json` +
-   `CLAUDE.md` as `chore(release): v0.4.22`, move the local tag onto that
-   commit (`git tag -f v0.4.22 HEAD`), push `main` and the tag with
-   `GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never`.
+Releasing (next wave): check free memory first (two Expo servers from
+`C:UsersoguzDesktopmobilegame` hold ~1.7 GB — the user's, not ours; the
+release has been killed twice for low memory, and a killed run publishes
+nothing — reset `CHANGELOG.md` before retrying). Bump the patch, then
+`npm run release` (~10 min), then commit `CHANGELOG.md` + `package.json` +
+`package-lock.json` + `CLAUDE.md` as `chore(release): vX`, `git tag -f vX HEAD`,
+push `main` and the tag with `GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never`.
+gh must be signed in (`gh auth status`).
 
 ## Open threads
 
