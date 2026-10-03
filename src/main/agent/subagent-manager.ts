@@ -68,7 +68,7 @@ export interface SubagentSession {
  *                     !hasBeenRead(…)`, so an absent tracker is not a refusal,
  *                     it is no gate — and `general-purpose` declares
  *                     `tools: []`, which means every write tool the mode
- *                     permits. Neither the desktop factory nor the REPL's
+ *                     permits. Neither the desktop factory nor the CLI's
  *                     passed one, so that is what every child had.
  *
  *   compactor         is BOUND to an agent: `compact()` rewrites

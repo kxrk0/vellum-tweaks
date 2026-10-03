@@ -535,11 +535,10 @@ export class MCPManager {
    *
    * The desktop wires `isWorkspaceTrusted` because a folder can be opened
    * there WITHOUT the user choosing it — `vellum://workspace/open` is a link
-   * — and because it has a dialog to ask with. The CLI has neither: nothing
-   * in `src/cli` writes the trust store, so a hard import would make every
-   * workspace untrusted forever and silently drop the servers `vellum mcp
-   * add` writes into `.vellum/mcp.json` by default. There, `cd`-ing into a
-   * directory and running the command IS the choice of that directory.
+   * — and because it has a dialog to ask with. A runner has neither: its
+   * operator starts `vellum serve` in a folder, and that IS the choice of
+   * the folder, so a hard import would drop the project's `.vellum/mcp.json`
+   * servers on every runner whose folder was never trusted.
    *
    * (`SkillLoader` takes the import directly and therefore has that problem
    * today: a workspace skill's `!`-blocks are inert on the CLI, permanently,

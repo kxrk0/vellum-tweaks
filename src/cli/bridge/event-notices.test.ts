@@ -88,17 +88,16 @@ describe('noticeForEvent', () => {
 });
 
 /**
- * The REPL has to actually ask.
+ * The task path has to actually ask.
  *
  * `noticeForEvent` is pure, so passing says nothing about the switch that
  * used to swallow these — which is the whole defect.
  */
-describe('both CLI surfaces route events through it', () => {
-  // The REPL is where `failover` really fires — `vellum chat` wires the
-  // fallback out of CLI prefs. `vellum task` passes no failover dep today,
-  // so only `user-injected` can reach it; it names both anyway, so wiring
-  // one later does not resurrect the silence.
-  const HOSTS = ['repl/App.ts', 'sub-commands/task.ts'] as const;
+describe('the task path routes events through it', () => {
+  // `vellum task` passes no failover dep today, so only `user-injected` can
+  // reach it; it names every event anyway, so wiring one later does not
+  // resurrect the silence.
+  const HOSTS = ['sub-commands/task.ts'] as const;
 
   for (const rel of HOSTS) {
     const src = stripComments(

@@ -171,14 +171,6 @@ describe('where the CLI binds and unbinds it', () => {
       readFileSync(path.join(process.cwd(), 'src', 'cli', rel), 'utf-8').replace(/\r\n/g, '\n')
     );
 
-  it('the REPL rebinds on a workspace switch', () => {
-    const bridge = src(path.join('bridge', 'agent-bridge.ts'));
-    const at = bridge.indexOf('setWorkspaceRoot: (');
-    expect(at, 'setWorkspaceRoot moved').toBeGreaterThan(-1);
-    const body = bridge.slice(at, bridge.indexOf('\n    },', at));
-    expect(/bindLsp\(/.test(body), 'a switch leaves the server on the old root').toBe(true);
-  });
-
   it('both paths hand the server back on the way out', () => {
     for (const rel of [path.join('bridge', 'agent-bridge.ts'), path.join('sub-commands', 'task.ts')]) {
       expect(/stopLsp\(/.test(src(rel)), `${rel} never stops the language server`).toBe(true);

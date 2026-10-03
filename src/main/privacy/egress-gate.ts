@@ -42,11 +42,10 @@ export function hostFromRequestArgs(args: unknown[]): string {
  * The manager the installed wrappers ask.
  *
  * Held here rather than captured, so a second install means a NEWER manager
- * and not a second gate. `vellum chat`'s `bridgeFactory` calls
- * `createAgentBridge` again on every model or provider switch and each bridge
- * builds its own PrivacyManager: capturing would have left every request being
- * judged by the manager of the session the user has already left, and wrapping
- * again would add a frame to every HTTP call in the process, for ever.
+ * and not a second gate. Every agent bridge builds its own PrivacyManager:
+ * capturing would leave every request judged by the manager of a session
+ * already gone, and wrapping again would add a frame to every HTTP call in the
+ * process, for ever.
  */
 let current: PrivacyManager | null = null;
 

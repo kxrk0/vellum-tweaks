@@ -24,11 +24,8 @@
  * own tests rather than inline in the writer, where it would have one caller
  * and no way to be asked a question.
  *
- * The CLI's own preferences (`~/.vellum/cli/prefs.json`, written by
- * `writePrefs`) do NOT announce. They have no bookkeeping keys, so the same
- * fold would be trivial there, but `vellum config` builds no hook manager and
- * the REPL's four `/theme`-style writers would each need one threaded in. That
- * is a decision left open, not an oversight.
+ * A runner's preferences (`~/.vellum/cli/prefs.json`) do NOT announce:
+ * nothing in the app writes them.
  */
 
 import type { AppSettings } from '@shared/types';

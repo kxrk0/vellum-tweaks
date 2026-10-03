@@ -11,7 +11,7 @@ import { unknownCommandNotice, parseErrorNotice, KNOWN_COMMANDS } from './cli-er
  *
  *   vellum frobnicate          -> 0 bytes of output, exit 0
  *   vellum task-typo "hello"   -> 0 bytes of output, exit 0
- *   vellum doctor --provder x  -> [vellum-cli] fatal: CACError: Unknown
+ *   vellum serve --provder x   -> [vellum-cli] fatal: CACError: Unknown
  *                                 option `--provder`
  *                                   at Command.checkUnknownOptions
  *                                     (…/node_modules/cac/dist/index.mjs:400)
@@ -32,7 +32,7 @@ import { unknownCommandNotice, parseErrorNotice, KNOWN_COMMANDS } from './cli-er
  */
 
 describe('unknownCommandNotice', () => {
-  it('says nothing for no arguments, which is the chat REPL', () => {
+  it('says nothing for no arguments, which main answers with the help', () => {
     expect(unknownCommandNotice([], KNOWN_COMMANDS)).toBeNull();
   });
 
@@ -45,8 +45,6 @@ describe('unknownCommandNotice', () => {
   it('says nothing when the first token is a flag, which cac owns', () => {
     expect(unknownCommandNotice(['--version'], KNOWN_COMMANDS)).toBeNull();
     expect(unknownCommandNotice(['-h'], KNOWN_COMMANDS)).toBeNull();
-    // The legacy shape `vellum --task "…"` is routed before cac sees it.
-    expect(unknownCommandNotice(['--task', 'do a thing'], KNOWN_COMMANDS)).toBeNull();
   });
 
   it('names the token the user actually typed', () => {
@@ -62,8 +60,8 @@ describe('unknownCommandNotice', () => {
     expect(unknownCommandNotice(['task-typo'], KNOWN_COMMANDS)).toContain(
       'Did you mean `vellum task`?'
     );
-    expect(unknownCommandNotice(['docter'], KNOWN_COMMANDS)).toContain(
-      'Did you mean `vellum doctor`?'
+    expect(unknownCommandNotice(['marginala'], KNOWN_COMMANDS)).toContain(
+      'Did you mean `vellum marginalia`?'
     );
     expect(unknownCommandNotice(['serv'], KNOWN_COMMANDS)).toContain(
       'Did you mean `vellum serve`?'
@@ -73,16 +71,20 @@ describe('unknownCommandNotice', () => {
   it('completes a prefix to the command closest in length', () => {
     // One rule for both directions. A sweep found the sort untested and
     // reversing it survived.
-    expect(unknownCommandNotice(['c'], KNOWN_COMMANDS)).toContain(
-      'Did you mean `vellum chat`?'
+    expect(unknownCommandNotice(['b'], KNOWN_COMMANDS)).toContain(
+      'Did you mean `vellum brain`?'
     );
-    expect(unknownCommandNotice(['conf'], KNOWN_COMMANDS)).toContain(
-      'Did you mean `vellum config`?'
+    expect(unknownCommandNotice(['marg'], KNOWN_COMMANDS)).toContain(
+      'Did you mean `vellum marginalia`?'
+    );
+    // Shorter than the token: `serves` completes back to `serve`.
+    expect(unknownCommandNotice(['serves'], KNOWN_COMMANDS)).toContain(
+      'Did you mean `vellum serve`?'
     );
   });
 
   it('breaks a tie by name, so the answer never depends on registry order', () => {
-    // No two of the real twelve tie, so this is asked with a list of its
+    // No two of the real commands tie, so this is asked with a list of its
     // own — `known` is a parameter for exactly this reason. A sweep found
     // the tie-break unexercised and deleting it survived.
     expect(unknownCommandNotice(['ab'], ['abd', 'abc'])).toContain(
@@ -110,14 +112,14 @@ describe('parseErrorNotice', () => {
   };
 
   it('says nothing about an error cac did not raise', () => {
-    expect(parseErrorNotice(new Error('boom'), ['doctor'])).toBeNull();
-    expect(parseErrorNotice('not an error', ['doctor'])).toBeNull();
+    expect(parseErrorNotice(new Error('boom'), ['serve'])).toBeNull();
+    expect(parseErrorNotice('not an error', ['serve'])).toBeNull();
   });
 
   it('reports an unknown option without a single stack frame', () => {
     const msg = parseErrorNotice(
       cacError('Unknown option `--nonsenseFlag`'),
-      ['doctor', '--nonsense-flag']
+      ['serve', '--nonsense-flag']
     )!;
     expect(msg).not.toContain('node_modules');
     expect(msg).not.toContain('    at ');
@@ -126,7 +128,7 @@ describe('parseErrorNotice', () => {
   it('names the spelling the user typed, not the camelCased one', () => {
     const msg = parseErrorNotice(
       cacError('Unknown option `--nonsenseFlag`'),
-      ['doctor', '--nonsense-flag']
+      ['serve', '--nonsense-flag']
     )!;
     expect(msg).toContain('--nonsense-flag');
     expect(msg).not.toContain('--nonsenseFlag');
@@ -135,7 +137,7 @@ describe('parseErrorNotice', () => {
   it('keeps cac’s own spelling when no argument matches it', () => {
     // `--provder` has no dashes to fold, so cac reports it verbatim and there
     // is nothing to map back.
-    const msg = parseErrorNotice(cacError('Unknown option `--provder`'), ['doctor'])!;
+    const msg = parseErrorNotice(cacError('Unknown option `--provder`'), ['serve'])!;
     expect(msg).toContain('--provder');
   });
 
@@ -175,7 +177,7 @@ describe('KNOWN_COMMANDS is the list index.ts actually registers', () => {
       ...[...src.matchAll(/\.alias\(\s*'([a-z-]+)'/g)].map((m) => m[1]!),
     ];
     expect(registered.length, 'no .command(...) calls found — did the router move?')
-      .toBeGreaterThan(5);
+      .toBeGreaterThan(2);
     expect([...registered].sort()).toEqual([...KNOWN_COMMANDS].sort());
   });
 });

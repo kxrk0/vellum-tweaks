@@ -63,7 +63,7 @@ describe('the CLI installs the gate that reads local-only', () => {
         ? Promise.reject(new Error('nope'))
         : loadMain(rel as Parameters<typeof loadMain>[0])) as typeof loadMain;
     const privacy = recorder();
-    await expect(installCliEgress(privacy, null, broken)).resolves.toBeDefined();
+    await expect(installCliEgress(privacy, null, broken)).resolves.toBeUndefined();
     // The manifest half still ran.
     expect(privacy.hosts).toEqual([[]]);
   });
@@ -71,11 +71,9 @@ describe('the CLI installs the gate that reads local-only', () => {
 
 describe("the workspace's own allowlist", () => {
   let dir: string;
-  let other: string;
 
   beforeEach(() => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vlm-egress-'));
-    other = fs.mkdtempSync(path.join(os.tmpdir(), 'vlm-egress2-'));
     fs.mkdirSync(path.join(dir, '.vellum'), { recursive: true });
     fs.writeFileSync(
       path.join(dir, '.vellum', 'env.yaml'),
@@ -86,7 +84,6 @@ describe("the workspace's own allowlist", () => {
 
   afterEach(() => {
     fs.rmSync(dir, { recursive: true, force: true });
-    fs.rmSync(other, { recursive: true, force: true });
   });
 
   it('reaches the manager at startup', async () => {
@@ -95,19 +92,9 @@ describe("the workspace's own allowlist", () => {
     expect(privacy.hosts.at(-1)).toEqual(['registry.npmjs.org', 'localhost:5173']);
   });
 
-  it('follows a /workspace switch, and the last project does not linger', async () => {
-    const privacy = recorder();
-    const egress = await installCliEgress(privacy, dir);
-    await egress.rebind(other);
-    expect(privacy.hosts.at(-1)).toEqual([]);
-    await egress.rebind(dir);
-    expect(privacy.hosts.at(-1)).toEqual(['registry.npmjs.org', 'localhost:5173']);
-  });
-
   it('clears the list when there is no workspace at all', async () => {
     const privacy = recorder();
-    const egress = await installCliEgress(privacy, dir);
-    await egress.rebind(null);
+    await installCliEgress(privacy, null);
     expect(privacy.hosts.at(-1)).toEqual([]);
   });
 });
@@ -117,10 +104,8 @@ describe("the workspace's own allowlist", () => {
  * whole file is about.
  */
 describe('both CLI paths reach for it', () => {
-  it('the REPL installs it and rebinds it on a workspace switch', () => {
-    const src = read('bridge/agent-bridge.ts');
-    expect(src).toMatch(/installCliEgress\(/);
-    expect(src).toMatch(/egress[^\n]*\.rebind\(/);
+  it('the runner bridge installs it', () => {
+    expect(read('bridge/agent-bridge.ts')).toMatch(/installCliEgress\(/);
   });
 
   it('vellum task installs it', () => {

@@ -32,6 +32,14 @@ export async function runServe(opts: ServeOptions): Promise<void> {
   const workspace = new wsMod.WorkspaceService();
   workspace.setRoot(opts.workspace);
 
+  // Granted before anything reads it: the fleet's env.yaml setup and the
+  // project's skill `!`-blocks ask `isWorkspaceTrusted`, and a runner has no
+  // one to answer the desktop's Trust & Run prompt.
+  if (opts.trust) {
+    const trustMod = await loadMain('core/workspace-trust.ts');
+    trustMod.setWorkspaceTrusted(opts.workspace, true);
+  }
+
   const gitMod = await loadMain('git/service.ts');
   const git = new gitMod.GitService();
 
@@ -74,8 +82,6 @@ export async function runServe(opts: ServeOptions): Promise<void> {
     async (o): Promise<ServeBridge> => {
       const bridgeMod = await import('../bridge/agent-bridge');
       return bridgeMod.createAgentBridge({
-        // Reachable over a network, with nobody sitting at it.
-        unattended: true,
         workspace: o.workspace,
         provider: o.provider,
         model: o.model,

@@ -67,7 +67,7 @@ describe('contextWindowFor', () => {
   });
 });
 
-describe('the Agent and the welcome card read the same fold', () => {
+describe('the Agent reads the one fold', () => {
   const read = (rel: string) =>
     stripComments(fs.readFileSync(path.resolve(__dirname, '..', '..', rel), 'utf8'));
 
@@ -83,18 +83,9 @@ describe('the Agent and the welcome card read the same fold', () => {
     expect(body).toMatch(/return contextWindowFor\(/);
   });
 
-  it('the welcome card states a real window instead of a literal', () => {
-    const src = read('cli/repl/WelcomeBox.ts');
-    // The clause has to be BUILT from the prop and GUARDED by it. A spelling
-    // check ("does it still say 1M") passes on any other invented number,
-    // and the defect was a number nobody computed, not that number.
-    expect(src).toMatch(/props\.contextWindow\s*\?[\s\S]{0,160}windowLabel\(props\.contextWindow\)/);
-    expect(src).not.toMatch(/'\(\s*\d+\s*[MmKk]? context\)'/);
-  });
-
-  it('and the REPL reads the opt-in the CLI already lets you write', () => {
-    // `vellum config set anthropic1MContext true` writes the boolean today —
-    // `config set` validates no keys at all — and nothing read it back.
+  it('and the runner reads the opt-in from its prefs', () => {
+    // `anthropic1MContext` in `~/.vellum/cli/prefs.json` is a runner's only
+    // way to opt in; a bridge that never read it back sent no header.
     const src = read('cli/bridge/agent-bridge.ts');
     expect(src).toMatch(/anthropic1M: \(\) =>[\s\S]{0,120}anthropic1MContext/);
   });

@@ -28,7 +28,7 @@ import { installCliEgress } from '../bridge/egress';
 import { startMcpWithin, MCP_START_BUDGET_MS } from '../bridge/mcp-start';
 import { envVarFor } from '../bridge/provider-catalog';
 import { readSecret, cliSecretStore } from '../bridge/secret-store';
-import { noticeForEvent } from '../repl/event-notices';
+import { noticeForEvent } from '../bridge/event-notices';
 import { readPrefs } from '../bridge/prefs-store';
 import { isReasoningEffort } from '@shared/reasoning-effort';
 import { checkCliTurn, followTurnWithCheck } from '../bridge/turn-check';

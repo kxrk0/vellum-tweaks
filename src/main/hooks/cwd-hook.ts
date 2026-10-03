@@ -21,9 +21,7 @@
  *    the service itself publishes, and until this it had no subscriber
  *    anywhere in main: a Set that was never added to and a loop over nothing.
  *
- * The CLI has no such emitter — `AgentBridge.setWorkspaceRoot` is a plain
- * function — so it fires the same event inline, after its own rebind, which is
- * the order this file enforces for the desktop.
+ * A runner serves one folder and never moves it, so it has nothing to announce.
  */
 
 /** What this needs of a workspace: to be told when the root moves. */

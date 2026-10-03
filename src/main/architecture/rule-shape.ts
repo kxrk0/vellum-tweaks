@@ -95,7 +95,7 @@ const MAX_NAMED = 3;
 /**
  * One sentence for `lastError()`, or null when the rules are applicable.
  *
- * Bounded: this reaches a `vellum doctor` row and a desktop toast, and a file
+ * Bounded: this reaches a desktop toast, and a file
  * with twenty broken rules has one thing to say, not twenty.
  *
  * The PROBLEM comes first and the consequence after. Written the other way

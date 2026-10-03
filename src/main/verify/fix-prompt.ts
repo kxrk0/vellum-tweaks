@@ -2,8 +2,8 @@ import type { VerifyStage } from '@shared/types';
 
 /**
  * What the model is told when the project's check fails after its turn — the
- * one automatic fix attempt, on the desktop (ipc/chat.ts) and in the CLI REPL
- * (cli/bridge/turn-check.ts) alike, so both hosts say the same thing.
+ * one automatic fix attempt, on the desktop (ipc/chat.ts) and on the headless
+ * hosts (cli/bridge/turn-check.ts) alike, so both say the same thing.
  */
 export function turnCheckFixPrompt(stage: VerifyStage, errorCount: number | null | undefined): string {
   const count = errorCount ? ` (${errorCount} error${errorCount === 1 ? '' : 's'})` : '';

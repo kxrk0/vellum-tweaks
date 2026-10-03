@@ -157,11 +157,11 @@ describe('a shutdown that exits owes back its background shells', () => {
  * Whether the hosts that outlive a turn actually hand the shells back.
  *
  * `AgentBridge` owns the `ShellRunner`, so `shutdown()` is the only place
- * that can, and its three callers have to await it or the exit cuts the kill
+ * that can, and its callers have to await it or the exit cuts the kill
  * off mid-flight — `killProcessTree` SPAWNS `taskkill` on Windows, and a
  * spawn that has been requested and not yet made does not survive
- * `process.exit`. The source is the seam: these paths need a provider, a key
- * and a TTY, so there is nothing a unit test can hold.
+ * `process.exit`. The source is the seam: these paths need a provider and a
+ * key, so there is nothing a unit test can hold.
  */
 describe('the long-lived CLI hosts hand their shells back', () => {
   const ROOT = path.resolve(__dirname, '..', '..', '..');
@@ -179,7 +179,6 @@ describe('the long-lived CLI hosts hand their shells back', () => {
 
   it('every caller awaits it, or the kill is cut off by the exit', () => {
     for (const file of [
-      'src/cli/sub-commands/chat.ts',
       'src/cli/sub-commands/serve.ts',
       'src/cli/sub-commands/serve-agent.ts',
     ]) {

@@ -81,7 +81,7 @@ export const PRIVACY: LegalDoc = {
       heading: 'What never leaves your machine',
       body: [
         'Your source code, your files, your prompts and your chats are held on your own computer and are never sent to us. There is no server of ours in the path between you and a model: the app calls the provider directly with the API key you configured, and that request is between you and them under their terms.',
-        'In the desktop app your API keys are stored using your operating system’s own encryption — DPAPI on Windows through Electron’s safeStorage. The command-line tool is different and weaker on purpose: it writes keys to a plain JSON file at ~/.vellum/cli/secrets.json, readable by anyone who can read your home directory, with file mode 0600 where the operating system honours it. If that trade-off is wrong for your machine, set the provider’s environment variable instead — the CLI prefers it over the file.',
+        'In the desktop app your API keys are stored using your operating system’s own encryption — DPAPI on Windows through Electron’s safeStorage. A remote runner (vellum serve) is different and weaker: it reads keys from the provider’s environment variable first and, failing that, from a plain JSON file at ~/.vellum/cli/secrets.json that you write yourself, readable by anyone who can read your home directory. If that trade-off is wrong for your machine, use the environment variable only.',
       ],
     },
     {

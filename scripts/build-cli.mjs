@@ -50,10 +50,6 @@ const result = await build({
   // The vite alias, done by hand — esbuild does not read tsconfig `paths`.
   alias: {
     '@shared': path.join(ROOT, 'src', 'shared'),
-    // `ink` imports this unconditionally from its devtools module; it is an
-    // optional peer nobody installs. Marking it `external` would keep a static
-    // import Node then fails to resolve, so it is aliased to a stub instead.
-    'react-devtools-core': path.join(ROOT, 'scripts', 'stubs', 'react-devtools-core.mjs'),
   },
   external: [
     'electron',

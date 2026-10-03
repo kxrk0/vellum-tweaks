@@ -44,42 +44,25 @@ export interface CliGlobalOptions {
   provider?: ProviderId;
   /** Model id — provider-specific. */
   model?: string;
-  /** Permission mode — defaults per sub-command (task=ask, chat=agent). */
+  /** Agent mode — defaults per sub-command (task=ask). */
   mode?: ModeId;
   /** JSON-lines output instead of human-readable. */
   json?: boolean;
-  /** Suppress colors (also honors `NO_COLOR` env). */
-  noColor?: boolean;
 }
 
 export interface TaskOptions extends CliGlobalOptions {
-  /** Required for legacy `--task` path. */
+  /** The prompt. */
   task: string;
   /** `--effort`; wins over `reasoningEffort` in prefs for this one run. */
   effort?: ReasoningEffort;
 }
 
-export interface ChatOptions extends CliGlobalOptions {
-  /**
-   * No human is at this session.
-   *
-   * `vellum serve` sets it; `vellum chat` does not. It attaches a
-   * `PermissionEngine`, whose danger gate refuses a catastrophe-class
-   * shell line outright when there is no approval surface to ask through.
-   * An interactive session gets an engine when it gets a prompt to answer
-   * with, not before — otherwise `rm -rf build` becomes unrunnable.
-   */
-  unattended?: boolean;
-  /** Resume a saved chat by id-prefix. */
-  resume?: string;
-  /** Force a fresh chat, skipping last-active auto-resume. */
-  newChat?: boolean;
-}
+/** What a runner bridge is built from — the global flags, nothing more. */
+export type AgentBridgeOptions = CliGlobalOptions;
 
 export interface ServeOptions extends CliGlobalOptions {
   port: number;
-}
-
-export interface DoctorOptions {
-  workspace: string;
+  /** `--trust`: add the served folder to the trust allowlist at start — the
+   *  operator's answer to the question an unattended host cannot ask. */
+  trust?: boolean;
 }

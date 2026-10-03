@@ -1473,7 +1473,7 @@ export class BackgroundManager {
       task.error =
         `env.yaml setup was not run: ${root} is not a trusted project. ` +
         'Dispatch again and choose Trust & Run to allow its setup commands ' +
-        '(on a `vellum serve` host, which cannot ask: `vellum trust add`).';
+        '(on a runner, which cannot ask: start `vellum serve --trust`).';
       task.endedAt = Date.now();
       this.broadcastUpdate();
       return true;

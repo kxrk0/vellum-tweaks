@@ -41,7 +41,7 @@ export const PRIVACY_TR: LegalDoc = {
       heading: 'Makineni hiç terk etmeyenler',
       body: [
         'Kaynak kodun, dosyaların, istemlerin ve sohbetlerin kendi bilgisayarında durur ve bize hiç gönderilmez. Seninle model arasında bizim bir sunucumuz yoktur: uygulama, senin yapılandırdığın API anahtarıyla doğrudan sağlayıcıyı çağırır ve o istek, onların şartları altında seninle onlar arasındadır.',
-        'Masaüstü uygulamasında API anahtarların işletim sisteminin kendi şifrelemesiyle saklanır — Windows’ta Electron’un safeStorage’ı üzerinden DPAPI. Komut satırı aracı bilinçli olarak farklı ve daha zayıftır: anahtarları ~/.vellum/cli/secrets.json yolunda düz bir JSON dosyasına yazar; ev dizinini okuyabilen herkes okuyabilir, işletim sistemi izin veriyorsa 0600 kipiyle. Bu takas senin makinen için uygun değilse sağlayıcının ortam değişkenini kullan — CLI onu dosyaya tercih eder.',
+        'Masaüstü uygulamasında API anahtarların işletim sisteminin kendi şifrelemesiyle saklanır — Windows’ta Electron’un safeStorage’ı üzerinden DPAPI. Uzak çalıştırıcı (vellum serve) farklı ve daha zayıftır: anahtarı önce sağlayıcının ortam değişkeninden, yoksa senin yazdığın ~/.vellum/cli/secrets.json yolundaki düz bir JSON dosyasından okur; ev dizinini okuyabilen herkes o dosyayı okuyabilir. Bu takas senin makinen için uygun değilse yalnız ortam değişkenini kullan.',
       ],
     },
     {

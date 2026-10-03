@@ -46,10 +46,9 @@ describe('what the policy says about keys matches the two stores', () => {
     expect(LEGAL).toContain('safeStorage');
   });
 
-  it('admits the CLI writes a plain file, because it does', () => {
+  it('admits a runner reads a plain file, because it does', () => {
     const cli = read('src/cli/bridge/secret-store.ts');
     expect(cli).toContain("'secrets.json'");
-    expect(cli).toContain('0o600');
     // The policy must not claim OS encryption without the exception.
     expect(LEGAL).toContain('~/.vellum/cli/secrets.json');
     expect(LEGAL).toMatch(/plain JSON file/i);

@@ -1,20 +1,17 @@
 /**
- * agent-bridge — assembles a CLI-flavoured `Agent` instance and exposes
- * a thin surface the Ink REPL talks to.
+ * agent-bridge — assembles the `Agent` a remote runner (`vellum serve`)
+ * dispatches its turns into.
  *
- * Runtime switching: `/provider`, `/model`, `/mode` slashes mutate the
- * bridge's snapshot fields via the setter methods. Each setter
- *   1. validates the new value
- *   2. re-resolves API key / tool list as needed
- *   3. calls `agent.updateDeps(patch)`
- *   4. persists the change to the chat row
- *   5. fires `onConfigChange` so the App's hint bar re-renders
+ * Nobody sits at this session: every turn arrives over HTTP and every ask is
+ * answered by `agent.ts` with a refusal, because there is no one to ask. The
+ * deps are the desktop's set — redaction, egress, hooks, policy, snapshots,
+ * compaction, child agents — because a fleet task on the runner spreads them
+ * (`agentDeps()`), and a dep left out here removes its feature there.
  */
 
 import { loadMain } from './main-modules';
 import path from 'node:path';
-import { CLI_MODE_IDS } from '../types';
-import type { ChatOptions, ModeId, ProviderId } from '../types';
+import type { AgentBridgeOptions, ModeId, ProviderId } from '../types';
 import {
   getCliPersistence,
   workspaceIdFor,
@@ -22,8 +19,7 @@ import {
   writeLastChatId,
   closeCliPersistence,
 } from './persistence';
-import { createDiffHandler, unattendedDiffDecision, type DiffHandler } from './diff-handler';
-import { createApprovalHandler, type ApprovalHandler } from './approval-handler';
+import { unattendedDiffDecision } from './diff-handler';
 import { createShellRunner } from './shell-runner';
 import { checkCliTurn, followTurnWithCheck } from './turn-check';
 import { AutoFixBudget } from '../../main/ipc/auto-fix-budget';
@@ -34,168 +30,41 @@ import { loadOrgGate, policyDocument } from './org-policy';
 import { installCliEgress } from './egress';
 import { createCliLsp, bindLsp, stopLsp } from './cli-lsp';
 import { createCliArchitecture } from './cli-architecture';
-import type { AgentRow } from './agent-rows';
 import { cliSessionRemove } from './session-remove';
 import { cliTools } from './cli-tools';
 import type { SessionControl } from '../../main/tools/types';
 import { readSecret, cliSecretStore } from './secret-store';
 import { readPrefs } from './prefs-store';
 import { isReasoningEffort } from '@shared/reasoning-effort';
-import { listed, listFailed, type ListOutcome } from './list-outcome';
 import { envVarFor } from './provider-catalog';
 
 import type { AgentEvent } from '../../main/agent/agent';
 import type { Message } from '../../main/providers/types';
-import type { ChatSession } from '../../main/persistence/chat-store';
-
-
-export interface BridgeWorkspace {
-  readFile(relPath: string): Promise<string>;
-  resolvePath(relOrAbs: string): string;
-  /** Workspace-relative tracked file paths (gitignore + .vellumignore aware). */
-  listFiles(): Promise<string[]>;
-}
-
-export interface ContextStats {
-  /** Number of messages in the active Agent.history. */
-  historyLength: number;
-  /** Rough char-divided-by-4 token estimate over the whole history. */
-  estTokens: number;
-  /** What this session is actually measured against — the model's window,
-   *  scaled by the 1M opt-in when it applies. Same fold the compactor uses. */
-  contextWindow: number;
-}
-
-// The shared result type under the bridge's own name. The CLI reaches main
-// through dynamic imports and hand-written `*Like` mirrors, which is why those
-// exist — but `@shared/types` it imports outright, so a second copy of a DTO
-// was never the price of that.
-export type { CompactResult as CompactSummary } from '@shared/types';
-import type { CompactResult as CompactSummary } from '@shared/types';
 import type { RestoreOutcome, OrgPolicy } from '@shared/types';
-import { rewindTo, type RewindResult } from './rewind';
 import { buildSessionReader } from '../../main/tools/session-reader';
 
+/** The title a runner chat carries until its first prompt names it. */
+const RUNNER_CHAT_TITLE = 'Runner session';
+
 export interface AgentBridge {
-  workspace: string;
-  /** Snapshot of the active provider id. Updated by setProvider(). */
-  provider: ProviderId;
-  /** Snapshot of the active model id. Updated by setModel(). */
-  model: string;
-  /** Snapshot of the active permission mode. Updated by setMode(). */
-  modeId: ModeId;
   /** Persisted chat session id (`null` when persistence couldn't open). */
   chatId: string | null;
-  diff: DiffHandler;
-  /** The seatbelt's other half — catastrophe-class calls wait here for a
-   *  y/N. See approval-handler.ts. */
-  approvals: ApprovalHandler;
-  fs: BridgeWorkspace;
-
   submit(text: string): Promise<void>;
   abort(): void;
   on(fn: (e: AgentEvent) => void): () => void;
-  getHistory(): readonly Message[];
   /** The deps this session's Agent runs on, live — what a fleet task on
    *  `vellum serve` spreads, so it inherits the redaction, hooks, policy and
    *  permission engine rather than a hand-built second set. */
   agentDeps(): Record<string, unknown>;
-  reset(): Promise<void>;
+  /** The SpendManager this session rolls its usage up through, for a host
+   *  that serves it over HTTP. Null when the audit log could not be opened. */
+  spend: unknown;
   /** Ends the turn, hands back the shells the agent started, closes the
    *  sidecar. ASYNC because of the middle one: `killProcessTree` spawns
    *  `taskkill` on Windows, and a spawn requested but not yet made does not
    *  survive the `process.exit` that follows a shutdown — so a caller that
    *  fires and forgets this leaves the tree standing. */
   shutdown(): Promise<void>;
-  /** Manual compaction trigger — summarises the middle history block. */
-  compact(): Promise<CompactSummary>;
-  /** List active subagent sessions (multitask mode only). */
-  listSubagents(): Array<{
-    id: string;
-    agentType: string;
-    prompt: string;
-    status: string;
-    startedAt: number;
-    model: string;
-  }>;
-  /** Abort a single subagent by id; abort-all when id is omitted. */
-  abortSubagent(id?: string): void;
-  /** Switch the active chat to a saved session by id-prefix. */
-  jumpToSession(idPrefix: string): boolean;
-  /** Duplicate the current chat as a fresh session (returns new id, or null). */
-  cloneChat(): string | null;
-  /** Switch the workspace root mid-session (validates the path exists). */
-  setWorkspaceRoot(absPath: string): boolean;
-
-  // Memory store -----------------------------------------------------
-  listMemory(): Promise<ListOutcome<{ id: string; name: string; description: string; type: string; updatedAt: number }>>;
-  saveMemory(body: string, opts?: { name?: string; type?: string }): Promise<string>;
-  forgetMemory(idPrefix: string): Promise<string | null>;
-
-  // Recipe store -----------------------------------------------------
-  listRecipes(): Promise<ListOutcome<{ id: string; name: string; description: string; source: string }>>;
-  runRecipe(idPrefix: string, args?: Record<string, string>): Promise<string | null>;
-
-  // Hooks / DNA / Spend ---------------------------------------------
-  listHooks(): Array<{ event: string; pattern?: string; command: string }>;
-  /** The saved fingerprint, or null. Async: it is read from
-   *  `.vellum/dna.json`, which is also where the agent reads it. */
-  getDna(): Promise<unknown>;
-  /** The manager's own status. Async: it rolls the audit log up per call. */
-  getSpendStatus(): Promise<unknown>;
-  /** The manager itself, for a host that serves it over HTTP. Null when the
-   *  audit log could not be opened. */
-  spend: unknown;
-
-  // Audit + MCP -----------------------------------------------------
-  clearAuditLog(): Promise<void>;
-  mcpStatus(): Array<{ name: string; state: string; toolCount: number }>;
-  mcpRestart(name: string): Promise<boolean>;
-
-  // Skills ----------------------------------------------------------
-  listSkills(): ListOutcome<{ id: string; name: string; description: string; source: string }>;
-
-  // Custom agents ---------------------------------------------------
-  listCustomAgents(): Promise<ListOutcome<AgentRow>>;
-
-  // Tool registry ---------------------------------------------------
-  listTools(): Array<{ name: string; description: string; capability: string }>;
-
-  // Subagent dispatch -----------------------------------------------
-  dispatchSubagent(type: string, prompt: string, model?: string): Promise<string>;
-
-  // Archive ---------------------------------------------------------
-  archiveChat(idPrefix?: string): boolean;
-
-  // Snapshots -------------------------------------------------------
-  captureSnapshot(): Promise<string | null>;
-  listSnapshots(): Array<{ id: string; turnIndex: number; ts: number; size: number }>;
-  /**
-   * `null` means no snapshot carries that prefix. A REFUSAL is its own
-   * shape, because the two need different answers from the user: the
-   * common one is a snapshot captured in another folder, and
-   * `SnapshotStore.restore` throws with the two roots named. Collapsing
-   * both into `null` told them to check a prefix that was right.
-   */
-  restoreSnapshot(idPrefix: string): Promise<RewindResult>;
-
-  // History manipulation --------------------------------------------
-  /** Pop the last user+assistant pair from history. Returns true on success. */
-  popLastTurn(): boolean;
-  /** Find the last user message text in history (for /replay). */
-  lastUserText(): string | null;
-
-  // Runtime switching ----------------------------------------------
-  setProvider(id: ProviderId): Promise<void>;
-  setModel(id: string): void;
-  setMode(name: ModeId): void;
-  onConfigChange(fn: () => void): () => void;
-
-  // Persistence query helpers (slash-command consumers) -------------
-  searchChats(query: string, limit?: number): Array<{ chatId: string; snippet: string }>;
-  listSessions(limit?: number): ChatSession[];
-  updateTitle(text: string): boolean;
-  contextStats(): ContextStats;
 }
 
 /**
@@ -203,7 +72,7 @@ export interface AgentBridge {
  *
  * `agent.ts` builds the prompt's DNA section from `load(root)`, so a scan
  * that is not saved is a scan nobody sees. Failure is swallowed on purpose
- * — a fingerprint is a nicety and a REPL must still start without one — but
+ * — a fingerprint is a nicety and a runner must still start without one — but
  * it is swallowed for a call that can actually succeed, which is the part
  * that was missing.
  */
@@ -229,7 +98,7 @@ function resolveApiKey(provider: ProviderId): string {
   const key = readSecret(provider);
   if (!key) {
     throw new Error(
-      `No key for ${provider}. Run \`vellum\` and pick it in the setup wizard, or set ${envVar} in your shell.`
+      `No key for ${provider}. Set ${envVar} in the environment this runner starts in.`
     );
   }
   return key;
@@ -252,7 +121,7 @@ function filterCliTools(allTools: Array<{ definition: { name: string } }>): type
   return cliTools(allTools, { sessions: true });
 }
 
-export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge> {
+export async function createAgentBridge(opts: AgentBridgeOptions): Promise<AgentBridge> {
   if (!opts.provider) {
     throw new Error('No provider configured. Pass --provider <id> --model <id>.');
   }
@@ -262,7 +131,7 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
   let providerId: ProviderId = opts.provider;
   let apiKey = resolveApiKey(providerId);
   let model: string = opts.model;
-  let modeId: ModeId = opts.mode ?? 'agent';
+  const modeId: ModeId = opts.mode ?? 'agent';
 
   const providerRegistry = (await loadMain('providers/registry.ts')) as ProviderRegistry;
   const provider = providerRegistry.getProvider(providerId);
@@ -313,8 +182,8 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
   // local-only mode — a toggle in Settings, and a field an org policy can
   // FORCE — redacted the prompt and then sent it to the cloud anyway. It
   // brings the workspace's committed `allowedHosts` with it: half a gate is
-  // worse than none, and `vellum init` scaffolds that very key.
-  const egress = await installCliEgress(privacy, opts.workspace);
+  // worse than none.
+  await installCliEgress(privacy, opts.workspace);
 
   const modesMod = (await loadMain('agent/modes.ts')) as ModesMod;
   const mode = modesMod.getMode(modeId);
@@ -327,62 +196,28 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
 
   const tools = filterCliTools(toolsMod.toolsForMode(mode));
 
-  const diff = createDiffHandler();
-  const approvals = createApprovalHandler();
+  // Every write is decided by mode: there is no one to show a diff to.
   const diffQueue = {
-    request: async (payload: {
-      path: string;
-      current: string;
-      proposed: string;
-      reason?: string;
-      kind: 'create' | 'overwrite' | 'patch';
-      id?: string;
-    }) => {
-      if (opts.unattended) {
-        return { id: payload.id ?? 'cli-unattended', decision: unattendedDiffDecision(modeId) };
-      }
-      if (modeId === 'ask') {
-        return { id: payload.id ?? 'cli-ask', decision: 'reject' as const };
-      }
-      const response = await diff.request({
-        path: payload.path,
-        current: payload.current,
-        proposed: payload.proposed,
-        reason: payload.reason,
-        kind: payload.kind,
-      });
-      return {
-        id: response.id,
-        decision: response.decision,
-        ...(response.edited !== undefined ? { edited: response.edited } : {}),
-      };
-    },
+    request: async (payload: { id?: string }) => ({
+      id: payload.id ?? 'runner-unattended',
+      decision: unattendedDiffDecision(modeId),
+    }),
     resolve: () => {},
-    pendingCount: () => diff.pendingCount(),
+    pendingCount: () => 0,
   };
 
   const terminal = createShellRunner(workspace.getRoot() ?? process.cwd());
 
-  // Persistence — auto-resume the workspace's last chat unless told otherwise.
+  // Persistence — the runner continues the workspace's last chat, so a
+  // restart does not split one conversation across two transcripts.
   let persistence: ReturnType<typeof getCliPersistence> | null = null;
   let chatId: string | null = null;
   try {
     persistence = getCliPersistence();
     const workspaceId = workspaceIdFor(opts.workspace);
-
-    if (opts.newChat) {
-      chatId = persistence.createChat(workspaceId, 'CLI session').id;
-    } else if (opts.resume) {
-      const candidates = persistence.listChats(workspaceId, 50);
-      const match = candidates.find((c) => c.id.startsWith(opts.resume!));
-      chatId = match
-        ? match.id
-        : persistence.createChat(workspaceId, 'CLI session').id;
-    } else {
-      const last = readLastChatId(opts.workspace);
-      if (last && persistence.getChat(last)) chatId = last;
-      else chatId = persistence.createChat(workspaceId, 'CLI session').id;
-    }
+    const last = readLastChatId(opts.workspace);
+    if (last && persistence.getChat(last)) chatId = last;
+    else chatId = persistence.createChat(workspaceId, RUNNER_CHAT_TITLE).id;
     persistence.updateChat(chatId, { provider: providerId, model, mode: modeId });
   } catch {
     persistence = null;
@@ -425,9 +260,7 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
 
   // `AgentDeps.claudemd` is the only thing that puts the CLAUDE.md / AGENTS.md
   // cascade in the system prompt. Without it the CLI ran with none of the
-  // project's own instructions — while the welcome card printed
-  // `loaded: CLAUDE.md (48KB)` from a bare statSync, and `/init` scaffolded an
-  // AGENTS.md whose text says Code reads it on every turn.
+  // project's own instructions.
   const claudemdMod = (await loadMain('agent/claudemd-loader.ts')) as {
     ClaudeMdLoader: new (win: unknown) => {
       load(root: string | null): Promise<unknown>;
@@ -440,9 +273,8 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
   // what announces InstructionsLoaded, and the agent reads `getCached()`
   // per turn rather than loading, so nothing in between needs it warm.
 
-  // `vellum init` scaffolds `.vellum/rules/` with a README that opens "Path-
-  // scoped rules the agent picks up via the system prompt." Nothing in the CLI
-  // constructed a loader, so nothing picked them up. `setWorkspace` does the
+  // `.vellum/rules/` — path-scoped rules the agent picks up via the system
+  // prompt. Without a loader nothing picks them up. `setWorkspace` does the
   // load and starts the watcher.
   const rulesMod = (await loadMain('rules/loader.ts')) as {
     RulesLoader: new (win: unknown) => { setWorkspace(root: string | null): void };
@@ -457,12 +289,9 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
   // `rm -rf /`) never ran. The engine is pure and defaults to
   // `bypass-permissions`, so it changes nothing but that gate.
   //
-  // WHO ANSWERS is the difference between the two hosts on this bridge.
-  // `vellum serve` is unattended, so an `ask` has one honest answer and
-  // `agent.ts` gives it: a refusal, because there is nobody to ask.
-  // `vellum chat` has somebody, so it gets a queue as well — without one
-  // an interactive user would be refused `rm -rf build` with no way to
-  // say yes, which is a capability taken away rather than a guard added.
+  // A runner is unattended, so an `ask` has one honest answer and
+  // `agent.ts` gives it: with no approval queue, a refusal, because there
+  // is nobody to ask.
   let permissionEngine: unknown = undefined;
   try {
     const permMod = (await loadMain('permissions/permission-engine.ts')) as {
@@ -501,8 +330,7 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
   }
 
   // SkillLoader — discovers `*.md` skills in global + workspace +
-  // plugin dirs so the agent's `/skills` slash and the `apply_skill`
-  // tool both work.
+  // plugin dirs so `run_skill` works.
   type SkillEntry = { id: string; name: string; description: string; source: string };
   type SkillLoaderLike = {
     loadAll(): Promise<SkillEntry[]>;
@@ -516,10 +344,8 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     skillLoader = new SkillLoaderClass(stubWindow);
     // `loadWorkspace()` opens `${workspaceRoot}/.vellum/skills` and answers
     // `[]` while that is null — which is what it starts as, since only this
-    // call ever sets it. Without it the REPL saw built-in and user skills and
-    // none of the project's, while `/skills` listed exactly that and looked
-    // complete. Measured against the real loader: unbound 0 workspace skills,
-    // bound 1, the one sitting in the folder.
+    // call ever sets it. Measured against the real loader: unbound 0
+    // workspace skills, bound 1, the one sitting in the folder.
     skillLoader.setWorkspace(workspace.getRoot());
     void skillLoader.loadAll().catch(() => {});
   } catch {
@@ -580,8 +406,8 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     const parser = new parserMod.DependencyGraphParser(workspace);
     const store = new storeMod.DependencyGraphStore(parser, stubWindow);
     const root = workspace.getRoot();
-    // NOT awaited, the same trade the churn section makes here: a REPL has a
-    // turn two, so a 400ms build belongs off the path to turn one.
+    // NOT awaited, the same trade the churn section makes here: a runner
+    // session has a turn two, so a 400ms build belongs off the path to turn one.
     if (root) void store.build(root).catch(() => {});
     graphStore = store;
   } catch {
@@ -593,8 +419,8 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
   //
   // The SYNC shape here on purpose, which is what the desktop uses: it reads
   // a 30-minute cache and kicks one background refresh, so turn one may go
-  // without the section and every later one has it. A REPL is many turns, so
-  // that costs nothing. `vellum task` cannot take that trade — it warms the
+  // without the section and every later one has it. A runner session is many
+  // turns, so that costs nothing. `vellum task` cannot take that trade — it warms the
   // value instead, and `warmChurn` exists for exactly that difference.
   let churnGit: { churnSummary: (root: string) => string[] } | null = null;
   try {
@@ -631,9 +457,7 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     toolOutputStore = null;
   }
 
-  // MCPManager — loaded here too (in addition to the welcome-card
-  // boot path) so /mcp-status and /mcp-restart slashes have a live
-  // reference to query.
+  // MCPManager — the workspace's and the user's MCP servers, merged.
   type MCPManagerLike = {
     loadConfig(root?: string | null): Promise<void>;
     startAll(): Promise<void>;
@@ -647,8 +471,6 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     const MCPManagerClass = mcpMod.MCPManager as new (mainWindow: unknown) => MCPManagerLike;
     mcpManager = new MCPManagerClass(stubWindow);
     await mcpManager.loadConfig(opts.workspace);
-    // startAll runs in the welcome-card boot path already; calling it
-    // again here is idempotent (existing servers stay connected).
     void mcpManager.startAll();
   } catch {
     mcpManager = null;
@@ -749,7 +571,7 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
       token: async () => null,
     }) as GitConnLike;
     // Warm it in the background so turn two has the section. Not awaited:
-    // the welcome card should not wait on a git probe.
+    // the server should not wait on a git probe to start listening.
     void gitConnection.status().catch(() => undefined);
   } catch {
     gitConnection = null;
@@ -783,8 +605,7 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
   // Hand-written against `spend/spend-manager.ts`, which this module reaches
   // by dynamic import — so TypeScript checks the SHAPE and not the class.
   // It used to declare `getStatus()`, which SpendManager has never had: the
-  // call returned undefined, `?? null` made that look deliberate, and the
-  // status slash printed "(no spend data yet)" on every machine forever.
+  // call returned undefined and `?? null` made that look deliberate.
   // `bridge-shapes.test.ts` now holds this type against the real class.
   type SpendManagerLike = {
     status(): Promise<unknown>;
@@ -804,35 +625,8 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     }
   }
 
-  // Recipe store — `/recipes` + `/run-recipe` slashes. Reads both
-  // `.vellum/recipes/*.json` (workspace) and `~/.vellum/cli/recipes/*.json`
-  // (user-global); workspace entries override user by id.
-  type RecipeStep = { instruction: string };
-  type Recipe = {
-    id: string;
-    name: string;
-    description: string;
-    source: string;
-    arguments: Array<{ name: string; default?: string }>;
-    steps: RecipeStep[];
-  };
-  type RecipeStoreLike = {
-    setWorkspace(root: string | null): void;
-    list(): Promise<Recipe[]>;
-    get(id: string): Promise<Recipe | null>;
-    resolve(recipe: Recipe, args: Record<string, string>): RecipeStep[];
-  };
-  let recipeStore: RecipeStoreLike | null = null;
-  try {
-    const recMod = await loadMain('recipes/store.ts');
-    recipeStore = recMod.recipeStore as RecipeStoreLike;
-    recipeStore.setWorkspace(opts.workspace);
-  } catch {
-    recipeStore = null;
-  }
-
-  // Memory store — `/save-memory`, `/list-memory`, `/forget` slashes
-  // plus a feed for the agent's system-prompt memory section. Lives at
+  // Memory store — the feed for the agent's system-prompt memory section.
+  // Lives at
   // `~/.vellum/cli/projects/<workspace-hash>/memory/<id>.md`.
   type MemoryStoreLike = {
     setWorkspace(root: string | null): void;
@@ -853,7 +647,7 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
   // The two tools that read `ctx.lsp` — `read_file`'s outline on a cut file
   // and `replace_in_file`'s pre-flight diagnostics — had neither here. Bound
   // in the background because a tsserver boot must not sit in front of the
-  // first prompt, and rebound by `/workspace` below.
+  // first prompt.
   const lsp = await createCliLsp();
   void bindLsp(lsp, opts.workspace);
 
@@ -900,9 +694,6 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     privacy,
     ...(lsp ? { lsp } : {}),
     ...(architecture ? { architectureValidator: architecture.validator } : {}),
-    // An engine with no queue REFUSES what it flags. That is right for
-    // `vellum serve` and wrong for a session with a person in it.
-    ...(opts.unattended ? {} : { toolApprovalQueue: approvals }),
     // Built forty lines above, loaded, and until now handed only to `/skills`.
     // `AgentDeps.skillLoader` is the one place it reaches the model: without
     // it `run_skill` answers "Skills are not available in this session", the
@@ -960,11 +751,11 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
      * out and the API caps at 200k — and `getContextWindow` reads the same
      * missing flag, so the compactor fired at 75% of 200k on a session the
      * user had paid to make five times larger. Read fresh each turn rather
-     * than captured: `vellum config set anthropic1MContext true` in another
-     * terminal should take effect on the next request, not the next launch.
+     * than captured: an edit to `~/.vellum/cli/prefs.json` should take
+     * effect on the next request, not the next launch.
      */
     anthropic1M: () => readPrefs().anthropic1MContext === true,
-    // Read per request like the flag above, so `/effort` applies next turn.
+    // Read per request like the flag above.
     // prefs.json is hand-editable; a value the list does not know is no value.
     effort: () => {
       const e = readPrefs().reasoningEffort;
@@ -1003,10 +794,10 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     // The engine always; the QUEUE only where somebody can answer it.
     ...(permissionEngine ? { permissionEngine } : {}),
     // Provider failover — same semantics as the desktop app: resolved at
-    // failure time from CLI prefs (`vellum config set failoverProvider/
-    // failoverModel`), consulted once per run on a transient pre-stream
-    // error. Mutable providerId/apiKey/model refs update so the subagent
-    // factory, compactor, and /provider switching stay truthful.
+    // failure time from `failoverProvider` / `failoverModel` in
+    // `~/.vellum/cli/prefs.json`, consulted once per run on a transient
+    // pre-stream error. Mutable providerId/apiKey/model refs update so the
+    // subagent factory and the compactor stay truthful.
     failover: async () => {
       const { readPrefs } = await import('./prefs-store');
       const prefs = readPrefs();
@@ -1075,8 +866,8 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
       factory: () => unknown,
       mainWindow: unknown
     ) => SubagentManagerLike;
-    // Factory rebuilds AgentDeps each call so a /provider switch
-    // mid-session is reflected in child agents too.
+    // Factory rebuilds AgentDeps each call so a failover
+    // is reflected in child agents too.
     subagentManager = new SubagentManagerClass(() => {
       const p = providerRegistry.getProvider(providerId);
       const m = modesMod.getMode(modeId);
@@ -1100,10 +891,10 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     subagentManager = null;
   }
 
-  // ── Compactor — auto-compact at 75% fill + manual /compact slash ─
+  // ── Compactor — auto-compact when the window fills ───────────────
   // Wire after the agent so the compactor can read its history; share
-  // a closure over the mutable provider/model/apiKey refs so a
-  // mid-session switch picks up automatically.
+  // a closure over the mutable provider/model/apiKey refs so a failover
+  // picks up automatically.
   type CompactorLike = {
     compact: (req: { reason: string }) => Promise<{
       beforeTokens: number;
@@ -1144,31 +935,10 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     compactor = null;
   }
 
-  // ── Config-change subscription bus ───────────────────────────────
-  const configListeners = new Set<() => void>();
-  function notifyConfig(): void {
-    for (const fn of configListeners) {
-      try {
-        fn();
-      } catch {
-        /* listener errors swallowed */
-      }
-    }
-  }
-
-  const bridgeWorkspace: BridgeWorkspace = {
-    readFile: (relPath) => workspace.readFile(relPath),
-    resolvePath: (relOrAbs) => workspace.resolvePath(relOrAbs),
-    listFiles: async () => {
-      const entries = (await workspace.getAllFiles()) as Array<{ path: string }>;
-      return entries.map((e) => e.path);
-    },
-  };
-
   /**
-   * The end-of-turn check (turn-check.ts). Its notices reach the REPL as
-   * `user-injected` events — the harness speaking, rendered `(auto)` — through
-   * the bridge's own listener set, since the agent did not emit them.
+   * The end-of-turn check (turn-check.ts). Its notices reach the listeners as
+   * `user-injected` events — the harness speaking — through the bridge's own
+   * listener set, since the agent did not emit them.
    */
   const noticeListeners = new Set<(e: AgentEvent) => void>();
   const notice = (text: string): void => {
@@ -1180,36 +950,25 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
     if (e.type === 'aborted') turnAborted = true;
   });
   const bridge: AgentBridge = {
-    workspace: opts.workspace,
-    provider: providerId,
-    model,
-    modeId,
     chatId,
-    diff,
-    approvals,
-    fs: bridgeWorkspace,
 
     submit: async (text) => {
       // The user's own hooks, before anything else happens to this
-      // message — a blocked prompt must not title a chat either. The
-      // window reports this as an error event and never starts the turn;
-      // throwing puts it on the REPL's existing red notice and clears
-      // busy, which is the same shape on this host.
+      // message — a blocked prompt must not title a chat either.
       const verdict = await gateUserPrompt(hookManager, text);
       if (verdict.blocked) throw new Error(verdict.reason ?? BLOCKED_BY_HOOK);
 
-      // First-turn auto-title — derive from the user's opening line
-      // so /sessions and /recents have something readable instead of
-      // "CLI session" everywhere.
+      // First-turn auto-title — derive from the opening line so the
+      // desktop's runner transcript has something readable.
       if (persistence && chatId) {
         try {
           const chat = persistence.getChat(chatId);
-          if (chat && (chat.title === 'CLI session' || chat.messageCount === 0)) {
+          if (chat && (chat.title === RUNNER_CHAT_TITLE || chat.messageCount === 0)) {
             const title = text
               .split(/\n/)[0]!
               .replace(/[`*_>#-]+/g, '')
               .trim()
-              .slice(0, 64) || 'CLI session';
+              .slice(0, 64) || RUNNER_CHAT_TITLE;
             persistence.updateChat(chatId, { title });
           }
         } catch {
@@ -1230,369 +989,8 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
         noticeListeners.delete(fn);
       };
     },
-    getHistory: () => agent.getHistory(),
     agentDeps: () => agentDeps,
-
-    compact: async () => {
-      if (!compactor) {
-        throw new Error('Compactor unavailable (failed to load at boot).');
-      }
-      const r = await compactor.compact({ reason: 'manual' });
-      return {
-        beforeTokens: r.beforeTokens,
-        afterTokens: r.afterTokens,
-        preservedTurns: r.preservedTurns,
-        durationMs: r.durationMs,
-        summary: r.summary,
-      };
-    },
-
-    listSubagents: () => subagentManager?.list() ?? [],
-    abortSubagent: (id) => {
-      if (!subagentManager) return;
-      if (id) subagentManager.abort(id);
-      else subagentManager.abortAll();
-    },
-    dispatchSubagent: async (type, prompt, modelOverride) => {
-      if (!subagentManager) {
-        throw new Error('Subagent manager unavailable in this bridge.');
-      }
-      return subagentManager.dispatch(type, prompt, modelOverride);
-    },
-    archiveChat: (idPrefix) => {
-      if (!persistence) return false;
-      try {
-        const target = idPrefix
-          ? persistence.listChats(workspaceIdFor(opts.workspace), 100).find((c) => c.id.startsWith(idPrefix))
-          : (chatId ? persistence.getChat(chatId) : null);
-        if (!target) return false;
-        persistence.setArchived(target.id, true);
-        return true;
-      } catch {
-        return false;
-      }
-    },
-
-    jumpToSession: (idPrefix) => {
-      if (!persistence) return false;
-      const workspaceId = workspaceIdFor(opts.workspace);
-      const candidates = persistence.listChats(workspaceId, 100);
-      const match = candidates.find((c) => c.id.startsWith(idPrefix));
-      if (!match) return false;
-      agent.reset();
-      chatId = match.id;
-      bridge.chatId = chatId;
-      // Re-hydrate history from the new chat row.
-      try {
-        const messages = persistence.loadHistory(chatId);
-        if (typeof agent.replaceHistory === 'function') {
-          agent.replaceHistory(messages);
-        }
-      } catch {
-        /* leave history empty */
-      }
-      agent.updateDeps({ currentChatId: chatId });
-      // Restore provider/model/mode metadata stored on the target chat
-      // so /context reflects the saved state, not the launch-time defaults.
-      if (match.provider) {
-        providerId = match.provider as ProviderId;
-        bridge.provider = providerId;
-      }
-      if (match.model) {
-        model = match.model;
-        bridge.model = model;
-      }
-      if (match.mode) {
-        modeId = match.mode as ModeId;
-        bridge.modeId = modeId;
-      }
-      notifyConfig();
-      return true;
-    },
-
-    cloneChat: () => {
-      if (!persistence || !chatId) return null;
-      const workspaceId = workspaceIdFor(opts.workspace);
-      try {
-        const src = persistence.getChat(chatId);
-        const newId = persistence.createChat(
-          workspaceId,
-          src ? `${src.title} (clone)` : 'CLI session (clone)'
-        ).id;
-        persistence.updateChat(newId, {
-          provider: providerId,
-          model,
-          mode: modeId,
-        });
-        // Copy history rows. The store has no bulk-copy API so we
-        // iterate and re-append per role.
-        const history = persistence.loadHistory(chatId);
-        for (const msg of history) {
-          const role = msg.role === 'user' || msg.role === 'assistant' ? msg.role : 'assistant';
-          persistence.appendMessage(newId, role, msg.content);
-        }
-        return newId;
-      } catch {
-        return null;
-      }
-    },
-
-    setWorkspaceRoot: (absPath) => {
-      try {
-        const bridgeWorkspaceBefore = bridge.workspace ?? null;
-        // A folder that is not there is refused, and the session stays where
-        // it was — rebinding the rest onto it would split it across two.
-        if (!workspace.setRoot(absPath)) return false;
-        bridge.workspace = absPath;
-        memoryStore?.setWorkspace(absPath);
-        snapshotStore?.setWorkspace(absPath);
-        recipeStore?.setWorkspace(absPath);
-        // Everything else this session pointed at the OLD folder. Without
-        // these four a `/workspace` switch left the path-scoped rules, the
-        // user's hooks, the CLAUDE.md cascade and the project's own skills
-        // reading the directory the session started in — the desktop rebinds
-        // all of them in its `workspace.setRoot` override, and this is the
-        // same list.
-        rules.setWorkspace(absPath);
-        hookManager?.setWorkspace(absPath);
-        // CwdChanged, the same event the desktop announces from its
-        // WorkspaceService subscriber. There is no emitter here, so it
-        // is fired inline — after the rebind above, which is the order
-        // hooks/cwd-hook.ts enforces there: a hook's command defaults
-        // to the manager's root, so firing first would run it in the
-        // folder the user just left.
-        void hookManager
-          ?.fire('CwdChanged', { name: absPath, cwd: absPath, previous: bridgeWorkspaceBefore })
-          .catch(() => {});
-        // `watch` loads and starts the watcher in one call, the verb the
-        // desktop uses for exactly this.
-        claudemd.watch(absPath);
-        // `setWorkspace` disposes the old watcher and clears the root, so the
-        // reload has to follow it or the list stays empty.
-        skillLoader?.setWorkspace(absPath);
-        void skillLoader?.loadAll().catch(() => {});
-        // Trigger a fresh DNA scan against the new tree. Best-effort —
-        // the scan is async and feeds the system prompt the next turn.
-        if (dnaScanner) void scanAndSaveDna(dnaScanner, workspace.getRoot());
-        // Re-load any MCP config that lives inside the new workspace.
-        void mcpManager?.loadConfig(absPath).catch(() => {});
-        // A language server answers out of its own document store and its
-        // project is the root it was started on, so one left on the old
-        // folder answers "No Project" to every file in the new one.
-        void bindLsp(lsp, absPath);
-        // The rules belong to the folder, and the loader watches one path.
-        architecture?.setWorkspace(absPath);
-        // And so do the hosts it permits: `.vellum/env.yaml` is committed,
-        // so leaving the last project's allowlist standing would let this
-        // one reach a host it never named.
-        void egress.rebind(absPath);
-        return true;
-      } catch {
-        return false;
-      }
-    },
-
-    listMemory: async () => {
-      // A store that was never built is not a store with nothing in it.
-      if (!memoryStore) return listFailed('the memory store was not built for this session');
-      try {
-        const idx = await memoryStore.list();
-        return listed(idx.entries);
-      } catch (err) {
-        return listFailed(err);
-      }
-    },
-
-    saveMemory: async (body, memOpts) => {
-      if (!memoryStore) throw new Error('Memory store unavailable.');
-      const id =
-        memOpts?.name?.replace(/[^a-z0-9_-]+/gi, '-').slice(0, 32).toLowerCase() ||
-        `mem-${Date.now()}`;
-      const summary = body.replace(/\s+/g, ' ').slice(0, 80);
-      await memoryStore.save({
-        id,
-        name: memOpts?.name ?? id,
-        description: summary,
-        type: memOpts?.type ?? 'project',
-        pinned: false,
-        body,
-      });
-      return id;
-    },
-
-    forgetMemory: async (idPrefix) => {
-      if (!memoryStore) return null;
-      try {
-        const idx = await memoryStore.list();
-        const match = idx.entries.find((e) => e.id.startsWith(idPrefix));
-        if (!match) return null;
-        await memoryStore.delete(match.id);
-        return match.id;
-      } catch {
-        return null;
-      }
-    },
-
-    listRecipes: async () => {
-      if (!recipeStore) return listFailed('the recipe store was not built for this session');
-      try {
-        const all = await recipeStore.list();
-        return listed(
-          all.map((r) => ({
-            id: r.id,
-            name: r.name,
-            description: r.description,
-            source: r.source,
-          }))
-        );
-      } catch (err) {
-        return listFailed(err);
-      }
-    },
-
-    listHooks: () => hookManager?.list() ?? [],
-    getDna: async () =>
-      (await dnaScanner?.load(workspace.getRoot() ?? '').catch(() => null)) ?? null,
-    getSpendStatus: async () => (await spendManager?.status()) ?? null,
     spend: spendManager,
-
-    clearAuditLog: async () => {
-      if (!auditLog) return;
-      try {
-        const clearable = auditLog as unknown as { clear?: () => Promise<void> };
-        await clearable.clear?.();
-      } catch {
-        /* best effort */
-      }
-    },
-
-    mcpStatus: () => mcpManager?.getStatuses() ?? [],
-
-    mcpRestart: async (name: string) => {
-      if (!mcpManager) return false;
-      try {
-        await mcpManager.stop(name);
-        await mcpManager.start(name);
-        return true;
-      } catch {
-        return false;
-      }
-    },
-
-    // `?? []` answered the same for a loader that was never built as for a
-    // project with no skills — the bug `vellum chat` shipped with until
-    // 2026-09-19, and the one `vellum doctor` now prints a line for.
-    listSkills: () =>
-      skillLoader
-        ? listed(skillLoader.list())
-        : listFailed('the skill loader was not built for this session'),
-
-    listTools: () => {
-      // Reach into the original mode-filtered tools list passed to AgentDeps.
-      const t = tools as Array<{ definition: { name: string; description?: string }; capability?: string }>;
-      return t.map((tool) => ({
-        name: tool.definition.name,
-        description: (tool.definition.description ?? '').slice(0, 120),
-        capability: tool.capability ?? 'read',
-      }));
-    },
-
-    listCustomAgents: async () => {
-      try {
-        const mod = await loadMain('agent/agent-defs.ts');
-        // A `*Like` may narrow, and this one narrowed away the two fields
-        // that matter: `description` says what an agent is FOR and `source`
-        // says whose it is, and without them `/agents-list` could not have
-        // printed either. TypeScript cannot catch that — the module arrives
-        // through `import(urlForSrc(...))` and is cast.
-        const loader = mod.loadAgentDefs as (root: string | null) => Promise<AgentRow[]>;
-        return listed(await loader(opts.workspace));
-      } catch (err) {
-        return listFailed(err);
-      }
-    },
-
-    captureSnapshot: async () => {
-      if (!snapshotStore || !chatId) return null;
-      try {
-        const turnIndex = agent.getHistory().length;
-        const snap = await snapshotStore.capture(chatId, turnIndex);
-        return snap.id;
-      } catch {
-        return null;
-      }
-    },
-
-    listSnapshots: () => {
-      if (!snapshotStore || !chatId) return [];
-      try {
-        return snapshotStore.list(chatId);
-      } catch {
-        return [];
-      }
-    },
-
-    restoreSnapshot: async (idPrefix) => {
-      return rewindTo(snapshotStore, chatId, idPrefix);
-    },
-
-    popLastTurn: () => {
-      const history = [...agent.getHistory()] as Message[];
-      if (history.length === 0) return false;
-      // Walk backwards: pop trailing assistant blocks (one round may
-      // include tool_results too), then the last user message.
-      while (history.length > 0 && history[history.length - 1]!.role !== 'user') {
-        history.pop();
-      }
-      if (history.length === 0) return false;
-      history.pop(); // the user turn itself
-      if (typeof agent.replaceHistory === 'function') {
-        agent.replaceHistory(history);
-        return true;
-      }
-      return false;
-    },
-
-    lastUserText: () => {
-      const history = agent.getHistory();
-      for (let i = history.length - 1; i >= 0; i--) {
-        const m = history[i]!;
-        if (m.role !== 'user') continue;
-        const blocks = Array.isArray(m.content) ? m.content : [];
-        for (const b of blocks) {
-          const block = b as { type: string; text?: string };
-          if (block.type === 'text' && block.text) return block.text;
-        }
-      }
-      return null;
-    },
-
-    runRecipe: async (idPrefix, recipeArgs) => {
-      if (!recipeStore) return null;
-      try {
-        const all = await recipeStore.list();
-        const match = all.find((r) => r.id.startsWith(idPrefix));
-        if (!match) return null;
-        const steps = recipeStore.resolve(match, recipeArgs ?? {});
-        // Concatenate the steps' instructions into one user message —
-        // multi-step run loop is a Phase 8 feature.
-        const message = steps.map((s) => s.instruction).join('\n\n');
-        await agent.sendMessage(message);
-        return match.id;
-      } catch {
-        return null;
-      }
-    },
-
-    reset: async () => {
-      agent.reset();
-      if (persistence) {
-        const workspaceId = workspaceIdFor(opts.workspace);
-        chatId = persistence.createChat(workspaceId, 'CLI session').id;
-        persistence.updateChat(chatId, { provider: providerId, model, mode: modeId });
-        bridge.chatId = chatId;
-      }
-    },
 
     shutdown: async () => {
       // First, because this IS the end signal and everything below it takes
@@ -1605,23 +1003,16 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
       } catch {
         /* nothing to clean up */
       }
-      // A question on screen when the session ends would otherwise be a
-      // promise nobody settles. Deny is the only answer safe to give on
-      // the way out, and it is given before the shells are stopped so a
-      // parked command cannot start during teardown.
-      approvals.denyAll();
-      // The shells outlive the turn ON PURPOSE here — a REPL session and a
-      // serve both want a dev server to stay up between turns — which is
-      // exactly why this is the only place that can end them. Measured: a
-      // process that started one and called `process.exit(0)` left it
-      // serving its port three seconds later; the same process stopping
-      // first left nothing. `stopBackground` resolves `closed` only once the
-      // tree is really gone, so awaiting it immediately before an exit is
-      // safe rather than hopeful.
+      // The shells outlive the turn ON PURPOSE — a runner wants a dev server
+      // to stay up between turns — which is exactly why this is the only
+      // place that can end them. Measured: a process that started one and
+      // called `process.exit(0)` left it serving its port three seconds
+      // later; the same process stopping first left nothing.
+      // `stopBackground` resolves `closed` only once the tree is really gone,
+      // so awaiting it immediately before an exit is safe rather than hopeful.
       //
       // The MCP servers deliberately do NOT need this: an MCP stdio server's
-      // lifetime is its stdin, so the child follows the parent down on exit
-      // (checked — gone three seconds later). A shell inherits no such leash.
+      // lifetime is its stdin, so the child follows the parent down on exit.
       try {
         await terminal.stopAllBackground();
       } catch {
@@ -1641,129 +1032,11 @@ export async function createAgentBridge(opts: ChatOptions): Promise<AgentBridge>
       }
       closeCliPersistence();
     },
-
-    // ── Runtime switching ───────────────────────────────────────
-    setProvider: async (newId: ProviderId) => {
-      const newKey = resolveApiKey(newId); // throws if env var missing
-      const newProvider = providerRegistry.getProvider(newId);
-      if (!newProvider) throw new Error(`Unknown provider: ${newId}`);
-      providerId = newId;
-      apiKey = newKey;
-      agent.updateDeps({ provider: newProvider, apiKey });
-      bridge.provider = providerId;
-      if (persistence && chatId) {
-        try {
-          persistence.updateChat(chatId, { provider: providerId });
-        } catch {
-          /* persistence is optional */
-        }
-      }
-      notifyConfig();
-    },
-
-    setModel: (newModel: string) => {
-      const trimmed = newModel.trim();
-      if (!trimmed) throw new Error('Model id cannot be empty');
-      model = trimmed;
-      agent.updateDeps({ model });
-      bridge.model = model;
-      if (persistence && chatId) {
-        try {
-          persistence.updateChat(chatId, { model });
-        } catch {
-          /* swallow */
-        }
-      }
-      notifyConfig();
-    },
-
-    setMode: (newMode: ModeId) => {
-      // `getMode` answers an unknown id with the DEFAULT rather than null,
-      // which is right for a chat row written by an older version and wrong
-      // as the answer to someone asking for a mode: `/plan` used to set the
-      // label to plan and run the agent in agent mode. A switch asks for a
-      // named mode, so an id that is not one is refused by name.
-      if (!(CLI_MODE_IDS as readonly string[]).includes(newMode)) {
-        throw new Error(`Unknown mode: ${newMode}. Valid: ${CLI_MODE_IDS.join(' | ')}`);
-      }
-      const newModeCfg = modesMod.getMode(newMode);
-      modeId = newMode;
-      const newTools = filterCliTools(toolsMod.toolsForMode(newModeCfg));
-      agent.updateDeps({ mode: newModeCfg, tools: newTools });
-      bridge.modeId = modeId;
-      if (persistence && chatId) {
-        try {
-          persistence.updateChat(chatId, { mode: modeId });
-        } catch {
-          /* swallow */
-        }
-      }
-      notifyConfig();
-    },
-
-    onConfigChange: (fn) => {
-      configListeners.add(fn);
-      return () => {
-        configListeners.delete(fn);
-      };
-    },
-
-    // ── Persistence query helpers ───────────────────────────────
-    searchChats: (query, limit = 10) => {
-      if (!persistence) return [];
-      try {
-        return persistence.searchChats(query, limit);
-      } catch {
-        return [];
-      }
-    },
-
-    listSessions: (limit = 20) => {
-      if (!persistence) return [];
-      try {
-        return persistence.listChats(workspaceIdFor(opts.workspace), limit);
-      } catch {
-        return [];
-      }
-    },
-
-    updateTitle: (text) => {
-      if (!persistence || !chatId) return false;
-      try {
-        persistence.updateChat(chatId, { title: text.slice(0, 80) });
-        return true;
-      } catch {
-        return false;
-      }
-    },
-
-    contextStats: () => {
-      const history = agent.getHistory();
-      let chars = 0;
-      for (const m of history) {
-        const blocks = Array.isArray(m.content) ? m.content : [];
-        for (const b of blocks) {
-          const block = b as { type: string; text?: string; content?: string; input?: unknown };
-          if (block.type === 'text' && block.text) chars += block.text.length;
-          else if (block.type === 'thinking' && block.text) chars += block.text.length;
-          else if (block.type === 'tool_use' && block.input) chars += JSON.stringify(block.input).length;
-          else if (block.type === 'tool_result' && block.content) chars += String(block.content).length;
-        }
-      }
-      return {
-        historyLength: history.length,
-        estTokens: Math.ceil(chars / 4),
-        // The denominator. An estimate without the window it is measured
-        // against is half a measurement, and the welcome card had to invent
-        // one — it printed a literal `(1M context)` for every model.
-        contextWindow: agent.getContextWindow(),
-      };
-    },
   };
 
   // Below the bridge on purpose: the fix prompt is the harness speaking, not
   // the user, so it is sent after — and never instead of — the prompt gate
-  // in \`submit\` (prompt-gate.test.ts reads the order).
+  // in `submit` (prompt-gate.test.ts reads the order).
   const checkAfterTurn = (): Promise<void> =>
     followTurnWithCheck({
       check: async () => {

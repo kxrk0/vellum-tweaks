@@ -124,7 +124,7 @@ export class TsServerHost {
    * Which COPY answered is the fact that was wrong: the workspace's own and
    * the one the app ships are both valid, and under ESM the second could not
    * be resolved at all while the failure looked exactly like a project with
-   * no TypeScript. `vellum doctor` reports it for that reason.
+   * no TypeScript.
    */
   private resolvedPath: string | null = null;
   private seq = 0;

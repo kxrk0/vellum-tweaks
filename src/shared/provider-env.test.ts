@@ -48,7 +48,6 @@ describe('the provider env-var map', () => {
 
 describe('every surface that names a provider key reads the map', () => {
   const SURFACES = [
-    'cli/bridge/cli-slash-commands.ts',
     'cli/bridge/provider-catalog.ts',
     'renderer/src/lib/slash-commands.ts',
   ];

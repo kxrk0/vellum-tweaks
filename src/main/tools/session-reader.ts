@@ -17,8 +17,8 @@
  * of this tool's four actions are direct calls on `ChatPersistence`, which the
  * CLI opens, binds to the workspace, and already hands the Agent. It was one
  * composition away, which is the skill-loader case rather than the
- * `search_code` one — and reading back what an earlier `vellum chat` found is
- * worth MORE in a terminal, where there is no sidebar to look at.
+ * `search_code` one — and reading back what an earlier runner turn found is
+ * worth MORE headless, where there is no sidebar to look at.
  *
  * `send` stays with the host. It needs live agents and a steering queue, and
  * a terminal running one session has neither; the CLI answers by name instead

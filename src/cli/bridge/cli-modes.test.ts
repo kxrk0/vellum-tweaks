@@ -33,13 +33,6 @@ import { NON_CLI_TOOL_NAMES } from './cli-tools';
 const cliSrc = (rel: string): string =>
   readFileSync(path.join(__dirname, '..', rel), 'utf-8').replace(/\r\n/g, '\n');
 
-/**
- * Comments out before any quote-pairing. "The rail's Browser tab" in a
- * `//` line opens a string as far as a regex is concerned, and the list it
- * was reading came back with half a paragraph as one of its entries.
- */
-import { stripComments } from '../../shared/strip-comments';
-
 /** The mode ids `src/cli/types.ts` declares. */
 const declaredModeIds = (): string[] => {
   const src = cliSrc('types.ts');
@@ -96,19 +89,6 @@ describe('every mode the CLI offers is a mode', () => {
     for (const id of declaredModeIds()) {
       expect(getMode(id).id, `getMode('${id}') is not '${id}'`).toBe(id);
     }
-  });
-
-  /**
-   * What a user can actually trigger: every `setMode('…')` a slash command
-   * makes must name a mode that exists. `/plan` and `/yolo` were the two
-   * that did not, and both described behaviour opposite to what they gave.
-   */
-  it('offers no slash command that switches to a mode which does not exist', () => {
-    const src = stripComments(cliSrc('bridge/cli-slash-commands.ts'));
-    const asked = [...src.matchAll(/setMode\(\s*'([^']+)'\s*\)/g)].map((m) => m[1]!);
-    expect(asked.length, 'no setMode call sites found — did the surface move?').toBeGreaterThan(0);
-    const unknown = asked.filter((id) => !isModeId(id));
-    expect(unknown, `slash commands switch to: ${unknown.join(', ')}`).toEqual([]);
   });
 
   it('does not advertise a mode in --mode help that it cannot switch to', () => {

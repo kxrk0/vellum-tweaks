@@ -38,20 +38,10 @@ export interface EgressPrivacy {
   setManifestHosts(hosts: string[]): void;
 }
 
-export interface CliEgress {
-  /**
-   * Re-read the workspace's committed allowlist. `/workspace` moves the root,
-   * and the hosts a project permits are a property of that project — the gap
-   * the rules, the hooks, the CLAUDE.md cascade and the skills each had.
-   */
-  rebind(root: string | null): Promise<void>;
-}
-
 /**
  * Read a workspace's committed host allowlist into the manager.
  *
- * `null` clears it rather than leaving the last project's hosts standing,
- * which is the whole reason this is a rebind and not a one-time read.
+ * `null` clears it: no project, no hosts beyond the defaults.
  */
 async function applyManifestHosts(
   privacy: EgressPrivacy,
@@ -78,7 +68,7 @@ export async function installCliEgress(
   privacy: EgressPrivacy,
   workspaceRoot: string | null,
   load: typeof loadMain = loadMain
-): Promise<CliEgress> {
+): Promise<void> {
   try {
     const mod = await load('privacy/egress-gate.ts');
     mod.installEgressGate(privacy);
@@ -91,5 +81,4 @@ export async function installCliEgress(
     // broken build.
   }
   await applyManifestHosts(privacy, workspaceRoot, load);
-  return { rebind: (root) => applyManifestHosts(privacy, root, load) };
 }

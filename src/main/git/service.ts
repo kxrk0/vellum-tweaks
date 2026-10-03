@@ -36,8 +36,8 @@ export class GitService {
    *
    * `churnSummary` is sync and returns `[]` on a cold cache, kicking a
    * background refresh so a session's FIRST prompt goes without the section
-   * and every later one has it. That trade is right for a window and for the
-   * REPL, and wrong for `vellum task`, where the first turn is the only turn
+   * and every later one has it. That trade is right for a window and for a
+   * runner session, and wrong for `vellum task`, where the first turn is the only turn
    * — the section would be permanently empty there, which reads as "this
    * repository has no churn" rather than "nobody asked yet".
    *

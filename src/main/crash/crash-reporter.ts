@@ -56,7 +56,7 @@ const CRASH_SUMMARY_CLASSES = 5;
  * The log has existed for months and nothing read it: five entries in a row
  * said a CSP rule was killing syntax highlighting in every packaged build, and
  * the fact reached a human only because someone opened the file by hand. A
- * count a person can see — in `/pulse`, in `vellum doctor` — is the difference
+ * count a person can see — in `/pulse` — is the difference
  * between a log and a signal. Pure so the grouping can be tested without a
  * filesystem.
  */

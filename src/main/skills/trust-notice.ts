@@ -77,10 +77,9 @@ export function trustNotice(root: string | null, withheld: WithheldByTrust): str
     `run its own code, so ${joinList(parts)}. ` +
     (advice.length > 0 ? `${advice.join(' ')} ` : '') +
     // Both routes, because this module is read on both hosts and naming only
-    // the desktop's was an instruction that could not be followed on the CLI
-    // — which had no route at all until `vellum trust` landed.
+    // the desktop's is an instruction a runner cannot follow.
     'The user grants trust by reopening the folder and accepting the prompt, ' +
-    'or by running `vellum trust add` in it.'
+    'or, on a runner, by starting `vellum serve --trust` in it.'
   );
 }
 

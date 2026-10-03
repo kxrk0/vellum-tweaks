@@ -4,7 +4,7 @@
  * Two failures, driven live 2026-09-22 and both at the front door:
  *
  *   vellum frobnicate          -> 0 bytes, exit 0
- *   vellum doctor --provder x  -> CACError plus five frames of node_modules
+ *   vellum serve --provder x   -> CACError plus five frames of node_modules
  *
  * The first is the dangerous one. `cli.parse()` matches nothing, falls
  * through, and `main()` returns — so a script that shells out to
@@ -30,24 +30,13 @@
  * here would be reported as unknown by the very notice meant to help.
  */
 export const KNOWN_COMMANDS: readonly string[] = [
-  'chat',
-  'task',
   'serve',
-  'doctor',
-  'rebuild',
-  'init',
+  'task',
   'marginalia',
   // An ALIAS of the line above, and it has to be here for the same reason
   // the names are: this list is consulted BEFORE cac, so a name missing
   // from it is refused before the router that knows it ever runs.
-  // `vellum brain status` worked, and the first version of this list
-  // broke it — caught by driving it, not by the suite.
   'brain',
-  'mcp',
-  'keys',
-  'trust',
-  'upgrade',
-  'config',
 ];
 
 /** Levenshtein, bounded by the shorter string — enough to catch a typo. */
@@ -71,9 +60,8 @@ const MAX_TYPO_DISTANCE = 3;
  * The message for an argv whose first token is not a command, or null when
  * there is nothing wrong.
  *
- * Null for empty argv (the chat REPL) and for a leading flag, which cac owns:
- * `--version`, `-h`, and the legacy `--task` shape that `main()` routes before
- * cac ever sees it.
+ * Null for empty argv (`main()` prints the help) and for a leading flag,
+ * which cac owns: `--version`, `-h`.
  */
 export function unknownCommandNotice(
   rawArgs: readonly string[],
@@ -89,7 +77,7 @@ export function unknownCommandNotice(
   //
   // Closest in LENGTH among the prefix matches, which is one rule for
   // both directions: `serv` completes to `serve` rather than to a longer
-  // command sharing the letters, and `c` picks `chat` over `config`.
+  // command sharing the letters.
   // The name breaks a tie, so the answer never depends on registry order.
   const prefix = known
     .filter((cmd) => first.startsWith(cmd) || cmd.startsWith(first))

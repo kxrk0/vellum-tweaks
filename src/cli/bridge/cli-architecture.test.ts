@@ -5,7 +5,6 @@ import * as os from 'node:os';
 import * as fs from 'node:fs/promises';
 import { stripComments } from '../../shared/strip-comments';
 import { createCliArchitecture } from './cli-architecture';
-import { probeArchitecture } from './arch-probe';
 
 /**
  * `.vellum/architecture.yaml` in a terminal.
@@ -78,9 +77,8 @@ describe('createCliArchitecture', () => {
   });
 
   it('a switch moves it to the new folder’s rules', async () => {
-    // `/workspace` moved the root, the memory store, the snapshots and the
-    // MCP config and left four subsystems reading the folder the session
-    // started in. A rules file belongs to the folder.
+    // A rules file belongs to the folder: binding again must not keep the
+    // previous folder's rules.
     const withRules = await project(RULE);
     const without = await project(null);
     const arch = await createCliArchitecture({ getRoot: () => withRules }, graph, stubWindow);
@@ -95,43 +93,11 @@ describe('createCliArchitecture', () => {
   });
 });
 
-describe('probeArchitecture', () => {
-  it('waits for the read it starts, instead of reporting an empty folder', async () => {
-    // `setWorkspace` kicks the load off without awaiting it — right for a
-    // session with a turn two, wrong for a report that prints and exits. The
-    // file cannot be read within the same tick, so a probe that skipped the
-    // await would say `no rules declared` about a folder that has one.
-    const dir = await project(RULE);
-    const summary = await probeArchitecture(dir);
-    expect(summary.available).toBe(true);
-    expect(summary.ruleCount).toBe(1);
-    expect(summary.failure).toBeNull();
-  }, 30_000);
-
-  it('a rules engine that could not be built is not a folder with no rules', async () => {
-    // What a published install did before the bundling fix: every `await
-    // import` into main threw. Reported with no reason it would print
-    // "no rules declared", which is what a clean machine looks like.
-    const dir = await project(RULE);
-    const summary = await probeArchitecture(dir, async () => null);
-    expect(summary.available).toBe(false);
-    expect(summary.failure, 'an unbuildable engine reported nothing wrong').toBeTruthy();
-  }, 30_000);
-
-  it('carries the parse error through, so doctor can say the rules are off', async () => {
-    const dir = await project('rules: oops\n');
-    const summary = await probeArchitecture(dir);
-    expect(summary.available).toBe(true);
-    expect(summary.ruleCount).toBe(0);
-    expect(summary.failure).toMatch(/not a list/);
-  }, 30_000);
-});
-
 describe('where the CLI closes the rules watcher', () => {
   it('both paths dispose it on the way out', () => {
     // `setWorkspace` opens a chokidar watch on `.vellum/architecture.yaml`.
-    // A `vellum task` is a command that exits and the REPL's shutdown ends in
-    // `process.exit(0)`; an open watch is a handle either way, and the three
+    // A `vellum task` is a command that exits and the runner's shutdown ends
+    // in `process.exit(0)`; an open watch is a handle either way, and the three
     // `EPERM: operation not permitted, watch` errors this suite produced
     // before the dispose landed are what that looks like from the inside.
     for (const rel of [

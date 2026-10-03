@@ -1,7 +1,7 @@
 # Vellum Code
 
-GUI-first agentic coding app. Standalone Electron desktop (Hub UI) plus a
-full interactive CLI (`vellum`). Multi-provider, MCP-native, local-first —
+GUI-first agentic coding app. Standalone Electron desktop (Hub UI).
+Multi-provider, MCP-native, local-first —
 monochrome ink aesthetic on warm graphite.
 
 ## What it does
@@ -108,15 +108,18 @@ npm install        # dev setup
 npm run dev        # Electron + Vite dev (renderer on :5173)
 ```
 
-## CLI
+## Remote runner
+
+A machine with no screen runs the same engine headless, and the desktop app
+sends it work:
 
 ```bash
-vellum             # interactive TUI (ink) — default
-vellum task "..."  # single-shot non-interactive run (--json = NDJSON)
-vellum serve       # localhost HTTP API (127.0.0.1, bearer tokens)
-vellum init        # scaffold .vellum/ (mcp, rules, skills, taste.md, env.yaml)
-vellum doctor      # health snapshot
+vellum serve --provider <id> --model <id>   # 127.0.0.1:3839, bearer tokens
+vellum serve --trust                         # also let .vellum/env.yaml setup run
 ```
+
+Keys come from the provider's environment variable (`ANTHROPIC_API_KEY`,
+`OPENROUTER_API_KEY`, …).
 
 ## Workspace config (`.vellum/`)
 

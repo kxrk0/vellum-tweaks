@@ -130,7 +130,6 @@ describe('stripComments', () => {
     // never closed.
     for (const rel of [
       ['cli', 'bridge', 'agent-bridge.ts'],
-      ['cli', 'bridge', 'cli-slash-commands.ts'],
       ['cli', 'sub-commands', 'task.ts'],
       ['main', 'index.ts'],
     ]) {

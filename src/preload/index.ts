@@ -1412,7 +1412,7 @@ export const api = {
   },
 
   /**
-   * Crash reporting — a local JSONL log, read by `vellum doctor`.
+   * Crash reporting — a local JSONL log.
    *
    * There was a fourth method, `send`, behind which `sendRemote` was a
    * `// TODO` returning `{ok: false}` forever. Four layers of wiring for a

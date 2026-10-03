@@ -22,10 +22,9 @@ MIT licensed, single-instance, frameless 1320×860 dark window
 (`#101010`, the pre-paint colour `theme-mirror.test.ts` holds against
 `--bg-base`), HashRouter renderer. Bin alias `vellum` → `bin/vellum-cli.mjs`.
 
-Two distribution targets: Electron desktop app (Hub UI) **and** the
-Vellum Code CLI (the bin alias) — a full interactive ink TUI
-(`vellum chat`, the default) plus task/serve/doctor/mcp/keys/config
-sub-commands. See the **CLI** section at the bottom.
+One product: the Electron desktop app (Hub UI). The bin alias is its
+headless half — `vellum serve` (the remote runner) and the eval engine; the
+interactive CLI is retired. See **Headless entry** at the bottom.
 
 ## Commands
 
@@ -96,7 +95,7 @@ know where to look.
 - `agent/claudemd-loader.ts` — global + ancestor + project + local cascade for
   `CLAUDE.md` **and** `AGENTS.md`; chokidar watcher; emits to system prompt.
   Both CLI paths load it (`AgentDeps.claudemd`). No cap on size, on purpose —
-  the cost is measured instead (`vellum doctor`'s `prompt` row). …→ log
+  the cost is measured instead. …→ log
 - `agent/compactor.ts` — auto-compact when context fills, at `min(0.75, 150000/window)` (`AUTO_COMPACT_CEILING_TOKENS`): On a 1M-context model the threshold is 15%; on 128k the ratio decides. Both tiers report casualties: `pruneToolResults` returns `forgottenReads` and `forgottenSkills`, and the Compactor tells the file-state tracker and `Agent.forgetSkill` — content the model no longer holds must not vouch for read-before-edit or a skill gate. The exception is each skill's NEWEST `run_skill` body, which the tier-1 prune and the prune-only compaction keep whole (`keepLatestSkillBodies`): it is the protocol the task runs under. A summarising compaction discards it and forgets the skill. `skillsRun` is NOT revoked (compaction does not remove a capability), and a skill the model REFUSED stays marked. Each automatic pass is said in the turn it happened in (`context-compacted`, pinned like a failover). …→ log
 - **Skill state is derived from the history, not carried beside it.** `skillsRun` / `skillsLoaded` are rebuilt from the replayed transcript when `ensureAgent` rebuilds an agent. …→ log
 - `agent/file-state-tracker.ts` — read-before-edit invariant. Tracks file
@@ -189,7 +188,7 @@ to within 0.15 KB. …→ log
 - `tools/trim-output.ts` — `exceedsBudget` (32 KB OR 2000 lines) + `truncateToolOutput`. A failing test/build run (`findFailureRegions`: vitest/jest/tsc/npm/pytest/go/rustc, anchored to line starts) keeps banner + every failure ±6 lines + summary; anything else gets head-and-tail. …→ log
 - `tools/output-store.ts` — `ToolOutputStore`. Writes an overflowing result to `userData/tool-output/` before trimming and names the file in the preview, so the hidden middle is recoverable. All three hosts have one; without it trimming keeps nothing. …→ log
 - `tools/plan-tool.ts` — `update_plan`, the model's task list: the COMPLETE list each call, pending → in_progress → completed. `agent.ts` keeps the last list (`plan`), the recap reports it, and a turn that ends with open steps gets them handed back once (`buildPlanNudge`, `planNudged`). …→ log
-- `tools/sessions-tool.ts` — `sessions`: list / read / search / send / delete over the app's other chats, through `SessionControl`. `tools/session-reader.ts` is the shared read half; the CLI REPL binds a real control (typed `const sessionControl: SessionControl`, so an omitted member is a compile error), refuses `send` by name, and deletes through `cli/bridge/session-remove.ts` (blobs before rows). `vellum task` carries no `sessions`. …→ log
+- `tools/sessions-tool.ts` — `sessions`: list / read / search / send / delete over the app's other chats, through `SessionControl`. `tools/session-reader.ts` is the shared read half; the runner bridge binds a real control (typed `const sessionControl: SessionControl`, so an omitted member is a compile error), refuses `send` by name, and deletes through `cli/bridge/session-remove.ts` (blobs before rows). `vellum task` carries no `sessions`. …→ log
 - `tools/subagent-tools.ts` — `new_task`. Dispatches `explore` (read-only
   survey) or `general-purpose`. …→ log
 - `tools/skill-tool.ts` — `run_skill`. RETURNS the resolved skill text; it does not execute it. `SkillExecutor`'s inline path starts a fresh turn, and calling that from inside a tool would re-enter the loop already running.
@@ -255,7 +254,7 @@ replay through those sets, so a chat from before this change still renders.
   `paths: ['**/*.ts']` for glob-scoped activation. Rules ride in the VOLATILE
   half of the prompt. `IPC.Rules.Changed` carries `list()` (with `active` per
   entry) — the same shape `IPC.Rules.List` answers. …→ log
-- `hooks/manager.ts` — `HookManager`. User automation over the 21 `HookEvent`s, which live in **`shared/hook-events.ts` as a VALUE** — the union is derived from it (`typeof HOOK_EVENTS[number]`), so an event dropped from the list is a compile error. A hook runs a shell command (or http / prompt / mcp_tool) and answers `outcome: allow | block | transform | error | noop`; only `block` stops anything. Every event fires on BOTH surfaces: the CLI fires `UserPromptSubmit` (`cli/bridge/prompt-gate.ts`, payload `{ text }`) and `SessionStart`/`SessionEnd` (`cli/bridge/session-hooks.ts`, awaited, start AFTER the prompt gate). `event-producers.test.ts` holds that each event has a producer. …→ log
+- `hooks/manager.ts` — `HookManager`. User automation over the 21 `HookEvent`s, which live in **`shared/hook-events.ts` as a VALUE** — the union is derived from it (`typeof HOOK_EVENTS[number]`), so an event dropped from the list is a compile error. A hook runs a shell command (or http / prompt / mcp_tool) and answers `outcome: allow | block | transform | error | noop`; only `block` stops anything. The headless hosts fire `UserPromptSubmit` (`cli/bridge/prompt-gate.ts`, payload `{ text }`) and `SessionStart`/`SessionEnd` (`cli/bridge/session-hooks.ts`, awaited, start AFTER the prompt gate). `event-producers.test.ts` holds that each event has a producer. …→ log
 
 ### Permissions + privacy
 - `permissions/permission-engine.ts` — `PermissionEngine`. `mode: ask|accept-edits|bypass-permissions|plan`. Decides whether a tool call needs approval. Org policy + workspace permission rules layer on top.
@@ -313,7 +312,7 @@ What it saved when it landed is in the log. It LEARNS too: a landed task's pitfa
 ### Verify + architecture + DNA + dependency graph
 - `verify/runner.ts` — `VerificationRunner`. Staged verification — `typecheck`, `lint`, `tests`, `custom` — runs via terminal. Driven by the diff-approval overlay and the `/verify` command. The agent does not call it. …→ log
 - `architecture/loader.ts` — `ArchitectureLoader`. Reads `.vellum/architecture.yaml`; defines layers, naming rules, forbidden/required imports. `rules:` must be a list, and every rule must be applicable (`architecture/rule-shape.ts`: a known `kind` with its matching block); otherwise the WHOLE file is refused with a reason naming the rule. `evaluateRule` has a `default:` so one unvetted rule cannot abort the rest. …→ log
-- `architecture/validator.ts` — `ArchitectureValidator`. Validates proposed file contents against rules; surfaces `RuleViolation[]` to diff queue and, as an ARCHITECTURE note, to the tool result. On the CLI, `cli/bridge/cli-architecture.ts` builds it (needs the dependency graph; null without one), rebinds on `/workspace` and disposes its watcher; `bridge/arch-probe.ts` is doctor's line. …→ log
+- `architecture/validator.ts` — `ArchitectureValidator`. Validates proposed file contents against rules; surfaces `RuleViolation[]` to diff queue and, as an ARCHITECTURE note, to the tool result. On the CLI, `cli/bridge/cli-architecture.ts` builds it (needs the dependency graph; null without one) and disposes its watcher. …→ log
 - `dna/scanner.ts` — `DNAScanner`. Workspace fingerprint: naming conventions (files/components/variables), tests (framework/location/pattern), style (indent). Result persisted to `.vellum/dna.json`. Injected into system prompt.
 - `dependency-graph/parser.ts` — `DependencyGraphParser`. Builds the import graph (TS, JS, JSON imports) via the TypeScript compiler API.
 - `dependency-graph/store.ts` — `DependencyGraphStore`. Holds the graph; `query()` for downstream/upstream; chokidar incremental updates. Both CLI paths have it, for `coreFiles` (in-degree) and `dependents(path)` in `buildWorkingSet`. …→ log
@@ -369,7 +368,7 @@ What it saved when it landed is in the log. It LEARNS too: a landed task's pitfa
   (`api-server/fleet-routes.ts`, `background/served-fleet.ts`,
   `cli/sub-commands/serve-fleet.ts`) — worktree or nothing (`requireWorktree`),
   tools through `cliTools`, checked by `VerificationRunner.checkIn`, untrusted `env.yaml` setup refused
-  (`vellum trust add`); retry and tidy are routes there too. The desktop polls it (`IPC.Remote.Fleets`,
+  (`vellum serve --trust`); retry and tidy are routes there too. The desktop polls it (`IPC.Remote.Fleets`,
   `RemoteTasksSection`); review notes and the transcript's note box go back as a `followUp`, the transcript reads through `GET /v1/chats/:id/turns` (`persistence/history-turns.ts`, GetHistory's builder too), and `/continue-bg --on <runner>` hands a conversation over.
   Work returns as a PR or, with Bring here, as a bundle (`GET /v1/tasks/:id/bundle`, `git/branch-bundle.ts`) fetched into `runner/<name>/` — never forced, never onto the user's branch.
   A runner is probed before it is saved (`probeRunner`: `/v1/whoami`, and `/v1/workspace`'s `origin` against this repo's).
@@ -378,10 +377,9 @@ What it saved when it landed is in the log. It LEARNS too: a landed task's pitfa
 
 ### License + crash + updater
 - `license/license-manager.ts` — `LicenseManager`. Token activation flow; persistent storage; status (free / pro / team).
-- `core/workspace-trust.ts` — the persisted allowlist of roots the user has let run project-local code (`.vellum/` MCP servers and skill `!`-blocks — auto-running those on open, including via a `vellum://workspace/open` deep link, would be remote code execution). The CLI edits it with `vellum trust`. …→ log
+- `core/workspace-trust.ts` — the persisted allowlist of roots the user has let run project-local code (`.vellum/` MCP servers and skill `!`-blocks — auto-running those on open, including via a `vellum://workspace/open` deep link, would be remote code execution). A runner grants its served folder with `vellum serve --trust`. …→ log
 - `core/module-dir.ts` — `src/main` is built as CJS (desktop) AND loaded as ESM (CLI, source and bundle). Never write a bare `__dirname`, `__filename` or `require` in a module the CLI can reach: use `cjsDirname()` / `cjsFilename()` / `cjsRequire()` (null, never throw) and `bundledResourcesDir()` / `appPackageAnchor()` (TOLD via `VELLUM_RESOURCES_DIR`, not guessed). A bare `require` inside a try degrades silently under ESM. `terminal/manager.ts`'s PTY load is the one checked exemption. …→ log
 - `core/watch-guard.ts` — `guardWatcher(watcher, label)`. An unlistened `error` on an EventEmitter THROWS; every chokidar watcher in main goes through this. …→ log
-- `crash/teardown.ts` — what a crash-log row MEANS, applied by `vellum doctor` at read time: `collapseTeardown` folds a burst of process deaths into one; every class carries its last-seen date and source (main/renderer). …→ log
 - `crash/crash-reporter.ts` — `CrashReporter`. Main-process and renderer crash capture; appends to `userData/crashes.jsonl` (one file, one JSON object per line — not a directory). …→ log
 - `updater/auto-updater.ts` — `AutoUpdaterService`. `electron-updater` bridge; near-real-time: 5-min poll + powerMonitor resume/unlock + focus (2-min throttle) + OS notification on update-downloaded. `downloaded` (and install-on-quit) is reached only after `updater/update-signature.ts` verifies OUR Ed25519 signature (`latest.yml` `vellumSignature`, over version + the file's own sha512) — the installer has no Authenticode signature, so without it the update host alone decided what every install runs. Only `blockUpdateChecks` (Privacy, default OFF) stops the probe. …→ log …→ log
 
@@ -569,10 +567,8 @@ provider refuses. This has shipped on the CLI for `fileStateTracker`,
   to answer `undefined`. `cli-agent-deps.test.ts` holds the list.
 - The CLI tool list is ONE value, `cli/bridge/cli-tools.ts` (`cliTools`), with
   the host's facts as arguments (`{ sessions }`); no hand-filtered copies.
-- A workspace-scoped dep REBINDS on a folder switch — on the desktop through
-  the `workspace.setRoot` override (see below), on the CLI through
-  `/workspace` → `AgentBridge.setWorkspaceRoot` (rules, hooks, CLAUDE.md
-  cascade, skills, LSP, architecture, egress allowlist; `null` clears).
+- A workspace-scoped dep REBINDS on a folder switch, through the
+  `workspace.setRoot` override (see below). A runner serves one folder.
 
 ### Hand-written mirrors drift — each has a gate
 
@@ -699,54 +695,38 @@ for writing one:
 - A comment that names a gate names a real file — the name IS the
   documentation (`test-names.test.ts`). …→ log
 
-## CLI — "Vellum Code CLI" (shipped)
+## Headless entry — `src/cli` (runner + eval engine)
 
-The interactive TUI from the old roadmap is BUILT and lives in
-`src/cli/`. `bin/vellum-cli.mjs` is a thin shim: re-exec with
+The product is the desktop app. The interactive CLI (ink REPL, `doctor`,
+`init`, `mcp`, `keys`, `config`, `trust`, `upgrade`, `rebuild`) is retired
+(user call 2026-10-04); do not add a user-facing command. What stays is what
+has no screen: the remote runner and the engine `npm run eval` drives.
+`bin/vellum-cli.mjs` is a thin shim: re-exec with
 `--experimental-transform-types` (Node ≥22), install the electron-stub
 loader hook (`src/cli/stubs/electron-stub.mjs`, whose `app.getVersion()` reads
-`package.json`), hand off to `src/cli/index.ts`'s cac router.
+`package.json`), hand off to `src/cli/index.ts`'s cac router. No argument
+prints the help and exits 1.
 
 ### Sub-commands (`src/cli/sub-commands/`)
 
 | Command | What it does |
 |---|---|
-| `vellum` / `vellum chat` | Interactive ink REPL (default). `--resume <id-prefix>`, `--new`. Requires a TTY; prints task/serve alternatives otherwise. The welcome card prints the context window the session actually has (`agent/context-window.ts`, shared with the compactor) and the measured instruction cascade (`bridge/instructions-probe.ts`). Anthropic 1M is opt-in: `vellum config set anthropic1MContext true`, Anthropic provider only. …→ log |
-| `vellum task <prompt>` | Single-shot non-interactive run (`--json` = NDJSON, child agents' events ride as `subagent-event`). Builds its own thin `AgentDeps` with the same shell runner (background mode included) and a `SubagentManager`; tools from `cliTools(…, { sessions: false })`. Exit 1 on a blocked prompt or refused model. Legacy `vellum --task ...` argv shape preserved verbatim. …→ log |
-| `vellum serve` | Standalone HTTP API server (`--port`, default 3839). It RUNS AN AGENT — `POST /v1/chat/send` dispatches a real turn into a `createAgentBridge` session, which is the whole of the remote-runner feature (see **Remote runners**); `--provider`/`--model`/`--mode` pick it, and with no flags it takes the first provider holding a usable key. It prints the token paths it needs. …→ log |
-| `vellum doctor` | Health snapshot: node/os, cli home, db state, mcp, plugins, keys, skills, lsp, arch, prompt size, crashes. Built from `doctor-lines.ts` (pure). Each line keeps three states apart — nothing configured, a count, and `unavailable — <reason>` (a failure outranks a count). …→ log |
-| `vellum rebuild` | Rebuild better-sqlite3 for host Node ABI — one-time enable for persistence. |
-| `vellum marginalia [build\|refresh\|status]` | The project brain, aliased `vellum brain` — the same `BrainStore` the desktop drives, on the same `.vellum/brain/` files. `build` writes the deterministic sections always and distils the other two only when `--provider`/`--model` name one. |
-| `vellum init` | Scaffold `.vellum/` + `.vellumignore`. |
-| `vellum mcp <list\|add\|remove>` | Manage `.vellum/mcp.json` (`--global` → `~/.vellum/cli/mcp.json`). `add <name> --url <url>` or `add <name> --command <bin> -- <args…>` (cac collects argv after `--` verbatim); `planMcpAdd` is the pure decision and refuses both transports at once. …→ log |
-| `vellum keys <list\|set\|unset\|show>` | Manage `~/.vellum/cli/secrets.json`. The pool holds provider keys AND named secrets (`tavily`, `${secret:NAME}` targets). `planKeyName` refuses a near miss of a provider name; `unset` reports whether anything was removed; `show` reads named secrets; `list` names non-provider entries. …→ log |
-| `vellum config [action]` | Inspect/edit CLI config (`list` / `get` / `set` / `edit` / `keys`). `set` validates key and value against `bridge/prefs-schema.ts` (`PREF_KEYS` is a value; `Prefs` is held against it by the compiler): booleans accept true/false/yes/no/on/off/1/0 and nothing else, `theme` and `failoverProvider` are enums, and the echo shows the STORED value. …→ log |
-| `vellum trust [list\|add\|remove] [path]` | Let a folder run its own `.vellum` code (writes `trusted-workspaces.json` under `~/.vellum/cli/`). `planTrust` is the pure decision. …→ log |
-| `vellum upgrade` | Global npm upgrade. |
+| `vellum serve` | The remote runner (`--port`, default 3839). It RUNS AN AGENT — `POST /v1/chat/send` dispatches a real turn into a `createAgentBridge` session, which is the whole of the remote-runner feature (see **Remote runners**); `--provider`/`--model`/`--mode` pick it, and with no flags it takes the first provider holding a usable key. `--trust` adds the served folder to the trust allowlist (env.yaml setup, skill `!`-blocks). Keys come from the provider's env var, then `~/.vellum/cli/secrets.json`. It prints the token paths it needs. …→ log |
+| `vellum task <prompt>` | One headless run, the engine `npm run eval` drives (`--json` = NDJSON, child agents' events ride as `subagent-event`). Builds its own thin `AgentDeps` with the same shell runner (background mode included) and a `SubagentManager`; tools from `cliTools(…, { sessions: false })`. Exit 1 on a blocked prompt or refused model. …→ log |
+| `vellum marginalia [build\|refresh\|status]` | The project brain the eval prepares, aliased `vellum brain` — the same `BrainStore` the desktop drives, on the same `.vellum/brain/` files. `build` writes the deterministic sections always and distils the other two only when `--provider`/`--model` name one. |
 
 ### Architecture
 
 - `cli-errors.ts` — the front door. `unknownCommandNotice` runs BEFORE `cli.parse()` (a mistyped command must exit non-zero, not silently 0) and suggests by prefix or edit distance ≤ 3; `parseErrorNotice` turns a cac `CACError` into one line with the flag as typed, not a stack. `KNOWN_COMMANDS` is read from both `.command(...)` and `.alias(...)`. …→ log
-- `src/cli/repl/` — ink UI as plain `.ts` (direct `React.createElement`,
-  no JSX — Node's type-stripping doesn't do JSX): App, Prompt,
-  MultiLineInput, SlashDropdown, MentionDropdown, DiffPrompt (y/N/edit),
-  ToolCard, ThinkingBlock, Markdown renderer, provider/model/key dialogs.
 - `src/cli/bridge/` — headless adapters over main-process modules:
-  agent-bridge (Agent wiring), persistence + history-store (SQLite at
-  `~/.vellum/cli/vellum.db`, degrade gracefully on ABI mismatch), diff-handler
-  (stdin-backed diff approval), slash-dispatcher, mention-expander,
-  mcp-loader, plugin-loader, secret-store, agent-rows, provider-catalog,
-  prefs/scope stores, cli-tools, cli-lsp, cli-architecture + arch-probe,
-  shell-runner (no-PTY execute_command path, background mode included),
-  syntax-tint, metrics. …→ log
-- List commands (`/memory`, `/recipes`, `/agents-list`, `/skills`) return a
-  `ListOutcome<T> = { items, failure }` (`bridge/list-outcome.ts`) and check
-  the failure FIRST: "(no recipes)" and "I could not look" are different
-  answers. …→ log
-- The REPL captures a snapshot per turn, so `/snapshots` and `/rewind` have
-  something to rewind to.
-- After a turn that wrote files both CLI paths typecheck (`bridge/turn-check.ts` `followTurnWithCheck`: the desktop's applicability rule, its `AutoFixBudget`, its fix prompt from `verify/fix-prompt.ts`), print a failure as an `(auto)` notice (`vellum task --json`: a `user-injected` line) and send it back to the model once. A turn that errored or was stopped is not checked. …→ log
-- CLI home is `~/.vellum/cli/` (db, secrets, prefs, global mcp.json, hooks.json).
+  agent-bridge (the runner's Agent: unattended, so every write is decided by
+  mode through `unattendedDiffDecision` and an `ask` is refused), persistence
+  (SQLite at `~/.vellum/cli/vellum.db`, degrade gracefully on ABI mismatch),
+  plugin-loader, secret-store (read-only), provider-catalog, prefs-store,
+  cli-tools, cli-lsp, cli-architecture, shell-runner (no-PTY
+  execute_command path, background mode included). …→ log
+- After a turn that wrote files both headless paths typecheck (`bridge/turn-check.ts` `followTurnWithCheck`: the desktop's applicability rule, its `AutoFixBudget`, its fix prompt from `verify/fix-prompt.ts`), report a failure as a `user-injected` notice and send it back to the model once. A turn that errored or was stopped is not checked. …→ log
+- CLI home is `~/.vellum/cli/` (db, secrets, prefs, global mcp.json, hooks.json); a runner's are edited by hand.
 - Tests: `npx vitest run src/cli` (node env).
 
 ## Quick reference — when you're working on a feature

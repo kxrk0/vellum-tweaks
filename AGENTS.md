@@ -1,7 +1,8 @@
 # AGENTS.md — vellum-code
 
 **Vellum Code** is an agentic coding companion: a standalone Electron app (the
-Hub UI) and a CLI (`vellum`) that share one engine. MIT, Windows / macOS /
+Hub UI). Its headless half, `vellum serve`, runs the same engine on a remote
+runner; there is no interactive CLI and no new command is added. MIT, Windows / macOS /
 Linux, multi-provider (BYOK — your keys, your machine), MCP-native,
 local-first with no Vellum server anywhere in the request path.
 
@@ -17,8 +18,7 @@ resume — is `docs/handoff.md`; read it at the start of a session.
 
 This file deliberately does **not** repeat that map. A second copy of the same
 document is a second copy to rot, and this one did: it went on describing 118
-tools and a CLI that had not been built yet, long after the registry was cut to
-its current size and the CLI shipped. What follows is only what a session needs
+tools long after the registry was cut to its current size. What follows is only what a session needs
 before it touches anything.
 
 > Both files are loaded into this app's own system prompt when the workspace is

@@ -16,8 +16,7 @@ import * as path from 'node:path';
  * wrong for as long as they had existed:
  *
  *   SpendManagerLike   declared `getStatus()`. The class has `status()`.
- *                      All three spend readouts printed "(spend manager
- *                      unavailable)" and "(no spend data yet)" on a manager
+ *                      Every spend readout came back empty on a manager
  *                      that was built, loaded, and pointed at an audit log
  *                      with real rows in it.
  *
@@ -28,7 +27,7 @@ import * as path from 'node:path';
  *                      of type string. Received undefined` — into a
  *                      `.catch(() => {})`. So the CLI never scanned, never
  *                      saved, and `agent.ts`'s `load(root)` found nothing:
- *                      no DNA in the prompt, and both `/dna` readouts empty.
+ *                      no DNA in the prompt.
  *
  * This is the same drift the preload↔host.ts contract gate exists for, one
  * layer over, so the gate is the same shape: hold the mirror against the
@@ -141,27 +140,6 @@ describe('the CLI bridge mirrors main by the names main has', () => {
         missing,
         `${base}Like declares ${missing.join(', ')} — ${base} has ${[...real!].join(', ')}`
       ).toEqual([]);
-    });
-  }
-});
-
-describe('the readouts await what answers with a promise', () => {
-  /**
-   * `SpendManager.status()` and `DNAScanner.load()` are both async. Reading
-   * either synchronously hands the caller a Promise, and `spend?.usage` or
-   * `dna?.naming` on a Promise is undefined — the same empty readout by a
-   * different route, and just as silent.
-   */
-  const asyncReadouts = ['getSpendStatus', 'getDna'];
-
-  for (const name of asyncReadouts) {
-    it(`${name} is awaited wherever it is read`, () => {
-      const slashes = read('cli/bridge/cli-slash-commands.ts');
-      const calls = slashes.split('\n').filter((l) => l.includes(`${name}()`));
-      expect(calls.length, `no call sites for ${name} — did the slash move?`).toBeGreaterThan(0);
-      for (const call of calls) {
-        expect(call, `${name} read without await reads a Promise`).toMatch(/await\s/);
-      }
     });
   }
 });

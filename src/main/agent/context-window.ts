@@ -3,10 +3,9 @@
  * places needed it and only one of them computed anything.
  *
  * `Agent.getContextWindow` held the decision inline, so the only other
- * surface that states a window had no way to reach it: `WelcomeBox` printed
- * `'(1M context)'` as a hard-coded literal beside the version, on every
- * `vellum chat` launch, for every provider and every model. A session running
- * `gpt-oss:120b` at 131k was told it had a million.
+ * surface that states a window had no way to reach it: a welcome card printed
+ * `'(1M context)'` as a hard-coded literal, for every provider and every
+ * model. A session running `gpt-oss:120b` at 131k was told it had a million.
  *
  * It was false on the CLI even for Claude. `AgentDeps.anthropic1M` is set by
  * `ipc/chat.ts` and by nothing in `src/cli`, so there `StreamRequest.beta1M`
@@ -16,8 +15,9 @@
  * own comment calls that compacting "~5× too early".
  *
  * The opt-in is the user's, and it stays that way: 1M is a priced beta, so
- * the flag is read from what they set (`vellum config set anthropic1MContext
- * true` on the CLI, the appearance setting on the desktop) and defaults off.
+ * the flag is read from what they set (`anthropic1MContext` in a runner's
+ * `~/.vellum/cli/prefs.json`, the appearance setting on the desktop) and
+ * defaults off.
  * The gate on the model is strict because sending the header for one that
  * cannot take it is a hard 400.
  */

@@ -2089,6 +2089,17 @@ killed.
 
 ## CLI — "Vellum Code CLI" (shipped)
 
+**Retired 2026-10-04 (user call: "tamamen iptal et").** The ink REPL and the
+`doctor`, `init`, `mcp`, `keys`, `config`, `trust`, `upgrade` and `rebuild`
+commands are gone; the guide now calls this section **Headless entry**. What
+stays has no screen: `vellum serve` (the remote runner), and `task` +
+`marginalia build`, which `npm run eval` drives. `vellum trust add` became
+`vellum serve --trust`; a runner reads keys from the environment (or a
+hand-written `secrets.json`). The agent bridge lost its REPL surface — slash
+methods, the y/N diff and approval queues, the workspace switch, runtime
+provider/model/mode setters — and kept every `AgentDeps` field, because a
+runner's fleet tasks spread them. What follows is the history as it was.
+
 The interactive TUI from the old roadmap is BUILT and lives in
 `src/cli/`. `bin/vellum-cli.mjs` is a thin shim: re-exec with
 `--experimental-transform-types` (Node ≥22), install the electron-stub

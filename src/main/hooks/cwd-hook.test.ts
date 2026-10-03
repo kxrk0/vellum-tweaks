@@ -105,16 +105,16 @@ describe('announceCwdChanges', () => {
 });
 
 /**
- * Both hosts, held at their call sites — and the whole event list behind them.
+ * The desktop, held at its call site. A runner serves one folder and never
+ * changes it, so it has nothing to announce.
  *
- * `announceCwdChanges` is pure and the CLI's fire is three lines inside a
- * closure reached by file URL, so the cases above say nothing about whether
- * either host announces anything, which is exactly the failure this event had
+ * `announceCwdChanges` is pure, so the cases above say nothing about whether
+ * the host announces anything, which is exactly the failure this event had
  * for as long as it existed: declared in `HookEvent`, offered in `HooksTab`'s
  * dropdown, produced by nobody. Comments come out first, because the paragraph
  * above each call names the symbol a gate would look for.
  */
-describe('CwdChanged has a producer on both hosts', () => {
+describe('CwdChanged has a producer', () => {
   const read = (rel: string): string =>
     stripComments(readFileSync(join(process.cwd(), 'src', ...rel.split('/')), 'utf-8'));
 
@@ -122,27 +122,5 @@ describe('CwdChanged has a producer on both hosts', () => {
     expect(read('main/index.ts'), 'main/index.ts never calls announceCwdChanges').toMatch(
       /announceCwdChanges\(\s*workspace\s*,\s*hookManager\s*\)/
     );
-  });
-
-  it('the CLI fires it from the workspace switch', () => {
-    // Scoped to setWorkspaceRoot's own body: the bridge names other events
-    // elsewhere, so a match anywhere in the file would pass on a switch that
-    // announces nothing.
-    const bridge = read('cli/bridge/agent-bridge.ts');
-    const start = bridge.indexOf('setWorkspaceRoot: (absPath)');
-    expect(start, 'the CLI no longer has a setWorkspaceRoot').toBeGreaterThan(-1);
-    const body = bridge.slice(start, bridge.indexOf('listMemory:', start));
-    expect(body, 'a /workspace switch announces no CwdChanged').toContain("'CwdChanged'");
-  });
-
-  it('the CLI binds the hook manager before it fires', () => {
-    // The order cwd-hook.ts enforces on the desktop, asserted as text here
-    // because this host has no seam: a hook's command defaults to the
-    // manager's root, so firing first runs it in the folder just left.
-    const bridge = read('cli/bridge/agent-bridge.ts');
-    const bind = bridge.indexOf('hookManager?.setWorkspace(absPath)');
-    const fire = bridge.indexOf("'CwdChanged'");
-    expect(bind, 'the CLI switch no longer rebinds the hook manager').toBeGreaterThan(-1);
-    expect(fire).toBeGreaterThan(bind);
   });
 });
