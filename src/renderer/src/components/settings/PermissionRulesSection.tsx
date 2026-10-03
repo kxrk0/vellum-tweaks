@@ -65,6 +65,16 @@ function emptyDraft(): Omit<PermissionRule, 'source'> {
 
 /* ── Effect pill ─────────────────────────────────────────────── */
 
+const EFFECT_KEY: Record<PermissionRule['effect'], TranslationKey> = {
+  allow: 'permtab.effect.allow',
+  deny: 'permtab.effect.deny',
+};
+
+/**
+ * A deny is a protection, so it wears the danger ink rather than a strike
+ * through the word, which read as a rule that had been deleted (bench shot
+ * 2026-10-04).
+ */
 function EffectPill({ effect }: { effect: PermissionRule['effect'] }) {
   return (
     <span
@@ -72,10 +82,10 @@ function EffectPill({ effect }: { effect: PermissionRule['effect'] }) {
         'inline-flex items-center rounded border px-1.5 py-0.5 font-mono text-[10px] tracking-wide',
         effect === 'allow'
           ? 'border-text-primary text-text-primary'
-          : 'border-text-tertiary text-text-tertiary line-through'
+          : 'border-[var(--danger)] text-[var(--danger)]'
       )}
     >
-      {effect}
+      {t(EFFECT_KEY[effect])}
     </span>
   );
 }
@@ -155,7 +165,7 @@ function RuleForm({ initial, onSave, onCancel }: RuleFormProps) {
       <Select
         value={effect}
         onChange={(v) => setEffect(v as PermissionRule['effect'])}
-        options={EFFECT_OPTIONS.map((o) => ({ value: o, label: o }))}
+        options={EFFECT_OPTIONS.map((o) => ({ value: o, label: t(EFFECT_KEY[o]) }))}
         menuWidth={140}
       />
       <button
@@ -450,7 +460,7 @@ export function PermissionRulesSection() {
             <div className="h-px flex-1 bg-border-faint" />
           </div>
           <p className="mb-3 text-[12px] leading-relaxed text-text-tertiary">
-            {t('permtab.presetsDesc', { scope: activeTab })}
+            {t('permtab.presetsDesc', { scope: t(activeTab === 'global' ? 'permtab.global' : 'permtab.workspace') })}
           </p>
           <div className="flex flex-col gap-2">
             {SAFETY_PRESETS.map((preset) => {

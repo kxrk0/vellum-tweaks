@@ -1225,6 +1225,8 @@ export const ko: Record<TranslationKey, string> = {
   'permtab.clearAll': '모두 지우기',
   'permtab.global': '전역',
   'permtab.workspace': '워크스페이스',
+  'permtab.effect.allow': '허용',
+  'permtab.effect.deny': '거부',
   'permtab.safetyPresets': '안전 프리셋',
   'permtab.presetsDesc': '엄선된 거부 목록을 {scope} 범위에 적용합니다. 기존 일치 규칙은 유지되며 새 패턴만 추가됩니다.',
   'permtab.openWorkspaceFirst': '먼저 워크스페이스를 여세요.',

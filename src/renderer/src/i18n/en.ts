@@ -1234,6 +1234,8 @@ export const en = {
   'permtab.clearAll': 'Clear all',
   'permtab.global': 'Global',
   'permtab.workspace': 'Workspace',
+  'permtab.effect.allow': 'allow',
+  'permtab.effect.deny': 'deny',
   'permtab.safetyPresets': 'Safety Presets',
   'permtab.presetsDesc': 'Apply curated deny lists to the {scope} scope. Existing matching rules are kept — only new patterns are appended.',
   'permtab.openWorkspaceFirst': 'Open a workspace first.',

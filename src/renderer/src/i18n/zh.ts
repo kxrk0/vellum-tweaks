@@ -1222,6 +1222,8 @@ export const zh: Record<TranslationKey, string> = {
   'permtab.clearAll': '全部清除',
   'permtab.global': '全局',
   'permtab.workspace': '工作区',
+  'permtab.effect.allow': '允许',
+  'permtab.effect.deny': '拒绝',
   'permtab.safetyPresets': '安全预设',
   'permtab.presetsDesc': '将精选的拒绝列表应用到 {scope} 范围。保留现有匹配规则 — 仅追加新模式。',
   'permtab.openWorkspaceFirst': '请先打开一个工作区。',

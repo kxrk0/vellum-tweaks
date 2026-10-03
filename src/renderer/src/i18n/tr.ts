@@ -1227,6 +1227,8 @@ export const tr: Record<TranslationKey, string> = {
   'permtab.clearAll': 'Tümünü temizle',
   'permtab.global': 'Global',
   'permtab.workspace': 'Çalışma alanı',
+  'permtab.effect.allow': 'izin ver',
+  'permtab.effect.deny': 'reddet',
   'permtab.safetyPresets': 'Güvenlik Önayarları',
   'permtab.presetsDesc': '{scope} kapsamına seçilmiş reddet listeleri uygula. Mevcut eşleşen kurallar korunur — yalnızca yeni desenler eklenir.',
   'permtab.openWorkspaceFirst': 'Önce bir çalışma alanı aç.',

@@ -1227,6 +1227,8 @@ export const ru: Record<TranslationKey, string> = {
   'permtab.clearAll': 'Очистить все',
   'permtab.global': 'Глобально',
   'permtab.workspace': 'Рабочая область',
+  'permtab.effect.allow': 'разрешить',
+  'permtab.effect.deny': 'запретить',
   'permtab.safetyPresets': 'Пресеты безопасности',
   'permtab.presetsDesc': 'Примените отобранные списки запретов к области {scope}. Существующие совпадающие правила сохраняются — добавляются только новые шаблоны.',
   'permtab.openWorkspaceFirst': 'Сначала откройте рабочую область.',

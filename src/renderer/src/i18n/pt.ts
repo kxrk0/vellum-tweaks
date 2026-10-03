@@ -1227,6 +1227,8 @@ export const pt: Record<TranslationKey, string> = {
   'permtab.clearAll': 'Limpar tudo',
   'permtab.global': 'Global',
   'permtab.workspace': 'Workspace',
+  'permtab.effect.allow': 'permitir',
+  'permtab.effect.deny': 'negar',
   'permtab.safetyPresets': 'Predefinições de segurança',
   'permtab.presetsDesc': 'Aplique listas de negação selecionadas ao escopo {scope}. Regras correspondentes existentes são mantidas — apenas novos padrões são anexados.',
   'permtab.openWorkspaceFirst': 'Abra um workspace primeiro.',

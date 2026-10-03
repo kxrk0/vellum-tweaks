@@ -1227,6 +1227,8 @@ export const de: Record<TranslationKey, string> = {
   'permtab.clearAll': 'Alle löschen',
   'permtab.global': 'Global',
   'permtab.workspace': 'Arbeitsbereich',
+  'permtab.effect.allow': 'erlauben',
+  'permtab.effect.deny': 'verbieten',
   'permtab.safetyPresets': 'Sicherheitsvorlagen',
   'permtab.presetsDesc': 'Wende kuratierte Verweigerungslisten auf den {scope}-Bereich an. Bestehende passende Regeln bleiben — nur neue Muster werden angehängt.',
   'permtab.openWorkspaceFirst': 'Öffne zuerst einen Arbeitsbereich.',

@@ -1225,6 +1225,8 @@ export const ja: Record<TranslationKey, string> = {
   'permtab.clearAll': 'すべてクリア',
   'permtab.global': 'グローバル',
   'permtab.workspace': 'ワークスペース',
+  'permtab.effect.allow': '許可',
+  'permtab.effect.deny': '拒否',
   'permtab.safetyPresets': '安全プリセット',
   'permtab.presetsDesc': '厳選された拒否リストを {scope} スコープに適用します。既存の一致ルールは保持され、新しいパターンのみが追加されます。',
   'permtab.openWorkspaceFirst': '先にワークスペースを開いてください。',
