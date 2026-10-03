@@ -6,7 +6,7 @@ made lives in `docs/engineering-log.md`; the map and rules in `CLAUDE.md`.
 ## State (2026-10-04)
 
 - Released: **v0.4.21** is live on `updates.vellumcode.com` and tagged on origin.
-- Committed locally, **not released, not pushed**: the v0.4.22 wave (four
+- Committed locally, **not released, not pushed**: the v0.4.22 wave (seven
   commits after `chore(release): v0.4.21`) — provider settings, hook templates,
   composer labels and appearance choices translated; the i18n guard reads files
   that import the dictionary, data literals, and skips comments; bench scenes
@@ -31,14 +31,9 @@ made lives in `docs/engineering-log.md`; the map and rules in `CLAUDE.md`.
 
 ## Open threads
 
-- **Seven settings tabs not seen**: account, general, permission-rules,
-  spend-limits, memory, plugins, git crash in the bench because `proxyApi`
-  answers `[]` where they read objects (`license.getStatus`, `index.getStatus`,
-  `permissionRules.getAll`, `spend.getStatus`, `memory.list`,
-  `marketplace.fetch`, the GitHub tab's connection). Give the settings scene
-  realistic answers in `preview.tsx`, shoot, fix what is crooked or English.
-- **Onboarding**: only step 1 was looked at; steps 2–6 need shots (the wizard
-  keeps its step internally — click through with Playwright).
+- Every settings tab and all six onboarding steps have been shot in Turkish
+  (bench `SETTINGS_ANSWERS`); the last fix was the permission effect pill.
+  The theme names Charcoal / Paper / High Contrast stay untranslated as names.
 - **Session-switch freeze**: the loading mark is CSS now; whether the main
   thread is the blocker is measured by `[workspace] setRoot held the main
   thread … ms` in `main.log` — read it after the user has switched chats.
