@@ -6,8 +6,14 @@ made lives in `docs/engineering-log.md`; the map and rules in `CLAUDE.md`.
 ## State (2026-10-04)
 
 - Released: **v0.4.22** is live on `updates.vellumcode.com`, archived on
-  `kxrk0/vellum-code-releases`, and `main` + the tag are pushed. Nothing is
-  waiting to ship.
+  `kxrk0/vellum-code-releases`, and `main` + the tag are pushed. Since then,
+  on `main` and not in an installer (the desktop app did not change):
+- **The interactive CLI is retired** (user call 2026-10-04). `src/cli` keeps
+  only `vellum serve` (the remote runner; `--trust` replaces `vellum trust
+  add`) and `task` + `marginalia build` for `npm run eval`. Ideas and
+  features are desktop surfaces, never a new command.
+- The site no longer offers the CLI (download colophon, hero, meta/OG, privacy
+  text); deployed to vellumcode.com.
 
 ## Resume
 
