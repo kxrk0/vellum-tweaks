@@ -181,7 +181,10 @@ function blocksAreAllToolResult(contentBlocks: string): boolean {
 }
 
 /** Derive a workspace id from the absolute workspace path — mirrors MemoryStore's slug pattern. */
-export function workspaceIdFromPath(absolutePath: string): string {
+export function workspaceIdFromPath(
+  absolutePath: string,
+  isWindows = process.platform === 'win32'
+): string {
   // Canonicalised HERE as well as at `WorkspaceService.setRoot`, and that is
   // not the duplication this guide warns about: `setRoot` decides what the
   // SESSION's root is, while this is the identity function, and it is called
@@ -190,7 +193,7 @@ export function workspaceIdFromPath(absolutePath: string): string {
   // things for one folder is the bug; making it total costs one call.
   return crypto
     .createHash('sha1')
-    .update(canonicalRoot(absolutePath))
+    .update(canonicalRoot(absolutePath, isWindows))
     .digest('hex')
     .slice(0, 12);
 }

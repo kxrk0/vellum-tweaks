@@ -1045,6 +1045,14 @@ export class TerminalManager {
       return;
     }
 
+    // On POSIX node-pty forks first and fails in the child, so a shell that is
+    // not there never throws here: the session just exits. The shim's `error`
+    // path says why.
+    if (process.platform !== 'win32' && path.isAbsolute(shell) && !fsSync.existsSync(shell)) {
+      this.spawnShim(session, shell, args, env);
+      return;
+    }
+
     // node-pty's index.js loads cleanly but its lazy native dependencies
     // (windowsPtyAgent → conpty.node, on macOS pty.node, on Linux pty.node)
     // are only resolved at spawn-time. When the prebuild postinstall failed

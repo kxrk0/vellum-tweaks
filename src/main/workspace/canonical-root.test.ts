@@ -81,8 +81,8 @@ describe('the identity every subsystem keys on', () => {
   it('is one id for one folder, however the shell spelled it', () => {
     // The live defect: these two hashed to 1b58653342e2 and ccb2848977c6,
     // and `listChats(workspaceId)` filters on exactly this.
-    expect(workspaceIdFromPath('C:/Users/oguz/Desktop/vellum-tweaks')).toBe(
-      workspaceIdFromPath('C:\\Users\\oguz\\Desktop\\vellum-tweaks')
+    expect(workspaceIdFromPath('C:/Users/oguz/Desktop/vellum-tweaks', true)).toBe(
+      workspaceIdFromPath('C:\\Users\\oguz\\Desktop\\vellum-tweaks', true)
     );
   });
 
