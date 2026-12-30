@@ -37,7 +37,7 @@ import { fileURLToPath } from 'node:url';
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 const cfg = {
-  host: process.env.VELLUM_SITE_HOST ?? '45.133.36.43',
+  host: process.env.VELLUM_SITE_HOST ?? 'updates.vellumcode.com',
   user: process.env.VELLUM_SITE_USER ?? 'root',
   key: process.env.VELLUM_SITE_KEY ?? path.join(os.homedir(), '.ssh', 'vellumcode_vds'),
   origin: process.env.VELLUM_SITE_ORIGIN ?? 'https://vellumcode.com',

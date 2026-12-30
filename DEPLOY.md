@@ -15,16 +15,16 @@ Read `CLAUDE.md` for the codebase itself; this file is only the infrastructure.
 |---|---|
 | **Domain** | ✅ **`vellumcode.com`** — bought at Cloudflare Registrar, $12.20/yr flat (at-cost, renews at the same price) |
 | **DNS** | ✅ three A records live, `@`/`www` proxied, `updates` DNS-only; SSL mode **Full (strict)**, Always Use HTTPS on |
-| **VDS** | ✅ **live at `45.133.36.43`** — `VDS L-TR 7GB`, Ubuntu 24.04.5 LTS, 4× Xeon Platinum 8168 @ 2.70 GHz, 6.8 GiB RAM + 3.1 GiB swap, 50 GB NVMe |
+| **VDS** | ✅ **live** — `VDS L-TR 7GB`, Ubuntu 24.04.5 LTS, 4× Xeon Platinum 8168 @ 2.70 GHz, 6.8 GiB RAM + 3.1 GiB swap, 50 GB NVMe |
 | **SSH key** | ✅ installed; password auth is off, key only |
 | **TLS** | ✅ real Let's Encrypt certs on all three names (staging proven first, then switched) |
 | **Site** | ✅ `landing/` served at `vellumcode.com`, verified through the edge |
 | **Feed** | ✅ `updates.vellumcode.com` up and empty — headers and range support proven (§11) |
 | **Hardening** | ✅ ufw 22/80/443, fail2ban (sshd jail), unattended-upgrades |
-| **Runner** | ✅ **two instances online** — `vellumcode-vds-1` / `-2`, runner 2.337.0, systemd services as `gh-runner`, labels `self-hosted,Linux,X64,vellumcode-vds`. `ci.yml` does not target them yet — see §9 |
+| **Runner** | ⛔ no workflow targets a self-hosted runner any more. Unregister `vellumcode-vds-1` / `-2` BEFORE the repository is public: a fork PR can edit `runs-on` and run its code on this box. Hosted runners are free for public repos. §9 is history |
 | **Code (brand)** | ✅ done — `SITE_URL` is wired, see §7 |
 | **Code (feed)** | ✅ `provider: generic` wired, `publish-release.mjs` rewritten — see §8 |
-| **CI plan** | ✅ macOS dropped from both workflows, build matrix push-only, the four check jobs on the runners — see §9 |
+| **CI plan** | ✅ macOS dropped from both workflows, build matrix push-only — see §9 |
 | **First release** | ✅ **v0.2.0 is live** — 209,238,308-byte installer on the feed, archived to `vellum-code-releases`, tag pushed. §11's proofs pass against it |
 
 The repo working tree has uncommitted changes from the same day (transcript work,
@@ -55,7 +55,7 @@ that directory up, per §6.
 
 1. **Serve the landing page** — `landing/` (three static files, no build step) at `vellumcode.com`
 2. **Serve the auto-update feed** — `latest.yml` + installers at `updates.vellumcode.com`
-3. **Run a GitHub Actions self-hosted runner** — for the Ubuntu CI jobs, to stop burning Actions minutes
+3. ~~Run a GitHub Actions self-hosted runner~~ — not on a public repository, see §9
 
 It does **not** build the Electron app for release. That stays on GitHub Actions.
 
@@ -192,17 +192,9 @@ Not needed today. Written down so the answer exists before the traffic does.
 
 ## 3. Access
 
-### Public key — paste this into the VDS provider's SSH-key field when ordering
-
-```
-ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIL9yBz7n4OtmHO/mpqA0fEsK8+BqJkYqLl4dj93nVGdB vellumcode-vds
-```
-
-Fingerprint: `SHA256:tQEDDQxXXpBhkL+rcW2wA/Yg3jRyBxQ2wpB4fhmnFhc`
-
 ### Private key
 
-`C:\Users\oguz\.ssh\vellumcode_vds` — on the Windows machine, never in this repo.
+On the maintainer machine (`VELLUM_SITE_KEY` / `VELLUM_FEED_KEY`), never in this repo.
 
 **It has no passphrase, deliberately.** An agent cannot answer an interactive
 prompt, so a passphrase would make the key unusable non-interactively. It opens
@@ -345,7 +337,7 @@ at **37 MB** resident.
 ```bash
 npm run deploy:site              # pack → upload → npm ci → build → swap → health → reload Caddy
 npm run deploy:site -- --rollback
-ssh -i ~/.ssh/vellumcode_vds root@45.133.36.43 'journalctl -u vellumcode-site -f'
+ssh -i ~/.ssh/vellumcode_vds <user>@<host> 'journalctl -u vellumcode-site -f'
 ```
 
 `scripts/deploy-site.mjs` is the whole of it. Two things it does that matter:
@@ -462,6 +454,9 @@ End-to-end check: bump the version, build, publish to the VDS, install the
 ---
 
 ## 9. CI — the Actions limit
+
+> **Superseded: the repository is public.** Never point a job at a self-hosted
+> runner again. Everything below describes the private-repo setup.
 
 **Verified numbers** (GitHub, 2026-09): Free plan includes **2,000 minutes/month**
 for private repos. Multipliers: **Linux 1×, Windows 2×, macOS 10×**.
@@ -727,7 +722,7 @@ The VDS has been bought. This is what that step was:
      distribution upgrade within months. 24.04 is also what `ubuntu-latest`
      resolves to on GitHub's hosted runners today, so the self-hosted runner
      behaves the same as CI instead of differently.
-   - Paste the public key from §3 into the SSH-key field
+   - Paste your SSH public key into the SSH-key field
    - No control panel
    - Ask support: **does "Sınırsız Trafik" have a fair-use cap, and at what
      number?** (§2 — it is the one spec that eventually binds)
